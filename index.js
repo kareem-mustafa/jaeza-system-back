@@ -1,0 +1,32 @@
+const express = require("express");
+const mongoose = require("mongoose");
+const http = require("http");
+const cors = require("cors");
+require("dotenv").config();
+const { activityLogger } = require("./middleware/activityLogger");
+
+const app = express();
+const server = http.createServer(app);
+
+app.use(express.json({ limit: "50mb" }));
+app.use(express.urlencoded({ extended: true }));
+app.use(
+  cors({
+    origin: "*",
+    methods: ["GET", "POST", "PUT", "DELETE"],
+  }),
+);
+app.use(activityLogger);
+app.use("/api/", require("./routes/global/auth"));
+
+mongoose
+  .connect(process.env.MONGO_URL)
+  .then(() => {
+    console.log("Connected to MongoDB");
+  })
+  .catch((err) => console.error("MongoDB Connection Error:", err));
+
+const port = process.env.PORT || 3000;
+server.listen(port, () => {
+  console.log(`Server running on port ${port}`);
+});
