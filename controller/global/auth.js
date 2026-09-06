@@ -6,9 +6,6 @@ const Otp = require("../../models/global/Otp");
 const { sendOTP, sendPasswordResetOTP } = require("../../utils/nodemailer");
 const { logActivity } = require("../../middleware/activityLogger");
 
-// الفاليديشن بتاع الفورمات (شكل الإيميل، الهاتف، الرقم القومي، طول الباسورد)
-// سايبينه للموديل بتاع اليوزر — هنا بنمسك أخطائه ونرجع رسالته فقط.
-
 const sanitizeUser = (user) => ({
   id: user._id,
   email: user.email,
@@ -48,10 +45,11 @@ const FirstRegister = async (req, res) => {
     let user = await User.findOne({ email });
 
     if (user && user.isVerified) {
-      return res.status(400).json({ message: "البريد الإلكتروني مستخدم بالفعل" });
+      return res
+        .status(400)
+        .json({ message: "البريد الإلكتروني مستخدم بالفعل" });
     }
 
-    // حساب موجود لكن غير مفعّل (محاولة سابقة) -> إعادة إرسال الرمز لنفس الحساب
     if (!user) {
       const prefix =
         email.split("@")[0].replace(/[^a-zA-Z0-9._-]/g, "") || "user";
@@ -59,7 +57,7 @@ const FirstRegister = async (req, res) => {
         user = await User.create({
           email,
           username: `${prefix}_${Date.now().toString().slice(-5)}`,
-          password: `Temp-${crypto.randomBytes(8).toString("hex")}`, // بيتشفر تلقائيًا في pre-save
+          password: `Temp-${crypto.randomBytes(8).toString("hex")}`,
           isVerified: false,
           isActive: true,
         });
@@ -69,13 +67,6 @@ const FirstRegister = async (req, res) => {
     }
 
     await sendOTP(user.email, user._id);
-
-    logActivity(req, {
-      user,
-      action: "register_step1",
-      details: { email: user.email },
-      statusCode: 201,
-    });
 
     return res.status(201).json({
       message: "تم إرسال رمز التحقق إلى بريدك الإلكتروني.",
@@ -111,7 +102,6 @@ const verifyEmail = async (req, res) => {
         .json({ message: "انتهت صلاحية رمز التحقق، اطلب رمزًا جديدًا" });
     }
 
-    // الرمز اتقبل صح -> امسح كل رموز التفعيل بتاعة اليوزر من الداتا بيز نهائيًا
     await Otp.deleteMany({ userId, type: "email_verification" });
 
     const user = await User.findByIdAndUpdate(
@@ -121,7 +111,6 @@ const verifyEmail = async (req, res) => {
     );
     if (!user) return res.status(404).json({ message: "الحساب غير موجود" });
 
-    // JWT متوافق مع middleware/auth.js — متسجل جوا الفانكشن نفسها
     const token = jwt.sign(
       {
         id: user._id,
@@ -138,13 +127,6 @@ const verifyEmail = async (req, res) => {
       process.env.JWT_SECRET,
       { expiresIn: process.env.JWT_EXPIRES_IN || "7d" },
     );
-
-    logActivity(req, {
-      user,
-      action: "verify_email",
-      details: { email: user.email },
-      statusCode: 200,
-    });
 
     return res.status(200).json({
       message: "تم التحقق من الحساب بنجاح، أكمل بياناتك",
@@ -183,7 +165,9 @@ const SecondRegister = async (req, res) => {
     if (!user) return res.status(404).json({ message: "الحساب غير موجود" });
 
     if (!user.isVerified) {
-      return res.status(400).json({ message: "يجب تأكيد البريد الإلكتروني أولاً" });
+      return res
+        .status(400)
+        .json({ message: "يجب تأكيد البريد الإلكتروني أولاً" });
     }
 
     if (
@@ -198,7 +182,6 @@ const SecondRegister = async (req, res) => {
       return res.status(400).json({ message: "جميع الحقول مطلوبة" });
     }
 
-    // منع تكرار الرقم القومي مع حساب آخر
     const nidOwner = await User.findOne({
       NID: String(NID).trim(),
       _id: { $ne: user._id },
@@ -213,15 +196,13 @@ const SecondRegister = async (req, res) => {
     user.NID = String(NID).trim();
     user.college = String(college).trim();
     user.department = String(department).trim();
-    user.password = password; // plain فقط — pre-save في الموديل بيعمل hash
-
+    user.password = password;
     try {
       await user.save();
     } catch (err) {
       return res.status(400).json({ message: validationMessage(err) });
     }
 
-    // JWT متوافق مع middleware/auth.js — متسجل جوا الفانكشن نفسها
     const token = jwt.sign(
       {
         id: user._id,
@@ -238,13 +219,6 @@ const SecondRegister = async (req, res) => {
       process.env.JWT_SECRET,
       { expiresIn: process.env.JWT_EXPIRES_IN || "7d" },
     );
-
-    logActivity(req, {
-      user,
-      action: "register_step2",
-      details: { email: user.email },
-      statusCode: 200,
-    });
 
     return res.status(200).json({
       message: "تم إكمال التسجيل بنجاح",
@@ -351,13 +325,6 @@ const resendOTP = async (req, res) => {
 
     await sendOTP(user.email, user._id);
 
-    logActivity(req, {
-      user,
-      action: "resend_otp",
-      details: { email: user.email },
-      statusCode: 200,
-    });
-
     return res.status(200).json({ message: "تم إعادة إرسال رمز التحقق بنجاح" });
   } catch (err) {
     return res
@@ -365,7 +332,6 @@ const resendOTP = async (req, res) => {
       .json({ message: "فشل إرسال رمز التحقق", error: err.message });
   }
 };
-
 
 /* --------------------------------- logout ---------------------------------- */
 const logout = async (req, res) => {
@@ -391,8 +357,15 @@ const updateUser = async (req, res) => {
     const user = await User.findById(userId);
     if (!user) return res.status(404).json({ message: "الحساب غير موجود" });
 
-    const { username, fullName, password, phoneNumber, NID, college, department } =
-      req.body;
+    const {
+      username,
+      fullName,
+      password,
+      phoneNumber,
+      NID,
+      college,
+      department,
+    } = req.body;
 
     if (NID && String(NID).trim() !== String(user.NID || "")) {
       const nidOwner = await User.findOne({
@@ -434,13 +407,6 @@ const updateUser = async (req, res) => {
       { expiresIn: process.env.JWT_EXPIRES_IN || "7d" },
     );
 
-    logActivity(req, {
-      user,
-      action: "update_user",
-      details: { email: user.email },
-      statusCode: 200,
-    });
-
     return res.status(200).json({
       message: "تم تحديث البيانات بنجاح",
       token,
@@ -474,7 +440,9 @@ const createApplicant = async (req, res) => {
     const normalizedEmail = String(email).toLowerCase().trim();
     const exists = await User.findOne({ email: normalizedEmail });
     if (exists) {
-      return res.status(400).json({ message: "البريد الإلكتروني مستخدم بالفعل" });
+      return res
+        .status(400)
+        .json({ message: "البريد الإلكتروني مستخدم بالفعل" });
     }
 
     let user;
@@ -496,13 +464,6 @@ const createApplicant = async (req, res) => {
       return res.status(400).json({ message: validationMessage(err) });
     }
 
-    logActivity(req, {
-      user,
-      action: "create_applicant",
-      details: { email: user.email },
-      statusCode: 201,
-    });
-
     return res.status(201).json({
       message: "تم إنشاء الحساب بنجاح",
       user: sanitizeUser(user),
@@ -521,14 +482,85 @@ const deleteUser = async (req, res) => {
     const user = await User.findByIdAndDelete(id);
     if (!user) return res.status(404).json({ message: "المستخدم غير موجود" });
 
-    logActivity(req, {
-      user,
-      action: "delete_user",
-      details: { email: user.email },
-      statusCode: 200,
-    });
-
     return res.json({ message: "تم حذف المستخدم بنجاح" });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+};
+
+/* -------------------------------- getUsers -------------------------------- */
+const getAllUsers = async (req, res) => {
+  try {
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.min(
+      Math.max(parseInt(req.query.limit, 10) || 20, 1),
+      100,
+    );
+
+    const filter = {};
+    if (req.query.role) filter.role = String(req.query.role).trim();
+
+    const total = await User.countDocuments(filter);
+    const users = await User.find(filter)
+      .select("-password")
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit);
+
+    return res.json({
+      total,
+      page,
+      pages: Math.ceil(total / limit) || 1,
+      users: users.map(sanitizeUser),
+    });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+};
+
+const getUserById = async (req, res) => {
+  try {
+    const id = req.params.id || req.params.userId;
+    if (!id) return res.status(400).json({ message: "userId مطلوب" });
+
+    const user = await User.findById(id).select("-password");
+    if (!user) return res.status(404).json({ message: "المستخدم غير موجود" });
+
+    return res.json({ user: sanitizeUser(user) });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+};
+
+const getUsersByDepartment = async (req, res) => {
+  try {
+    const department = req.params.department || req.query.department;
+    if (!department || !String(department).trim()) {
+      return res.status(400).json({ message: "اسم القسم مطلوب" });
+    }
+
+    const users = await User.find({ department: String(department).trim() })
+      .select("-password")
+      .sort({ createdAt: -1 });
+
+    return res.json({ count: users.length, users: users.map(sanitizeUser) });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+};
+
+const getUsersByCollege = async (req, res) => {
+  try {
+    const college = req.params.college || req.query.college;
+    if (!college || !String(college).trim()) {
+      return res.status(400).json({ message: "اسم الكلية مطلوب" });
+    }
+
+    const users = await User.find({ college: String(college).trim() })
+      .select("-password")
+      .sort({ createdAt: -1 });
+
+    return res.json({ count: users.length, users: users.map(sanitizeUser) });
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }
@@ -543,7 +575,9 @@ const sendForgotPasswordOTP = async (req, res) => {
       return res.status(400).json({ message: "البريد الإلكتروني مطلوب" });
     }
 
-    const user = await User.findOne({ email: String(email).toLowerCase().trim() });
+    const user = await User.findOne({
+      email: String(email).toLowerCase().trim(),
+    });
 
     if (!user) {
       return res.status(404).json({
@@ -553,13 +587,6 @@ const sendForgotPasswordOTP = async (req, res) => {
     }
 
     await sendPasswordResetOTP(user.email, user._id);
-
-    logActivity(req, {
-      user,
-      action: "forgot_password_otp",
-      details: { email: user.email },
-      statusCode: 200,
-    });
 
     return res.status(200).json({
       exists: true,
@@ -573,15 +600,13 @@ const sendForgotPasswordOTP = async (req, res) => {
   }
 };
 
-/* ------------------------------- resetpassword ------------------------------ */
-const resetpassword = async (req, res) => {
+/* ------------------------------ verifyResetOTP ------------------------------ */
+const verifyResetOTP = async (req, res) => {
   try {
-    const { userId, otp, newpassword } = req.body;
+    const { userId, otp } = req.body;
 
-    if (!userId || !otp || !newpassword) {
-      return res
-        .status(400)
-        .json({ message: "userId والرمز وكلمة المرور الجديدة مطلوبة" });
+    if (!userId || !otp) {
+      return res.status(400).json({ message: "userId ورمز التحقق مطلوبان" });
     }
 
     const record = await Otp.findOne({
@@ -603,6 +628,50 @@ const resetpassword = async (req, res) => {
     const user = await User.findById(userId);
     if (!user) return res.status(404).json({ message: "الحساب غير موجود" });
 
+    await Otp.deleteMany({ userId, type: "password_reset" });
+
+    const resetToken = jwt.sign(
+      { id: user._id, tokenType: "password_reset" },
+      process.env.JWT_SECRET,
+      { expiresIn: "10m" },
+    );
+
+    return res.status(200).json({
+      message: "تم التحقق من الرمز، أدخل كلمة المرور الجديدة",
+      resetToken,
+      userId: user._id,
+    });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+};
+
+/* ------------------------------- resetpassword ------------------------------ */
+const resetpassword = async (req, res) => {
+  try {
+    const { resetToken, newpassword } = req.body;
+
+    if (!resetToken || !newpassword) {
+      return res
+        .status(400)
+        .json({ message: "resetToken وكلمة المرور الجديدة مطلوبة" });
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(resetToken, process.env.JWT_SECRET);
+    } catch (err) {
+      return res
+        .status(400)
+        .json({ message: "انتهت صلاحية التحقق، أعد الخطوات من الأول" });
+    }
+    if (!decoded || decoded.tokenType !== "password_reset" || !decoded.id) {
+      return res.status(400).json({ message: "رمز التحقق غير صالح" });
+    }
+
+    const user = await User.findById(decoded.id);
+    if (!user) return res.status(404).json({ message: "الحساب غير موجود" });
+
     user.password = newpassword;
 
     try {
@@ -610,15 +679,6 @@ const resetpassword = async (req, res) => {
     } catch (err) {
       return res.status(400).json({ message: validationMessage(err) });
     }
-
-    await Otp.deleteMany({ userId, type: "password_reset" });
-
-    logActivity(req, {
-      user,
-      action: "reset_password",
-      details: { email: user.email },
-      statusCode: 200,
-    });
 
     return res.status(200).json({ message: "تم تغيير كلمة المرور بنجاح" });
   } catch (err) {
@@ -637,5 +697,10 @@ module.exports = {
   createApplicant,
   deleteUser,
   sendForgotPasswordOTP,
+  verifyResetOTP,
   resetpassword,
+  getAllUsers,
+  getUserById,
+  getUsersByDepartment,
+  getUsersByCollege,
 };
