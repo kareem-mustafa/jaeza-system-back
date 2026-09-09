@@ -26,17 +26,6 @@ const journalEntrySchema = new Schema(
     pageCountFrom: { type: String },
     pageCountTo: { type: String },
     DOIFactor: { type: String },
-    researchStatus: {
-      type: String,
-      enum: ["مرفوض", "مقبول"],
-      default: "مرفوض",
-    },
-    status: {
-      type: String,
-      enum: ["pending", "accepted", "rejected"],
-      default: "pending",
-    },
-    rejectionReason: { type: String },
   },
   { _id: false },
 );
