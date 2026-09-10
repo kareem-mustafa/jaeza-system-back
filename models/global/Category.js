@@ -14,5 +14,5 @@ const categorySchema = new Schema(
   },
   { timestamps: true },
 );
-
+categorySchema.index({ type: 1, title: 1 }, { unique: true });
 module.exports = model("Category", categorySchema);

@@ -440,7 +440,7 @@ const createApplicant = async (req, res) => {
 /* -------------------------------- createAdmin ------------------------------- */
 const createAdmin = async (req, res) => {
   try {
-    const { email, password, fullName, phoneNumber } = req.body;
+    const { email, password, fullName, phoneNumber, username } = req.body;
 
     const prefix =
       email.split("@")[0].replace(/[^a-zA-Z0-9._-]/g, "") || "admin";
@@ -453,6 +453,7 @@ const createAdmin = async (req, res) => {
         email,
         password,
         fullName,
+        username,
         phoneNumber,
         role: "admin",
         isVerified: true,
