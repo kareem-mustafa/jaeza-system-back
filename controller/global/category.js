@@ -4,21 +4,24 @@ const Category = require("../../models/global/Category");
 const Prize = require("../../models/global/Prize");
 
 /* ------------------------------ addCategory ------------------------------ */
-// ملاحظة: صيغة الـ type (ObjectId) وقيمة الـ title (enum) بيتم التحقق منهم
-// بالفعل في الـ middleware عن طريق addCategorySchema (zod) قبل ما نوصل هنا.
 const addCategory = async (req, res) => {
   try {
     const { title, type } = req.body;
 
-    const prizeExists = await Prize.exists({ _id: type });
-    if (!prizeExists) {
+    const prize = await Prize.findById(type);
+    if (!prize) {
       return res
         .status(404)
         .json({ success: false, message: "الجائزة المحددة غير موجودة" });
     }
 
-    // الـ index المركب (type + title) مش unique، فبنتأكد يدويًا إن نفس الفئة
-    // مش مضافة قبل كده لنفس الجائزة قبل ما ننشئها
+    if (prize.title === "جائزة مساهمة تكليف النشر العلمى") {
+      return res.status(400).json({
+        success: false,
+        message: "لا يمكن إضافة فئة لهذه الجائزة",
+      });
+    }
+
     const duplicate = await Category.exists({ type, title });
     if (duplicate) {
       return res.status(409).json({
@@ -46,8 +49,6 @@ const addCategory = async (req, res) => {
 };
 
 /* ------------------------------ updateCategory ------------------------------ */
-// ملاحظة: updateCategorySchema بيطلب title و type مع بعض (مش partial)،
-// فمفيش داعي نتعامل معاهم كـ optional هنا.
 const updateCategory = async (req, res) => {
   try {
     const { id } = req.params;
@@ -59,15 +60,20 @@ const updateCategory = async (req, res) => {
         .json({ success: false, message: "معرف الفئة غير صالح" });
     }
 
-    const prizeExists = await Prize.exists({ _id: type });
-    if (!prizeExists) {
+    const prize = await Prize.findById(type);
+    if (!prize) {
       return res
         .status(404)
         .json({ success: false, message: "الجائزة المحددة غير موجودة" });
     }
 
-    // نفس فكرة addCategory: نتأكد مفيش فئة تانية (غير الحالية) بنفس
-    // الـ type + title قبل التعديل
+    if (prize.title === "جائزة مساهمة تكليف النشر العلمى") {
+      return res.status(400).json({
+        success: false,
+        message: "لا يمكن إضافة فئة لهذه الجائزة",
+      });
+    }
+
     const duplicate = await Category.exists({
       type,
       title,

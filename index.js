@@ -20,6 +20,7 @@ app.use(activityLogger);
 app.use("/api/", require("./routes/global/auth"));
 app.use("/api/prizes", require("./routes/global/prize"));
 app.use("/api/categories", require("./routes/global/category"));
+app.use("/api/awards", require("./routes/global/award"));
 
 mongoose
   .connect(process.env.MONGO_URL)

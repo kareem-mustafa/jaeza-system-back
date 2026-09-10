@@ -40,7 +40,7 @@ const actionFromRoute = (req) => {
     .replace(/\/+$/, "");
 
   const parts = cleanPath.split("/").filter(Boolean);
-  const paramNames = new Set(["title", "type"]);
+  const paramNames = new Set(["title", "type", "category", "status"]);
 
   const pattern = parts
     .map((p, i) => {
@@ -137,6 +137,16 @@ const ACTION_LABELS = {
   categories: "عرض الفئات",
   "categories_*": "عرض فئة",
   "categories_type_*": "عرض فئات جائزة",
+
+  // ---- Awards ----
+  awards_POST: "إضافة جائزة",
+  "awards_*_PUT": "تعديل جائزة",
+  "awards_*_status_PATCH": "تحديث حالة جائزة",
+  "awards_*_DELETE": "حذف جائزة",
+  awards: "عرض الجوائز",
+  "awards_*": "عرض جائزة",
+  "awards_category_*": "عرض جوائز فئة",
+  "awards_type_*": "عرض جوائز نوع",
 };
 
 // خانة "الحدث" - وصف مختصر وواضح، من غير حاجات بديهية
@@ -204,6 +214,20 @@ const buildEvent = (actionKey, req) => {
     categories: () => `عرض قائمة الفئات`,
     "categories_*": () => `عرض فئة`,
     "categories_type_*": () => `عرض فئات جائزة`,
+
+    // ---- Awards ----
+    awards_POST: () => (title ? `إضافة جائزة "${title}"` : `إضافة جائزة`),
+    "awards_*_PUT": () => {
+      const base = title ? `تعديل جائزة "${title}"` : `تعديل جائزة`;
+      return fields ? `${base}: ${fields}` : base;
+    },
+    "awards_*_DELETE": () => `حذف جائزة`,
+    awards: () => `عرض قائمة الجوائز`,
+    "awards_*": () => `عرض جائزة`,
+    "awards_category_*": () => `عرض جوائز فئة`,
+    "awards_type_*": () => `عرض جوائز نوع`,
+    // ملاحظة: "awards_*_status_PATCH" مش محتاجة entry هنا لأن
+    // updateAwardStatus في الكنترولر بيبعت event جاهز صراحةً لـ logActivity
   };
 
   const build = EVENTS[actionKey];
