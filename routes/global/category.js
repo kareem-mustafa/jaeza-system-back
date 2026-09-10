@@ -19,7 +19,6 @@ const {
 const router = express.Router();
 router.use(generalLimiter);
 
-// ---------- كتابة / أدمن فقط ----------
 router.post(
   "/",
   auth,
@@ -40,8 +39,6 @@ router.put(
 
 router.delete("/:id", auth, allowRoles("admin"), writeLimiter, deleteCategory);
 
-// ---------- قراءة (محمي) ----------
-// لازم /type/:typeId ييجي قبل /:id عشان Express ميلحوش كـ id
 router.get("/", auth, getCategory);
 router.get("/type/:typeId", auth, getCategoryByTypeId);
 router.get("/:id", auth, getCategoryById);

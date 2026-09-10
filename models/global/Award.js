@@ -34,7 +34,6 @@ const awardSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "Category",
       required: function () {
-        // مش مطلوبة لو الـ title بتاع جائزة النشر العلمي
         return this.title !== "جائزة مساهمة تكليف النشر العلمى";
       },
     },

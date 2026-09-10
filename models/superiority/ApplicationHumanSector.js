@@ -27,11 +27,7 @@ const applicationHumanSectorSchema = new Schema(
     referenceCode: { type: String, unique: true, sparse: true },
     finalAvgScore: { type: Number, min: 0, max: 100 },
     internationalPublishing: internationalPublishingSchema,
-    // "Research published in specialized journals peer-reviewed by the
-    // Supreme Council of Universities" - array, tier discriminates the
-    // original isFromOneToThree/isFromFourToSeven/... flags
     councilApprovedResearch: [researchEntrySchema],
-    // "Scientific evaluation of international research" - array, same shape
     internationalResearchEvaluation: [researchEntrySchema],
     scientificActivity: scientificActivitySchema,
   },

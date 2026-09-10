@@ -28,7 +28,6 @@ const otpSchema = z
   .trim()
   .regex(/^\d{6}$/, "رمز التحقق غير صحيح");
 
-// mongoose ObjectId (24 hex char) - بيمنع الـ 500 لو حد بعت userId غلط الصيغة
 const objectIdSchema = z
   .string()
   .trim()
@@ -36,7 +35,6 @@ const objectIdSchema = z
 
 const nonEmptyString = (msg) => z.string().trim().min(1, msg);
 
-/* --------------------------------- الـ Schemas -------------------------------- */
 
 const firstRegisterSchema = z.object({
   email: emailSchema,
@@ -67,7 +65,6 @@ const loginSchema = z.object({
   password: nonEmptyString("كلمة المرور مطلوبة"),
 });
 
-// نفس حقول secondRegister بس من غير userId + email بدل ما يكون موجود مسبقًا
 const createApplicantSchema = z.object({
   email: emailSchema,
   username: nonEmptyString("اسم المستخدم مطلوب").optional(),
@@ -79,7 +76,6 @@ const createApplicantSchema = z.object({
   department: nonEmptyString("القسم مطلوب"),
 });
 
-// نفس شكل applicant بالظبط (create-judger في الـ docs)
 const createJudgmentSchema = createApplicantSchema;
 
 const createAdminSchema = z.object({
@@ -100,7 +96,6 @@ const createSupervisorSchema = z.object({
   NID: nidSchema.optional(),
 });
 
-// كل الحقول اختيارية - partial update، ونفس التحقق من role بيفضل جوه الكونترولر
 const updateUserSchema = z.object({
   username: nonEmptyString("اسم المستخدم لا يمكن أن يكون فارغًا").optional(),
   fullName: nonEmptyString("الاسم الكامل لا يمكن أن يكون فارغًا").optional(),

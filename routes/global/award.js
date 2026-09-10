@@ -22,7 +22,6 @@ const {
 const router = express.Router();
 router.use(generalLimiter);
 
-// ---------- كتابة / أدمن فقط ----------
 router.post(
   "/",
   auth,
@@ -41,7 +40,6 @@ router.put(
   updateAward,
 );
 
-// endpoint منفصل مخصص لتغيير الحالة بس (الـ flow)
 router.patch(
   "/:id/status",
   auth,
@@ -53,8 +51,6 @@ router.patch(
 
 router.delete("/:id", auth, allowRoles("admin"), writeLimiter, deleteAward);
 
-// ---------- قراءة (محمي) ----------
-// لازم /category/:categoryId و /type/:typeId ييجوا قبل /:id عشان Express ميلحوش كـ id
 router.get("/", auth, getAward);
 router.get("/category/:categoryId", auth, getAwardByCategoryId);
 router.get("/type/:typeId", auth, getAwardByTypeId);

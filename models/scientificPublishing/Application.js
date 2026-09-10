@@ -10,7 +10,7 @@ const applicationSchema = new Schema(
     applicantId: { type: Types.ObjectId, ref: "User", required: true },
     judgmentIds: [{ type: Types.ObjectId, ref: "User" }],
     judgmentsBy: [{ type: Types.ObjectId, ref: "User" }],
-    referenceCode: { type: String, unique: true, sparse: true }, // auto generated
+    referenceCode: { type: String, unique: true, sparse: true },
     applicantInfo: applicantInfoSchema,
     status: {
       type: String,

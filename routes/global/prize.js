@@ -23,7 +23,6 @@ const router = express.Router();
 
 router.use(generalLimiter);
 
-// ---------- كتابة / أدمن فقط ----------
 router.post(
   "/",
   auth,
@@ -50,8 +49,6 @@ router.delete(
   deletePrize,
 );
 
-// ---------- قراءة (محمي) ----------
-// لازم /title/:title ييجي قبل /:id عشان Express ميلحوش كـ id
 router.get("/", auth, getPrize);
 router.get("/title/:title", auth, getPrizeByTitle);
 router.get("/:id", auth, getPrizeById);

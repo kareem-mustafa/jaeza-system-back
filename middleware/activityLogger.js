@@ -12,7 +12,6 @@ const SENSITIVE_KEYS = new Set([
   "resettoken",
 ]);
 
-// أسماء الحقول بالعربي - تستخدم في وصف "اتعدل ايه بالظبط"
 const FIELD_LABELS = {
   title: "الاسم",
   name: "الاسم",
@@ -32,7 +31,6 @@ const FIELD_LABELS = {
   active: "الحالة (فعّال)",
 };
 
-// بناء الـ action key من الرابط
 const actionFromRoute = (req) => {
   const cleanPath = (req.originalUrl || req.path || "")
     .split("?")[0]
@@ -53,7 +51,6 @@ const actionFromRoute = (req) => {
   return pattern || "unknown";
 };
 
-// استخراج الـ email من الريكويست
 const getEmail = (req) => {
   const body = req.body || {};
   const query = req.query || {};
@@ -61,14 +58,12 @@ const getEmail = (req) => {
   return body.email || query.email || params.email || req.user?.email || null;
 };
 
-// استخراج اسم/عنوان العنصر (جائزة، فئة...) من الريكويست لو موجود
 const getTitle = (req) => {
   const body = req.body || {};
   const params = req.params || {};
   return body.title || body.name || params.title || null;
 };
 
-// استخراج أسماء الحقول اللي اتبعتت في التعديل (PUT) - عشان نقول اتعدل ايه بالظبط
 const getChangedFieldsLabel = (req) => {
   const body = req.body || {};
   const keys = Object.keys(body).filter(
@@ -78,17 +73,14 @@ const getChangedFieldsLabel = (req) => {
   return keys.map((k) => FIELD_LABELS[k] || k).join("، ");
 };
 
-// خانة "بواسطة" - اسم أو إيميل الشخص اللي عمل الحركة
 const getActor = (req, user) => {
   const u = user || req.user;
   if (u) return u.name || u.fullName || u.username || u.email || "غير معروف";
 
-  // مفيش يوزر مسجل دخول (زي حالات الـ register قبل ما الحساب يتعمل)
   const email = getEmail(req);
   return email || "غير معروف (زائر / بدون تسجيل دخول)";
 };
 
-// خانة "التاريخ" - نص عربي جاهز للعرض
 const getDateLabel = () => {
   return new Date().toLocaleString("ar-EG", {
     day: "numeric",
@@ -100,7 +92,6 @@ const getDateLabel = () => {
   });
 };
 
-// الاسم العربي للأكشن (يتحط في خانة action)
 const ACTION_LABELS = {
   register_first: "بدء التسجيل",
   register_verify: "تأكيد البريد الإلكتروني",
@@ -149,8 +140,6 @@ const ACTION_LABELS = {
   "awards_type_*": "عرض جوائز نوع",
 };
 
-// خانة "الحدث" - وصف مختصر وواضح، من غير حاجات بديهية
-// وبيقول اتعدل ايه بالظبط لو الأكشن تعديل
 const buildEvent = (actionKey, req) => {
   const email = getEmail(req);
   const title = getTitle(req);
@@ -226,15 +215,12 @@ const buildEvent = (actionKey, req) => {
     "awards_*": () => `عرض جائزة`,
     "awards_category_*": () => `عرض جوائز فئة`,
     "awards_type_*": () => `عرض جوائز نوع`,
-    // ملاحظة: "awards_*_status_PATCH" مش محتاجة entry هنا لأن
-    // updateAwardStatus في الكنترولر بيبعت event جاهز صراحةً لـ logActivity
   };
 
   const build = EVENTS[actionKey];
   return build ? build() : null;
 };
 
-// بناء الـ action key المطابق
 const getActionKey = (req) => {
   const route = actionFromRoute(req);
   const method = req.method;
@@ -303,7 +289,6 @@ const identifyUser = (req, user) => {
   };
 };
 
-// logActivity — للـ controller يستخدمه يدوي
 const logActivity = (
   req,
   { user = null, action = null, details = null, event: eventOverride } = {},
@@ -317,17 +302,16 @@ const logActivity = (
 
   persist({
     ...identifyUser(req, user),
-    actor: getActor(req, user), // 1- بواسطة
-    date: getDateLabel(), // 2- التاريخ
-    action: ACTION_LABELS[actionKey] || actionKey, // الاسم بالعربي
-    actionKey, // المفتاح الداخلي (فلترة/بحث)
-    event, // 3- الحدث المختصر
+    actor: getActor(req, user),
+    date: getDateLabel(), 
+    action: ACTION_LABELS[actionKey] || actionKey,
+    actionKey,
+    event,
     method: req.method,
     details,
   });
 };
 
-// activityLogger — middleware بيسجل كل request ناجح (2xx)
 const activityLogger = (req, res, next) => {
   res.on("finish", () => {
     if (req._skipAutoLog) return;
@@ -341,11 +325,11 @@ const activityLogger = (req, res, next) => {
 
     persist({
       ...identifyUser(req, req.user),
-      actor: getActor(req), // 1- بواسطة
-      date: getDateLabel(), // 2- التاريخ
-      action: ACTION_LABELS[actionKey] || actionKey, // الاسم بالعربي
-      actionKey, // المفتاح الداخلي (فلترة/بحث)
-      event, // 3- الحدث المختصر
+      actor: getActor(req), 
+      date: getDateLabel(),
+      action: ACTION_LABELS[actionKey] || actionKey,
+      actionKey,
+      event,
       method: req.method,
     });
   });

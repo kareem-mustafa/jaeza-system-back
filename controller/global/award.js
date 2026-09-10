@@ -39,7 +39,6 @@ const addAward = async (req, res) => {
       prizeDoc.title === SCIENTIFIC_PUBLISHING_TITLE;
 
     if (isScientificPublishing) {
-      // مفيش category ليها، والـ title بيتحدد تلقائي
       title = SCIENTIFIC_PUBLISHING_TITLE;
       category = undefined;
     } else {
@@ -181,18 +180,16 @@ const updateAwardStatus = async (req, res) => {
       });
     }
 
-    // تسجيل الانتقال جوه الجائزة نفسها
     award.statusHistory.push({
       from: currentStatus,
       to: newStatus,
       changedAt: new Date(),
-      // changedBy: req.user?._id, // لو متاح عندك
+      changedBy: req.user?._id,
     });
 
     award.status = newStatus;
     await award.save();
 
-    // تسجيل في اللوجز العامة كمان
     await logActivity(req, {
       action: "awards_*_status_PATCH",
       event: `تغيير حالة جائزة "${award.title}" من "${STATUS_LABELS[currentStatus]}" إلى "${STATUS_LABELS[newStatus]}"`,

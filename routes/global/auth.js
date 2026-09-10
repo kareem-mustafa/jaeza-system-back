@@ -44,10 +44,8 @@ const {
 } = require("../../controller/global/auth");
 
 const router = express.Router();
-// عام على كل الراوتس
 router.use(generalLimiter);
 
-// ---------- عام (من غير توكن) ----------
 router.post(
   "/register/first",
   authLimiter,
@@ -93,11 +91,9 @@ router.post(
   resetpassword,
 );
 
-// ---------- قراءة (محمي + pagination) ----------
 router.get("/users", auth, allowRoles("admin"), getAllUsers);
 router.get("/users/:id", auth, getUserById);
 
-// ---------- كتابة / أدمن فقط ----------
 router.put(
   "/users/:id",
   auth,
