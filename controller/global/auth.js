@@ -128,7 +128,7 @@ const verifyEmail = async (req, res) => {
     const user = await User.findByIdAndUpdate(
       userId,
       { isVerified: true },
-      { new: true },
+      { returnDocument: "after" },
     );
     if (!user)
       return res
@@ -217,11 +217,6 @@ const login = async (req, res) => {
 
     const user = await User.findOne({ email });
     if (!user || !user.password) {
-      logActivity(req, {
-        action: "login_failed",
-        details: { email, reason: "user_not_found" },
-        statusCode: 401,
-      });
       return res.status(401).json({
         success: false,
         message: "البريد الإلكتروني أو كلمة المرور غير صحيحة",
@@ -230,12 +225,6 @@ const login = async (req, res) => {
 
     const ok = await bcrypt.compare(password, user.password);
     if (!ok) {
-      logActivity(req, {
-        user,
-        action: "login_failed",
-        details: { email, reason: "wrong_password" },
-        statusCode: 401,
-      });
       return res.status(401).json({
         success: false,
         message: "البريد الإلكتروني أو كلمة المرور غير صحيحة",
@@ -262,7 +251,6 @@ const login = async (req, res) => {
       user,
       action: "login",
       details: { email: user.email },
-      statusCode: 200,
     });
 
     return res.json({
@@ -313,7 +301,6 @@ const logout = async (req, res) => {
       user: req.user,
       action: "logout",
       details: { email: req.user?.email },
-      statusCode: 200,
     });
     return res.status(200).json({
       success: true,
@@ -438,23 +425,20 @@ const createApplicant = async (req, res) => {
 };
 
 /* -------------------------------- createAdmin ------------------------------- */
+/* -------------------------------- createAdmin ------------------------------- */
 const createAdmin = async (req, res) => {
   try {
-    const { email, password, fullName, phoneNumber, username } = req.body;
-
-    const prefix =
-      email.split("@")[0].replace(/[^a-zA-Z0-9._-]/g, "") || "admin";
-    const usernameValue = `${prefix}_${Date.now().toString().slice(-5)}`;
+    const { email, password, fullName, username, phoneNumber, NID } = req.body;
 
     let user;
     try {
       user = await User.create({
-        username: usernameValue,
+        username,
         email,
         password,
         fullName,
-        username,
         phoneNumber,
+        NID,
         role: "admin",
         isVerified: true,
         isActive: true,
@@ -475,20 +459,50 @@ const createAdmin = async (req, res) => {
   }
 };
 
-/* ------------------------------- createJudgment ------------------------------ */
-const createJudgment = async (req, res) => {
+/* ------------------------------- createSupervisor ------------------------------ */
+const createSupervisor = async (req, res) => {
   try {
-    const { email, password, fullName, phoneNumber, NID, college, department } =
-      req.body;
-
-    const prefix =
-      email.split("@")[0].replace(/[^a-zA-Z0-9._-]/g, "") || "judge";
-    const usernameValue = `${prefix}_${Date.now().toString().slice(-5)}`;
+    const { email, password, fullName, username, phoneNumber, NID } = req.body;
 
     let user;
     try {
       user = await User.create({
-        username: usernameValue,
+        username,
+        email,
+        password,
+        fullName,
+        phoneNumber,
+        NID,
+        role: "supervisor",
+        isVerified: true,
+        isActive: true,
+      });
+    } catch (err) {
+      return res
+        .status(400)
+        .json({ success: false, message: validationMessage(err) });
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: "تم إنشاء حساب المشرف بنجاح",
+      user: sanitizeUser(user),
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+/* ------------------------------- createJudgment ------------------------------ */
+const createJudgment = async (req, res) => {
+  try {
+    const { email, password, fullName, username, phoneNumber, NID, college, department } =
+      req.body;
+
+    let user;
+    try {
+      user = await User.create({
+        username,
         email,
         password,
         fullName,
@@ -526,7 +540,7 @@ const deleteUser = async (req, res) => {
     const user = await User.findByIdAndUpdate(
       id,
       { isActive: false },
-      { new: true },
+      { returnDocument: "after" },
     );
     if (!user)
       return res
@@ -535,9 +549,8 @@ const deleteUser = async (req, res) => {
 
     logActivity(req, {
       user: req.user,
-      action: "user_deactivated",
+      action: "delete_user",
       details: { targetUserId: id },
-      statusCode: 200,
     });
 
     return res.json({ success: true, message: "تم تعطيل المستخدم بنجاح" });
@@ -751,6 +764,7 @@ module.exports = {
   createApplicant,
   createAdmin,
   createJudgment,
+  createSupervisor,
   deleteUser,
   sendForgotPasswordOTP,
   verifyResetOTP,

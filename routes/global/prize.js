@@ -51,8 +51,9 @@ router.delete(
 );
 
 // ---------- قراءة (محمي) ----------
+// لازم /title/:title ييجي قبل /:id عشان Express ميلحوش كـ id
 router.get("/", auth, getPrize);
-router.get("/:id", auth, getPrizeById);
 router.get("/title/:title", auth, getPrizeByTitle);
+router.get("/:id", auth, getPrizeById);
 
 module.exports = router;

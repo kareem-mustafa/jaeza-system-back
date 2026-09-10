@@ -85,8 +85,19 @@ const createJudgmentSchema = createApplicantSchema;
 const createAdminSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
+  username: nonEmptyString("اسم المستخدم لا يمكن أن يكون فارغًا").optional(),
   fullName: nonEmptyString("الاسم الكامل مطلوب").optional(),
   phoneNumber: phoneSchema.optional(),
+  NID: nidSchema.optional(),
+});
+
+const createSupervisorSchema = z.object({
+  email: emailSchema,
+  password: passwordSchema,
+  username: nonEmptyString("اسم المستخدم لا يمكن أن يكون فارغًا").optional(),
+  fullName: nonEmptyString("الاسم الكامل مطلوب").optional(),
+  phoneNumber: phoneSchema.optional(),
+  NID: nidSchema.optional(),
 });
 
 // كل الحقول اختيارية - partial update، ونفس التحقق من role بيفضل جوه الكونترولر
@@ -126,6 +137,7 @@ module.exports = {
   createApplicantSchema,
   createJudgmentSchema,
   createAdminSchema,
+  createSupervisorSchema,
   updateUserSchema,
   sendForgotPasswordOTPSchema,
   verifyResetOTPSchema,

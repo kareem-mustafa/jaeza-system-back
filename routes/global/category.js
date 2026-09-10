@@ -2,12 +2,7 @@ const express = require("express");
 const auth = require("../../middleware/auth");
 const { allowRoles } = require("../../middleware/roles");
 const validate = require("../../middleware/validate");
-const {
-  generalLimiter,
-  authLimiter,
-  otpLimiter,
-  writeLimiter,
-} = require("../../middleware/rateLimiter");
+const { generalLimiter, writeLimiter } = require("../../middleware/rateLimiter");
 const {
   addCategorySchema,
   updateCategorySchema,
@@ -24,6 +19,7 @@ const {
 const router = express.Router();
 router.use(generalLimiter);
 
+// ---------- كتابة / أدمن فقط ----------
 router.post(
   "/",
   auth,
@@ -44,7 +40,10 @@ router.put(
 
 router.delete("/:id", auth, allowRoles("admin"), writeLimiter, deleteCategory);
 
+// ---------- قراءة (محمي) ----------
+// لازم /type/:typeId ييجي قبل /:id عشان Express ميلحوش كـ id
 router.get("/", auth, getCategory);
-router.get("/:id", auth, getCategoryById);
 router.get("/type/:typeId", auth, getCategoryByTypeId);
+router.get("/:id", auth, getCategoryById);
+
 module.exports = router;

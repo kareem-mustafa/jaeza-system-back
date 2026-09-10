@@ -11,6 +11,7 @@ const {
   createApplicantSchema,
   createJudgmentSchema,
   createAdminSchema,
+  createSupervisorSchema,
   updateUserSchema,
   sendForgotPasswordOTPSchema,
   verifyResetOTPSchema,
@@ -36,6 +37,7 @@ const {
   createApplicant,
   createAdmin,
   createJudgment,
+  createSupervisor,
   deleteUser,
   getAllUsers,
   getUserById,
@@ -110,6 +112,14 @@ router.post(
   writeLimiter,
   validate(createApplicantSchema),
   createApplicant,
+);
+router.post(
+  "/admin/supervisors",
+  auth,
+  allowRoles("admin"),
+  writeLimiter,
+  validate(createSupervisorSchema),
+  createSupervisor,
 );
 router.post(
   "/admin/admins",

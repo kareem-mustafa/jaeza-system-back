@@ -17,6 +17,7 @@ const egyptTimestamps = (schema) => {
 
   schema.pre("findOneAndUpdate", function () {
     this.set({ updatedAt: egyptTime() });
+    
   });
 };
 
