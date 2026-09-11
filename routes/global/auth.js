@@ -41,6 +41,7 @@ const {
   deleteUser,
   getAllUsers,
   getUserById,
+  stats,
 } = require("../../controller/global/auth");
 
 const router = express.Router();
@@ -92,6 +93,7 @@ router.post(
 );
 
 router.get("/users", auth, allowRoles("admin"), getAllUsers);
+router.get("/stats", auth, allowRoles("admin"), stats);
 router.get("/users/:id", auth, getUserById);
 
 router.put(

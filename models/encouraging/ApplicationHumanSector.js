@@ -1,6 +1,5 @@
 //التقديم للجائزة التجيعية فى القطاع الانسانى
 const { Schema, model, Types } = require("mongoose");
-const applicantInfoSchema = require("../../subschemas/applicantInfo");
 const researchEntrySchema = require("../../subschemas/researchEntry");
 const scientificActivitySchema = require("../../subschemas/scientificActivity");
 
@@ -10,7 +9,6 @@ const applicationHumanSectorSchema = new Schema(
     judgmentIds: [{ type: Types.ObjectId, ref: "User" }],
     judgmentsBy: [{ type: Types.ObjectId, ref: "User" }],
     awardId: { type: Types.ObjectId, ref: "Award" },
-    applicantInfo: applicantInfoSchema,
     status: {
       type: String,
       enum: [

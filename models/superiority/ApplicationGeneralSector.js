@@ -1,6 +1,5 @@
 //التقديم على جائزة التفوق فى قطاعات العلوم العامة
 const { Schema, model, Types } = require("mongoose");
-const applicantInfoSchema = require("../../subschemas/applicantInfo");
 const internationalPublishingSchema = require("../../subschemas/internationalPublishing");
 const journalEntrySchema = require("../../subschemas/journalEntry");
 const scientificActivitySchema = require("../../subschemas/scientificActivity");
@@ -11,7 +10,6 @@ const applicationGeneralSectorSchema = new Schema(
     judgmentIds: [{ type: Types.ObjectId, ref: "User" }],
     awardId: { type: Types.ObjectId, ref: "Award" },
     judgmentsBy: [{ type: Types.ObjectId, ref: "User" }],
-    applicantInfo: applicantInfoSchema,
     status: {
       type: String,
       enum: [

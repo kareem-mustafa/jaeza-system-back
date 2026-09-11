@@ -324,6 +324,29 @@ const getAwardByTypeId = async (req, res) => {
   }
 };
 
+/* ------------------------------ stats ------------------------------ */
+const stats = async (req, res) => {
+  try {
+    const [awardsCount, categoriesCount, prizesCount] = await Promise.all([
+      Award.countDocuments(),
+      Category.countDocuments(),
+      Prize.countDocuments(),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        awards: awardsCount,
+        categories: categoriesCount,
+        prizes: prizesCount,
+        total: awardsCount + categoriesCount + prizesCount,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 module.exports = {
   addAward,
   updateAward,
@@ -333,4 +356,5 @@ module.exports = {
   getAwardById,
   getAwardByCategoryId,
   getAwardByTypeId,
+  stats,
 };

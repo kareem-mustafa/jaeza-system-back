@@ -753,6 +753,38 @@ const resetpassword = async (req, res) => {
   }
 };
 
+/* ------------------------------ stats ------------------------------ */
+const stats = async (req, res) => {
+  try {
+    const usersCount = await User.countDocuments();
+    const applicantsCount = await User.countDocuments({ role: "applicant" });
+    const judgesCount = await User.countDocuments({ role: "judge" });
+    const adminsCount = await User.countDocuments({ role: "admin" });
+    const supervisorsCount = await User.countDocuments({ role: "supervisor" });
+    const activeUsersCount = await User.countDocuments({ isActive: true });
+    const inactiveUsersCount = await User.countDocuments({ isActive: false });
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        totalUsers: usersCount,
+        usersByRole: {
+          applicants: applicantsCount,
+          judges: judgesCount,
+          admins: adminsCount,
+          supervisors: supervisorsCount,
+        },
+        usersByStatus: {
+          active: activeUsersCount,
+          inactive: inactiveUsersCount,
+        },
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 module.exports = {
   FirstRegister,
   SecondRegister,
@@ -771,4 +803,5 @@ module.exports = {
   resetpassword,
   getAllUsers,
   getUserById,
+  stats,
 };

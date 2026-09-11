@@ -1,7 +1,6 @@
 //التقديم للجائزة التقديرية فى العلوم العام
 
 const { Schema, model, Types } = require("mongoose");
-const applicantInfoSchema = require("../../subschemas/applicantInfo");
 const internationalPublishingSchema = require("../../subschemas/internationalPublishing");
 const scientificActivitySchema = require("../../subschemas/scientificActivity");
 const administrativePositionSchema = require("../../subschemas/administrativePosition");
@@ -13,7 +12,6 @@ const applicationGeneralSectorSchema = new Schema(
     judgmentIds: [{ type: Types.ObjectId, ref: "User" }],
     awardId: { type: Types.ObjectId, ref: "Award" },
     judgmentsBy: [{ type: Types.ObjectId, ref: "User" }],
-    applicantInfo: applicantInfoSchema,
     status: {
       type: String,
       enum: [

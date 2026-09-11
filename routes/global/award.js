@@ -17,6 +17,7 @@ const {
   getAwardById,
   getAwardByCategoryId,
   getAwardByTypeId,
+  stats,
 } = require("../../controller/global/award");
 
 const router = express.Router();
@@ -52,6 +53,7 @@ router.patch(
 router.delete("/:id", auth, allowRoles("admin"), writeLimiter, deleteAward);
 
 router.get("/", auth, getAward);
+router.get("/stats", auth, allowRoles("admin"), stats);
 router.get("/category/:categoryId", auth, getAwardByCategoryId);
 router.get("/type/:typeId", auth, getAwardByTypeId);
 router.get("/:id", auth, getAwardById);
