@@ -107,6 +107,8 @@ const updateUserSchema = z.object({
   role: z.enum(["applicant", "judge", "admin", "supervisor"], {
     errorMap: () => ({ message: "الدور غير صالح" }),
   }).optional(),
+  isActive: z.boolean().optional(),
+  isVerified: z.boolean().optional(),
 });
 
 const sendForgotPasswordOTPSchema = z.object({
