@@ -333,6 +333,8 @@ const updateUser = async (req, res) => {
       college,
       department,
       role,
+      isActive,
+      isVerified,
     } = req.body;
 
     if (role) {
@@ -352,6 +354,8 @@ const updateUser = async (req, res) => {
     if (college) user.college = college;
     if (department) user.department = department;
     if (password) user.password = password;
+    if (isActive !== undefined) user.isActive = isActive;
+    if (isVerified !== undefined) user.isVerified = isVerified;
 
     try {
       await user.save();

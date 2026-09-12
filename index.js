@@ -2,6 +2,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const http = require("http");
 const cors = require("cors");
+const path = require("path");
 require("dotenv").config();
 const { activityLogger } = require("./middleware/activityLogger");
 
@@ -13,15 +14,16 @@ app.use(express.urlencoded({ extended: true }));
 app.use(
   cors({
     origin: "*",
-    methods: ["GET", "POST", "PUT", "DELETE"],
+    methods: ["GET", "POST", "PUT", "DELETE", "PATCH"],
   }),
 );
+app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 app.use(activityLogger);
 app.use("/api/", require("./routes/global/auth"));
 app.use("/api/prizes", require("./routes/global/prize"));
 app.use("/api/categories", require("./routes/global/category"));
 app.use("/api/awards", require("./routes/global/award"));
-
+app.use("/api/scientific-publishing/applications", require("./routes/scientificPublishing/application"));
 mongoose
   .connect(process.env.MONGO_URL)
   .then(() => {

@@ -31,7 +31,7 @@ const uploadedFilesSchema = new Schema(
 
 const financialDetailsSchema = new Schema(
   {
-    isPaidByApplicant: { type: Boolean, default: true },
+    isPaidByApplicant: { type: Boolean, default: false },
     payment: paymentSchema,
     uploadedFiles: uploadedFilesSchema,
   },

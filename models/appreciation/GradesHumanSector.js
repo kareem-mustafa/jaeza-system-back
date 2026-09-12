@@ -10,10 +10,12 @@ const evaluationSchema = new Schema(
       scientificBodyMembership: { type: Number, min: 0, max: 5 },
       conferenceParticipation: { type: Number, min: 0, max: 5 },
       thesisSupervision: { type: Number, min: 0, max: 10 },
+      // FIX: form gives item 5 (published works + review + funded research +
+      // translation) 10 points, not 20. Section total = 5+5+5+10+10 = 35.
       publishedWorks_reviewActivities_fundedResearch_bookTranslation: {
         type: Number,
         min: 0,
-        max: 20,
+        max: 10,
       },
     },
     communityActivities: {
@@ -25,6 +27,7 @@ const evaluationSchema = new Schema(
   },
   { _id: false },
 );
+// 40 (أ) + 5+5+5+10+10=35 (ب) + 20+5=25 (ج) = 100 ✅
 
 const gradesSchema = new Schema(
   {
@@ -123,6 +126,10 @@ gradesSchema.pre("validate", async function () {
     "scientificActivity.thesisSupervision",
     n("thesisSupervision.isSupervised") / 2,
   );
+  // FIX: added promotion-committee review (form: "درجة للتحكيم للجان
+  // الترقيات") — ASSUMED field name `isPromotionCommittee` and weight 1,
+  // consistent with the same missing item flagged in the general-sector
+  // appreciation file. Confirm the real field name on the Application model.
   const combined =
     (a.publishedWorks || []).reduce(
       (s, x) =>
@@ -132,7 +139,8 @@ gradesSchema.pre("validate", async function () {
     ) +
     (n("reviewActivities.isInternational") +
       0.5 * n("reviewActivities.isThesis") +
-      0.5 * n("reviewActivities.isBook")) +
+      0.5 * n("reviewActivities.isBook") +
+      1 * n("reviewActivities.isPromotionCommittee")) +
     2 * n("fundedResearch.isMain") +
     n("fundedResearch.isParticipant") +
     0.5 * n("fundedResearch.isUni") +
@@ -152,7 +160,9 @@ gradesSchema.pre("validate", async function () {
     "الاشتراك في جمعيات خيرية ومنظمات المجتمع المدني": 2,
     "مشاركة في أعمال إنشائية": 2,
     "مدير وحدة الجودة بالكلية": 3,
-    "رئيس معيار": 2,
+    // FIX: form groups "رئيس معيار" with "مدير وحدة الجودة بالكلية" at the
+    // same 3-point weight (was 2).
+    "رئيس معيار": 3,
     "عضو بأحد المعايير": 1,
     "الأنشطة الجامعية": 2,
     "عضوية لجان ترقيات": 2,
@@ -211,7 +221,8 @@ gradesSchema.pre("validate", async function () {
   this.scoreDetails.push(
     {
       key: "councilApprovedResearchScore",
-      formula: "1-3=4, 4-7=2, international=2.5, Scopus=3, WOS=4",
+      // FIX: comment typo — was "1-3=4", the tiers object correctly uses 1.
+      formula: "1-3=1, 4-7=2, international=2.5, Scopus=3, WOS=4",
       score: e.councilApprovedResearchScore,
       limit: 40,
     },
@@ -236,16 +247,17 @@ gradesSchema.pre("validate", async function () {
     },
     {
       key: "scientificActivity.publishedWorks_reviewActivities_fundedResearch_bookTranslation",
-      formula: "books/review/projects/translation according to form",
+      formula:
+        "published works + review (incl. promotion committee) + funded research + translation, capped at 10",
       score:
         e.scientificActivity
           .publishedWorks_reviewActivities_fundedResearch_bookTranslation,
-      limit: 20,
+      limit: 10,
     },
     {
       key: "communityActivities.communityActivitiesSub",
       formula:
-        "weighted per type: national projects/quality-dir=3, most activities=2, standards-member=1",
+        "weighted per type: national projects/quality-dir/quality-standard-head=3, most activities=2, standards-member=1",
       score: e.communityActivities.communityActivitiesSub,
       limit: 20,
     },

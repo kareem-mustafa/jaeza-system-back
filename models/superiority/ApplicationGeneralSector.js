@@ -1,4 +1,3 @@
-//التقديم على جائزة التفوق فى قطاعات العلوم العامة
 const { Schema, model, Types } = require("mongoose");
 const internationalPublishingSchema = require("../../subschemas/internationalPublishing");
 const journalEntrySchema = require("../../subschemas/journalEntry");
@@ -22,7 +21,7 @@ const applicationGeneralSectorSchema = new Schema(
       ],
       default: "pending",
     },
-    referenceCode: { type: String, unique: true, sparse: true },
+    referenceCode: { type: String, unique: true },
     finalAvgScore: { type: Number, min: 0, max: 100 },
     internationalPublishing: internationalPublishingSchema,
     internationalResearchEvaluation: {

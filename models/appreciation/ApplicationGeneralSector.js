@@ -1,5 +1,3 @@
-//التقديم للجائزة التقديرية فى العلوم العام
-
 const { Schema, model, Types } = require("mongoose");
 const internationalPublishingSchema = require("../../subschemas/internationalPublishing");
 const scientificActivitySchema = require("../../subschemas/scientificActivity");
@@ -24,7 +22,7 @@ const applicationGeneralSectorSchema = new Schema(
       ],
       default: "draft",
     },
-    referenceCode: { type: String, unique: true, sparse: true },
+    referenceCode: { type: String, unique: true },
     finalAvgScore: { type: Number, min: 0, max: 100 },
     internationalPublishing: internationalPublishingSchema,
     scientificActivity: scientificActivitySchema,

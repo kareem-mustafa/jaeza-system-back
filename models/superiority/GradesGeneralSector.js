@@ -82,7 +82,7 @@ gradesSchema.pre("validate", async function () {
     },
   );
   const journals = app.internationalResearchEvaluation?.journals || [],
-    QUARTILE_POINTS = { q1: 6, q2: 5, q3: 4, q4: 3, other: 1 };
+    QUARTILE_POINTS = { q1: 4, q2: 3, q3: 2, q4: 1, other: 0 };
   set(
     "internationalResearchEvaluationScore.researchRoleScore",
     journals.reduce(
@@ -107,7 +107,7 @@ gradesSchema.pre("validate", async function () {
         );
       return s + (options.length ? Math.max(...options) : 0);
     }, 0),
-    { formula: "best of WOS/Scopus: q1=6, q2=5, q3=4, q4=3, other=1" },
+    { formula: "best of WOS/Scopus: q1=4, q2=3, q3=2, q4=1, other=0" },
   );
   const patent =
     2 *
@@ -131,12 +131,10 @@ gradesSchema.pre("validate", async function () {
     "scientificActivity.conferenceParticipation",
     n("conferenceParticipation.isInternationalConference") +
       0.5 * n("conferenceParticipation.isLocalConference") +
-      0.5 * n("conferenceParticipation.isParticipatingConference") +
-      2 * n("conferenceParticipation.isInternationalArtsExhibition") +
-      n("conferenceParticipation.isLocalArtsExhibition"),
+      0.5 * n("conferenceParticipation.isParticipatingConference"),
     {
       formula:
-        "intl conf=1, local conf/participating=0.5, intl exhibition=2, local exhibition=1",
+        "intl conference=1, local conference/participating=0.5, session chair/organizer=0.5",
     },
   );
   set(

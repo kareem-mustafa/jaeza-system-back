@@ -1,8 +1,8 @@
-//التقييم المقترج لجائزة التشجيعية فى قطاعات العلوم العامة
+//التقييم المقترح لجائزة التشجيعية فى قطاعات العلوم العامة
 const { Schema, model, Types } = require("mongoose");
 
 const evaluationSchema = new Schema(
- {
+  {
     scipScore: {
       total: { type: Number, min: 0, max: 35 },
       citationsScore: { type: Number, min: 0, max: 15 },
@@ -62,7 +62,7 @@ gradesSchema.pre("validate", async function () {
       );
   e.scipScore.hindexScore = cap(
     "scipScore.hindexScore",
-    app.internationalPublishing?.hIndex,
+    (app.internationalPublishing?.hIndex || 0) * 1.5,
   );
   e.scipScore.citationsScore = cap(
     "scipScore.citationsScore",
@@ -168,7 +168,7 @@ gradesSchema.pre("validate", async function () {
   this.scoreDetails = [
     {
       key: "scipScore.hindexScore",
-      pointsPerItem: 1,
+      formula: "1.5 per H-index point",
       score: e.scipScore.hindexScore,
       limit: evaluationSchema.path("scipScore.hindexScore").options.max,
     },

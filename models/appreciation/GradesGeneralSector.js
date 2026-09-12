@@ -57,9 +57,11 @@ gradesSchema.pre("validate", async function () {
         evaluationSchema.path(k)?.options.max || 0,
         Math.max(0, Math.round(v * 100) / 100),
       );
+  // FIX: added `|| 0` fallback — hIndex undefined was producing NaN and
+  // corrupting scipScore.total / finalScore downstream.
   e.scipScore.hindexScore = cap(
     "scipScore.hindexScore",
-    app.internationalPublishing?.hIndex,
+    app.internationalPublishing?.hIndex || 0,
   );
   e.scipScore.citationsScore = cap(
     "scipScore.citationsScore",
@@ -119,13 +121,14 @@ gradesSchema.pre("validate", async function () {
       n("scientificBodyMembership.isSpecial") +
       0.5 * n("scientificBodyMembership.isLocal"),
   );
+  // FIX: removed isInternationalArtsExhibition / isLocalArtsExhibition — this
+  // sector's form (item 3) only covers international conference, local
+  // conference, and session chairing/organizing. No arts-exhibition item here.
   e.scientificActivity.conferenceParticipation = cap(
     "scientificActivity.conferenceParticipation",
     n("conferenceParticipation.isInternationalConference") +
       0.5 * n("conferenceParticipation.isLocalConference") +
-      0.5 * n("conferenceParticipation.isParticipatingConference") +
-      2 * n("conferenceParticipation.isInternationalArtsExhibition") +
-      n("conferenceParticipation.isLocalArtsExhibition"),
+      0.5 * n("conferenceParticipation.isParticipatingConference"),
   );
   e.scientificActivity.thesisSupervision = cap(
     "scientificActivity.thesisSupervision",
@@ -140,12 +143,19 @@ gradesSchema.pre("validate", async function () {
       0,
     ),
   );
+  // FIX: item 6's title explicitly includes "التحكيم للجان العلمية
+  // (الترقيات)" (promotion-committee reviewing) alongside journals/theses/
+  // books, at the same 0.5 weight. Added `isPromotionCommittee` — ASSUMED
+  // field name (following the isInternational/isThesis/isBook pattern);
+  // confirm the actual field name on the Application model and rename if
+  // different.
   e.scientificActivity.reviewActivities = cap(
     "scientificActivity.reviewActivities",
     0.5 *
       (n("reviewActivities.isInternational") +
         n("reviewActivities.isThesis") +
-        n("reviewActivities.isBook")),
+        n("reviewActivities.isBook") +
+        n("reviewActivities.isPromotionCommittee")),
   );
   e.scientificActivity.fundedResearch = cap(
     "scientificActivity.fundedResearch",
@@ -212,8 +222,7 @@ gradesSchema.pre("validate", async function () {
     },
     {
       key: "scientificActivity.conferenceParticipation",
-      formula:
-        "intl conf=1, local conf/participating=0.5, intl exhibition=2, local exhibition=1",
+      formula: "intl conf=1, local conf/participating=0.5",
       score: e.scientificActivity.conferenceParticipation,
       limit: 5,
     },
@@ -231,7 +240,8 @@ gradesSchema.pre("validate", async function () {
     },
     {
       key: "scientificActivity.reviewActivities",
-      formula: "0.5 per activity",
+      formula:
+        "0.5 per activity (journal, thesis, book, or promotion-committee review)",
       score: e.scientificActivity.reviewActivities,
       limit: 5,
     },

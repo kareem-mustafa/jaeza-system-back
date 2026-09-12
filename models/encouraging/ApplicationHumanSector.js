@@ -1,4 +1,3 @@
-//التقديم للجائزة التجيعية فى القطاع الانسانى
 const { Schema, model, Types } = require("mongoose");
 const researchEntrySchema = require("../../subschemas/researchEntry");
 const scientificActivitySchema = require("../../subschemas/scientificActivity");
@@ -21,7 +20,7 @@ const applicationHumanSectorSchema = new Schema(
       ],
       default: "draft",
     },
-    referenceCode: { type: String, unique: true, sparse: true },
+    referenceCode: { type: String, unique: true },
     finalAvgScore: { type: Number, min: 0, max: 100 },
     internationalPublishing: { type: Schema.Types.Mixed },
     councilApprovedResearch: [researchEntrySchema],

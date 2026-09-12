@@ -12,8 +12,8 @@ const evaluationSchema = new Schema(
     scientificActivity: {
       total: { type: Number, min: 0, max: 40 },
       awardsGrantsPatents: { type: Number, min: 0, max: 5 },
-      scientificBodyMembership: { type: Number, min: 0, max: 10 },
-      conferenceParticipation: { type: Number, min: 0, max: 5 },
+      scientificBodyMembership: { type: Number, min: 0, max: 5 },
+      conferenceParticipation: { type: Number, min: 0, max: 10 },
       publishedWorks_reviewActivities_thesisSupervision: {
         type: Number,
         min: 0,
@@ -134,7 +134,7 @@ gradesSchema.pre("validate", async function () {
   );
   e.scientificActivity.scientificBodyMembership = c(
     "scientificActivity.scientificBodyMembership",
-    2 * n("scientificBodyMembership.isInternational") +
+    1 * n("scientificBodyMembership.isInternational") +
       n("scientificBodyMembership.isSpecial") +
       0.5 * n("scientificBodyMembership.isLocal"),
   );
@@ -203,16 +203,16 @@ gradesSchema.pre("validate", async function () {
     },
     {
       key: "scientificActivity.scientificBodyMembership",
-      formula: "international=2, special=1, local=0.5",
+      formula: "international=1, special=1, local=0.5",
       score: e.scientificActivity.scientificBodyMembership,
-      limit: 10,
+      limit: 5,
     },
     {
       key: "scientificActivity.conferenceParticipation",
       formula:
         "intl conf=1, local conf/participating=0.5, intl exhibition=2, local exhibition=1",
       score: e.scientificActivity.conferenceParticipation,
-      limit: 5,
+      limit: 10,
     },
     {
       key: "scientificActivity.publishedWorks_reviewActivities_thesisSupervision",

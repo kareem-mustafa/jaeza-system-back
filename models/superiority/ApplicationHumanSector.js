@@ -1,4 +1,3 @@
-//التقديم على جائزة التفوق فى قطاعات العلوم الانسانية
 const { Schema, model, Types } = require("mongoose");
 const internationalPublishingSchema = require("../../subschemas/internationalPublishing");
 const researchEntrySchema = require("../../subschemas/researchEntry");
@@ -22,7 +21,7 @@ const applicationHumanSectorSchema = new Schema(
       ],
       default: "draft",
     },
-    referenceCode: { type: String, unique: true, sparse: true },
+    referenceCode: { type: String, unique: true },
     finalAvgScore: { type: Number, min: 0, max: 100 },
     internationalPublishing: internationalPublishingSchema,
     councilApprovedResearch: [researchEntrySchema],

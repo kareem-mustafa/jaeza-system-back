@@ -138,6 +138,18 @@ const ACTION_LABELS = {
   "awards_*": "عرض جائزة",
   "awards_category_*": "عرض جوائز فئة",
   "awards_type_*": "عرض جوائز نوع",
+
+  // ---- Scientific Publishing ----
+  "scientific-publishing_applications_POST": "إنشاء طلب نشر علمى",
+  "scientific-publishing_applications_*_PUT": "تعديل طلب نشر علمى",
+  "scientific-publishing_applications_*_DELETE": "حذف طلب نشر علمى",
+  "scientific-publishing_applications_*": "عرض طلب نشر علمى",
+  "scientific-publishing_applications_*_judges_PATCH": "تعيين محكمين على طلب نشر علمى",
+  "scientific-publishing_applications_*_journals_*_PATCH": "تحديث حالة بحث فى طلب نشر علمى",
+  "scientific-publishing_applications_*_status_PATCH": "تحديث حالة طلب نشر علمى",
+  "scientific-publishing_applications_*_financial_PATCH": "تحديث بيانات مالية لطلب نشر علمى",
+  "scientific-publishing_applications_*_documents_POST": "رفع ملفات على طلب نشر علمى",
+  "scientific-publishing_applications_*_documents_*_DELETE": "حذف ملف من طلب نشر علمى",
 };
 
 const buildEvent = (actionKey, req) => {
@@ -215,6 +227,28 @@ const buildEvent = (actionKey, req) => {
     "awards_*": () => `عرض جائزة`,
     "awards_category_*": () => `عرض جوائز فئة`,
     "awards_type_*": () => `عرض جوائز نوع`,
+
+    // ---- Scientific Publishing ----
+    "scientific-publishing_applications_POST": () =>
+      `إنشاء طلب نشر علمى جديد`,
+    "scientific-publishing_applications_*_PUT": () =>
+      `تعديل طلب نشر علمى`,
+    "scientific-publishing_applications_*_DELETE": () =>
+      `حذف طلب نشر علمى`,
+    "scientific-publishing_applications_*": () =>
+      `عرض طلب نشر علمى`,
+    "scientific-publishing_applications_*_judges_PATCH": () =>
+      `تعيين محكمين على طلب نشر علمى`,
+    "scientific-publishing_applications_*_journals_*_PATCH": () =>
+      `تحديث حالة بحث فى طلب نشر علمى`,
+    "scientific-publishing_applications_*_status_PATCH": () =>
+      `تحديث حالة طلب نشر علمى`,
+    "scientific-publishing_applications_*_financial_PATCH": () =>
+      `تحديث بيانات مالية لطلب نشر علمى`,
+    "scientific-publishing_applications_*_documents_POST": () =>
+      `رفع ملفات على طلب نشر علمى`,
+    "scientific-publishing_applications_*_documents_*_DELETE": () =>
+      `حذف ملف من طلب نشر علمى`,
   };
 
   const build = EVENTS[actionKey];
