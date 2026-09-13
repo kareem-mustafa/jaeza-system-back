@@ -10,6 +10,10 @@ scientificPublishingJournalEntrySchema.add({
     enum: ["pending", "approved", "rejected"],
     default: "pending",
   },
+  rejectionReason: {
+    type: String,
+    default: null,
+  },
   financialDetails: financialDetailsSchema,
   attachments: {
     type: Map,

@@ -29,10 +29,6 @@ const {
   updateJournalEntryStatus,
   updateApplicationStatus,
 } = require("../../controller/scientificPublishing/application");
-const {
-  viewAttachment,
-  downloadAttachment,
-} = require("../../controller/global/viewAttachment");
 
 const router = express.Router();
 router.use(generalLimiter);
@@ -137,9 +133,5 @@ router.patch(
   validate(updateApplicationStatusSchema),
   updateApplicationStatus,
 );
-
-/* -------------------------------- عرض/تحميل مرفق -------------------------------- */
-router.get("/:id/attachments/:attachmentId/view", auth, viewAttachment);
-router.get("/:id/attachments/:attachmentId/download", auth, downloadAttachment);
 
 module.exports = router;

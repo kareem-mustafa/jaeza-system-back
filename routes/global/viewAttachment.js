@@ -4,7 +4,7 @@ const { viewAttachment, downloadAttachment } = require("../../controller/global/
 
 const router = express.Router();
 
-router.get("/:id/view", auth, viewAttachment);
-router.get("/:id/download", auth, downloadAttachment);
+router.get("/view", auth, viewAttachment);
+router.get("/download", auth, downloadAttachment);
 
 module.exports = router;

@@ -9,8 +9,12 @@ const applicationSchema = new Schema(
     referenceCode: { type: String, unique: true, sparse: true },
     status: {
       type: String,
-      enum: ["draft", "pending", "under_review", "evaluated"],
+      enum: ["draft", "pending", "under_review", "evaluated", "rejected", "accepted"],
       default: "draft",
+    },
+    statusReason: {
+      type: String,
+      default: null,
     },
     internationalResearchEvaluation: {
       type: [journalEntrySchema],

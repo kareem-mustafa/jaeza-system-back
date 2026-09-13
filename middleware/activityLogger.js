@@ -152,16 +152,16 @@ const ACTION_LABELS = {
   "awards_type_*": "عرض جوائز نوع",
 
   // ---- Scientific Publishing ----
-  "scientific-publishing_applications_POST": "إنشاء طلب نشر علمى",
-  "scientific-publishing_applications_*_PUT": "تعديل طلب نشر علمى",
-  "scientific-publishing_applications_*_DELETE": "حذف طلب نشر علمى",
-  "scientific-publishing_applications_*": "عرض طلب نشر علمى",
-  "scientific-publishing_applications_my": "عرض طلباتى للنشر العلمى",
-  "scientific-publishing_applications_all": "عرض جميع طلبات النشر العلمى",
-  "scientific-publishing_applications_user_*": "عرض طلبات نشر علمى لمستخدم",
-  "scientific-publishing_applications_*_judges_PATCH": "تعيين محكمين على طلب نشر علمى",
-  "scientific-publishing_applications_*_journals_*_PATCH": "تحديث حالة بحث فى طلب نشر علمى",
-  "scientific-publishing_applications_*_status_PATCH": "تحديث حالة طلب نشر علمى",
+  "scientific-publishing_applications_POST": "إنشاء طلب تقديم على جائزة النشر العلمى",
+  "scientific-publishing_applications_*_PUT": "تعديل طلب تقديم على جائزة النشر العلمى",
+  "scientific-publishing_applications_*_DELETE": "حذف طلب تقديم على جائزة النشر العلمى",
+  "scientific-publishing_applications_*": "عرض طلب تقديم على جائزة النشر العلمى",
+  "scientific-publishing_applications_my": "عرض طلباتى للتقديم على جائزة النشر العلمى",
+  "scientific-publishing_applications_all": "عرض جميع طلبات التقديم على جائزة النشر العلمى",
+  "scientific-publishing_applications_user_*": "عرض طلبات تقديم على جائزة النشر العلمى لمستخدم",
+  "scientific-publishing_applications_*_judges_PATCH": "تعيين محكمين على طلب تقديم على جائزة النشر العلمى",
+  "scientific-publishing_applications_*_journals_*_PATCH": "تحديث حالة بحث فى طلب تقديم على جائزة النشر العلمى",
+  "scientific-publishing_applications_*_status_PATCH": "تحديث حالة طلب تقديم على جائزة النشر العلمى",
 };
 
 const buildEvent = (actionKey, req) => {
@@ -242,25 +242,25 @@ const buildEvent = (actionKey, req) => {
 
     // ---- Scientific Publishing ----
     "scientific-publishing_applications_POST": () =>
-      `إنشاء طلب نشر علمى جديد`,
+      `إنشاء طلب تقديم على جائزة النشر العلمى جديد`,
     "scientific-publishing_applications_*_PUT": () =>
-      fields ? `تعديل طلب نشر علمى: ${fields}` : `تعديل طلب نشر علمى`,
+      fields ? `تعديل طلب تقديم على جائزة النشر العلمى: ${fields}` : `تعديل طلب تقديم على جائزة النشر العلمى`,
     "scientific-publishing_applications_*_DELETE": () =>
-      `حذف طلب نشر علمى`,
+      `حذف طلب تقديم على جائزة النشر العلمى`,
     "scientific-publishing_applications_*": () =>
-      `عرض طلب نشر علمى`,
+      `عرض طلب تقديم على جائزة النشر العلمى`,
     "scientific-publishing_applications_my": () =>
-      `عرض قائمة طلباتى للنشر العلمى`,
+      `عرض قائمة طلباتى للتقديم على جائزة النشر العلمى`,
     "scientific-publishing_applications_all": () =>
-      `عرض جميع طلبات النشر العلمى`,
+      `عرض جميع طلبات التقديم على جائزة النشر العلمى`,
     "scientific-publishing_applications_user_*": () =>
-      `عرض طلبات نشر علمى لمستخدم معيّن`,
+      `عرض طلبات تقديم على جائزة النشر العلمى لمستخدم معيّن`,
     "scientific-publishing_applications_*_judges_PATCH": () =>
-      `تعيين محكمين على طلب نشر علمى`,
+      `تعيين محكمين على طلب تقديم على جائزة النشر العلمى`,
     "scientific-publishing_applications_*_journals_*_PATCH": () =>
-      `تحديث حالة بحث فى طلب نشر علمى`,
+      `تحديث حالة بحث فى طلب تقديم على جائزة النشر العلمى`,
     "scientific-publishing_applications_*_status_PATCH": () =>
-      `تحديث حالة طلب نشر علمى`,
+      `تحديث حالة طلب تقديم على جائزة النشر العلمى`,
   };
 
   const build = EVENTS[actionKey];

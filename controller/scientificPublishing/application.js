@@ -421,6 +421,9 @@ const updateJournalEntryStatus = async (req, res, next) => {
     }
 
     entry.status = req.body.status;
+    if (req.body.status === "rejected") {
+      entry.rejectionReason = req.body.reason || null;
+    }
     await application.save();
     return res.json({ success: true, data: application });
   } catch (err) {
@@ -447,6 +450,11 @@ const updateApplicationStatus = async (req, res, next) => {
     }
 
     const newStatus = req.body.status;
+
+    if (newStatus === "pending" && application.status === "under_review") {
+      application.statusReason = req.body.reason || null;
+    }
+
     if (newStatus === "pending" && !application.referenceCode) {
       application.referenceCode = await getNextReferenceCode();
     }

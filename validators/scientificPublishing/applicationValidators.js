@@ -115,10 +115,12 @@ const assignJudgersSchema = z.object({
 
 const updateJournalEntryStatusSchema = z.object({
   status: z.enum(["pending", "approved", "rejected"], { errorMap: () => ({ message: "حالة البحث غير صالحة (يجب أن تكون: pending، approved، rejected)" }) }),
+  reason: z.string({ invalid_type_error: "السبب يجب أن يكون نصاً" }).optional(),
 });
 
 const updateApplicationStatusSchema = z.object({
-  status: z.enum(["draft", "pending", "under_review", "evaluated"], { errorMap: () => ({ message: "حالة الطلب غير صالحة (يجب أن تكون: draft، pending، under_review، evaluated، rejected، accepted)" }) }),
+  status: z.enum(["draft", "pending", "under_review", "evaluated", "rejected", "accepted"], { errorMap: () => ({ message: "حالة الطلب غير صالحة (يجب أن تكون: draft، pending، under_review، evaluated، rejected، accepted)" }) }),
+  reason: z.string({ invalid_type_error: "السبب يجب أن يكون نصاً" }).optional(),
 });
 
 module.exports = {
