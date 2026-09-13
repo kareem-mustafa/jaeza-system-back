@@ -1,9 +1,8 @@
-// التفاصيل المالية للتقديم على جائزة النشر العلمى
 const { Schema } = require('mongoose');
 
 const paymentSchema = new Schema(
   {
-    valueNumber: { type: Number },
+    valueNumber: { type: Number, min: [0, 'قيمة الدفع لا يمكن أن تكون سالبة'] },
     valueWords: { type: String },
     currency: {
       type: String,
@@ -14,17 +13,8 @@ const paymentSchema = new Schema(
     receiptNumber: { type: String },
     method: {
       type: String,
-      enum: ['cash', 'transfer', 'visa', 'نقدي', 'تحويل من حساب', 'فيزا'],
+      enum: ['نقدي', 'تحويل من حساب', 'فيزا'],
     },
-  },
-  { _id: false }
-);
-
-const uploadedFilesSchema = new Schema(
-  {
-    invoiceFile: { type: String },
-    confirmationFile: { type: String },
-    declarationFile: { type: String },
   },
   { _id: false }
 );
@@ -33,9 +23,17 @@ const financialDetailsSchema = new Schema(
   {
     isPaidByApplicant: { type: Boolean, default: false },
     payment: paymentSchema,
-    uploadedFiles: uploadedFilesSchema,
   },
   { _id: false }
 );
+
+financialDetailsSchema.pre('validate', function () {
+  if (this.isPaidByApplicant) {
+    const p = this.payment;
+    if (!p || p.valueNumber === undefined || p.valueNumber === null || !p.currency || !p.method || !p.date) {
+      this.invalidate('payment', 'يجب إدخال بيانات الدفع كاملة (القيمة والعملة وطريقة الدفع والتاريخ) عند تحديد أن المتقدم دفع الرسوم');
+    }
+  }
+});
 
 module.exports = financialDetailsSchema;

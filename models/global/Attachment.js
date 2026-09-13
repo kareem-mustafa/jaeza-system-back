@@ -11,29 +11,34 @@ const ALLOWED_CATEGORIES = [
 
 const attachmentSchema = new mongoose.Schema(
   {
-    originalName: { type: String, required: true },
-    storedName: { type: String, required: true },
-    path: { type: String, required: true },
     url: { type: String, required: true },
+    fileName: { type: String, required: true },
     mimeType: { type: String, required: true },
-    size: { type: Number, required: true },
     category: {
       type: String,
       enum: ALLOWED_CATEGORIES,
       default: "other",
     },
-    application: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Application",
-      required: true,
-      index: true,
-    },
     uploadedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
     },
+    applicationId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "ScientificPublishingApplication",
+      index: true,
+    },
+    journalEntryId: {
+      type: mongoose.Schema.Types.ObjectId,
+      index: true,
+    },
   },
   { timestamps: true }
+);
+
+attachmentSchema.index(
+  { applicationId: 1, journalEntryId: 1, category: 1 },
+  { unique: true, sparse: true }
 );
 
 module.exports = mongoose.model("Attachment", attachmentSchema);

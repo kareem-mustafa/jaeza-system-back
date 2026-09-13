@@ -36,7 +36,7 @@ async function auth(req, res, next) {
       isVerified: decoded.isVerified,
     };
 
-    const providedIds = [req.params.id, req.body?.id, req.body?.userId].filter(
+    const providedIds = [req.body?.id, req.body?.userId].filter(
       (id) => id !== undefined && id !== null && id !== "",
     );
 

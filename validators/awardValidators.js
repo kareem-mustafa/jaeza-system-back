@@ -3,35 +3,36 @@ const mongoose = require("mongoose");
 
 const STATUSES = ["open", "closed", "draft", "in_progress", "completed"];
 
-// custom zod schema للتحقق من إن القيمة ObjectId صالح
 const objectId = z
-  .string({ required_error: "المعرف مطلوب" })
+  .string({ invalid_type_error: "المعرّف يجب أن يكون نصاً", required_error: "المعرّف مطلوب" })
+  .min(1, "المعرّف مطلوب")
   .refine((val) => mongoose.isValidObjectId(val), {
-    message: "معرف غير صالح",
+    message: "المعرّف غير صالح (يجب أن يكون 16 هكساديسيمال)",
   });
 
 const statusEnum = z.enum(STATUSES, {
-  errorMap: () => ({ message: "حالة الجائزة غير صالحة" }),
+  errorMap: () => ({ message: "حالة الجائزة غير صالحة (يجب أن تكون: open، closed، draft، in_progress، completed)" }),
 });
 
 const dateString = z
-  .string({ required_error: "التاريخ مطلوب" })
-  .refine((val) => !isNaN(Date.parse(val)), { message: "صيغة التاريخ غير صالحة" })
+  .string({ invalid_type_error: "التاريخ يجب أن يكون نصاً", required_error: "التاريخ مطلوب" })
+  .min(1, "التاريخ مطلوب")
+  .refine((val) => !isNaN(Date.parse(val)), { message: "صيغة التاريخ غير صالحة (يجب أن يكون بصيغة YYYY-MM-DD)" })
   .transform((val) => new Date(val));
 
 const baseAwardShape = {
   category: objectId.optional(),
   type: objectId,
   title: z
-    .string({ required_error: "عنوان الجائزة مطلوب" })
+    .string({ invalid_type_error: "عنوان الجائزة يجب أن يكون نصاً", required_error: "عنوان الجائزة مطلوب" })
     .trim()
     .min(3, "عنوان الجائزة لازم يكون 3 أحرف على الأقل")
-    .max(200, "عنوان الجائزة طويل جدًا"),
+    .max(200, "عنوان الجائزة طويل جدًا (الحد الأقصى 200 حرف)"),
   description: z
-    .string({ required_error: "وصف الجائزة مطلوب" })
+    .string({ invalid_type_error: "وصف الجائزة يجب أن يكون نصاً", required_error: "وصف الجائزة مطلوب" })
     .trim()
     .min(10, "الوصف لازم يكون 10 أحرف على الأقل")
-    .max(2000, "الوصف طويل جدًا"),
+    .max(2000, "الوصف طويل جدًا (الحد الأقصى 2000 حرف)"),
   startDate: dateString,
   endDate: dateString,
 };

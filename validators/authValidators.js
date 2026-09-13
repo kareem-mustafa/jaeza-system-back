@@ -1,40 +1,38 @@
 const { z } = require("zod");
 
-/* ------------------------------- الحقول المشتركة ------------------------------ */
-
 const emailSchema = z
-  .string()
+  .string({ invalid_type_error: "البريد الإلكتروني يجب أن يكون نصاً" })
   .trim()
   .toLowerCase()
+  .min(1, "البريد الإلكتروني مطلوب")
   .email("البريد الإلكتروني غير صالح")
-  .regex(/^[^\s@]+@(svu|svnu)\.edu\.eg$/, "البريد الإلكتروني يجب أن ينتهي بـ svu.edu.eg أو svnu.edu.eg");
+  .regex(/^[^\s@]+@(svu|svnu)\.edu\.eg$/, "البريد الإلكتروني يجب أن ينتهي بـ @svu.edu.eg أو @svnu.edu.eg");
 
 const passwordSchema = z
-  .string()
+  .string({ invalid_type_error: "كلمة المرور يجب أن تكون نصاً" })
   .min(6, "كلمة المرور يجب أن تكون 6 أحرف على الأقل");
 
 const phoneSchema = z
-  .string()
+  .string({ invalid_type_error: "رقم الهاتف يجب أن يكون نصاً" })
   .trim()
-  .regex(/^(01)(0|1|2|5)[0-9]{8}$/, "رقم الهاتف غير صالح");
+  .regex(/^(01)(0|1|2|5)[0-9]{8}$/, "رقم الهاتف غير صالح (يجب أن يبدأ بـ 010، 011، 012، 015 ويتبعه 8 أرقام)");
 
 const nidSchema = z
-  .string()
+  .string({ invalid_type_error: "الرقم القومي يجب أن يكون نصاً" })
   .trim()
-  .regex(/^\d{14}$/, "الرقم القومي يجب أن يكون 14 رقم");
+  .regex(/^\d{14}$/, "الرقم القومي يجب أن يكون 14 رقماً");
 
 const otpSchema = z
-  .string()
+  .string({ invalid_type_error: "رمز التحقق يجب أن يكون نصاً" })
   .trim()
-  .regex(/^\d{6}$/, "رمز التحقق غير صحيح");
+  .regex(/^\d{6}$/, "رمز التحقق يجب أن يكون 6 أرقام");
 
 const objectIdSchema = z
-  .string()
+  .string({ invalid_type_error: "المعرّف يجب أن يكون نصاً" })
   .trim()
-  .regex(/^[0-9a-fA-F]{24}$/, "المعرف غير صالح");
+  .regex(/^[0-9a-fA-F]{24}$/, "المعرّف غير صالح (يجب أن يكون 16 هكساديسيمال)");
 
-const nonEmptyString = (msg) => z.string().trim().min(1, msg);
-
+const nonEmptyString = (msg) => z.string({ invalid_type_error: `${msg.replace(/ مطلوب$/, "").replace(/ لا يمكن أن يكون فارغًا$/, "")} يجب أن يكون نصاً` }).trim().min(1, msg);
 
 const firstRegisterSchema = z.object({
   email: emailSchema,
@@ -105,10 +103,10 @@ const updateUserSchema = z.object({
   college: nonEmptyString("الكلية لا يمكن أن تكون فارغة").optional(),
   department: nonEmptyString("القسم لا يمكن أن يكون فارغًا").optional(),
   role: z.enum(["applicant", "judge", "admin", "supervisor"], {
-    errorMap: () => ({ message: "الدور غير صالح" }),
+    errorMap: () => ({ message: "الدور غير صالح (يجب أن يكون: applicant، judge، admin، supervisor)" }),
   }).optional(),
-  isActive: z.boolean().optional(),
-  isVerified: z.boolean().optional(),
+  isActive: z.boolean({ invalid_type_error: "الحالة يجب أن تكون صحيحة أو خاطئة" }).optional(),
+  isVerified: z.boolean({ invalid_type_error: "حالة التحقق يجب أن تكون صحيحة أو خاطئة" }).optional(),
 });
 
 const sendForgotPasswordOTPSchema = z.object({

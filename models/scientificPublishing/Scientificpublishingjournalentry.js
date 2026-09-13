@@ -1,4 +1,6 @@
 const journalEntrySchema = require("../../subschemas/journalEntry");
+const financialDetailsSchema = require("./financialDetails");
+const { ALLOWED_CATEGORIES } = require("../../models/global/Attachment");
 
 const scientificPublishingJournalEntrySchema = journalEntrySchema.clone();
 
@@ -8,8 +10,22 @@ scientificPublishingJournalEntrySchema.add({
     enum: ["pending", "approved", "rejected"],
     default: "pending",
   },
+  financialDetails: financialDetailsSchema,
+  attachments: {
+    type: Map,
+    of: String,
+    default: () => new Map(),
+    validate: {
+      validator(map) {
+        if (!map) return true;
+        for (const key of map.keys()) {
+          if (!ALLOWED_CATEGORIES.includes(key)) return false;
+        }
+        return true;
+      },
+      message: "نوع المرفق غير صالح",
+    },
+  },
 });
-
-scientificPublishingJournalEntrySchema.set("_id", true);
 
 module.exports = scientificPublishingJournalEntrySchema;

@@ -1,15 +1,6 @@
-const qs = require("qs");
+const NUMBER_FIELDS = new Set(["impactFactor", "valueNumber"]);
 
-const NUMBER_FIELDS = new Set([
-  "impactFactor",
-  "valueNumber",
-]);
-
-const BOOLEAN_FIELDS = new Set([
-  "isDrafted",
-  "active",
-  "isPaidByApplicant",
-]);
+const BOOLEAN_FIELDS = new Set(["isDrafted", "active", "isPaidByApplicant"]);
 
 const coerceValue = (key, value) => {
   if (Array.isArray(value)) {
@@ -25,42 +16,57 @@ const coerceValue = (key, value) => {
     );
   }
 
-  if (typeof value !== "string") {
-    return value;
-  }
+  if (typeof value !== "string") return value;
 
-  // Boolean
   if (BOOLEAN_FIELDS.has(key)) {
     if (value === "true" || value === "1") return true;
     if (value === "false" || value === "0") return false;
-
     return value;
   }
 
-  // Number
   if (NUMBER_FIELDS.has(key)) {
     if (value.trim() === "") return value;
-
     const number = Number(value);
-
     return Number.isNaN(number) ? value : number;
   }
 
-  // باقي الـ fields تفضل String
   return value;
+};
+
+const setNestedValue = (obj, path, value) => {
+  const parts = path.replace(/\]/g, "").split("[");
+  let current = obj;
+
+  for (let i = 0; i < parts.length - 1; i++) {
+    const part = parts[i];
+    const nextPart = parts[i + 1];
+    const isNextIndex = /^\d+$/.test(nextPart);
+
+    if (current[part] === undefined || current[part] === null) {
+      current[part] = isNextIndex ? [] : {};
+    }
+    current = current[part];
+  }
+
+  current[parts[parts.length - 1]] = value;
 };
 
 const parseFormDataBody = (req, res, next) => {
   try {
-    const parsed = qs.parse(req.body);
+    const rawBody = req.body && typeof req.body === "object" ? req.body : {};
+    const result = {};
 
-    req.body = Object.fromEntries(
-      Object.entries(parsed).map(([key, value]) => [
-        key,
-        coerceValue(key, value),
-      ]),
-    );
+    for (const [key, value] of Object.entries(rawBody)) {
+      if (key.includes("[")) {
+        const fieldNameMatch = key.match(/\[([^\]]+)\]$/);
+        const fieldName = fieldNameMatch ? fieldNameMatch[1] : key;
+        setNestedValue(result, key, coerceValue(fieldName, value));
+      } else {
+        result[key] = coerceValue(key, value);
+      }
+    }
 
+    req.body = result;
     next();
   } catch (error) {
     next(error);

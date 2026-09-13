@@ -29,6 +29,18 @@ const FIELD_LABELS = {
   category: "الفئة",
   order: "الترتيب",
   active: "الحالة (فعّال)",
+  // ---- Scientific Publishing ----
+  awardId: "الجائزة",
+  journalTitle: "عنوان المجلة",
+  researchTitle: "عنوان البحث",
+  financialDetails: "التفاصيل المالية",
+  isPaidByApplicant: "دفع الرسوم",
+  internationalResearchEvaluation: "الأبحاث العلمية",
+  attachments: "المرفقات",
+  addJournals: "بحوث مضافة",
+  updateJournals: "بحوث معدّلة",
+  deleteJournals: "بحوث محذوفة",
+  judgeIds: "المحكمين",
 };
 
 const actionFromRoute = (req) => {
@@ -144,12 +156,12 @@ const ACTION_LABELS = {
   "scientific-publishing_applications_*_PUT": "تعديل طلب نشر علمى",
   "scientific-publishing_applications_*_DELETE": "حذف طلب نشر علمى",
   "scientific-publishing_applications_*": "عرض طلب نشر علمى",
+  "scientific-publishing_applications_my": "عرض طلباتى للنشر العلمى",
+  "scientific-publishing_applications_all": "عرض جميع طلبات النشر العلمى",
+  "scientific-publishing_applications_user_*": "عرض طلبات نشر علمى لمستخدم",
   "scientific-publishing_applications_*_judges_PATCH": "تعيين محكمين على طلب نشر علمى",
   "scientific-publishing_applications_*_journals_*_PATCH": "تحديث حالة بحث فى طلب نشر علمى",
   "scientific-publishing_applications_*_status_PATCH": "تحديث حالة طلب نشر علمى",
-  "scientific-publishing_applications_*_financial_PATCH": "تحديث بيانات مالية لطلب نشر علمى",
-  "scientific-publishing_applications_*_documents_POST": "رفع ملفات على طلب نشر علمى",
-  "scientific-publishing_applications_*_documents_*_DELETE": "حذف ملف من طلب نشر علمى",
 };
 
 const buildEvent = (actionKey, req) => {
@@ -232,23 +244,23 @@ const buildEvent = (actionKey, req) => {
     "scientific-publishing_applications_POST": () =>
       `إنشاء طلب نشر علمى جديد`,
     "scientific-publishing_applications_*_PUT": () =>
-      `تعديل طلب نشر علمى`,
+      fields ? `تعديل طلب نشر علمى: ${fields}` : `تعديل طلب نشر علمى`,
     "scientific-publishing_applications_*_DELETE": () =>
       `حذف طلب نشر علمى`,
     "scientific-publishing_applications_*": () =>
       `عرض طلب نشر علمى`,
+    "scientific-publishing_applications_my": () =>
+      `عرض قائمة طلباتى للنشر العلمى`,
+    "scientific-publishing_applications_all": () =>
+      `عرض جميع طلبات النشر العلمى`,
+    "scientific-publishing_applications_user_*": () =>
+      `عرض طلبات نشر علمى لمستخدم معيّن`,
     "scientific-publishing_applications_*_judges_PATCH": () =>
       `تعيين محكمين على طلب نشر علمى`,
     "scientific-publishing_applications_*_journals_*_PATCH": () =>
       `تحديث حالة بحث فى طلب نشر علمى`,
     "scientific-publishing_applications_*_status_PATCH": () =>
       `تحديث حالة طلب نشر علمى`,
-    "scientific-publishing_applications_*_financial_PATCH": () =>
-      `تحديث بيانات مالية لطلب نشر علمى`,
-    "scientific-publishing_applications_*_documents_POST": () =>
-      `رفع ملفات على طلب نشر علمى`,
-    "scientific-publishing_applications_*_documents_*_DELETE": () =>
-      `حذف ملف من طلب نشر علمى`,
   };
 
   const build = EVENTS[actionKey];

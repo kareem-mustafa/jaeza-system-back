@@ -27,7 +27,7 @@ const journalEntrySchema = new Schema(
     pageCountTo: { type: String },
     DOIFactor: { type: String },
   },
-  { _id: false },
+  { _id: true },
 );
 
 module.exports = journalEntrySchema;
