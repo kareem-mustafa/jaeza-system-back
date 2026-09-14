@@ -43,6 +43,9 @@ const FIELD_LABELS = {
   judgeIds: "المحكمين",
 };
 
+// أقصى عدد حقول تتعرض بالاسم قبل ما نلخصها بـ "و X حقول أخرى"
+const MAX_VISIBLE_FIELDS = 3;
+
 const actionFromRoute = (req) => {
   const cleanPath = (req.originalUrl || req.path || "")
     .split("?")[0]
@@ -82,189 +85,266 @@ const getChangedFieldsLabel = (req) => {
     (k) => !SENSITIVE_KEYS.has(k.toLowerCase()),
   );
   if (!keys.length) return null;
-  return keys.map((k) => FIELD_LABELS[k] || k).join("، ");
+
+  const labels = keys.map((k) => FIELD_LABELS[k] || k);
+
+  if (labels.length > MAX_VISIBLE_FIELDS) {
+    const remaining = labels.length - MAX_VISIBLE_FIELDS;
+    return `${labels.slice(0, MAX_VISIBLE_FIELDS).join("، ")} و${remaining} ${
+      remaining === 1 ? "حقل آخر" : "حقول أخرى"
+    }`;
+  }
+
+  return labels.join("، ");
 };
 
 const getActor = (req, user) => {
   const u = user || req.user;
-  if (u) return u.name || u.fullName || u.username || u.email || "غير معروف";
+  if (u) {
+    const name = (u.name || u.fullName || u.username || u.email || "").trim();
+    return name || "غير معروف";
+  }
 
   const email = getEmail(req);
   return email || "غير معروف (زائر / بدون تسجيل دخول)";
 };
 
-const getDateLabel = () => {
-  return new Date().toLocaleString("ar-EG", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
-};
+// ---------------------------------------------------------------------------
+// تعريف موحّد لكل Action: (label + event) في مكان واحد بدل خريطتين منفصلتين
+// عشان أي route جديد يتضاف/يتعدل مرة واحدة بس
+// ---------------------------------------------------------------------------
+const ACTIONS = {
+  register_first: {
+    label: "بدء التسجيل",
+    event: (ctx) => (ctx.email ? `طلب تسجيل جديد - ${ctx.email}` : `طلب تسجيل جديد`),
+  },
+  register_verify: {
+    label: "تأكيد البريد الإلكتروني",
+    event: (ctx) =>
+      ctx.email ? `تأكيد البريد الإلكتروني - ${ctx.email}` : `تأكيد البريد الإلكتروني`,
+  },
+  register_complete: {
+    label: "استكمال التسجيل",
+    event: (ctx) =>
+      ctx.email ? `استكمال بيانات الحساب - ${ctx.email}` : `استكمال بيانات الحساب`,
+  },
+  register_resend: {
+    label: "إعادة إرسال رمز التحقق",
+    event: (ctx) =>
+      ctx.email ? `إعادة إرسال رمز التحقق - ${ctx.email}` : `إعادة إرسال رمز التحقق`,
+  },
 
-const ACTION_LABELS = {
-  register_first: "بدء التسجيل",
-  register_verify: "تأكيد البريد الإلكتروني",
-  register_complete: "استكمال التسجيل",
-  register_resend: "إعادة إرسال رمز التحقق",
+  login: {
+    label: "تسجيل دخول",
+    event: (ctx) => (ctx.email ? `تسجيل دخول - ${ctx.email}` : `تسجيل دخول`),
+  },
+  logout: {
+    label: "تسجيل خروج",
+    event: () => `تسجيل خروج`,
+  },
 
-  login: "تسجيل دخول",
-  logout: "تسجيل خروج",
+  password_forgot: {
+    label: "طلب إعادة تعيين كلمة المرور",
+    event: (ctx) =>
+      ctx.email
+        ? `طلب إعادة تعيين كلمة المرور - ${ctx.email}`
+        : `طلب إعادة تعيين كلمة المرور`,
+  },
+  password_reset_verify: {
+    label: "تأكيد رمز إعادة التعيين",
+    event: (ctx) =>
+      ctx.email ? `تأكيد رمز إعادة التعيين - ${ctx.email}` : `تأكيد رمز إعادة التعيين`,
+  },
+  password_reset: {
+    label: "تغيير كلمة المرور",
+    event: (ctx) => (ctx.email ? `تغيير كلمة المرور - ${ctx.email}` : `تغيير كلمة المرور`),
+  },
 
-  password_forgot: "طلب إعادة تعيين كلمة المرور",
-  password_reset_verify: "تأكيد رمز إعادة التعيين",
-  password_reset: "تغيير كلمة المرور",
+  users: {
+    label: "عرض المستخدمين",
+    event: () => `عرض قائمة المستخدمين`,
+  },
+  "users_*": {
+    label: "عرض مستخدم",
+    event: () => `عرض بيانات مستخدم`,
+  },
+  "users_*_PUT": {
+    label: "تعديل مستخدم",
+    event: (ctx) => (ctx.fields ? `تعديل مستخدم: ${ctx.fields}` : `تعديل بيانات مستخدم`),
+  },
+  "users_*_DELETE": {
+    label: "حذف مستخدم",
+    event: () => `حذف مستخدم`,
+  },
 
-  users: "عرض المستخدمين",
-  "users_*": "عرض مستخدم",
-  "users_*_PUT": "تعديل مستخدم",
-  "users_*_DELETE": "حذف مستخدم",
+  admin_applicants_POST: {
+    label: "إنشاء حساب مقدم طلب",
+    event: (ctx) =>
+      ctx.email ? `إنشاء حساب مقدم طلب - ${ctx.email}` : `إنشاء حساب مقدم طلب`,
+  },
+  admin_admins_POST: {
+    label: "إنشاء حساب أدمن",
+    event: (ctx) => (ctx.email ? `إنشاء حساب أدمن - ${ctx.email}` : `إنشاء حساب أدمن`),
+  },
+  admin_judgments_POST: {
+    label: "إنشاء حساب حَكَم",
+    event: (ctx) => (ctx.email ? `إنشاء حساب حَكَم - ${ctx.email}` : `إنشاء حساب حَكَم`),
+  },
+  admin_supervisors_POST: {
+    label: "إنشاء حساب مشرف",
+    event: (ctx) => (ctx.email ? `إنشاء حساب مشرف - ${ctx.email}` : `إنشاء حساب مشرف`),
+  },
 
-  admin_applicants_POST: "إنشاء حساب مقدم طلب",
-  admin_admins_POST: "إنشاء حساب أدمن",
-  admin_judgments_POST: "إنشاء حساب حَكَم",
-  admin_supervisors_POST: "إنشاء حساب مشرف",
+  prizes_POST: {
+    label: "إضافة جائزة",
+    event: (ctx) => (ctx.title ? `إضافة جائزة "${ctx.title}"` : `إضافة جائزة`),
+  },
+  "prizes_*_PUT": {
+    label: "تعديل جائزة",
+    event: (ctx) => {
+      const base = ctx.title ? `تعديل جائزة "${ctx.title}"` : `تعديل جائزة`;
+      return ctx.fields ? `${base}: ${ctx.fields}` : base;
+    },
+  },
+  "prizes_*_DELETE": {
+    label: "حذف جائزة",
+    event: () => `حذف جائزة`,
+  },
+  prizes: {
+    label: "عرض الجوائز",
+    event: () => `عرض قائمة الجوائز`,
+  },
+  "prizes_*": {
+    label: "عرض جائزة",
+    event: () => `عرض جائزة`,
+  },
+  "prizes_title_*": {
+    label: "بحث عن جائزة",
+    event: (ctx) => (ctx.title ? `بحث عن جائزة - ${ctx.title}` : `بحث عن جائزة`),
+  },
 
-  prizes_POST: "إضافة جائزة",
-  "prizes_*_PUT": "تعديل جائزة",
-  "prizes_*_DELETE": "حذف جائزة",
-  prizes: "عرض الجوائز",
-  "prizes_*": "عرض جائزة",
-  "prizes_title_*": "بحث عن جائزة",
-
-  categories_POST: "إضافة فئة",
-  "categories_*_PUT": "تعديل فئة",
-  "categories_*_DELETE": "حذف فئة",
-  categories: "عرض الفئات",
-  "categories_*": "عرض فئة",
-  "categories_type_*": "عرض فئات جائزة",
+  categories_POST: {
+    label: "إضافة فئة",
+    event: (ctx) => (ctx.title ? `إضافة فئة "${ctx.title}"` : `إضافة فئة`),
+  },
+  "categories_*_PUT": {
+    label: "تعديل فئة",
+    event: (ctx) => {
+      const base = ctx.title ? `تعديل فئة "${ctx.title}"` : `تعديل فئة`;
+      return ctx.fields ? `${base}: ${ctx.fields}` : base;
+    },
+  },
+  "categories_*_DELETE": {
+    label: "حذف فئة",
+    event: () => `حذف فئة`,
+  },
+  categories: {
+    label: "عرض الفئات",
+    event: () => `عرض قائمة الفئات`,
+  },
+  "categories_*": {
+    label: "عرض فئة",
+    event: () => `عرض فئة`,
+  },
+  "categories_type_*": {
+    label: "عرض فئات جائزة",
+    event: () => `عرض فئات جائزة`,
+  },
 
   // ---- Awards ----
-  awards_POST: "إضافة جائزة",
-  "awards_*_PUT": "تعديل جائزة",
-  "awards_*_status_PATCH": "تحديث حالة جائزة",
-  "awards_*_DELETE": "حذف جائزة",
-  awards: "عرض الجوائز",
-  "awards_*": "عرض جائزة",
-  "awards_category_*": "عرض جوائز فئة",
-  "awards_type_*": "عرض جوائز نوع",
+  awards_POST: {
+    label: "إضافة جائزة",
+    event: (ctx) => (ctx.title ? `إضافة جائزة "${ctx.title}"` : `إضافة جائزة`),
+  },
+  "awards_*_PUT": {
+    label: "تعديل جائزة",
+    event: (ctx) => {
+      const base = ctx.title ? `تعديل جائزة "${ctx.title}"` : `تعديل جائزة`;
+      return ctx.fields ? `${base}: ${ctx.fields}` : base;
+    },
+  },
+  "awards_*_status_PATCH": {
+    label: "تحديث حالة جائزة",
+    event: () => `تحديث حالة جائزة`,
+  },
+  "awards_*_DELETE": {
+    label: "حذف جائزة",
+    event: () => `حذف جائزة`,
+  },
+  awards: {
+    label: "عرض الجوائز",
+    event: () => `عرض قائمة الجوائز`,
+  },
+  "awards_*": {
+    label: "عرض جائزة",
+    event: () => `عرض جائزة`,
+  },
+  "awards_category_*": {
+    label: "عرض جوائز فئة",
+    event: () => `عرض جوائز فئة`,
+  },
+  "awards_type_*": {
+    label: "عرض جوائز نوع",
+    event: () => `عرض جوائز نوع`,
+  },
 
   // ---- Scientific Publishing ----
-  "scientific-publishing_applications_POST": "إنشاء طلب تقديم على جائزة النشر العلمى",
-  "scientific-publishing_applications_*_PUT": "تعديل طلب تقديم على جائزة النشر العلمى",
-  "scientific-publishing_applications_*_DELETE": "حذف طلب تقديم على جائزة النشر العلمى",
-  "scientific-publishing_applications_*": "عرض طلب تقديم على جائزة النشر العلمى",
-  "scientific-publishing_applications_my": "عرض طلباتى للتقديم على جائزة النشر العلمى",
-  "scientific-publishing_applications_all": "عرض جميع طلبات التقديم على جائزة النشر العلمى",
-  "scientific-publishing_applications_user_*": "عرض طلبات تقديم على جائزة النشر العلمى لمستخدم",
-  "scientific-publishing_applications_*_judges_PATCH": "تعيين محكمين على طلب تقديم على جائزة النشر العلمى",
-  "scientific-publishing_applications_*_journals_*_PATCH": "تحديث حالة بحث فى طلب تقديم على جائزة النشر العلمى",
-  "scientific-publishing_applications_*_status_PATCH": "تحديث حالة طلب تقديم على جائزة النشر العلمى",
+  "scientific-publishing_applications_POST": {
+    label: "إنشاء طلب تقديم على جائزة النشر العلمى",
+    event: () => `إنشاء طلب تقديم على جائزة النشر العلمى جديد`,
+  },
+  "scientific-publishing_applications_*_PUT": {
+    label: "تعديل طلب تقديم على جائزة النشر العلمى",
+    event: (ctx) =>
+      ctx.fields
+        ? `تعديل طلب تقديم على جائزة النشر العلمى: ${ctx.fields}`
+        : `تعديل طلب تقديم على جائزة النشر العلمى`,
+  },
+  "scientific-publishing_applications_*_DELETE": {
+    label: "حذف طلب تقديم على جائزة النشر العلمى",
+    event: () => `حذف طلب تقديم على جائزة النشر العلمى`,
+  },
+  "scientific-publishing_applications_*": {
+    label: "عرض طلب تقديم على جائزة النشر العلمى",
+    event: () => `عرض طلب تقديم على جائزة النشر العلمى`,
+  },
+  "scientific-publishing_applications_my": {
+    label: "عرض طلباتى للتقديم على جائزة النشر العلمى",
+    event: () => `عرض قائمة طلباتى للتقديم على جائزة النشر العلمى`,
+  },
+  "scientific-publishing_applications_all": {
+    label: "عرض جميع طلبات التقديم على جائزة النشر العلمى",
+    event: () => `عرض جميع طلبات التقديم على جائزة النشر العلمى`,
+  },
+  "scientific-publishing_applications_user_*": {
+    label: "عرض طلبات تقديم على جائزة النشر العلمى لمستخدم",
+    event: () => `عرض طلبات تقديم على جائزة النشر العلمى لمستخدم معيّن`,
+  },
+  "scientific-publishing_applications_*_judges_PATCH": {
+    label: "تعيين محكمين على طلب تقديم على جائزة النشر العلمى",
+    event: () => `تعيين محكمين على طلب تقديم على جائزة النشر العلمى`,
+  },
+  "scientific-publishing_applications_*_journals_*_PATCH": {
+    label: "تحديث حالة بحث فى طلب تقديم على جائزة النشر العلمى",
+    event: () => `تحديث حالة بحث فى طلب تقديم على جائزة النشر العلمى`,
+  },
+  "scientific-publishing_applications_*_status_PATCH": {
+    label: "تحديث حالة طلب تقديم على جائزة النشر العلمى",
+    event: () => `تحديث حالة طلب تقديم على جائزة النشر العلمى`,
+  },
 };
 
-const buildEvent = (actionKey, req) => {
-  const email = getEmail(req);
-  const title = getTitle(req);
-  const fields = getChangedFieldsLabel(req);
+const buildLogEntry = (actionKey, req) => {
+  const def = ACTIONS[actionKey];
+  if (!def) return null;
 
-  const EVENTS = {
-    register_first: () =>
-      email ? `طلب تسجيل جديد - ${email}` : `طلب تسجيل جديد`,
-    register_verify: () =>
-      email ? `تأكيد البريد الإلكتروني - ${email}` : `تأكيد البريد الإلكتروني`,
-    register_complete: () =>
-      email ? `استكمال بيانات الحساب - ${email}` : `استكمال بيانات الحساب`,
-    register_resend: () =>
-      email ? `إعادة إرسال رمز التحقق - ${email}` : `إعادة إرسال رمز التحقق`,
-
-    login: () => (email ? `تسجيل دخول - ${email}` : `تسجيل دخول`),
-    logout: () => `تسجيل خروج`,
-
-    password_forgot: () =>
-      email
-        ? `طلب إعادة تعيين كلمة المرور - ${email}`
-        : `طلب إعادة تعيين كلمة المرور`,
-    password_reset_verify: () =>
-      email
-        ? `تأكيد رمز إعادة التعيين - ${email}`
-        : `تأكيد رمز إعادة التعيين`,
-    password_reset: () =>
-      email ? `تغيير كلمة المرور - ${email}` : `تغيير كلمة المرور`,
-
-    users: () => `عرض قائمة المستخدمين`,
-    "users_*": () => `عرض بيانات مستخدم`,
-    "users_*_PUT": () =>
-      fields ? `تعديل مستخدم: ${fields}` : `تعديل بيانات مستخدم`,
-    "users_*_DELETE": () => `حذف مستخدم`,
-
-    admin_applicants_POST: () =>
-      email ? `إنشاء حساب مقدم طلب - ${email}` : `إنشاء حساب مقدم طلب`,
-    admin_admins_POST: () =>
-      email ? `إنشاء حساب أدمن - ${email}` : `إنشاء حساب أدمن`,
-    admin_judgments_POST: () =>
-      email ? `إنشاء حساب حَكَم - ${email}` : `إنشاء حساب حَكَم`,
-    admin_supervisors_POST: () =>
-      email ? `إنشاء حساب مشرف - ${email}` : `إنشاء حساب مشرف`,
-
-    prizes_POST: () => (title ? `إضافة جائزة "${title}"` : `إضافة جائزة`),
-    "prizes_*_PUT": () => {
-      const base = title ? `تعديل جائزة "${title}"` : `تعديل جائزة`;
-      return fields ? `${base}: ${fields}` : base;
-    },
-    "prizes_*_DELETE": () => `حذف جائزة`,
-    prizes: () => `عرض قائمة الجوائز`,
-    "prizes_*": () => `عرض جائزة`,
-    "prizes_title_*": () => (title ? `بحث عن جائزة - ${title}` : `بحث عن جائزة`),
-
-    categories_POST: () => (title ? `إضافة فئة "${title}"` : `إضافة فئة`),
-    "categories_*_PUT": () => {
-      const base = title ? `تعديل فئة "${title}"` : `تعديل فئة`;
-      return fields ? `${base}: ${fields}` : base;
-    },
-    "categories_*_DELETE": () => `حذف فئة`,
-    categories: () => `عرض قائمة الفئات`,
-    "categories_*": () => `عرض فئة`,
-    "categories_type_*": () => `عرض فئات جائزة`,
-
-    // ---- Awards ----
-    awards_POST: () => (title ? `إضافة جائزة "${title}"` : `إضافة جائزة`),
-    "awards_*_PUT": () => {
-      const base = title ? `تعديل جائزة "${title}"` : `تعديل جائزة`;
-      return fields ? `${base}: ${fields}` : base;
-    },
-    "awards_*_DELETE": () => `حذف جائزة`,
-    awards: () => `عرض قائمة الجوائز`,
-    "awards_*": () => `عرض جائزة`,
-    "awards_category_*": () => `عرض جوائز فئة`,
-    "awards_type_*": () => `عرض جوائز نوع`,
-
-    // ---- Scientific Publishing ----
-    "scientific-publishing_applications_POST": () =>
-      `إنشاء طلب تقديم على جائزة النشر العلمى جديد`,
-    "scientific-publishing_applications_*_PUT": () =>
-      fields ? `تعديل طلب تقديم على جائزة النشر العلمى: ${fields}` : `تعديل طلب تقديم على جائزة النشر العلمى`,
-    "scientific-publishing_applications_*_DELETE": () =>
-      `حذف طلب تقديم على جائزة النشر العلمى`,
-    "scientific-publishing_applications_*": () =>
-      `عرض طلب تقديم على جائزة النشر العلمى`,
-    "scientific-publishing_applications_my": () =>
-      `عرض قائمة طلباتى للتقديم على جائزة النشر العلمى`,
-    "scientific-publishing_applications_all": () =>
-      `عرض جميع طلبات التقديم على جائزة النشر العلمى`,
-    "scientific-publishing_applications_user_*": () =>
-      `عرض طلبات تقديم على جائزة النشر العلمى لمستخدم معيّن`,
-    "scientific-publishing_applications_*_judges_PATCH": () =>
-      `تعيين محكمين على طلب تقديم على جائزة النشر العلمى`,
-    "scientific-publishing_applications_*_journals_*_PATCH": () =>
-      `تحديث حالة بحث فى طلب تقديم على جائزة النشر العلمى`,
-    "scientific-publishing_applications_*_status_PATCH": () =>
-      `تحديث حالة طلب تقديم على جائزة النشر العلمى`,
+  const ctx = {
+    email: getEmail(req),
+    title: getTitle(req),
+    fields: getChangedFieldsLabel(req),
   };
 
-  const build = EVENTS[actionKey];
-  return build ? build() : null;
+  return { action: def.label, event: def.event(ctx) };
 };
 
 const getActionKey = (req) => {
@@ -272,7 +352,7 @@ const getActionKey = (req) => {
   const method = req.method;
 
   const withMethod = `${route}_${method}`;
-  if (buildEvent(withMethod, req)) return withMethod;
+  if (ACTIONS[withMethod]) return withMethod;
 
   return route;
 };
@@ -342,17 +422,17 @@ const logActivity = (
   req._skipAutoLog = true;
 
   const actionKey = action || getActionKey(req);
-  const event = eventOverride || buildEvent(actionKey, req);
+  const entry = buildLogEntry(actionKey, req);
 
-  if (!event) return;
+  const finalEvent = eventOverride || entry?.event;
+  if (!finalEvent) return;
 
   persist({
     ...identifyUser(req, user),
     actor: getActor(req, user),
-    date: getDateLabel(), 
-    action: ACTION_LABELS[actionKey] || actionKey,
+    action: entry?.action || actionKey,
     actionKey,
-    event,
+    event: finalEvent,
     method: req.method,
     details,
   });
@@ -365,17 +445,16 @@ const activityLogger = (req, res, next) => {
     if (res.statusCode < 200 || res.statusCode >= 300) return;
 
     const actionKey = getActionKey(req);
-    const event = buildEvent(actionKey, req);
+    const entry = buildLogEntry(actionKey, req);
 
-    if (!event) return;
+    if (!entry) return;
 
     persist({
       ...identifyUser(req, req.user),
-      actor: getActor(req), 
-      date: getDateLabel(),
-      action: ACTION_LABELS[actionKey] || actionKey,
+      actor: getActor(req),
+      action: entry.action,
       actionKey,
-      event,
+      event: entry.event,
       method: req.method,
     });
   });

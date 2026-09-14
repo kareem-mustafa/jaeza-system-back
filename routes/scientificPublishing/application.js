@@ -8,7 +8,7 @@ const {
 } = require("../../middleware/rateLimiter");
 const { upload, verifyUploadedFiles } = require("../../utils/multer");
 const parseFormDataBody = require("../../middleware/parseFormDataBody");
-const loadApplicationForUpdate = require("../../middleware/Loadapplicationforupdate");
+const loadApplicationForUpdate = require("../../middleware/loadApplicationForUpdate");
 const {
   createApplicationSchema,
   updateApplicationSchema,

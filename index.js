@@ -9,6 +9,9 @@ const { activityLogger } = require("./middleware/activityLogger");
 const app = express();
 const server = http.createServer(app);
 
+const { startAwardScheduler } = require("./utils/cron-jobs/awardStatusScheduler");
+startAwardScheduler();
+
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(

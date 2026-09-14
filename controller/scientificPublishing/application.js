@@ -1,5 +1,6 @@
 const Application = require("../../models/scientificPublishing/Application");
 const Attachment = require("../../models/global/Attachment");
+const Award = require("../../models/global/Award");
 const Counter = require("../../models/global/Counter");
 const {
   getRequestFiles,
@@ -32,6 +33,17 @@ const createApplication = async (req, res, next) => {
   try {
     const { awardId, status, internationalResearchEvaluation } = req.body;
     const applicantId = getRequesterId(req);
+
+    const award = await Award.findById(awardId);
+    if (!award) {
+      await deleteMulterFiles(uploadedFiles);
+      return res.status(404).json({ success: false, message: "الجائزة غير موجودة" });
+    }
+    if (award.status !== "open") {
+      await deleteMulterFiles(uploadedFiles);
+      return res.status(400).json({ success: false, message: "لا يمكن التقديم على هذه الجائزة إلا عندما تكون الحالة متاح للتقديم" });
+    }
+
     const filesByEntry = groupFilesByEntryIndex(uploadedFiles);
 
     const entries = internationalResearchEvaluation.map((entry, idx) => {
@@ -321,12 +333,15 @@ const getApplication = async (req, res, next) => {
 
     const requesterId = getRequesterId(req);
     const role = req.user.role;
+    const ownerId = String(application.applicantId?._id || application.applicantId);
+    const isOwner = ownerId === requesterId;
 
-    if (role === "applicant") {
-      const ownerId = String(application.applicantId?._id || application.applicantId);
-      if (ownerId !== requesterId) {
-        return res.status(403).json({ success: false, message: "غير مسموح لك بعرض هذا الطلب" });
-      }
+    if (application.status === "draft" && !isOwner) {
+      return res.status(403).json({ success: false, message: "غير مسموح لك بعرض هذا الطلب" });
+    }
+
+    if (role === "applicant" && !isOwner) {
+      return res.status(403).json({ success: false, message: "غير مسموح لك بعرض هذا الطلب" });
     }
 
     if (role === "judge") {
@@ -346,7 +361,7 @@ const getApplication = async (req, res, next) => {
 
 const getAllApplications = async (req, res, next) => {
   try {
-    const applications = await Application.find()
+    const applications = await Application.find({ status: { $ne: "draft" } })
       .populate("awardId")
       .populate("applicantId", "name email")
       .populate("judgmentIds", "name email")
@@ -360,7 +375,7 @@ const getAllApplications = async (req, res, next) => {
 const getJudgeApplications = async (req, res, next) => {
   try {
     const requesterId = getRequesterId(req);
-    const applications = await Application.find({ judgmentIds: requesterId })
+    const applications = await Application.find({ judgmentIds: requesterId, status: { $ne: "draft" } })
       .populate("awardId")
       .populate("applicantId", "name email")
       .sort({ createdAt: -1 });
@@ -372,8 +387,14 @@ const getJudgeApplications = async (req, res, next) => {
 
 const getApplicationByUserId = async (req, res, next) => {
   try {
-    const targetUserId = req.params.userId || getRequesterId(req);
-    const applications = await Application.find({ applicantId: targetUserId })
+    const requesterId = getRequesterId(req);
+    const targetUserId = req.params.userId || requesterId;
+    const isOwner = targetUserId === requesterId;
+
+    const filter = { applicantId: targetUserId };
+    if (!isOwner) filter.status = { $ne: "draft" };
+
+    const applications = await Application.find(filter)
       .populate("awardId")
       .populate("judgmentIds", "name email")
       .sort({ createdAt: -1 });
