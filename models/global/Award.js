@@ -1,6 +1,9 @@
 const mongoose = require("mongoose");
+const Prize = require("./Prize");
 
 const STATUSES = ["open", "closed", "draft", "in_progress", "completed"];
+
+const SCIENTIFIC_PUBLISHING_TITLE = "جائزة مساهمة تكليف النشر العلمى";
 
 /* ------------------------------ statusHistory ------------------------------ */
 const statusHistorySchema = new mongoose.Schema(
@@ -21,7 +24,7 @@ const statusHistorySchema = new mongoose.Schema(
     },
     changedBy: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "User", // عدّل اسم الموديل لو مختلف عندك
+      ref: "User",
     },
   },
   { _id: false },
@@ -33,9 +36,6 @@ const awardSchema = new mongoose.Schema(
     category: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Category",
-      required: function () {
-        return this.title !== "جائزة مساهمة تكليف النشر العلمى";
-      },
     },
     type: {
       type: mongoose.Schema.Types.ObjectId,
@@ -44,7 +44,7 @@ const awardSchema = new mongoose.Schema(
     },
     title: {
       type: String,
-      required: true,
+      required: false,
       trim: true,
     },
     description: {
@@ -54,11 +54,11 @@ const awardSchema = new mongoose.Schema(
     },
     startDate: {
       type: Date,
-      required: [true, "\u062A\u0627\u0631\u064A\u062E \u0627\u0644\u0628\u062F\u0627\u064A\u0629 \u0645\u0637\u0644\u0648\u0628"],
+      required: [true, "تاريخ البداية مطلوب"],
     },
     endDate: {
       type: Date,
-      required: [true, "\u062A\u0627\u0631\u064A\u062E \u0627\u0644\u0646\u0647\u0627\u064A\u0629 \u0645\u0637\u0644\u0648\u0628"],
+      required: [true, "تاريخ النهاية مطلوب"],
     },
     status: {
       type: String,
@@ -76,5 +76,16 @@ const awardSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+awardSchema.pre("validate", async function () {
+  if (this.isModified("type") || this.isNew) {
+    const prize = await Prize.findById(this.type);
+    if (prize && prize.title !== SCIENTIFIC_PUBLISHING_TITLE) {
+      if (!this.category) {
+        this.invalidate("category", "الفئة مطلوبة لهذا النوع من الجوائز");
+      }
+    }
+  }
+});
 
 module.exports = mongoose.model("Award", awardSchema);

@@ -541,11 +541,7 @@ const deleteUser = async (req, res) => {
     if (!id)
       return res.status(400).json({ success: false, message: "userId مطلوب" });
 
-    const user = await User.findByIdAndUpdate(
-      id,
-      { isActive: false },
-      { returnDocument: "after" },
-    );
+    const user = await User.findByIdAndDelete(id);
     if (!user)
       return res
         .status(404)
@@ -557,7 +553,7 @@ const deleteUser = async (req, res) => {
       details: { targetUserId: id },
     });
 
-    return res.json({ success: true, message: "تم تعطيل المستخدم بنجاح" });
+    return res.json({ success: true, message: "تم حذف المستخدم بنجاح" });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }

@@ -36,10 +36,10 @@ const addAward = async (req, res) => {
     }
 
     const isScientificPublishing =
-      prizeDoc.title === SCIENTIFIC_PUBLISHING_TITLE;
+      prizeDoc.title;
 
     if (isScientificPublishing) {
-      title = SCIENTIFIC_PUBLISHING_TITLE;
+      title = title;
       category = undefined;
     } else {
       const categoryDoc = await Category.findById(category);
@@ -104,10 +104,10 @@ const updateAward = async (req, res) => {
     }
 
     const isScientificPublishing =
-      prizeDoc.title === SCIENTIFIC_PUBLISHING_TITLE;
+      prizeDoc.title;
 
     if (isScientificPublishing) {
-      title = SCIENTIFIC_PUBLISHING_TITLE;
+      title = title;
       category = undefined;
     } else {
       const categoryDoc = await Category.findById(category);

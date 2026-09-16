@@ -24,10 +24,11 @@ const baseAwardShape = {
   category: objectId.optional(),
   type: objectId,
   title: z
-    .string({ invalid_type_error: "عنوان الجائزة يجب أن يكون نصاً", required_error: "عنوان الجائزة مطلوب" })
+    .string({ invalid_type_error: "عنوان الجائزة يجب أن يكون نصاً" })
     .trim()
     .min(3, "عنوان الجائزة لازم يكون 3 أحرف على الأقل")
-    .max(200, "عنوان الجائزة طويل جدًا (الحد الأقصى 200 حرف)"),
+    .max(200, "عنوان الجائزة طويل جدًا (الحد الأقصى 200 حرف)")
+    .optional(),
   description: z
     .string({ invalid_type_error: "وصف الجائزة يجب أن يكون نصاً", required_error: "وصف الجائزة مطلوب" })
     .trim()
