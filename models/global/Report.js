@@ -1,15 +1,89 @@
 //التقرير المخرج من النظام
 const { Schema, model, Types } = require("mongoose");
+const path = require("path");
+const fs = require("fs");
+
+const PROJECT_ROOT = path.join(__dirname, "../../");
+const REPORT_DIR = path.join(PROJECT_ROOT, "generated-files", "scientificPublishing");
+
+const normalizeReportPath = (filename) => String(filename).replace(/\\/g, "/");
+
+const escapeRegExp = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const reportDiskPath = (filename) => {
+  const normalized = normalizeReportPath(filename);
+  if (normalized.startsWith("generated-files/")) {
+    return path.join(PROJECT_ROOT, ...normalized.split("/"));
+  }
+  return path.join(REPORT_DIR, filename);
+};
 
 const reportSchema = new Schema(
   {
     applicantId: { type: Types.ObjectId, ref: "User" },
+    applicationId: { type: Types.ObjectId, ref: "ScientificPublishingApplication" },
     type: { type: Types.ObjectId, ref: "Prize", required: true },
     awardId: { type: Types.ObjectId, ref: "Award" },
-    category: { type: Types.ObjectId, ref: "Category", required: true },
+    category: { type: Types.ObjectId, ref: "Category"},
     filename: { type: String },
   },
   { timestamps: true },
 );
+
+reportSchema.index({ applicationId: 1 }, { unique: true, sparse: true });
+
+const checkReportAccess = async (report, user) => {
+  const Application = require("../scientificPublishing/Application");
+  const application = await Application.findById(report.applicationId);
+  if (!application) return false;
+
+  const requesterId = String(user._id || user.id);
+  const role = user.role;
+
+  if (role === "admin" || role === "supervisor") return true;
+  if (String(application.applicantId) === requesterId) return true;
+  if (role === "judge") {
+    return (application.judgmentIds || []).some((j) => String(j) === requesterId);
+  }
+  return false;
+};
+
+const resolveReportFile = async (filename, user) => {
+  if (!filename) return { error: "اسم ملف التقرير مطلوب", status: 400 };
+
+  // استقبل أي صيغة: اسم صافٍ، generated-files/...، أو /generated-files/...
+  const normalized = normalizeReportPath(filename).replace(/^\/+/, "");
+  const basename = path.basename(normalized);
+
+  const report = await model("Report").findOne({
+    $or: [
+      { filename: normalized },
+      { filename: { $regex: new RegExp(`${escapeRegExp(basename)}$`) } },
+    ],
+  });
+  if (!report) return { error: "التقرير غير موجود", status: 404 };
+
+  const allowed = await checkReportAccess(report, user);
+  if (!allowed) return { error: "غير مسموح لك بالوصول لهذا التقرير", status: 403 };
+
+  const diskPath = reportDiskPath(report.filename);
+  if (!fs.existsSync(diskPath)) {
+    return { error: "ملف التقرير غير موجود على السيرفر", status: 404 };
+  }
+
+  return {
+    diskPath,
+    fileName: path.basename(diskPath),
+    mimeType: "application/pdf",
+  };
+};
+
+reportSchema.statics.view = async function (filename, user) {
+  return resolveReportFile(filename, user);
+};
+
+reportSchema.statics.download = async function (filename, user) {
+  return resolveReportFile(filename, user);
+};
 
 module.exports = model("Report", reportSchema);

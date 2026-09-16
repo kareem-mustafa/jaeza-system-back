@@ -32,4 +32,17 @@ scientificPublishingJournalEntrySchema.add({
   },
 });
 
+scientificPublishingJournalEntrySchema.pre("validate", function () {
+  if (
+    this.financialDetails &&
+    this.financialDetails.isPaidByApplicant === false &&
+    (!this.attachments || !this.attachments.get("declarationFile"))
+  ) {
+    this.invalidate(
+      "attachments",
+      "يجب رفع ملف الإقرار (declarationFile) عندما يكون المتقدم غير دافع للرسوم",
+    );
+  }
+});
+
 module.exports = scientificPublishingJournalEntrySchema;

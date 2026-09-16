@@ -29,6 +29,9 @@ const {
   updateJournalEntryStatus,
   updateApplicationStatus,
 } = require("../../controller/scientificPublishing/application");
+const {
+  generateApplicationReportPDF,
+} = require("../../controller/scientificPublishing/Generateapplicationreportpdf");
 
 const router = express.Router();
 router.use(generalLimiter);
@@ -132,6 +135,14 @@ router.patch(
   parseFormDataBody,
   validate(updateApplicationStatusSchema),
   updateApplicationStatus,
+);
+
+/* -------------------------------- توليد تقرير PDF -------------------------------- */
+router.get(
+  "/:applicationId/report",
+  auth,
+  allowRoles("admin", "supervisor", "judge"),
+  generateApplicationReportPDF,
 );
 
 module.exports = router;

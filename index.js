@@ -26,12 +26,13 @@ app.use(
   }),
 );
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+app.use("/generated-files", express.static(path.join(__dirname, "generated-files")));
 app.use(activityLogger);
 app.use("/api/", require("./routes/global/auth"));
 app.use("/api/prizes", require("./routes/global/prize"));
 app.use("/api/categories", require("./routes/global/category"));
 app.use("/api/awards", require("./routes/global/award"));
-app.use("/api/attachments", require("./routes/global/viewAttachment"));
+app.use("/api/files", require("./routes/global/view"));
 app.use("/api/scientific-publishing/applications", require("./routes/scientificPublishing/application"));
 mongoose
   .connect(process.env.MONGO_URL)

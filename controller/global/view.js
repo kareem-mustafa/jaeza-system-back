@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const Attachment = require("../../models/global/Attachment");
+const Report = require("../../models/global/Report");
 const Application = require("../../models/scientificPublishing/Application");
 const { urlToDiskPath } = require("../../utils/scientificPublishingFiles");
 
@@ -75,4 +76,34 @@ const downloadAttachment = async (req, res, next) => {
   }
 };
 
-module.exports = { viewAttachment, downloadAttachment };
+const viewReport = async (req, res, next) => {
+  try {
+    const filename = req.query.filename || req.query.url;
+    const result = await Report.view(filename, req.user);
+    if (result.error) {
+      return res.status(result.status).json({ success: false, message: result.error });
+    }
+    res.setHeader("Content-Type", result.mimeType);
+    res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(result.fileName)}"`);
+    return fs.createReadStream(result.diskPath).pipe(res);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const downloadReport = async (req, res, next) => {
+  try {
+    const filename = req.query.filename || req.query.url;
+    const result = await Report.download(filename, req.user);
+    if (result.error) {
+      return res.status(result.status).json({ success: false, message: result.error });
+    }
+    res.setHeader("Content-Type", result.mimeType);
+    res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(result.fileName)}"`);
+    return fs.createReadStream(result.diskPath).pipe(res);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+module.exports = { viewAttachment, downloadAttachment, viewReport, downloadReport };
