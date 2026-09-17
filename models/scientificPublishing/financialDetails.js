@@ -27,7 +27,19 @@ const financialDetailsSchema = new Schema(
   { _id: false }
 );
 
+const getParentApplicationStatus = (subdoc) => {
+  try {
+    const entry = subdoc.parent && subdoc.parent();
+    const app = entry && entry.parent && entry.parent();
+    return app && app.status;
+  } catch {
+    return undefined;
+  }
+};
+
 financialDetailsSchema.pre('validate', function () {
+  if (getParentApplicationStatus(this) === 'draft') return;
+
   if (this.isPaidByApplicant) {
     const p = this.payment;
     if (!p || p.valueNumber === undefined || p.valueNumber === null || !p.currency || !p.method || !p.date) {

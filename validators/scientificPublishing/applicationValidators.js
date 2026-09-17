@@ -19,23 +19,7 @@ const financialDetailsSchema = z
     isPaidByApplicant: z.boolean({ invalid_type_error: "قيمة 'هل دفع المتقدم الرسوم' يجب أن تكون صحيحة أو خاطئة" }).optional(),
     payment: paymentSchema,
   })
-  .optional()
-  .superRefine((val, ctx) => {
-    if (val?.isPaidByApplicant) {
-      const p = val.payment;
-      const missing = [];
-      if (!p || p.valueNumber === undefined || p.valueNumber === null) missing.push("قيمة الدفع");
-      if (!p || !p.currency) missing.push("العملة");
-      if (!p || !p.method) missing.push("طريقة الدفع");
-      if (!p || !p.date) missing.push("التاريخ");
-      if (missing.length > 0) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `بيانات الدفع ناقصة: ${missing.join("، ")} مطلوبة عند تحديد أن المتقدم دفع الرسوم`,
-        });
-      }
-    }
-  });
+  .optional();
 
 const wosClassificationSchema = z
   .object({
@@ -52,14 +36,14 @@ const scopusClassificationSchema = z
   .optional();
 
 const journalEntryCreateSchema = z.object({
-  journalTitle: z.string({ invalid_type_error: "عنوان المجلة يجب أن يكون نصاً" }).trim().min(1, "عنوان المجلة مطلوب"),
+  journalTitle: z.string({ invalid_type_error: "عنوان المجلة يجب أن يكون نصاً" }).trim().optional().or(z.literal("")),
   journalUrl: z.string({ invalid_type_error: "رابط المجلة يجب أن يكون نصاً" }).url("رابط المجلة غير صالح (يجب أن يبدأ بـ http:// أو https://)").optional().or(z.literal("")),
   isDrafted: z.boolean({ invalid_type_error: "قيمة 'مسودة' يجب أن تكون صحيحة أو خاطئة" }).optional(),
   wosClassification: wosClassificationSchema,
   scopusClassification: scopusClassificationSchema,
   journalRole: z.enum(["باحث اول", "باحث مراسل", "غير ذلك"], { errorMap: () => ({ message: "دور الباحث غير صالح (يجب أن يكون: باحث أول، باحث مراسل، غير ذلك)" }) }).optional(),
   impactFactor: z.number({ invalid_type_error: "معامل التأثير يجب أن يكون رقماً" }).min(0, "معامل التأثير لا يمكن أن يكون سالباً").max(10, "معامل التأثير لا يمكن أن يتجاوز 10").optional(),
-  researchTitle: z.string({ invalid_type_error: "عنوان البحث يجب أن يكون نصاً" }).trim().min(1, "عنوان البحث مطلوب"),
+  researchTitle: z.string({ invalid_type_error: "عنوان البحث يجب أن يكون نصاً" }).trim().optional().or(z.literal("")),
   researchUrl: z.string({ invalid_type_error: "رابط البحث يجب أن يكون نصاً" }).url("رابط البحث غير صالح (يجب أن يبدأ بـ http:// أو https://)").optional().or(z.literal("")),
   researchAuthors: z.array(z.string({ invalid_type_error: "اسم المؤلف يجب أن يكون نصاً" })).optional(),
   publishDate: z.coerce.date({ invalid_type_error: "تاريخ النشر غير صالح" }).optional(),

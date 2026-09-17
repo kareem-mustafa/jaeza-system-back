@@ -12,7 +12,7 @@ const escapeRegExp = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const reportDiskPath = (filename) => {
   const normalized = normalizeReportPath(filename);
-  if (normalized.startsWith("generated-files/")) {
+  if (/^generated-files[/\\]/.test(normalized)) {
     return path.join(PROJECT_ROOT, ...normalized.split("/"));
   }
   return path.join(REPORT_DIR, filename);
@@ -87,3 +87,6 @@ reportSchema.statics.download = async function (filename, user) {
 };
 
 module.exports = model("Report", reportSchema);
+module.exports.reportDiskPath = reportDiskPath;
+module.exports.normalizeReportPath = normalizeReportPath;
+module.exports.escapeRegExp = escapeRegExp;
