@@ -190,7 +190,37 @@ const createApplication = async (req, res, next) => {
       }
     });
     if (attachmentDocs.length) await Attachment.insertMany(attachmentDocs);
+            
+    const applicant = await User.findById(applicantId)
+        .select("fullName username");
 
+      const applicantName =
+        applicant?.fullName || applicant?.username || "مستخدم";
+
+      const admins = await User.find({
+        role: "admin",
+        isActive: true,
+      }).select("_id");
+
+      for (const admin of admins) {
+        await sendNotificationToUser({
+          userId: admin._id,
+
+          title: "طلب تقديم جديد",
+
+          message: `قام ${applicantName} بتقديم طلب جديد على جائزة "${award.title}"`,
+
+          notificationType: "NEW_APPLICATION",
+
+          category: award.category,
+
+          type: award.type,
+
+          awardId: application.awardId,
+
+          link: `/applications/${application._id}`,
+        });
+      }
     await populateApplicantProfile(application);
     return res
       .status(201)
