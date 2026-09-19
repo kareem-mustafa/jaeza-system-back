@@ -201,7 +201,7 @@ const createApplication = async (req, res, next) => {
         role: "admin",
         isActive: true,
       }).select("_id");
-
+      
       for (const admin of admins) {
         await sendNotificationToUser({
           userId: admin._id,

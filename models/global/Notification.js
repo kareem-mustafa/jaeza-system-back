@@ -12,13 +12,11 @@ const notificationSchema = new Schema(
       type: Types.ObjectId,
       ref: "Award",
     },
-
     category: {
       type: Types.ObjectId,
       ref: "Category",
-      required: true,
+      default: null,
     },
-
     type: {
       type: Types.ObjectId,
       ref: "Prize",
