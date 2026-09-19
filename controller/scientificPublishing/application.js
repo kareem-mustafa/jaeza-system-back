@@ -2,6 +2,8 @@ const Application = require("../../models/scientificPublishing/Application");
 const Attachment = require("../../models/global/Attachment");
 const Award = require("../../models/global/Award");
 const Counter = require("../../models/global/Counter");
+const User = require("../../models/global/User");
+const { sendNotificationToUser } = require("../global/notifications");
 const {
   getRequestFiles,
   groupFilesByEntryIndex,
