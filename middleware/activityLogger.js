@@ -206,6 +206,11 @@ const ACTIONS = {
     event: () => `حذف مستخدم`,
     important: true,
   },
+  delete_user: {
+    label: "حذف مستخدم",
+    event: () => `حذف مستخدم`,
+    important: true,
+  },
 
   // ---- Admin: account creation ----
   admin_applicants_POST: {
@@ -251,6 +256,21 @@ const ACTIONS = {
     event: () => `عرض قائمة الجوائز`,
     important: false,
   },
+  addPrize: {
+    label: "إضافة جائزة",
+    event: (ctx) => titledEvent("إضافة جائزة", ctx),
+    important: true,
+  },
+  updatePrize: {
+    label: "تعديل جائزة",
+    event: (ctx) => withFields(titledEvent("تعديل جائزة", ctx), ctx),
+    important: true,
+  },
+  deletePrize: {
+    label: "حذف جائزة",
+    event: () => `حذف جائزة`,
+    important: true,
+  },
   "prizes_*": {
     label: "عرض جائزة",
     event: () => `عرض جائزة`,
@@ -282,6 +302,21 @@ const ACTIONS = {
     label: "عرض الفئات",
     event: () => `عرض قائمة الفئات`,
     important: false,
+  },
+  addCategory: {
+    label: "إضافة فئة",
+    event: (ctx) => titledEvent("إضافة فئة", ctx),
+    important: true,
+  },
+  updateCategory: {
+    label: "تعديل فئة",
+    event: (ctx) => withFields(titledEvent("تعديل فئة", ctx), ctx),
+    important: true,
+  },
+  deleteCategory: {
+    label: "حذف فئة",
+    event: () => `حذف فئة`,
+    important: true,
   },
   "categories_*": {
     label: "عرض فئة",

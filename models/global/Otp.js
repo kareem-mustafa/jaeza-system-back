@@ -19,7 +19,6 @@ const otpSchema = new Schema(
       default: () => new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000),
     },
     consumed: { type: Boolean, default: false },
-    attempts: { type: Number, default: 0 },
   },
   { timestamps: true },
 );

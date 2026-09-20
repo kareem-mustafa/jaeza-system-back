@@ -1,4 +1,5 @@
 const nodemailer = require("nodemailer");
+const crypto = require("crypto");
 const Otp = require("../models/global/Otp");
 require("dotenv").config();
 
@@ -129,7 +130,7 @@ const transport = nodemailer.createTransport({
 });
 
 const generateOTP = () =>
-  Math.floor(100000 + Math.random() * 900000).toString();
+  crypto.randomInt(100000, 1000000).toString();
 
 const saveOtp = async (userId, email, code, type) => {
   await Otp.deleteMany({ userId, type, consumed: false });

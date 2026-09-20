@@ -1,6 +1,7 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
+const mongoose = require("mongoose");
 const User = require("../../models/global/User");
 const Otp = require("../../models/global/Otp");
 const { sendOTP, sendPasswordResetOTP } = require("../../utils/nodemailer");
@@ -77,7 +78,7 @@ const forbiddenSupervisorTarget = (requester, targetUser) => {
   if (!ADMIN_LIKE_ROLES.includes(targetUser.role)) return null;
   return {
     status: 403,
-    message: "ال مش له صلاحية التحكم في حسابات الأدمن أو السوبر فايزور",
+    message: "المشرف ليس له صلاحية التحكم في حسابات الأدمن أو المشرف",
   };
 };
 
@@ -93,6 +94,8 @@ const FirstRegister = async (req, res) => {
         .status(400)
         .json({ success: false, message: "البريد الإلكتروني مستخدم بالفعل" });
     }
+
+    const isNewUser = !user;
 
     if (!user) {
       const prefix =
@@ -112,7 +115,20 @@ const FirstRegister = async (req, res) => {
       }
     }
 
-    await sendOTP(user.email, user._id);
+    try {
+      await sendOTP(user.email, user._id);
+    } catch (err) {
+      if (isNewUser) {
+        try {
+          await User.deleteOne({ _id: user._id });
+        } catch (_) {}
+      }
+      return res.status(500).json({
+        success: false,
+        message: "فشل إرسال رمز التحقق",
+        error: err.message,
+      });
+    }
 
     return res.status(201).json({
       success: true,
@@ -129,6 +145,12 @@ const FirstRegister = async (req, res) => {
 const verifyEmail = async (req, res) => {
   try {
     const { userId, otp } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "صيغة الـ ID غير صحيحة" });
+    }
 
     const record = await Otp.findOne({
       userId,
@@ -149,8 +171,6 @@ const verifyEmail = async (req, res) => {
       });
     }
 
-    await Otp.deleteMany({ userId, type: "email_verification" });
-
     const user = await User.findByIdAndUpdate(
       userId,
       { isVerified: true },
@@ -160,6 +180,12 @@ const verifyEmail = async (req, res) => {
       return res
         .status(404)
         .json({ success: false, message: "الحساب غير موجود" });
+
+    try {
+      await Otp.deleteMany({ userId, type: "email_verification" });
+    } catch (err) {
+      console.error("verifyEmail: فشل مسح رموز التحقق", err.message);
+    }
 
     const token = generateToken(user);
 
@@ -193,6 +219,12 @@ const SecondRegister = async (req, res) => {
       department,
     } = req.body;
 
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "صيغة الـ ID غير صحيحة" });
+    }
+
     const user = await User.findById(userId);
     if (!user)
       return res
@@ -203,6 +235,13 @@ const SecondRegister = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "يجب تأكيد البريد الإلكتروني أولاً",
+      });
+    }
+
+    if (user.fullName) {
+      return res.status(409).json({
+        success: false,
+        message: "اكتمل التسجيل لهذا الحساب بالفعل",
       });
     }
 
@@ -295,6 +334,12 @@ const resendOTP = async (req, res) => {
   try {
     const { userId } = req.body;
 
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "صيغة الـ ID غير صحيحة" });
+    }
+
     const user = await User.findById(userId);
     if (!user)
       return res
@@ -343,6 +388,11 @@ const updateUser = async (req, res) => {
     const userId = req.params.userId || req.params.id || req.body.userId;
     if (!userId)
       return res.status(400).json({ success: false, message: "userId مطلوب" });
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "صيغة الـ ID غير صحيحة" });
+    }
 
     const user = await User.findById(userId);
     if (!user)
@@ -355,7 +405,10 @@ const updateUser = async (req, res) => {
     if (!isSelf && !isPrivileged) {
       return res
         .status(403)
-        .json({ success: false, message: "غير مصرح لك بتعديل بيانات هذا المستخدم" });
+        .json({
+          success: false,
+          message: "غير مصرح لك بتعديل بيانات هذا المستخدم",
+        });
     }
 
     const forbidden = forbiddenSupervisorTarget(req.user, user);
@@ -433,7 +486,8 @@ const createApplicant = async (req, res) => {
 
     const prefix =
       email.split("@")[0].replace(/[^a-zA-Z0-9._-]/g, "") || "user";
-    const usernameValue = username || `${prefix}_${Date.now().toString().slice(-5)}`;
+    const usernameValue =
+      username || `${prefix}_${Date.now().toString().slice(-5)}`;
 
     const result = await createUserWithRole("applicant", {
       username: usernameValue,
@@ -522,8 +576,16 @@ const createSupervisor = async (req, res) => {
 /* ------------------------------- createJudgment ------------------------------ */
 const createJudgment = async (req, res) => {
   try {
-    const { email, password, fullName, username, phoneNumber, NID, college, department } =
-      req.body;
+    const {
+      email,
+      password,
+      fullName,
+      username,
+      phoneNumber,
+      NID,
+      college,
+      department,
+    } = req.body;
 
     const result = await createUserWithRole("judge", {
       username,
@@ -557,6 +619,11 @@ const deleteUser = async (req, res) => {
     const id = req.params.id || req.params.userId || req.body.userId;
     if (!id)
       return res.status(400).json({ success: false, message: "userId مطلوب" });
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "صيغة الـ ID غير صحيحة" });
+    }
 
     const targetUser = await User.findById(id);
     if (!targetUser)
@@ -593,9 +660,9 @@ const sendForgotPasswordOTP = async (req, res) => {
     const user = await User.findOne({ email });
 
     if (!user) {
-      return res.status(200).json({
-        success: true,
-        message: "لو البريد الإلكتروني مسجل، هيتبعتلك رمز تحقق",
+      return res.status(404).json({
+        success: false,
+        message: "البريد الإلكتروني غير مسجل",
       });
     }
 
@@ -619,6 +686,12 @@ const sendForgotPasswordOTP = async (req, res) => {
 const verifyResetOTP = async (req, res) => {
   try {
     const { userId, otp } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "صيغة الـ ID غير صحيحة" });
+    }
 
     const record = await Otp.findOne({
       userId,
@@ -718,7 +791,11 @@ const resetpassword = async (req, res) => {
         .json({ success: false, message: validationMessage(err) });
     }
 
-    await Otp.deleteOne({ _id: record._id });
+    try {
+      await Otp.deleteOne({ _id: record._id });
+    } catch (err) {
+      console.error("resetpassword: فشل مسح سجل الرمز", err.message);
+    }
 
     return res.status(200).json({
       success: true,
@@ -766,7 +843,11 @@ const getUserById = async (req, res) => {
     const id = req.params.id || req.params._id;
     if (!id)
       return res.status(400).json({ success: false, message: "userId مطلوب" });
-
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "صيغة الـ ID غير صحيحة" });
+    }
     const user = await User.findById(id).select("-password");
     if (!user)
       return res

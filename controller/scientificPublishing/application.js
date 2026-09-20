@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Application = require("../../models/scientificPublishing/Application");
 const Attachment = require("../../models/global/Attachment");
 const Award = require("../../models/global/Award");
@@ -120,6 +121,13 @@ const createApplication = async (req, res, next) => {
     const { awardId, status, internationalResearchEvaluation } = req.body;
     const applicantId = getRequesterId(req);
 
+    if (!mongoose.Types.ObjectId.isValid(awardId)) {
+      await deleteMulterFiles(uploadedFiles);
+      return res
+        .status(400)
+        .json({ success: false, message: "صيغة الـ ID غير صحيحة" });
+    }
+
     const award = await Award.findById(awardId);
     if (!award) {
       await deleteMulterFiles(uploadedFiles);
@@ -161,18 +169,16 @@ const createApplication = async (req, res, next) => {
       }
     }
 
+    const referenceCode =
+      status === "pending" ? await getNextReferenceCode() : undefined;
     const application = new Application({
       awardId,
       applicantId,
       status,
+      referenceCode,
       internationalResearchEvaluation: entries,
     });
     await application.save();
-
-    if (status === "pending") {
-      application.referenceCode = await getNextReferenceCode();
-      await application.save();
-    }
 
     const attachmentDocs = [];
     application.internationalResearchEvaluation.forEach((savedEntry, idx) => {
@@ -190,34 +196,58 @@ const createApplication = async (req, res, next) => {
         });
       }
     });
-    if (attachmentDocs.length) await Attachment.insertMany(attachmentDocs);
-
-    const applicant = await User.findById(applicantId).select(
-      "fullName username",
-    );
-    const applicantName = applicant?.fullName || applicant?.username || "مستخدم";
-
-    const admins = await User.find({ role: "admin", isActive: true }).select(
-      "_id",
-    );
-
-    for (const admin of admins) {
-      await sendNotificationToUser({
-        userId: admin._id,
-        title: "طلب تقديم جديد",
-        message: `قام ${applicantName} بتقديم طلب جديد على جائزة "${award.title}"`,
-        notificationType: "NEW_APPLICATION",
-        category: award.category,
-        type: award.type,
-        awardId: application.awardId,
-        link: `/applications/${application._id}`,
-      });
+    if (attachmentDocs.length) {
+      try {
+        await Attachment.insertMany(attachmentDocs);
+      } catch (attErr) {
+        try {
+          await Application.deleteOne({ _id: application._id });
+        } catch (_) {}
+        throw attErr;
+      }
     }
 
-    await populateApplicantProfile(application);
-    return res
-      .status(201)
-      .json({ success: true, data: await toApiApplication(application) });
+    try {
+      const applicant = await User.findById(applicantId).select(
+        "fullName username",
+      );
+      const applicantName =
+        applicant?.fullName || applicant?.username || "مستخدم";
+
+      const admins = await User.find({ role: "admin", isActive: true }).select(
+        "_id",
+      );
+
+      await Promise.allSettled(
+        admins.map((admin) =>
+          sendNotificationToUser({
+            userId: admin._id,
+            title: "طلب تقديم جديد",
+            message: `قام ${applicantName} بتقديم طلب جديد على جائزة "${award.title}"`,
+            notificationType: "NEW_APPLICATION",
+            category: award.category,
+            type: award.type,
+            awardId: application.awardId,
+            link: `/applications/${application._id}`,
+          }),
+        ),
+      );
+    } catch (notifErr) {
+      console.error("createApplication: فشل إرسال الإشعارات", notifErr.message);
+    }
+
+    let responseData;
+    try {
+      await populateApplicantProfile(application);
+      responseData = await toApiApplication(application);
+    } catch (formatErr) {
+      console.error(
+        "createApplication: فشل تجهيز الاستجابة",
+        formatErr.message,
+      );
+      responseData = application.toObject();
+    }
+    return res.status(201).json({ success: true, data: responseData });
   } catch (err) {
     await deleteMulterFiles(uploadedFiles);
     if (err.code === 11000) {
@@ -252,6 +282,36 @@ const updateApplication = async (req, res, next) => {
     const filesByEntry = groupFilesByEntryIndex(uploadedFiles);
     const filesToDeleteFromDisk = [];
     let preparedEntries = null;
+
+    // snapshot للحالة قبل التعديل — بيستخدم للتراجع لو فشل أي خطوة بعد الحفظ
+    const appSnapshot = application.toObject();
+    const attachmentSnapshot = await Attachment.find({
+      applicationId: application._id,
+    }).lean();
+
+    const restoreSnapshot = async () => {
+      try {
+        application.internationalResearchEvaluation =
+          appSnapshot.internationalResearchEvaluation;
+        application.markModified("internationalResearchEvaluation");
+        application.status = appSnapshot.status;
+        application.referenceCode = appSnapshot.referenceCode;
+        application.statusReason = appSnapshot.statusReason;
+        await application.save();
+      } catch (e) {
+        console.error("updateApplication: فشل استرجاع الطلب", e.message);
+      }
+      try {
+        await Attachment.deleteMany({ applicationId: application._id });
+        if (attachmentSnapshot.length) {
+          await Attachment.insertMany(attachmentSnapshot);
+        }
+      } catch (e) {
+        console.error("updateApplication: فشل استرجاع المرفقات", e.message);
+      }
+    };
+
+    let removedEntries = [];
 
     if (Array.isArray(internationalResearchEvaluation)) {
       const oldEntries = application.internationalResearchEvaluation;
@@ -315,14 +375,10 @@ const updateApplication = async (req, res, next) => {
         };
       });
 
-      const removedEntries = oldEntries.filter(
+      removedEntries = oldEntries.filter(
         (e) => !claimedOldIds.has(String(e._id)),
       );
       for (const entry of removedEntries) {
-        await Attachment.deleteMany({
-          applicationId: application._id,
-          journalEntryId: entry._id,
-        });
         filesToDeleteFromDisk.push(
           ...Object.values(getAttachmentsObj(entry.attachments)),
         );
@@ -369,53 +425,69 @@ const updateApplication = async (req, res, next) => {
 
     await application.save();
 
-    if (preparedEntries) {
-      for (let idx = 0; idx < preparedEntries.length; idx++) {
-        const savedEntry = application.internationalResearchEvaluation[idx];
-        const { entryFiles } = preparedEntries[idx];
+    try {
+      if (preparedEntries) {
+        for (let idx = 0; idx < preparedEntries.length; idx++) {
+          const savedEntry = application.internationalResearchEvaluation[idx];
+          const { entryFiles } = preparedEntries[idx];
 
-        if (entryFiles) {
-          for (const [category, file] of entryFiles) {
-            await Attachment.findOneAndUpdate(
-              {
-                applicationId: application._id,
-                journalEntryId: savedEntry._id,
-                category,
-              },
-              {
-                url: fileToUrl(file),
-                fileName: file.originalname,
-                mimeType: file.mimetype,
-                uploadedBy: requesterId,
-                applicationId: application._id,
-                journalEntryId: savedEntry._id,
-                category,
-              },
-              { upsert: true, returnDocument: "after" },
-            );
+          if (entryFiles) {
+            for (const [category, file] of entryFiles) {
+              await Attachment.findOneAndUpdate(
+                {
+                  applicationId: application._id,
+                  journalEntryId: savedEntry._id,
+                  category,
+                },
+                {
+                  url: fileToUrl(file),
+                  fileName: file.originalname,
+                  mimeType: file.mimetype,
+                  uploadedBy: requesterId,
+                  applicationId: application._id,
+                  journalEntryId: savedEntry._id,
+                  category,
+                },
+                { upsert: true, returnDocument: "after" },
+              );
+            }
           }
+
+          const remainingCategories = Object.keys(
+            getAttachmentsObj(savedEntry.attachments),
+          );
+          await Attachment.deleteMany({
+            applicationId: application._id,
+            journalEntryId: savedEntry._id,
+            category: { $nin: remainingCategories },
+          });
         }
 
-        const remainingCategories = Object.keys(
-          getAttachmentsObj(savedEntry.attachments),
-        );
-        await Attachment.deleteMany({
-          applicationId: application._id,
-          journalEntryId: savedEntry._id,
-          category: { $nin: remainingCategories },
-        });
+        for (const entry of removedEntries) {
+          await Attachment.deleteMany({
+            applicationId: application._id,
+            journalEntryId: entry._id,
+          });
+        }
       }
+    } catch (attachErr) {
+      await restoreSnapshot();
+      throw attachErr;
     }
 
     for (const url of filesToDeleteFromDisk) {
       await safeUnlinkByUrl(url);
     }
 
-    await populateApplicantProfile(application);
-    return res.json({
-      success: true,
-      data: await toApiApplication(application),
-    });
+    let responseData;
+    try {
+      await populateApplicantProfile(application);
+      responseData = await toApiApplication(application);
+    } catch (formatErr) {
+      console.error("updateApplication: فشل تجهيز الاستجابة", formatErr.message);
+      responseData = application.toObject();
+    }
+    return res.json({ success: true, data: responseData });
   } catch (err) {
     await deleteMulterFiles(uploadedFiles);
     if (err.name === "ValidationError") {
@@ -427,6 +499,15 @@ const updateApplication = async (req, res, next) => {
 
 const deleteJournalEntry = async (req, res, next) => {
   try {
+    if (
+      !mongoose.Types.ObjectId.isValid(req.params.id) ||
+      !mongoose.Types.ObjectId.isValid(req.params.journalId)
+    ) {
+      return res
+        .status(400)
+        .json({ success: false, message: "صيغة الـ ID غير صحيحة" });
+    }
+
     const application = await Application.findById(req.params.id);
     if (!application) {
       return res
@@ -452,17 +533,28 @@ const deleteJournalEntry = async (req, res, next) => {
         .json({ success: false, message: "البحث غير موجود" });
     }
 
-    await Attachment.deleteMany({
-      applicationId: application._id,
-      journalEntryId: entry._id,
-    });
-    for (const url of Object.values(getAttachmentsObj(entry.attachments))) {
-      await safeUnlinkByUrl(url);
-    }
+    const entryAttachmentsUrls = Object.values(
+      getAttachmentsObj(entry.attachments),
+    );
 
     entry.deleteOne();
     application.markModified("internationalResearchEvaluation");
     await application.save();
+
+    try {
+      await Attachment.deleteMany({
+        applicationId: application._id,
+        journalEntryId: entry._id,
+      });
+      for (const url of entryAttachmentsUrls) {
+        await safeUnlinkByUrl(url);
+      }
+    } catch (cleanupErr) {
+      console.error(
+        "deleteJournalEntry: فشل تنظيف المرفقات",
+        cleanupErr.message,
+      );
+    }
 
     return res.json({
       success: true,
@@ -476,6 +568,12 @@ const deleteJournalEntry = async (req, res, next) => {
 
 const deleteApplication = async (req, res, next) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "صيغة الـ ID غير صحيحة" });
+    }
+
     const application = await Application.findById(req.params.id);
     if (!application) {
       return res
@@ -495,16 +593,31 @@ const deleteApplication = async (req, res, next) => {
     const attachments = await Attachment.find({
       applicationId: application._id,
     });
-    for (const att of attachments) await safeUnlinkByUrl(att.url);
-    await Attachment.deleteMany({ applicationId: application._id });
 
+    const urlsToDelete = new Set();
+    for (const att of attachments) {
+      if (att.url) urlsToDelete.add(att.url);
+    }
     for (const entry of application.internationalResearchEvaluation) {
       for (const url of Object.values(getAttachmentsObj(entry.attachments))) {
-        await safeUnlinkByUrl(url);
+        if (url) urlsToDelete.add(url);
       }
     }
 
     await application.deleteOne();
+
+    try {
+      await Attachment.deleteMany({ applicationId: application._id });
+      for (const url of urlsToDelete) {
+        await safeUnlinkByUrl(url);
+      }
+    } catch (cleanupErr) {
+      console.error(
+        "deleteApplication: فشل تنظيف المرفقات",
+        cleanupErr.message,
+      );
+    }
+
     return res.json({
       success: true,
       message: "تم حذف الطلب وكل الملفات المرتبطة به",
@@ -516,6 +629,12 @@ const deleteApplication = async (req, res, next) => {
 
 const getApplication = async (req, res, next) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "صيغة الـ ID غير صحيحة" });
+    }
+
     const application = await Application.findById(req.params.id)
       .populate("awardId")
       .populate("applicantId", APPLICANT_PROFILE_FIELDS)
@@ -601,6 +720,11 @@ const getApplicationByUserId = async (req, res, next) => {
   try {
     const requesterId = getRequesterId(req);
     const targetUserId = req.params.userId || requesterId;
+    if (!mongoose.Types.ObjectId.isValid(targetUserId)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "صيغة الـ ID غير صحيحة" });
+    }
     const isOwner = targetUserId === requesterId;
 
     const filter = { applicantId: targetUserId };
@@ -619,6 +743,12 @@ const getApplicationByUserId = async (req, res, next) => {
 
 const assignJudgers = async (req, res, next) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "صيغة الـ ID غير صحيحة" });
+    }
+
     const application = await Application.findById(req.params.id);
     if (!application) {
       return res
@@ -641,6 +771,15 @@ const assignJudgers = async (req, res, next) => {
 
 const updateJournalEntryStatus = async (req, res, next) => {
   try {
+    if (
+      !mongoose.Types.ObjectId.isValid(req.params.id) ||
+      !mongoose.Types.ObjectId.isValid(req.params.journalId)
+    ) {
+      return res
+        .status(400)
+        .json({ success: false, message: "صيغة الـ ID غير صحيحة" });
+    }
+
     const application = await Application.findById(req.params.id);
     if (!application) {
       return res
@@ -689,6 +828,12 @@ const updateJournalEntryStatus = async (req, res, next) => {
 
 const updateApplicationStatus = async (req, res, next) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "صيغة الـ ID غير صحيحة" });
+    }
+
     const application = await Application.findById(req.params.id);
     if (!application) {
       return res

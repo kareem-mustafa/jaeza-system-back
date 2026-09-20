@@ -3,6 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const puppeteer = require("puppeteer");
+const mongoose = require("mongoose");
 
 const ScientificPublishingApplication = require("../../models/scientificPublishing/Application");
 const Report = require("../../models/global/Report");
@@ -484,18 +485,20 @@ const upsertReportRecord = async ({ application, storedFileName, outputDir }) =>
 
   const [primary, ...duplicates] = existingReports;
 
-  // حذف الـ file القديم لو اتغير
-  if (primary.filename && primary.filename !== storedFileName) {
-    deleteLocalFileSilently(outputDir, primary.filename);
-  }
+  const previousFilename = primary.filename;
+
   await primary.set(reportData).save();
 
   if (duplicates.length) {
-    const duplicateIds = duplicates.map((d) => d._id);
-    // حذف ملفات الـ duplicates من الديسك
+    await Report.deleteMany({ _id: { $in: duplicates.map((d) => d._id) } });
+  }
+
+  // حذف الملفات القديمة بيحصل بعد نجاح الـ DB عشان ميبقاش record بيشاور على ملف اتمسح
+  if (previousFilename && previousFilename !== storedFileName) {
+    deleteLocalFileSilently(outputDir, previousFilename);
+  }
+  if (duplicates.length) {
     duplicates.forEach((d) => deleteLocalFileSilently(outputDir, d.filename));
-    // حذف كلهم بـ query واحدة
-    await Report.deleteMany({ _id: { $in: duplicateIds } });
   }
 
   return primary;
@@ -507,6 +510,7 @@ const upsertReportRecord = async ({ application, storedFileName, outputDir }) =>
 
 const generateApplicationReportPDF = async (req, res) => {
   let tempFilePath = null;
+  let recordCreated = false;
 
   try {
     const { applicationId } = req.params;
@@ -516,6 +520,12 @@ const generateApplicationReportPDF = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "معرّف الطلب (applicationId) مطلوب.",
+      });
+    }
+    if (!mongoose.Types.ObjectId.isValid(applicationId)) {
+      return res.status(400).json({
+        success: false,
+        message: "صيغة الـ ID غير صحيحة",
       });
     }
 
@@ -549,19 +559,21 @@ const generateApplicationReportPDF = async (req, res) => {
     });
 
     const { fileName: outputName, filePath } = await renderPdf({ html, outputDir, refCode });
-    tempFilePath = filePath; // نحتفظ بالـ path عشان نمسحه بعد الإرسال
+    tempFilePath = filePath;
 
-    const storedFileName = `generated-files/scientificPublishing/${outputName}`;
-    await upsertReportRecord({ application, storedFileName, outputDir });
-
+    // فحص وجود وقراءة الملف قبل تسجيل الـ record عشان ميبقاش record بيشاور على ملف مش موجود
     if (!fs.existsSync(filePath)) {
       return res.status(500).json({
         success: false,
         message: "حدث خطأ أثناء إنشاء ملف التقرير",
       });
     }
-
     const stat = fs.statSync(filePath);
+
+    const storedFileName = `generated-files/scientificPublishing/${outputName}`;
+    await upsertReportRecord({ application, storedFileName, outputDir });
+    recordCreated = true;
+
     const downloadFileName = `application-${refCode}.pdf`;
     const encodedFileName = encodeURIComponent(downloadFileName);
 
@@ -586,23 +598,13 @@ const generateApplicationReportPDF = async (req, res) => {
       }
     });
 
-    // FIX #10: مسح الـ temp file بعد ما الإرسال يخلص
-    readStream.on("end", () => {
-      if (tempFilePath) {
-        fs.promises
-          .unlink(tempFilePath)
-          .catch((err) =>
-            console.warn(`[report] فشل حذف الـ temp file "${tempFilePath}":`, err.message),
-          );
-      }
-    });
-
+    // الملف محفوظ كتقرير رسمي (الـ record بيشاور عليه) — مش بيتحذف بعد الإرسال
     readStream.pipe(res);
   } catch (error) {
     console.error("خطأ في إنشاء تقرير الطلب:", error);
 
-    // لو الـ temp file اتعمل ومفيش حاجة بعتته — نمسحه
-    if (tempFilePath) {
+    // لو فشل قبل تسجيل الـ record — الملف orphan ويتمسح
+    if (tempFilePath && !recordCreated) {
       fs.promises.unlink(tempFilePath).catch(() => {});
     }
 

@@ -1,5 +1,6 @@
 const fs = require("fs");
 const path = require("path");
+const mongoose = require("mongoose");
 const Attachment = require("../../models/global/Attachment");
 const Report = require("../../models/global/Report");
 const { urlToDiskPath } = require("../../utils/files");
@@ -84,6 +85,9 @@ const findReportByPath = async (rawPath) => {
 
 const resolveFile = async ({ id, url, filename }, user) => {
   if (id) {
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return { error: "صيغة الـ ID غير صحيحة", status: 400 };
+    }
     const attachment = await Attachment.findById(id).lean();
     if (attachment) {
       const allowed = await hasAccess(attachment.applicationId, user);

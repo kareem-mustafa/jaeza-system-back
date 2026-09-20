@@ -8,6 +8,7 @@ const mongoose = require("mongoose");
 const http = require("http");
 const cors = require("cors");
 const path = require("path");
+const multer = require("multer");
 require("dotenv").config();
 const { activityLogger } = require("./middleware/activityLogger");
 
@@ -37,6 +38,28 @@ app.use("/api/reports", require("./routes/global/reports"));
 app.use("/api/scientific-publishing/applications", require("./routes/scientificPublishing/application"));
 app.use("/api/notifications", require("./routes/global/notifications"));
 app.use("/api/test-notification", require("./routes/global/test-notification"));
+
+app.use("/api", (req, res) => {
+  res.status(404).json({ success: false, message: "المسار غير موجود" });
+});
+
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+
+  const multerError = err instanceof multer.MulterError;
+  const status =
+    err.status || err.statusCode || (multerError ? 400 : 500);
+  const message =
+    multerError && err.code === "LIMIT_FILE_SIZE"
+      ? "حجم الملف أكبر من المسموح به (20MB كحد أقصى)"
+      : multerError && err.code === "LIMIT_FILE_COUNT"
+        ? "عدد الملفات أكبر من المسموح به"
+        : status >= 500
+          ? "حدث خطأ غير متوقع"
+          : err.message || "خطأ غير متوقع";
+
+  return res.status(status).json({ success: false, message });
+});
 mongoose
   .connect(process.env.MONGO_URL)
   .then(() => {

@@ -1,8 +1,15 @@
+const mongoose = require("mongoose");
 const Application = require("../models/scientificPublishing/Application");
 const { resolveAwardTypeFromAwardId } = require("../utils/multer");
 
 const loadApplicationForUpdate = async (req, res, next) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "صيغة الـ ID غير صحيحة" });
+    }
+
     const application = await Application.findById(req.params.id).lean(false);
 
     if (!application) {
