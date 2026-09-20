@@ -80,8 +80,10 @@ const awardSchema = new mongoose.Schema(
 awardSchema.pre("validate", async function () {
   if (this.isModified("type") || this.isNew) {
     const prize = await Prize.findById(this.type);
-    if (prize && prize.title !== SCIENTIFIC_PUBLISHING_TITLE) {
-      if (!this.category) {
+    if (prize) {
+      if (prize.title === SCIENTIFIC_PUBLISHING_TITLE) {
+        this.category = undefined;
+      } else if (!this.category) {
         this.invalidate("category", "الفئة مطلوبة لهذا النوع من الجوائز");
       }
     }

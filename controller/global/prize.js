@@ -39,7 +39,7 @@ const updatePrize = async (req, res) => {
     const prize = await Prize.findByIdAndUpdate(
       id,
       { title },
-      { returnDocument: "after", runValidators: true },
+      { new: true, runValidators: true },
     );
 
     if (!prize) {
@@ -93,7 +93,7 @@ const deletePrize = async (req, res) => {
   }
 };
 
-/* ------------------------------ getAllPrizes ------------------------------ */
+/* ------------------------------ getPrize ------------------------------ */
 const getPrize = async (req, res) => {
   try {
     const prizes = await Prize.find().sort({ createdAt: -1 });

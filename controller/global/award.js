@@ -4,7 +4,6 @@ const Award = require("../../models/global/Award");
 const Category = require("../../models/global/Category");
 const Prize = require("../../models/global/Prize");
 
-// تسمية عربية لكل حالة - تُستخدم في اللوجز ورسائل الأخطاء
 const STATUS_LABELS = {
   draft: "مسودة",
   open: "مفتوحة",
@@ -12,10 +11,40 @@ const STATUS_LABELS = {
   closed: "مغلقة",
   completed: "مكتملة",
 };
-/* ------------------------------- addAward ------------------------------- */
 
 const SCIENTIFIC_PUBLISHING_TITLE = "جائزة مساهمة تكليف النشر العلمى";
 
+/* ------------------------- validateAwardTypeAndCategory ------------------------- */
+const validateAwardTypeAndCategory = async ({ type, category }) => {
+  const prizeDoc = await Prize.findById(type);
+  if (!prizeDoc) {
+    return { error: { status: 404, message: "النوع المحدد غير موجود" } };
+  }
+
+  const isScientificPublishing = prizeDoc.title === SCIENTIFIC_PUBLISHING_TITLE;
+
+  if (isScientificPublishing) {
+    return { isScientificPublishing, category: undefined };
+  }
+
+  const categoryDoc = await Category.findById(category);
+  if (!categoryDoc) {
+    return { error: { status: 404, message: "الفئة المحددة غير موجودة" } };
+  }
+
+  if (String(categoryDoc.type) !== String(type)) {
+    return {
+      error: {
+        status: 400,
+        message: "الفئة المحددة لا تنتمي إلى النوع المحدد",
+      },
+    };
+  }
+
+  return { isScientificPublishing, category };
+};
+
+/* ------------------------------- addAward ------------------------------- */
 const addAward = async (req, res) => {
   try {
     let { category, type, title, description, startDate, endDate, status } =
@@ -28,34 +57,13 @@ const addAward = async (req, res) => {
       });
     }
 
-    const prizeDoc = await Prize.findById(type);
-    if (!prizeDoc) {
+    const result = await validateAwardTypeAndCategory({ type, category });
+    if (result.error) {
       return res
-        .status(404)
-        .json({ success: false, message: "النوع المحدد غير موجود" });
+        .status(result.error.status)
+        .json({ success: false, message: result.error.message });
     }
-
-    const isScientificPublishing =
-      prizeDoc.title;
-
-    if (isScientificPublishing) {
-      title = title;
-      category = undefined;
-    } else {
-      const categoryDoc = await Category.findById(category);
-      if (!categoryDoc) {
-        return res
-          .status(404)
-          .json({ success: false, message: "الفئة المحددة غير موجودة" });
-      }
-
-      if (String(categoryDoc.type) !== String(type)) {
-        return res.status(400).json({
-          success: false,
-          message: "الفئة المحددة لا تنتمي إلى النوع المحدد",
-        });
-      }
-    }
+    category = result.category;
 
     const award = await Award.create({
       category,
@@ -77,6 +85,7 @@ const addAward = async (req, res) => {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
+
 /* ------------------------------ updateAward ------------------------------ */
 const updateAward = async (req, res) => {
   try {
@@ -96,33 +105,13 @@ const updateAward = async (req, res) => {
       });
     }
 
-    const prizeDoc = await Prize.findById(type);
-    if (!prizeDoc) {
+    const result = await validateAwardTypeAndCategory({ type, category });
+    if (result.error) {
       return res
-        .status(404)
-        .json({ success: false, message: "النوع المحدد غير موجود" });
+        .status(result.error.status)
+        .json({ success: false, message: result.error.message });
     }
-
-    const isScientificPublishing =
-      prizeDoc.title;
-
-    if (isScientificPublishing) {
-      title = title;
-      category = undefined;
-    } else {
-      const categoryDoc = await Category.findById(category);
-      if (!categoryDoc) {
-        return res
-          .status(404)
-          .json({ success: false, message: "الفئة المحددة غير موجودة" });
-      }
-      if (String(categoryDoc.type) !== String(type)) {
-        return res.status(400).json({
-          success: false,
-          message: "الفئة المحددة لا تنتمي إلى النوع المحدد",
-        });
-      }
-    }
+    category = result.category;
 
     const award = await Award.findByIdAndUpdate(
       id,

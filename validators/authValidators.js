@@ -1,5 +1,6 @@
 const { z } = require("zod");
 
+
 const emailSchema = z
   .string({ invalid_type_error: "البريد الإلكتروني يجب أن يكون نصاً" })
   .trim()
@@ -30,9 +31,16 @@ const otpSchema = z
 const objectIdSchema = z
   .string({ invalid_type_error: "المعرّف يجب أن يكون نصاً" })
   .trim()
-  .regex(/^[0-9a-fA-F]{24}$/, "المعرّف غير صالح (يجب أن يكون 16 هكساديسيمال)");
+  .regex(/^[0-9a-fA-F]{24}$/, "المعرّف غير صالح (يجب أن يكون 24 حرفاً هكساديسيمال)");
 
-const nonEmptyString = (msg) => z.string({ invalid_type_error: `${msg.replace(/ مطلوب$/, "").replace(/ لا يمكن أن يكون فارغًا$/, "")} يجب أن يكون نصاً` }).trim().min(1, msg);
+
+const nonEmptyString = (label, requiredMsg) =>
+  z
+    .string({ invalid_type_error: `${label} يجب أن يكون نصاً` })
+    .trim()
+    .min(1, requiredMsg);
+
+
 
 const firstRegisterSchema = z.object({
   email: emailSchema,
@@ -45,13 +53,13 @@ const verifyEmailSchema = z.object({
 
 const secondRegisterSchema = z.object({
   userId: objectIdSchema,
-  username: nonEmptyString("اسم المستخدم مطلوب"),
-  fullName: nonEmptyString("الاسم الكامل مطلوب"),
+  username: nonEmptyString("اسم المستخدم", "اسم المستخدم مطلوب"),
+  fullName: nonEmptyString("الاسم الكامل", "الاسم الكامل مطلوب"),
   password: passwordSchema,
   phoneNumber: phoneSchema,
   NID: nidSchema,
-  college: nonEmptyString("الكلية مطلوبة"),
-  department: nonEmptyString("القسم مطلوب"),
+  college: nonEmptyString("الكلية", "الكلية مطلوبة"),
+  department: nonEmptyString("القسم", "القسم مطلوب"),
 });
 
 const resendOTPSchema = z.object({
@@ -60,18 +68,20 @@ const resendOTPSchema = z.object({
 
 const loginSchema = z.object({
   email: emailSchema,
-  password: nonEmptyString("كلمة المرور مطلوبة"),
+  password: nonEmptyString("كلمة المرور", "كلمة المرور مطلوبة"),
 });
+
+
 
 const createApplicantSchema = z.object({
   email: emailSchema,
-  username: nonEmptyString("اسم المستخدم مطلوب").optional(),
-  fullName: nonEmptyString("الاسم الكامل مطلوب"),
+  username: nonEmptyString("اسم المستخدم", "اسم المستخدم مطلوب").optional(),
+  fullName: nonEmptyString("الاسم الكامل", "الاسم الكامل مطلوب"),
   password: passwordSchema,
   phoneNumber: phoneSchema,
   NID: nidSchema,
-  college: nonEmptyString("الكلية مطلوبة"),
-  department: nonEmptyString("القسم مطلوب"),
+  college: nonEmptyString("الكلية", "الكلية مطلوبة"),
+  department: nonEmptyString("القسم", "القسم مطلوب"),
 });
 
 const createJudgmentSchema = createApplicantSchema;
@@ -79,35 +89,37 @@ const createJudgmentSchema = createApplicantSchema;
 const createAdminSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
-  username: nonEmptyString("اسم المستخدم لا يمكن أن يكون فارغًا").optional(),
-  fullName: nonEmptyString("الاسم الكامل مطلوب").optional(),
+  username: nonEmptyString("اسم المستخدم", "اسم المستخدم لا يمكن أن يكون فارغًا").optional(),
+  fullName: nonEmptyString("الاسم الكامل", "الاسم الكامل مطلوب").optional(),
   phoneNumber: phoneSchema.optional(),
   NID: nidSchema.optional(),
 });
 
-const createSupervisorSchema = z.object({
-  email: emailSchema,
-  password: passwordSchema,
-  username: nonEmptyString("اسم المستخدم لا يمكن أن يكون فارغًا").optional(),
-  fullName: nonEmptyString("الاسم الكامل مطلوب").optional(),
-  phoneNumber: phoneSchema.optional(),
-  NID: nidSchema.optional(),
-});
+const createSupervisorSchema = createAdminSchema;
 
 const updateUserSchema = z.object({
-  username: nonEmptyString("اسم المستخدم لا يمكن أن يكون فارغًا").optional(),
-  fullName: nonEmptyString("الاسم الكامل لا يمكن أن يكون فارغًا").optional(),
+  username: nonEmptyString("اسم المستخدم", "اسم المستخدم لا يمكن أن يكون فارغًا").optional(),
+  fullName: nonEmptyString("الاسم الكامل", "الاسم الكامل لا يمكن أن يكون فارغًا").optional(),
   password: passwordSchema.optional(),
   phoneNumber: phoneSchema.optional(),
   NID: nidSchema.optional(),
-  college: nonEmptyString("الكلية لا يمكن أن تكون فارغة").optional(),
-  department: nonEmptyString("القسم لا يمكن أن يكون فارغًا").optional(),
-  role: z.enum(["applicant", "judge", "admin", "supervisor"], {
-    errorMap: () => ({ message: "الدور غير صالح (يجب أن يكون: applicant، judge، admin، supervisor)" }),
-  }).optional(),
-  isActive: z.boolean({ invalid_type_error: "الحالة يجب أن تكون صحيحة أو خاطئة" }).optional(),
-  isVerified: z.boolean({ invalid_type_error: "حالة التحقق يجب أن تكون صحيحة أو خاطئة" }).optional(),
+  college: nonEmptyString("الكلية", "الكلية لا يمكن أن تكون فارغة").optional(),
+  department: nonEmptyString("القسم", "القسم لا يمكن أن يكون فارغًا").optional(),
+  role: z
+    .enum(["applicant", "judge", "admin", "supervisor"], {
+      errorMap: () => ({
+        message: "الدور غير صالح (يجب أن يكون: applicant، judge، admin، supervisor)",
+      }),
+    })
+    .optional(),
+  isActive: z
+    .boolean({ invalid_type_error: "الحالة يجب أن تكون صحيحة أو خاطئة" })
+    .optional(),
+  isVerified: z
+    .boolean({ invalid_type_error: "حالة التحقق يجب أن تكون صحيحة أو خاطئة" })
+    .optional(),
 });
+
 
 const sendForgotPasswordOTPSchema = z.object({
   email: emailSchema,
@@ -119,7 +131,7 @@ const verifyResetOTPSchema = z.object({
 });
 
 const resetPasswordSchema = z.object({
-  resetToken: nonEmptyString("resetToken مطلوب"),
+  resetToken: nonEmptyString("resetToken", "resetToken مطلوب"),
   newpassword: passwordSchema,
 });
 

@@ -2,7 +2,10 @@ const express = require("express");
 const auth = require("../../middleware/auth");
 const { allowRoles } = require("../../middleware/roles");
 const validate = require("../../middleware/validate");
-const { generalLimiter, writeLimiter } = require("../../middleware/rateLimiter");
+const {
+  generalLimiter,
+  writeLimiter,
+} = require("../../middleware/rateLimiter");
 const {
   addCategorySchema,
   updateCategorySchema,
@@ -22,7 +25,7 @@ router.use(generalLimiter);
 router.post(
   "/",
   auth,
-  allowRoles("admin"),
+  allowRoles("admin", "supervisor"),
   writeLimiter,
   validate(addCategorySchema),
   addCategory,
@@ -31,13 +34,19 @@ router.post(
 router.put(
   "/:id",
   auth,
-  allowRoles("admin"),
+  allowRoles("admin", "supervisor"),
   writeLimiter,
   validate(updateCategorySchema),
   updateCategory,
 );
 
-router.delete("/:id", auth, allowRoles("admin"), writeLimiter, deleteCategory);
+router.delete(
+  "/:id",
+  auth,
+  allowRoles("admin", "supervisor"),
+  writeLimiter,
+  deleteCategory,
+);
 
 router.get("/", auth, getCategory);
 router.get("/type/:typeId", auth, getCategoryByTypeId);

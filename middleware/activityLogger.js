@@ -46,6 +46,10 @@ const FIELD_LABELS = {
 // أقصى عدد حقول تتعرض بالاسم قبل ما نلخصها بـ "و X حقول أخرى"
 const MAX_VISIBLE_FIELDS = 3;
 
+/* ------------------------------------------------------------------ */
+/* Request helpers                                                      */
+/* ------------------------------------------------------------------ */
+
 const actionFromRoute = (req) => {
   const cleanPath = (req.originalUrl || req.path || "")
     .split("?")[0]
@@ -109,230 +113,285 @@ const getActor = (req, user) => {
   return email || "غير معروف (زائر / بدون تسجيل دخول)";
 };
 
-// ---------------------------------------------------------------------------
-// تعريف موحّد لكل Action: (label + event) في مكان واحد بدل خريطتين منفصلتين
-// عشان أي route جديد يتضاف/يتعدل مرة واحدة بس
-// ---------------------------------------------------------------------------
+// أدوات صغيرة لتوليد نص الحدث من غير ما نكرر نفس الـternary في كل Action
+const titledEvent = (base, ctx) => (ctx.title ? `${base} "${ctx.title}"` : base);
+const withFields = (base, ctx) => (ctx.fields ? `${base}: ${ctx.fields}` : base);
+
+/* ------------------------------------------------------------------ */
+/* Actions map                                                          */
+/*                                                                      */
+/* كل Action معرّف مرة واحدة بـ: label (اسم الحدث في الواجهة) +          */
+/* event (نص تفصيلي) + important.                                       */
+/*                                                                      */
+/* important: true  → حدث فعلي مهم (تسجيل دخول/إنشاء/تعديل/حذف/تغيير     */
+/*                     حالة...) وده اللي بيتسجل تلقائيًا في activityLogger */
+/* important: false → مجرد عرض/استعراض بيانات (list/get) — بيتحسب لو      */
+/*                     احتجت تتبّعه لاحقًا بس مش بيتسجل تلقائيًا عشان      */
+/*                     ميغرقش اللوج المهم في ضوضاء                       */
+/* ------------------------------------------------------------------ */
+
 const ACTIONS = {
+  // ---- Auth & Account ----
   register_first: {
     label: "بدء التسجيل",
     event: (ctx) => (ctx.email ? `طلب تسجيل جديد - ${ctx.email}` : `طلب تسجيل جديد`),
+    important: true,
   },
   register_verify: {
     label: "تأكيد البريد الإلكتروني",
     event: (ctx) =>
       ctx.email ? `تأكيد البريد الإلكتروني - ${ctx.email}` : `تأكيد البريد الإلكتروني`,
+    important: true,
   },
   register_complete: {
     label: "استكمال التسجيل",
     event: (ctx) =>
       ctx.email ? `استكمال بيانات الحساب - ${ctx.email}` : `استكمال بيانات الحساب`,
+    important: true,
   },
   register_resend: {
     label: "إعادة إرسال رمز التحقق",
     event: (ctx) =>
       ctx.email ? `إعادة إرسال رمز التحقق - ${ctx.email}` : `إعادة إرسال رمز التحقق`,
+    important: true,
   },
-
   login: {
     label: "تسجيل دخول",
     event: (ctx) => (ctx.email ? `تسجيل دخول - ${ctx.email}` : `تسجيل دخول`),
+    important: true,
   },
   logout: {
     label: "تسجيل خروج",
     event: () => `تسجيل خروج`,
+    important: true,
   },
-
   password_forgot: {
     label: "طلب إعادة تعيين كلمة المرور",
     event: (ctx) =>
       ctx.email
         ? `طلب إعادة تعيين كلمة المرور - ${ctx.email}`
         : `طلب إعادة تعيين كلمة المرور`,
+    important: true,
   },
   password_reset_verify: {
     label: "تأكيد رمز إعادة التعيين",
     event: (ctx) =>
       ctx.email ? `تأكيد رمز إعادة التعيين - ${ctx.email}` : `تأكيد رمز إعادة التعيين`,
+    important: true,
   },
   password_reset: {
     label: "تغيير كلمة المرور",
     event: (ctx) => (ctx.email ? `تغيير كلمة المرور - ${ctx.email}` : `تغيير كلمة المرور`),
+    important: true,
   },
 
+  // ---- Users ----
   users: {
     label: "عرض المستخدمين",
     event: () => `عرض قائمة المستخدمين`,
+    important: false,
   },
   "users_*": {
     label: "عرض مستخدم",
     event: () => `عرض بيانات مستخدم`,
+    important: false,
   },
   "users_*_PUT": {
     label: "تعديل مستخدم",
-    event: (ctx) => (ctx.fields ? `تعديل مستخدم: ${ctx.fields}` : `تعديل بيانات مستخدم`),
+    event: (ctx) => withFields(`تعديل بيانات مستخدم`, ctx),
+    important: true,
   },
   "users_*_DELETE": {
     label: "حذف مستخدم",
     event: () => `حذف مستخدم`,
+    important: true,
   },
 
+  // ---- Admin: account creation ----
   admin_applicants_POST: {
     label: "إنشاء حساب مقدم طلب",
     event: (ctx) =>
       ctx.email ? `إنشاء حساب مقدم طلب - ${ctx.email}` : `إنشاء حساب مقدم طلب`,
+    important: true,
   },
   admin_admins_POST: {
     label: "إنشاء حساب أدمن",
     event: (ctx) => (ctx.email ? `إنشاء حساب أدمن - ${ctx.email}` : `إنشاء حساب أدمن`),
+    important: true,
   },
   admin_judgments_POST: {
     label: "إنشاء حساب حَكَم",
     event: (ctx) => (ctx.email ? `إنشاء حساب حَكَم - ${ctx.email}` : `إنشاء حساب حَكَم`),
+    important: true,
   },
   admin_supervisors_POST: {
     label: "إنشاء حساب مشرف",
     event: (ctx) => (ctx.email ? `إنشاء حساب مشرف - ${ctx.email}` : `إنشاء حساب مشرف`),
+    important: true,
   },
 
+  // ---- Prizes ----
   prizes_POST: {
     label: "إضافة جائزة",
-    event: (ctx) => (ctx.title ? `إضافة جائزة "${ctx.title}"` : `إضافة جائزة`),
+    event: (ctx) => titledEvent("إضافة جائزة", ctx),
+    important: true,
   },
   "prizes_*_PUT": {
     label: "تعديل جائزة",
-    event: (ctx) => {
-      const base = ctx.title ? `تعديل جائزة "${ctx.title}"` : `تعديل جائزة`;
-      return ctx.fields ? `${base}: ${ctx.fields}` : base;
-    },
+    event: (ctx) => withFields(titledEvent("تعديل جائزة", ctx), ctx),
+    important: true,
   },
   "prizes_*_DELETE": {
     label: "حذف جائزة",
     event: () => `حذف جائزة`,
+    important: true,
   },
   prizes: {
     label: "عرض الجوائز",
     event: () => `عرض قائمة الجوائز`,
+    important: false,
   },
   "prizes_*": {
     label: "عرض جائزة",
     event: () => `عرض جائزة`,
+    important: false,
   },
   "prizes_title_*": {
     label: "بحث عن جائزة",
     event: (ctx) => (ctx.title ? `بحث عن جائزة - ${ctx.title}` : `بحث عن جائزة`),
+    important: false,
   },
 
+  // ---- Categories ----
   categories_POST: {
     label: "إضافة فئة",
-    event: (ctx) => (ctx.title ? `إضافة فئة "${ctx.title}"` : `إضافة فئة`),
+    event: (ctx) => titledEvent("إضافة فئة", ctx),
+    important: true,
   },
   "categories_*_PUT": {
     label: "تعديل فئة",
-    event: (ctx) => {
-      const base = ctx.title ? `تعديل فئة "${ctx.title}"` : `تعديل فئة`;
-      return ctx.fields ? `${base}: ${ctx.fields}` : base;
-    },
+    event: (ctx) => withFields(titledEvent("تعديل فئة", ctx), ctx),
+    important: true,
   },
   "categories_*_DELETE": {
     label: "حذف فئة",
     event: () => `حذف فئة`,
+    important: true,
   },
   categories: {
     label: "عرض الفئات",
     event: () => `عرض قائمة الفئات`,
+    important: false,
   },
   "categories_*": {
     label: "عرض فئة",
     event: () => `عرض فئة`,
+    important: false,
   },
   "categories_type_*": {
     label: "عرض فئات جائزة",
     event: () => `عرض فئات جائزة`,
+    important: false,
   },
 
   // ---- Awards ----
   awards_POST: {
     label: "إضافة جائزة",
-    event: (ctx) => (ctx.title ? `إضافة جائزة "${ctx.title}"` : `إضافة جائزة`),
+    event: (ctx) => titledEvent("إضافة جائزة", ctx),
+    important: true,
   },
   "awards_*_PUT": {
     label: "تعديل جائزة",
-    event: (ctx) => {
-      const base = ctx.title ? `تعديل جائزة "${ctx.title}"` : `تعديل جائزة`;
-      return ctx.fields ? `${base}: ${ctx.fields}` : base;
-    },
+    event: (ctx) => withFields(titledEvent("تعديل جائزة", ctx), ctx),
+    important: true,
   },
   "awards_*_status_PATCH": {
     label: "تحديث حالة جائزة",
     event: () => `تحديث حالة جائزة`,
+    important: true,
   },
   "awards_*_DELETE": {
     label: "حذف جائزة",
     event: () => `حذف جائزة`,
+    important: true,
   },
   awards: {
     label: "عرض الجوائز",
     event: () => `عرض قائمة الجوائز`,
+    important: false,
   },
   "awards_*": {
     label: "عرض جائزة",
     event: () => `عرض جائزة`,
+    important: false,
   },
   "awards_category_*": {
     label: "عرض جوائز فئة",
     event: () => `عرض جوائز فئة`,
+    important: false,
   },
   "awards_type_*": {
     label: "عرض جوائز نوع",
     event: () => `عرض جوائز نوع`,
+    important: false,
   },
 
   // ---- Scientific Publishing ----
   "scientific-publishing_applications_POST": {
     label: "إنشاء طلب تقديم على جائزة النشر العلمى",
     event: () => `إنشاء طلب تقديم على جائزة النشر العلمى جديد`,
+    important: true,
   },
   "scientific-publishing_applications_*_PUT": {
     label: "تعديل طلب تقديم على جائزة النشر العلمى",
-    event: (ctx) =>
-      ctx.fields
-        ? `تعديل طلب تقديم على جائزة النشر العلمى: ${ctx.fields}`
-        : `تعديل طلب تقديم على جائزة النشر العلمى`,
+    event: (ctx) => withFields(`تعديل طلب تقديم على جائزة النشر العلمى`, ctx),
+    important: true,
   },
   "scientific-publishing_applications_*_DELETE": {
     label: "حذف طلب تقديم على جائزة النشر العلمى",
     event: () => `حذف طلب تقديم على جائزة النشر العلمى`,
-  },
-  "scientific-publishing_applications_*": {
-    label: "عرض طلب تقديم على جائزة النشر العلمى",
-    event: () => `عرض طلب تقديم على جائزة النشر العلمى`,
-  },
-  "scientific-publishing_applications_my": {
-    label: "عرض طلباتى للتقديم على جائزة النشر العلمى",
-    event: () => `عرض قائمة طلباتى للتقديم على جائزة النشر العلمى`,
-  },
-  "scientific-publishing_applications_all": {
-    label: "عرض جميع طلبات التقديم على جائزة النشر العلمى",
-    event: () => `عرض جميع طلبات التقديم على جائزة النشر العلمى`,
-  },
-  "scientific-publishing_applications_user_*": {
-    label: "عرض طلبات تقديم على جائزة النشر العلمى لمستخدم",
-    event: () => `عرض طلبات تقديم على جائزة النشر العلمى لمستخدم معيّن`,
+    important: true,
   },
   "scientific-publishing_applications_*_judges_PATCH": {
     label: "تعيين محكمين على طلب تقديم على جائزة النشر العلمى",
     event: () => `تعيين محكمين على طلب تقديم على جائزة النشر العلمى`,
+    important: true,
   },
   "scientific-publishing_applications_*_journals_*_PATCH": {
     label: "تحديث حالة بحث فى طلب تقديم على جائزة النشر العلمى",
     event: () => `تحديث حالة بحث فى طلب تقديم على جائزة النشر العلمى`,
+    important: true,
   },
   "scientific-publishing_applications_*_status_PATCH": {
     label: "تحديث حالة طلب تقديم على جائزة النشر العلمى",
     event: () => `تحديث حالة طلب تقديم على جائزة النشر العلمى`,
+    important: true,
+  },
+  "scientific-publishing_applications_*": {
+    label: "عرض طلب تقديم على جائزة النشر العلمى",
+    event: () => `عرض طلب تقديم على جائزة النشر العلمى`,
+    important: false,
+  },
+  "scientific-publishing_applications_my": {
+    label: "عرض طلباتى للتقديم على جائزة النشر العلمى",
+    event: () => `عرض قائمة طلباتى للتقديم على جائزة النشر العلمى`,
+    important: false,
+  },
+  "scientific-publishing_applications_all": {
+    label: "عرض جميع طلبات التقديم على جائزة النشر العلمى",
+    event: () => `عرض جميع طلبات التقديم على جائزة النشر العلمى`,
+    important: false,
+  },
+  "scientific-publishing_applications_user_*": {
+    label: "عرض طلبات تقديم على جائزة النشر العلمى لمستخدم",
+    event: () => `عرض طلبات تقديم على جائزة النشر العلمى لمستخدم معيّن`,
+    important: false,
   },
 };
+
+/* ------------------------------------------------------------------ */
+/* Core logic                                                           */
+/* ------------------------------------------------------------------ */
 
 const buildLogEntry = (actionKey, req) => {
   const def = ACTIONS[actionKey];
@@ -344,7 +403,11 @@ const buildLogEntry = (actionKey, req) => {
     fields: getChangedFieldsLabel(req),
   };
 
-  return { action: def.label, event: def.event(ctx) };
+  return {
+    action: def.label,
+    event: def.event(ctx),
+    important: def.important !== false,
+  };
 };
 
 const getActionKey = (req) => {
@@ -415,6 +478,8 @@ const identifyUser = (req, user) => {
   };
 };
 
+// نداء صريح من جوه الكنترولر (مثلاً بعد register/login) — بيتسجل دايمًا
+// لأن المطور قرر بنفسه إنه حدث يستاهل يتسجل، بغض النظر عن important
 const logActivity = (
   req,
   { user = null, action = null, details = null, event: eventOverride } = {},
@@ -438,16 +503,31 @@ const logActivity = (
   });
 };
 
+// اللوجر التلقائي: بيتسجل بس على الأحداث المهمة (important !== false) عشان
+// عمليات العرض/الاستعراض العادية ميغرقوش اللوج المهم. أي route تعديل/حذف
+// جديد لسه مش متعرّف في ACTIONS هيطلع تحذير في الكونسول (غير الـproduction)
+// عشان محدش ينسى يضيفه.
 const activityLogger = (req, res, next) => {
   res.on("finish", () => {
     if (req._skipAutoLog) return;
-
     if (res.statusCode < 200 || res.statusCode >= 300) return;
 
     const actionKey = getActionKey(req);
     const entry = buildLogEntry(actionKey, req);
 
-    if (!entry) return;
+    if (!entry) {
+      if (
+        process.env.NODE_ENV !== "production" &&
+        ["POST", "PUT", "PATCH", "DELETE"].includes(req.method)
+      ) {
+        console.warn(
+          `[activityLogger] لا يوجد Action معرّف لـ "${actionKey}" (${req.method}) — العملية دي مش بتتسجل`,
+        );
+      }
+      return;
+    }
+
+    if (!entry.important) return;
 
     persist({
       ...identifyUser(req, req.user),

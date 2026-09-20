@@ -92,8 +92,8 @@ router.post(
   resetpassword,
 );
 
-router.get("/users", auth, allowRoles("admin"), getAllUsers);
-router.get("/stats", auth, allowRoles("admin"), stats);
+router.get("/users", auth, allowRoles("admin", "supervisor"), getAllUsers);
+router.get("/stats", auth, allowRoles("admin", "supervisor"), stats);
 router.get("/users/:id", auth, getUserById);
 
 router.put(
@@ -106,7 +106,7 @@ router.put(
 router.post(
   "/admin/applicants",
   auth,
-  allowRoles("admin"),
+  allowRoles("admin", "supervisor"),
   writeLimiter,
   validate(createApplicantSchema),
   createApplicant,
@@ -130,7 +130,7 @@ router.post(
 router.post(
   "/admin/judgments",
   auth,
-  allowRoles("admin"),
+  allowRoles("admin", "supervisor"),
   writeLimiter,
   validate(createJudgmentSchema),
   createJudgment,
@@ -138,7 +138,7 @@ router.post(
 router.delete(
   "/users/:id",
   auth,
-  allowRoles("admin"),
+  allowRoles("admin", "supervisor"),
   writeLimiter,
   deleteUser,
 );

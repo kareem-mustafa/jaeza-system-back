@@ -1,6 +1,10 @@
 const jwt = require("jsonwebtoken");
 const { promisify } = require("util");
 
+if (!process.env.JWT_SECRET) {
+  throw new Error("JWT_SECRET is not configured");
+}
+
 async function auth(req, res, next) {
   const { authorization } = req.headers;
 
@@ -13,15 +17,12 @@ async function auth(req, res, next) {
     ? authorization.slice(7).trim()
     : authorization.trim();
 
-  if (!process.env.JWT_SECRET) {
-    return res.status(500).json({ message: "JWT_SECRET is not configured" });
+  if (!token) {
+    return res.status(401).json({ message: "You must be logged in" });
   }
 
   try {
-    const decoded = await promisify(jwt.verify)(
-      token,
-      process.env.JWT_SECRET,
-    );
+    const decoded = await promisify(jwt.verify)(token, process.env.JWT_SECRET);
 
     req.user = {
       _id: decoded.id,
@@ -49,9 +50,13 @@ async function auth(req, res, next) {
         .status(403)
         .json({ message: "You are not allowed to access this account" });
     }
+
     next();
   } catch (err) {
-    res.status(401).json({ message: "Invalid token" });
+    if (err.name === "TokenExpiredError") {
+      return res.status(401).json({ message: "Token expired, please log in again" });
+    }
+    return res.status(401).json({ message: "Invalid token" });
   }
 }
 

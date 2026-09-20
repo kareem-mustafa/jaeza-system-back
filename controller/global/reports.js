@@ -17,8 +17,6 @@ const RESEARCH_ENTRY_PATHS = [
   "councilApprovedResearch._id",
 ];
 
-const getRequesterId = (req) => String(req.user._id || req.user.id);
-
 const APPLICANT_FIELDS = "fullName email NID college department";
 
 const reportPopulate = [
@@ -27,6 +25,9 @@ const reportPopulate = [
   { path: "category", select: "title" },
   { path: "awardId", select: "title status" },
 ];
+
+/* ------------------------------ helpers ------------------------------ */
+const getRequesterId = (req) => String(req.user._id || req.user.id);
 
 const findApplicationProfile = async (applicationId) => {
   for (const Model of APPLICATION_MODELS) {
@@ -38,12 +39,37 @@ const findApplicationProfile = async (applicationId) => {
   return null;
 };
 
+const getApplicationIdsWhereJudgedBy = async (judgeId) => {
+  const ids = [];
+  for (const Model of APPLICATION_MODELS) {
+    const apps = await Model.find({ judgmentIds: judgeId })
+      .select("_id")
+      .lean();
+    ids.push(...apps.map((a) => a._id));
+  }
+  return ids;
+};
+
+// بيدور على الطلبات اللي فيها بحث/journal entry معين جواها (مش طلب بعينه
+// بالـid بتاعه) — مستخدمة لو حابب لاحقًا تعمل "reports by journal id".
+const getApplicationIdsWhereAppExists = async (journalId) => {
+  const ids = [];
+  for (const Model of APPLICATION_MODELS) {
+    for (const entryPath of RESEARCH_ENTRY_PATHS) {
+      const apps = await Model.find({ [entryPath]: journalId })
+        .select("_id")
+        .lean();
+      ids.push(...apps.map((a) => a._id));
+    }
+  }
+  return [...new Set(ids.map(String))];
+};
+
 const getScopeFilter = async (req) => {
   const requesterId = getRequesterId(req);
   const role = req.user.role;
 
   if (role === "admin" || role === "supervisor") return {};
-
   if (role === "applicant") return { applicantId: requesterId };
 
   if (role === "judge") {
@@ -55,12 +81,13 @@ const getScopeFilter = async (req) => {
 };
 
 const mergeFilters = (scope, extra) => {
-  if (!Object.keys(scope).length) return extra;
-  if (!Object.keys(extra).length) return scope;
-  if (scope.applicationId && extra.applicationId) {
-    return { $and: [scope, extra] };
-  }
-  return { ...scope, ...extra };
+  const scopeKeys = Object.keys(scope);
+  const extraKeys = Object.keys(extra);
+  if (!scopeKeys.length) return extra;
+  if (!extraKeys.length) return scope;
+
+  const hasOverlap = scopeKeys.some((key) => extraKeys.includes(key));
+  return hasOverlap ? { $and: [scope, extra] } : { ...scope, ...extra };
 };
 
 const canAccessReport = async (report, user) => {
@@ -81,30 +108,6 @@ const canAccessReport = async (report, user) => {
   return false;
 };
 
-const getApplicationIdsWhereJudgedBy = async (judgeId) => {
-  const ids = [];
-  for (const Model of APPLICATION_MODELS) {
-    const apps = await Model.find({ judgmentIds: judgeId })
-      .select("_id")
-      .lean();
-    ids.push(...apps.map((a) => a._id));
-  }
-  return ids;
-};
-
-const getApplicationIdsWhereJournalExists = async (journalId) => {
-  const ids = [];
-  for (const Model of APPLICATION_MODELS) {
-    for (const entryPath of RESEARCH_ENTRY_PATHS) {
-      const apps = await Model.find({ [entryPath]: journalId })
-        .select("_id")
-        .lean();
-      ids.push(...apps.map((a) => a._id));
-    }
-  }
-  return [...new Set(ids.map(String))];
-};
-
 const listReports = async (req, res, extra = {}) => {
   const scope = await getScopeFilter(req);
   if (scope === null) {
@@ -119,6 +122,7 @@ const listReports = async (req, res, extra = {}) => {
   return res.status(200).json({ success: true, data: reports });
 };
 
+/* ------------------------------ getReportById ------------------------------ */
 const getReportById = async (req, res) => {
   try {
     const { id } = req.params;
@@ -148,6 +152,7 @@ const getReportById = async (req, res) => {
   }
 };
 
+/* ------------------------------ getAllReports ------------------------------ */
 const getAllReports = async (req, res) => {
   try {
     return await listReports(req, res);
@@ -156,6 +161,7 @@ const getAllReports = async (req, res) => {
   }
 };
 
+/* ------------------------------ getReportsByJudge ------------------------------ */
 const getReportsByJudge = async (req, res) => {
   try {
     const { judgeId } = req.params;
@@ -176,6 +182,7 @@ const getReportsByJudge = async (req, res) => {
   }
 };
 
+/* ------------------------------ getReportsByUser ------------------------------ */
 const getReportsByUser = async (req, res) => {
   try {
     const { userId } = req.params;
@@ -191,26 +198,23 @@ const getReportsByUser = async (req, res) => {
   }
 };
 
-const getReportsByJournal = async (req, res) => {
+/* ------------------------------ getReportsByApplication ------------------------------ */
+const getReportsByApplication = async (req, res) => {
   try {
-    const { journalId } = req.params;
-    if (!mongoose.isValidObjectId(journalId)) {
+    const { applicationId } = req.params;
+    if (!mongoose.isValidObjectId(applicationId)) {
       return res
         .status(400)
-        .json({ success: false, message: "معرف البحث غير صالح" });
+        .json({ success: false, message: "معرف الطلب غير صالح" });
     }
 
-    const applicationIds = await getApplicationIdsWhereJournalExists(journalId);
-    const extra = applicationIds.length
-      ? { applicationId: { $in: applicationIds } }
-      : { _id: null };
-
-    return await listReports(req, res, extra);
+    return await listReports(req, res, { applicationId });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
 
+/* ------------------------------ getReportsByAward ------------------------------ */
 const getReportsByAward = async (req, res) => {
   try {
     const { awardId } = req.params;
@@ -231,6 +235,6 @@ module.exports = {
   getAllReports,
   getReportsByJudge,
   getReportsByUser,
-  getReportsByJournal,
+  getReportsByApplication,
   getReportsByAward,
 };

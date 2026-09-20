@@ -1,4 +1,3 @@
-// القطاع
 const { Schema, model, Types } = require("mongoose");
 
 const categorySchema = new Schema(
@@ -6,6 +5,7 @@ const categorySchema = new Schema(
     type: { type: Types.ObjectId, ref: "Prize", required: true },
     title: {
       type: String,
+      required: true,
       enum: [
         "العلوم الإنسانية والتربوية والتجارية",
         "العلوم والبحث العلمى التطبيقى",

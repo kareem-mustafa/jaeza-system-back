@@ -26,7 +26,7 @@ router.use(generalLimiter);
 router.post(
   "/",
   auth,
-  allowRoles("admin"),
+  allowRoles("admin", "supervisor"),
   writeLimiter,
   validate(addPrizeSchema),
   addPrize,
@@ -35,7 +35,7 @@ router.post(
 router.put(
   "/:id",
   auth,
-  allowRoles("admin"),
+  allowRoles("admin", "supervisor"),
   writeLimiter,
   validate(updatePrizeSchema),
   updatePrize,
@@ -44,7 +44,7 @@ router.put(
 router.delete(
   "/:id",
   auth,
-  allowRoles("admin"),
+  allowRoles("admin", "supervisor"),
   writeLimiter,
   deletePrize,
 );

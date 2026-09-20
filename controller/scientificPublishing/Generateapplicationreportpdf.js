@@ -1,9 +1,15 @@
+"use strict";
+
 const fs = require("fs");
 const path = require("path");
 const puppeteer = require("puppeteer");
 
 const ScientificPublishingApplication = require("../../models/scientificPublishing/Application");
 const Report = require("../../models/global/Report");
+
+// ─────────────────────────────────────────────
+// Helpers
+// ─────────────────────────────────────────────
 
 const escapeHtml = (value) => {
   if (value === null || value === undefined || value === "") return "—";
@@ -14,32 +20,56 @@ const escapeHtml = (value) => {
     .replace(/"/g, "&quot;");
 };
 
-const wrapLtrNumber = (value) => `<span class="ltr-num">${escapeHtml(value)}</span>`;
+const wrapLtrNumber = (value) =>
+  `<span class="ltr-num">${escapeHtml(value)}</span>`;
 
 const ARABIC_MONTHS = [
   "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
   "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
 ];
 
-
 const formatArabicDate = (rawDate) => {
   if (!rawDate) return "—";
   const date = new Date(rawDate);
   if (isNaN(date.getTime())) return "—";
-  const day = date.getDate();
-  const month = ARABIC_MONTHS[date.getMonth()];
-  const year = date.getFullYear();
-  return `${day} ${month} ${year}`;
+  return `${date.getDate()} ${ARABIC_MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 };
 
-const readLogoBase64 = () => {
+// FIX #8: قراءة الـ logo مرة واحدة عند تحميل الـ module بدل كل request
+const readLogoBase64 = (() => {
   const logoPath = path.join(__dirname, "../../utils/assets/logo.png");
-  if (!fs.existsSync(logoPath)) return "";
-  return `data:image/png;base64,${fs.readFileSync(logoPath).toString("base64")}`;
+  try {
+    if (fs.existsSync(logoPath)) {
+      const data = `data:image/png;base64,${fs.readFileSync(logoPath).toString("base64")}`;
+      return () => data;
+    }
+  } catch {
+    // الـ logo مش موجود أو مش قادر يتقرأ — نرجع string فاضي
+  }
+  return () => "";
+})();
+
+const LOGO_BASE64 = readLogoBase64();
+
+const canAccessReport = (application, user) => {
+  const role = user.role;
+  if (["admin", "supervisor"].includes(role)) return true;
+
+  // FIX #1 pattern: .equals() بدل String()
+  if (application.applicantId?.equals?.(user._id)) return true;
+
+  if (role === "judge") {
+    return (application.judgmentIds || []).some((j) =>
+      (j._id || j).equals(user._id),
+    );
+  }
+
+  return false;
 };
 
-
-const getRequesterId = (req) => String(req.user._id || req.user.id);
+// ─────────────────────────────────────────────
+// Data fetching
+// ─────────────────────────────────────────────
 
 const fetchReportData = async (applicationId, judgeId) => {
   const application = await ScientificPublishingApplication.findById(applicationId)
@@ -66,34 +96,18 @@ const fetchReportData = async (applicationId, judgeId) => {
   return { application, applicantInfo, topPapers, acceptedPapers, applicantName, judgeName };
 };
 
-const canAccessReport = (application, user) => {
-  const requesterId = getRequesterId({ user });
-  const role = user.role;
-
-  if (["admin", "supervisor"].includes(role)) return true;
-
-  const ownerId = String(application.applicantId?._id || application.applicantId);
-  if (ownerId === requesterId) return true;
-
-  if (role === "judge") {
-    return (application.judgmentIds || []).some(
-      (j) => String(j?._id || j) === requesterId,
-    );
-  }
-
-  return false;
-};
-
+// ─────────────────────────────────────────────
+// HTML builders
+// ─────────────────────────────────────────────
 
 const buildPaperCardHTML = (p, index) => {
   const statusText =
-    p.status === "approved" ? "مقبول" : p.status === "rejected" ? "مرفوض" : "قيد المراجعة";
+    p.status === "approved" ? "مقبول" :
+    p.status === "rejected" ? "مرفوض" : "قيد المراجعة";
+
   const statusClass =
-    p.status === "approved"
-      ? "status-accepted"
-      : p.status === "rejected"
-        ? "status-rejected"
-        : "status-pending";
+    p.status === "approved" ? "status-accepted" :
+    p.status === "rejected" ? "status-rejected" : "status-pending";
 
   const classification = [];
   if (p.wosClassification?.active)
@@ -115,49 +129,25 @@ const buildPaperCardHTML = (p, index) => {
     <div class="paper-details">
       <div><strong>عنوان البحث:</strong> <span class="ltr-num">${escapeHtml(p.researchTitle)}</span></div>
       <div><strong>المؤلفون:</strong> <span class="ltr-num">${
-        (p.researchAuthors || []).length ? escapeHtml((p.researchAuthors || []).join(" ، ")) : "—"
+        (p.researchAuthors || []).length
+          ? escapeHtml((p.researchAuthors || []).join(" ، "))
+          : "—"
       }</span></div>
-      <div class="break-all"><strong>رابط البحث:</strong> <span class="ltr-num">${escapeHtml(
-        p.researchUrl
-      )}</span></div>
-      <div><strong>المجلة:</strong> <span class="ltr-num">${escapeHtml(
-        p.journalTitle
-      )}</span> ( IF: ${wrapLtrNumber(p.impactFactor)} )</div>
-      ${
-        p.DOIFactor
-          ? `<div class="break-all"><strong>DOI:</strong> <span class="ltr-num">${escapeHtml(
-              p.DOIFactor
-            )}</span></div>`
-          : ""
-      }
-      ${
-        p.journalRole
-          ? `<div><strong>دور الباحث:</strong> <span class="ltr-num">${escapeHtml(
-              p.journalRole
-            )}</span></div>`
-          : ""
-      }
+      <div class="break-all"><strong>رابط البحث:</strong> <span class="ltr-num">${escapeHtml(p.researchUrl)}</span></div>
+      <div><strong>المجلة:</strong> <span class="ltr-num">${escapeHtml(p.journalTitle)}</span> ( IF: ${wrapLtrNumber(p.impactFactor)} )</div>
+      ${p.DOIFactor ? `<div class="break-all"><strong>DOI:</strong> <span class="ltr-num">${escapeHtml(p.DOIFactor)}</span></div>` : ""}
+      ${p.journalRole ? `<div><strong>دور الباحث:</strong> <span class="ltr-num">${escapeHtml(p.journalRole)}</span></div>` : ""}
       <div>
         <strong>معلومات النشر:</strong>
-        سنة النشر: ${wrapLtrNumber(publishYear)} | صفحات: من ${wrapLtrNumber(p.pageCountFrom)} إلى ${wrapLtrNumber(
-          p.pageCountTo
-        )} | تاريخ النشر: ${escapeHtml(formatArabicDate(p.publishDate))}
+        سنة النشر: ${wrapLtrNumber(publishYear)} | صفحات: من ${wrapLtrNumber(p.pageCountFrom)} إلى ${wrapLtrNumber(p.pageCountTo)} | تاريخ النشر: ${escapeHtml(formatArabicDate(p.publishDate))}
       </div>
       <div>
         <strong>التصنيف:</strong>
-        ${
-          classification.length
-            ? `<span class="ltr-num">${classification.join(" | ")}</span>`
-            : "غير مصنف"
-        }
+        ${classification.length ? `<span class="ltr-num">${classification.join(" | ")}</span>` : "غير مصنف"}
       </div>
-      ${
-        p.status === "rejected" && p.rejectionReason
-          ? `<div class="rejection-reason"><strong>سبب الرفض:</strong> ${escapeHtml(
-              p.rejectionReason
-            )}</div>`
-          : ""
-      }
+      ${p.status === "rejected" && p.rejectionReason
+        ? `<div class="rejection-reason"><strong>سبب الرفض:</strong> ${escapeHtml(p.rejectionReason)}</div>`
+        : ""}
     </div>
   </div>`;
 };
@@ -266,7 +256,6 @@ const REPORT_STYLES = `
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
 
-  /* ============ الجدول المالي ============ */
   .beneficiary-box {
     display: flex; justify-content: flex-start; gap: 2.5rem; align-items: center;
     border: 1px solid #cbd5e1; border-radius: 6px; padding: 0.5rem 1rem;
@@ -293,7 +282,6 @@ const REPORT_STYLES = `
   .amount-number, .currency { font-weight: 700; }
   .no-papers { padding: 0.8rem; color: #dc2626; font-weight: 700; text-align: center; }
 
-  /* ============ التوقيع ============ */
   .last-block { page-break-inside: avoid; break-inside: avoid; }
   .report-footer {
     margin-top: 1.1rem;
@@ -316,7 +304,6 @@ const buildReportHtml = ({
   topPapers,
   acceptedPapers,
   judgeName,
-  logoBase64,
   currentDate,
 }) => `
 <!DOCTYPE html>
@@ -330,11 +317,10 @@ const buildReportHtml = ({
 </head>
 <body>
   <div class="report-sheet">
-
     <div class="report-header">
       <div class="header-logo-row">
         <div class="university-logo">
-          ${logoBase64 ? `<img src="${logoBase64}" alt="شعار جامعة قنا" />` : ""}
+          ${LOGO_BASE64 ? `<img src="${LOGO_BASE64}" alt="شعار جامعة قنا" />` : ""}
         </div>
         <div class="logo-text">
           <h3 class="university-name">جامعة قنا</h3>
@@ -342,11 +328,9 @@ const buildReportHtml = ({
         </div>
       </div>
       <h2 class="report-title">تقرير التدقيق والتحكيم المالي والبحثي</h2>
-      ${
-        application.awardId?.title
-          ? `<h4 class="report-date">دورة الجائزة: ${escapeHtml(application.awardId.title)}</h4>`
-          : ""
-      }
+      ${application.awardId?.title
+        ? `<h4 class="report-date">دورة الجائزة: ${escapeHtml(application.awardId.title)}</h4>`
+        : ""}
       <h4 class="report-date">التاريخ: ${escapeHtml(currentDate)}</h4>
     </div>
 
@@ -372,23 +356,17 @@ const buildReportHtml = ({
 
     <div class="report-section">
       <h3 class="section-heading">ثانياً: أبحاث المتقدم المعتمدة وحالة قبولها</h3>
-      ${
-        topPapers.length
-          ? topPapers.map((p, i) => buildPaperCardHTML(p, i)).join("")
-          : `<div class="no-papers">لا توجد أبحاث مسجلة لهذا الطلب.</div>`
-      }
+      ${topPapers.length
+        ? topPapers.map((p, i) => buildPaperCardHTML(p, i)).join("")
+        : `<div class="no-papers">لا توجد أبحاث مسجلة لهذا الطلب.</div>`}
     </div>
 
     <div class="last-block">
       <div class="report-section">
         <h3 class="section-heading">ثالثاً: تفاصيل ومبالغ السداد المطلوب صرفها</h3>
         <div class="beneficiary-box">
-          <span class="beneficiary-item"><strong>اسم المستفيد:</strong> ${escapeHtml(
-            applicantName
-          )}</span>
-          <span class="beneficiary-item"><strong>الرقم القومي:</strong> ${wrapLtrNumber(
-            applicantInfo.NID
-          )}</span>
+          <span class="beneficiary-item"><strong>اسم المستفيد:</strong> ${escapeHtml(applicantName)}</span>
+          <span class="beneficiary-item"><strong>الرقم القومي:</strong> ${wrapLtrNumber(applicantInfo.NID)}</span>
         </div>
         <table class="report-table financial-table">
           <colgroup>
@@ -410,11 +388,9 @@ const buildReportHtml = ({
             </tr>
           </thead>
           <tbody>
-            ${
-              acceptedPapers.length
-                ? acceptedPapers.map((p, i) => buildFinancialRowHTML(p, i)).join("")
-                : `<tr><td colspan="6" class="no-papers">لا توجد أبحاث مقبولة للصرف المالي.</td></tr>`
-            }
+            ${acceptedPapers.length
+              ? acceptedPapers.map((p, i) => buildFinancialRowHTML(p, i)).join("")
+              : `<tr><td colspan="6" class="no-papers">لا توجد أبحاث مقبولة للصرف المالي.</td></tr>`}
           </tbody>
         </table>
       </div>
@@ -426,24 +402,29 @@ const buildReportHtml = ({
         </div>
       </div>
     </div>
-
   </div>
 </body>
 </html>`;
 
+// ─────────────────────────────────────────────
+// PDF rendering
+// ─────────────────────────────────────────────
+
+const PDF_OPTIONS = { format: "A4", printBackground: true, preferCSSPageSize: true };
+
+// FIX #9: الـ page بتتغلق صح في الـ finally حتى لو حصل error
 const renderPdf = async ({ html, outputDir, refCode }) => {
   const standardFileName = `تقرير_الطلب_${refCode}.pdf`;
   const standardPath = path.join(outputDir, standardFileName);
-  const pdfOptions = { format: "A4", printBackground: true, preferCSSPageSize: true };
 
-  let browser;
+  const browser = await puppeteer.launch({
+    headless: "new",
+    args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
+  });
+
+  let page;
   try {
-    browser = await puppeteer.launch({
-      headless: "new",
-      args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
-    });
-
-    const page = await browser.newPage();
+    page = await browser.newPage();
     page.setDefaultNavigationTimeout(60000);
     page.setDefaultTimeout(60000);
 
@@ -452,20 +433,26 @@ const renderPdf = async ({ html, outputDir, refCode }) => {
     await new Promise((resolve) => setTimeout(resolve, 500));
 
     try {
-      await page.pdf({ path: standardPath, ...pdfOptions });
+      await page.pdf({ path: standardPath, ...PDF_OPTIONS });
       return { fileName: standardFileName, filePath: standardPath };
     } catch (writeErr) {
       if (writeErr.code !== "EBUSY" && writeErr.code !== "EPERM") throw writeErr;
 
       const fallbackFileName = `تقرير_الطلب_${refCode}_${Date.now()}.pdf`;
       const fallbackPath = path.join(outputDir, fallbackFileName);
-      await page.pdf({ path: fallbackPath, ...pdfOptions });
+      await page.pdf({ path: fallbackPath, ...PDF_OPTIONS });
       return { fileName: fallbackFileName, filePath: fallbackPath };
     }
   } finally {
-    if (browser) await browser.close();
+    // FIX #9: نغلق الـ page الأول ثم الـ browser
+    if (page) await page.close().catch(() => {});
+    await browser.close();
   }
 };
+
+// ─────────────────────────────────────────────
+// DB record
+// ─────────────────────────────────────────────
 
 const deleteLocalFileSilently = (outputDir, storedFileName) => {
   if (!storedFileName) return;
@@ -473,9 +460,11 @@ const deleteLocalFileSilently = (outputDir, storedFileName) => {
   try {
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
   } catch {
+    // نتجاهل — الملف ممكن يكون اتمسح قبل كده
   }
 };
 
+// FIX #11: deleteMany بدل loop على الـ duplicates
 const upsertReportRecord = async ({ application, storedFileName, outputDir }) => {
   const reportData = {
     applicantId: application.applicantId?._id || application.applicantId,
@@ -486,7 +475,8 @@ const upsertReportRecord = async ({ application, storedFileName, outputDir }) =>
     filename: storedFileName,
   };
 
-  const existingReports = await Report.find({ applicationId: application._id });
+  const existingReports = await Report.find({ applicationId: application._id })
+    .sort({ createdAt: 1 });
 
   if (!existingReports.length) {
     return Report.create(reportData);
@@ -494,32 +484,30 @@ const upsertReportRecord = async ({ application, storedFileName, outputDir }) =>
 
   const [primary, ...duplicates] = existingReports;
 
+  // حذف الـ file القديم لو اتغير
   if (primary.filename && primary.filename !== storedFileName) {
     deleteLocalFileSilently(outputDir, primary.filename);
   }
   await primary.set(reportData).save();
 
-  for (const duplicate of duplicates) {
-    deleteLocalFileSilently(outputDir, duplicate.filename);
-    await duplicate.deleteOne();
+  if (duplicates.length) {
+    const duplicateIds = duplicates.map((d) => d._id);
+    // حذف ملفات الـ duplicates من الديسك
+    duplicates.forEach((d) => deleteLocalFileSilently(outputDir, d.filename));
+    // حذف كلهم بـ query واحدة
+    await Report.deleteMany({ _id: { $in: duplicateIds } });
   }
 
   return primary;
 };
 
+// ─────────────────────────────────────────────
+// Controller
+// ─────────────────────────────────────────────
 
-/**
- * ✅ الإصلاح الأساسي هنا:
- * قبل كده الفانكشن كانت بترجع JSON فيه reportId بس، والفرونت كان بيستقبل
- * الـ response كـ Blob مباشرة ويحاول يحمّله كـ PDF — فكان بيتحمّل ملف
- * اسمه .pdf لكن محتواه فعليًا نص JSON، فبيبقى "بايظ" لما يتفتح.
- *
- * دلوقتي الـ endpoint بيرجع بايتات ملف الـ PDF نفسه مباشرة في الـ response
- * body، مع هيدرز صحيحة (Content-Type + Content-Disposition مع دعم اسم
- * ملف عربي عبر filename* UTF-8)، وده متوافق تمامًا مع كود الفرونت اللي
- * بيستخدم responseType: 'blob'.
- */
 const generateApplicationReportPDF = async (req, res) => {
+  let tempFilePath = null;
+
   try {
     const { applicationId } = req.params;
     const { judgeId } = req.query;
@@ -535,12 +523,15 @@ const generateApplicationReportPDF = async (req, res) => {
     if (!reportData) {
       return res.status(404).json({ success: false, message: "الطلب غير موجود." });
     }
+
     const { application, applicantInfo, topPapers, acceptedPapers, applicantName, judgeName } =
       reportData;
+
     if (!canAccessReport(application, req.user)) {
-      return res
-        .status(403)
-        .json({ success: false, message: "غير مسموح لك بإنشاء تقرير لهذا الطلب" });
+      return res.status(403).json({
+        success: false,
+        message: "غير مسموح لك بإنشاء تقرير لهذا الطلب",
+      });
     }
 
     const refCode = application.referenceCode || String(application._id);
@@ -554,21 +545,15 @@ const generateApplicationReportPDF = async (req, res) => {
       topPapers,
       acceptedPapers,
       judgeName,
-      logoBase64: readLogoBase64(),
       currentDate: formatArabicDate(new Date()),
     });
 
     const { fileName: outputName, filePath } = await renderPdf({ html, outputDir, refCode });
-    const storedFileName = `generated-files/scientificPublishing/${outputName}`;
+    tempFilePath = filePath; // نحتفظ بالـ path عشان نمسحه بعد الإرسال
 
-    // نحفظ سجل التقرير في الداتابيز زي ما كان بالظبط (السلوك ده متأثرش)
+    const storedFileName = `generated-files/scientificPublishing/${outputName}`;
     await upsertReportRecord({ application, storedFileName, outputDir });
 
-    // اسم الملف اللي هيتحمّل بيه عند العميل (ممكن يكون عربي أو إنجليزي، هنا خليته متوافق مع الفرونت)
-    const downloadFileName = `application-${refCode}.pdf`;
-    const encodedFileName = encodeURIComponent(downloadFileName);
-
-    // تأكيد إن الملف موجود فعلاً قبل الإرسال
     if (!fs.existsSync(filePath)) {
       return res.status(500).json({
         success: false,
@@ -577,13 +562,14 @@ const generateApplicationReportPDF = async (req, res) => {
     }
 
     const stat = fs.statSync(filePath);
+    const downloadFileName = `application-${refCode}.pdf`;
+    const encodedFileName = encodeURIComponent(downloadFileName);
 
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Length", stat.size);
-    // filename عادي كـ fallback + filename* بترميز UTF-8 عشان الاسم العربي يتفتح صح في كل المتصفحات
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename="report.pdf"; filename*=UTF-8''${encodedFileName}`
+      `attachment; filename="report.pdf"; filename*=UTF-8''${encodedFileName}`,
     );
 
     const readStream = fs.createReadStream(filePath);
@@ -600,9 +586,26 @@ const generateApplicationReportPDF = async (req, res) => {
       }
     });
 
+    // FIX #10: مسح الـ temp file بعد ما الإرسال يخلص
+    readStream.on("end", () => {
+      if (tempFilePath) {
+        fs.promises
+          .unlink(tempFilePath)
+          .catch((err) =>
+            console.warn(`[report] فشل حذف الـ temp file "${tempFilePath}":`, err.message),
+          );
+      }
+    });
+
     readStream.pipe(res);
   } catch (error) {
     console.error("خطأ في إنشاء تقرير الطلب:", error);
+
+    // لو الـ temp file اتعمل ومفيش حاجة بعتته — نمسحه
+    if (tempFilePath) {
+      fs.promises.unlink(tempFilePath).catch(() => {});
+    }
+
     if (!res.headersSent) {
       return res.status(500).json({
         success: false,

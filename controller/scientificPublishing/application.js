@@ -12,8 +12,14 @@ const {
   deleteMulterFiles,
 } = require("../../utils/files");
 
+/* ------------------------------------------------------------------ */
+/* Helpers                                                              */
+/* ------------------------------------------------------------------ */
+
 const getRequesterId = (req) => String(req.user._id || req.user.id);
 
+// عكس Map (أو أي كائن) للمرفقات لكائن عادي قابل للتسلسل في JSON
+// (كانت مكررة قبل كده باسمين: getAttachmentsObj و toAttachmentsObj)
 const getAttachmentsObj = (attachments) => {
   if (!attachments) return {};
   if (attachments instanceof Map) return Object.fromEntries(attachments);
@@ -65,13 +71,6 @@ const getNextReferenceCode = async () => {
   return `SPA-${String(counter.seq).padStart(4, "0")}`;
 };
 
-const toAttachmentsObj = (att) => {
-  if (!att) return {};
-  if (att instanceof Map) return Object.fromEntries(att);
-  if (typeof att === "object") return { ...att };
-  return {};
-};
-
 // حقول ملف المتقدم اللي بنرجّعها في كل الاستجابات عشان واجهة التعديل ترجع البيانات كاملة
 const APPLICANT_PROFILE_FIELDS =
   "fullName email NID phoneNumber college department";
@@ -81,7 +80,7 @@ const populateApplicantProfile = async (application) => {
   return application;
 };
 
-// تجميع كل المرفقات الخاصة بالطلب (من كولكشن Attachment) شكل معين الواجهة فاهمة
+// تجميع كل المرفقات الخاصة بالطلب (من كولكشن Attachment) بشكل تفهمه الواجهة
 const buildAttachmentsList = async (application) => {
   const entries = application.internationalResearchEvaluation || [];
   const entryIndexById = new Map();
@@ -111,6 +110,10 @@ const toApiApplication = async (application) => {
   return data;
 };
 
+/* ------------------------------------------------------------------ */
+/* Route handlers                                                       */
+/* ------------------------------------------------------------------ */
+
 const createApplication = async (req, res, next) => {
   const uploadedFiles = getRequestFiles(req);
   try {
@@ -126,13 +129,11 @@ const createApplication = async (req, res, next) => {
     }
     if (award.status !== "open") {
       await deleteMulterFiles(uploadedFiles);
-      return res
-        .status(400)
-        .json({
-          success: false,
-          message:
-            "لا يمكن التقديم على هذه الجائزة إلا عندما تكون الحالة متاح للتقديم",
-        });
+      return res.status(400).json({
+        success: false,
+        message:
+          "لا يمكن التقديم على هذه الجائزة إلا عندما تكون الحالة متاح للتقديم",
+      });
     }
 
     const filesByEntry = groupFilesByEntryIndex(uploadedFiles);
@@ -152,13 +153,11 @@ const createApplication = async (req, res, next) => {
       const errors = validatePendingApplicationData(entries);
       if (errors.length > 0) {
         await deleteMulterFiles(uploadedFiles);
-        return res
-          .status(400)
-          .json({
-            success: false,
-            message: "بيانات الطلب ناقصة للتحويل إلى معلق",
-            errors,
-          });
+        return res.status(400).json({
+          success: false,
+          message: "بيانات الطلب ناقصة للتحويل إلى معلق",
+          errors,
+        });
       }
     }
 
@@ -192,37 +191,29 @@ const createApplication = async (req, res, next) => {
       }
     });
     if (attachmentDocs.length) await Attachment.insertMany(attachmentDocs);
-            
-    const applicant = await User.findById(applicantId)
-        .select("fullName username");
 
-      const applicantName =
-        applicant?.fullName || applicant?.username || "مستخدم";
+    const applicant = await User.findById(applicantId).select(
+      "fullName username",
+    );
+    const applicantName = applicant?.fullName || applicant?.username || "مستخدم";
 
-      const admins = await User.find({
-        role: "admin",
-        isActive: true,
-      }).select("_id");
-      
-      for (const admin of admins) {
-        await sendNotificationToUser({
-          userId: admin._id,
+    const admins = await User.find({ role: "admin", isActive: true }).select(
+      "_id",
+    );
 
-          title: "طلب تقديم جديد",
+    for (const admin of admins) {
+      await sendNotificationToUser({
+        userId: admin._id,
+        title: "طلب تقديم جديد",
+        message: `قام ${applicantName} بتقديم طلب جديد على جائزة "${award.title}"`,
+        notificationType: "NEW_APPLICATION",
+        category: award.category,
+        type: award.type,
+        awardId: application.awardId,
+        link: `/applications/${application._id}`,
+      });
+    }
 
-          message: `قام ${applicantName} بتقديم طلب جديد على جائزة "${award.title}"`,
-
-          notificationType: "NEW_APPLICATION",
-
-          category: award.category,
-
-          type: award.type,
-
-          awardId: application.awardId,
-
-          link: `/applications/${application._id}`,
-        });
-      }
     await populateApplicantProfile(application);
     return res
       .status(201)
@@ -230,12 +221,10 @@ const createApplication = async (req, res, next) => {
   } catch (err) {
     await deleteMulterFiles(uploadedFiles);
     if (err.code === 11000) {
-      return res
-        .status(409)
-        .json({
-          success: false,
-          message: "لقد قمت بالتقديم على هذه الجائزة من قبل",
-        });
+      return res.status(409).json({
+        success: false,
+        message: "لقد قمت بالتقديم على هذه الجائزة من قبل",
+      });
     }
     if (err.name === "ValidationError") {
       return res.status(400).json({ success: false, message: err.message });
@@ -294,7 +283,7 @@ const updateApplication = async (req, res, next) => {
         }
 
         const oldAttachments = oldEntry
-          ? toAttachmentsObj(oldEntry.attachments)
+          ? getAttachmentsObj(oldEntry.attachments)
           : {};
         const finalAttachments = { ...oldAttachments };
 
@@ -335,7 +324,7 @@ const updateApplication = async (req, res, next) => {
           journalEntryId: entry._id,
         });
         filesToDeleteFromDisk.push(
-          ...Object.values(toAttachmentsObj(entry.attachments)),
+          ...Object.values(getAttachmentsObj(entry.attachments)),
         );
       }
 
@@ -370,13 +359,11 @@ const updateApplication = async (req, res, next) => {
       );
       if (errors.length > 0) {
         await deleteMulterFiles(uploadedFiles);
-        return res
-          .status(400)
-          .json({
-            success: false,
-            message: "بيانات الطلب ناقصة للتحويل إلى معلق",
-            errors,
-          });
+        return res.status(400).json({
+          success: false,
+          message: "بيانات الطلب ناقصة للتحويل إلى معلق",
+          errors,
+        });
       }
     }
 
@@ -410,7 +397,7 @@ const updateApplication = async (req, res, next) => {
         }
 
         const remainingCategories = Object.keys(
-          toAttachmentsObj(savedEntry.attachments),
+          getAttachmentsObj(savedEntry.attachments),
         );
         await Attachment.deleteMany({
           applicationId: application._id,
@@ -469,7 +456,7 @@ const deleteJournalEntry = async (req, res, next) => {
       applicationId: application._id,
       journalEntryId: entry._id,
     });
-    for (const url of Object.values(toAttachmentsObj(entry.attachments))) {
+    for (const url of Object.values(getAttachmentsObj(entry.attachments))) {
       await safeUnlinkByUrl(url);
     }
 
@@ -512,7 +499,7 @@ const deleteApplication = async (req, res, next) => {
     await Attachment.deleteMany({ applicationId: application._id });
 
     for (const entry of application.internationalResearchEvaluation) {
-      for (const url of Object.values(toAttachmentsObj(entry.attachments))) {
+      for (const url of Object.values(getAttachmentsObj(entry.attachments))) {
         await safeUnlinkByUrl(url);
       }
     }
@@ -667,12 +654,10 @@ const updateJournalEntryStatus = async (req, res, next) => {
         (j) => String(j) === requesterId,
       );
       if (!assigned) {
-        return res
-          .status(403)
-          .json({
-            success: false,
-            message: "غير مسموح لك، لست من المحكمين المعينين على هذا الطلب",
-          });
+        return res.status(403).json({
+          success: false,
+          message: "غير مسموح لك، لست من المحكمين المعينين على هذا الطلب",
+        });
       }
     }
 
@@ -717,12 +702,10 @@ const updateApplicationStatus = async (req, res, next) => {
         (j) => String(j) === requesterId,
       );
       if (!assigned) {
-        return res
-          .status(403)
-          .json({
-            success: false,
-            message: "غير مسموح لك، لست من المحكمين المعينين على هذا الطلب",
-          });
+        return res.status(403).json({
+          success: false,
+          message: "غير مسموح لك، لست من المحكمين المعينين على هذا الطلب",
+        });
       }
     }
 

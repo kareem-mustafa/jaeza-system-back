@@ -3,23 +3,34 @@ const { logActivity } = require("../../middleware/activityLogger");
 const Category = require("../../models/global/Category");
 const Prize = require("../../models/global/Prize");
 
+const SCIENTIFIC_PUBLISHING_TITLE = "جائزة مساهمة تكليف النشر العلمى";
+
+/* ------------------------- validatePrizeForCategory ------------------------- */
+const validatePrizeForCategory = async (type) => {
+  const prize = await Prize.findById(type);
+  if (!prize) {
+    return { error: { status: 404, message: "الجائزة المحددة غير موجودة" } };
+  }
+
+  if (prize.title === SCIENTIFIC_PUBLISHING_TITLE) {
+    return {
+      error: { status: 400, message: "لا يمكن إضافة فئة لهذه الجائزة" },
+    };
+  }
+
+  return { prize };
+};
+
 /* ------------------------------ addCategory ------------------------------ */
 const addCategory = async (req, res) => {
   try {
     const { title, type } = req.body;
 
-    const prize = await Prize.findById(type);
-    if (!prize) {
+    const result = await validatePrizeForCategory(type);
+    if (result.error) {
       return res
-        .status(404)
-        .json({ success: false, message: "الجائزة المحددة غير موجودة" });
-    }
-
-    if (prize.title === "جائزة مساهمة تكليف النشر العلمى") {
-      return res.status(400).json({
-        success: false,
-        message: "لا يمكن إضافة فئة لهذه الجائزة",
-      });
+        .status(result.error.status)
+        .json({ success: false, message: result.error.message });
     }
 
     const duplicate = await Category.exists({ type, title });
@@ -60,18 +71,11 @@ const updateCategory = async (req, res) => {
         .json({ success: false, message: "معرف الفئة غير صالح" });
     }
 
-    const prize = await Prize.findById(type);
-    if (!prize) {
+    const result = await validatePrizeForCategory(type);
+    if (result.error) {
       return res
-        .status(404)
-        .json({ success: false, message: "الجائزة المحددة غير موجودة" });
-    }
-
-    if (prize.title === "جائزة مساهمة تكليف النشر العلمى") {
-      return res.status(400).json({
-        success: false,
-        message: "لا يمكن إضافة فئة لهذه الجائزة",
-      });
+        .status(result.error.status)
+        .json({ success: false, message: result.error.message });
     }
 
     const duplicate = await Category.exists({
@@ -143,7 +147,7 @@ const deleteCategory = async (req, res) => {
   }
 };
 
-/* ------------------------------ getAllCategories ------------------------------ */
+/* ------------------------------ getCategory ------------------------------ */
 const getCategory = async (req, res) => {
   try {
     const categories = await Category.find()
@@ -197,22 +201,20 @@ const getCategoryByTypeId = async (req, res) => {
         .json({ success: false, message: "معرف الفئة غير صالح" });
     }
 
-    const category = await Category.find({ type: typeId }).populate("type", "title");
-
-    if (!category) {
-      return res
-        .status(404)
-        .json({ success: false, message: "الفئة غير موجودة" });
-    }
+    const categories = await Category.find({ type: typeId }).populate(
+      "type",
+      "title",
+    );
 
     return res.status(200).json({
       success: true,
-      data: category,
+      data: categories,
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
+
 module.exports = {
   addCategory,
   updateCategory,

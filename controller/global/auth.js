@@ -55,6 +55,32 @@ const generateToken = (user) =>
     { expiresIn: process.env.JWT_EXPIRES_IN || "7d" },
   );
 
+const createUserWithRole = async (role, payload) => {
+  try {
+    const user = await User.create({
+      ...payload,
+      role,
+      isVerified: true,
+      isActive: true,
+    });
+    return { user };
+  } catch (err) {
+    return { error: { status: 400, message: validationMessage(err) } };
+  }
+};
+
+const ADMIN_LIKE_ROLES = ["admin", "supervisor"];
+
+const forbiddenSupervisorTarget = (requester, targetUser) => {
+  if (requester.role !== "supervisor") return null;
+  if (String(requester.id) === String(targetUser._id)) return null;
+  if (!ADMIN_LIKE_ROLES.includes(targetUser.role)) return null;
+  return {
+    status: 403,
+    message: "ال مش له صلاحية التحكم في حسابات الأدمن أو السوبر فايزور",
+  };
+};
+
 /* ------------------------------ FirstRegister ------------------------------ */
 const FirstRegister = async (req, res) => {
   try {
@@ -324,6 +350,21 @@ const updateUser = async (req, res) => {
         .status(404)
         .json({ success: false, message: "الحساب غير موجود" });
 
+    const isSelf = String(req.user.id) === String(user._id);
+    const isPrivileged = ADMIN_LIKE_ROLES.includes(req.user.role);
+    if (!isSelf && !isPrivileged) {
+      return res
+        .status(403)
+        .json({ success: false, message: "غير مصرح لك بتعديل بيانات هذا المستخدم" });
+    }
+
+    const forbidden = forbiddenSupervisorTarget(req.user, user);
+    if (forbidden) {
+      return res
+        .status(forbidden.status)
+        .json({ success: false, message: forbidden.message });
+    }
+
     const {
       username,
       fullName,
@@ -339,14 +380,12 @@ const updateUser = async (req, res) => {
 
     if (role) {
       if (req.user.role !== "admin") {
-        return res.status(403).json({
-          success: false,
-          message: "مجرد الأدمن يقدر يغير الدور",
-        });
+        return res
+          .status(403)
+          .json({ success: false, message: "مجرد الأدمن يقدر يغير الدور" });
       }
       user.role = role;
     }
-
     if (username) user.username = username;
     if (fullName) user.fullName = fullName;
     if (phoneNumber) user.phoneNumber = phoneNumber;
@@ -394,34 +433,28 @@ const createApplicant = async (req, res) => {
 
     const prefix =
       email.split("@")[0].replace(/[^a-zA-Z0-9._-]/g, "") || "user";
-    const usernameValue =
-      username || `${prefix}_${Date.now().toString().slice(-5)}`;
+    const usernameValue = username || `${prefix}_${Date.now().toString().slice(-5)}`;
 
-    let user;
-    try {
-      user = await User.create({
-        username: usernameValue,
-        email,
-        password,
-        fullName,
-        phoneNumber,
-        NID,
-        college,
-        department,
-        role: "applicant",
-        isVerified: true,
-        isActive: true,
-      });
-    } catch (err) {
+    const result = await createUserWithRole("applicant", {
+      username: usernameValue,
+      email,
+      password,
+      fullName,
+      phoneNumber,
+      NID,
+      college,
+      department,
+    });
+    if (result.error) {
       return res
-        .status(400)
-        .json({ success: false, message: validationMessage(err) });
+        .status(result.error.status)
+        .json({ success: false, message: result.error.message });
     }
 
     return res.status(201).json({
       success: true,
       message: "تم إنشاء الحساب بنجاح",
-      user: sanitizeUser(user),
+      user: sanitizeUser(result.user),
     });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -429,34 +462,28 @@ const createApplicant = async (req, res) => {
 };
 
 /* -------------------------------- createAdmin ------------------------------- */
-/* -------------------------------- createAdmin ------------------------------- */
 const createAdmin = async (req, res) => {
   try {
     const { email, password, fullName, username, phoneNumber, NID } = req.body;
 
-    let user;
-    try {
-      user = await User.create({
-        username,
-        email,
-        password,
-        fullName,
-        phoneNumber,
-        NID,
-        role: "admin",
-        isVerified: true,
-        isActive: true,
-      });
-    } catch (err) {
+    const result = await createUserWithRole("admin", {
+      username,
+      email,
+      password,
+      fullName,
+      phoneNumber,
+      NID,
+    });
+    if (result.error) {
       return res
-        .status(400)
-        .json({ success: false, message: validationMessage(err) });
+        .status(result.error.status)
+        .json({ success: false, message: result.error.message });
     }
 
     return res.status(201).json({
       success: true,
       message: "تم إنشاء حساب الأدمن بنجاح",
-      user: sanitizeUser(user),
+      user: sanitizeUser(result.user),
     });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -468,29 +495,24 @@ const createSupervisor = async (req, res) => {
   try {
     const { email, password, fullName, username, phoneNumber, NID } = req.body;
 
-    let user;
-    try {
-      user = await User.create({
-        username,
-        email,
-        password,
-        fullName,
-        phoneNumber,
-        NID,
-        role: "supervisor",
-        isVerified: true,
-        isActive: true,
-      });
-    } catch (err) {
+    const result = await createUserWithRole("supervisor", {
+      username,
+      email,
+      password,
+      fullName,
+      phoneNumber,
+      NID,
+    });
+    if (result.error) {
       return res
-        .status(400)
-        .json({ success: false, message: validationMessage(err) });
+        .status(result.error.status)
+        .json({ success: false, message: result.error.message });
     }
 
     return res.status(201).json({
       success: true,
       message: "تم إنشاء حساب المشرف بنجاح",
-      user: sanitizeUser(user),
+      user: sanitizeUser(result.user),
     });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -503,31 +525,26 @@ const createJudgment = async (req, res) => {
     const { email, password, fullName, username, phoneNumber, NID, college, department } =
       req.body;
 
-    let user;
-    try {
-      user = await User.create({
-        username,
-        email,
-        password,
-        fullName,
-        phoneNumber,
-        NID,
-        college,
-        department,
-        role: "judge",
-        isVerified: true,
-        isActive: true,
-      });
-    } catch (err) {
+    const result = await createUserWithRole("judge", {
+      username,
+      email,
+      password,
+      fullName,
+      phoneNumber,
+      NID,
+      college,
+      department,
+    });
+    if (result.error) {
       return res
-        .status(400)
-        .json({ success: false, message: validationMessage(err) });
+        .status(result.error.status)
+        .json({ success: false, message: result.error.message });
     }
 
     return res.status(201).json({
       success: true,
       message: "تم إنشاء حساب الحُكم بنجاح",
-      user: sanitizeUser(user),
+      user: sanitizeUser(result.user),
     });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -541,11 +558,20 @@ const deleteUser = async (req, res) => {
     if (!id)
       return res.status(400).json({ success: false, message: "userId مطلوب" });
 
-    const user = await User.findByIdAndDelete(id);
-    if (!user)
+    const targetUser = await User.findById(id);
+    if (!targetUser)
       return res
         .status(404)
         .json({ success: false, message: "المستخدم غير موجود" });
+
+    const forbidden = forbiddenSupervisorTarget(req.user, targetUser);
+    if (forbidden) {
+      return res
+        .status(forbidden.status)
+        .json({ success: false, message: forbidden.message });
+    }
+
+    const user = await User.findByIdAndDelete(id);
 
     logActivity(req, {
       user: req.user,
@@ -554,56 +580,6 @@ const deleteUser = async (req, res) => {
     });
 
     return res.json({ success: true, message: "تم حذف المستخدم بنجاح" });
-  } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
-  }
-};
-
-/* -------------------------------- getUsers -------------------------------- */
-const getAllUsers = async (req, res) => {
-  try {
-    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
-    const limit = Math.min(
-      Math.max(parseInt(req.query.limit, 10) || 20, 1),
-      100,
-    );
-
-    const filter = {};
-    if (req.query.role) filter.role = String(req.query.role).trim();
-
-    const total = await User.countDocuments(filter);
-    const users = await User.find(filter)
-      .select("-password")
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit);
-
-    return res.json({
-      success: true,
-      total,
-      page,
-      pages: Math.ceil(total / limit) || 1,
-      users: users.map(sanitizeUser),
-    });
-  } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
-  }
-};
-
-/* ------------------------------- getUserById ------------------------------ */
-const getUserById = async (req, res) => {
-  try {
-    const id = req.params.id || req.params.userId;
-    if (!id)
-      return res.status(400).json({ success: false, message: "userId مطلوب" });
-
-    const user = await User.findById(id).select("-password");
-    if (!user)
-      return res
-        .status(404)
-        .json({ success: false, message: "المستخدم غير موجود" });
-
-    return res.json({ success: true, user: sanitizeUser(user) });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
@@ -748,6 +724,56 @@ const resetpassword = async (req, res) => {
       success: true,
       message: "تم تغيير كلمة المرور بنجاح",
     });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+/* ------------------------------- getAllUsers ------------------------------- */
+const getAllUsers = async (req, res) => {
+  try {
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.min(
+      Math.max(parseInt(req.query.limit, 10) || 20, 1),
+      100,
+    );
+
+    const filter = {};
+    if (req.query.role) filter.role = String(req.query.role).trim();
+
+    const total = await User.countDocuments(filter);
+    const users = await User.find(filter)
+      .select("-password")
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit);
+
+    return res.json({
+      success: true,
+      total,
+      page,
+      pages: Math.ceil(total / limit) || 1,
+      users: users.map(sanitizeUser),
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+/* ------------------------------- getUserById ------------------------------ */
+const getUserById = async (req, res) => {
+  try {
+    const id = req.params.id || req.params._id;
+    if (!id)
+      return res.status(400).json({ success: false, message: "userId مطلوب" });
+
+    const user = await User.findById(id).select("-password");
+    if (!user)
+      return res
+        .status(404)
+        .json({ success: false, message: "المستخدم غير موجود" });
+
+    return res.json({ success: true, user: sanitizeUser(user) });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }

@@ -1,5 +1,7 @@
 const { Schema, model, Types } = require("mongoose");
 
+const OTP_TTL_MINUTES = 15;
+
 const otpSchema = new Schema(
   {
     userId: { type: Types.ObjectId, ref: "User", required: true, index: true },
@@ -11,7 +13,11 @@ const otpSchema = new Schema(
       default: "email_verification",
       index: true,
     },
-    expiresAt: { type: Date, required: true },
+    expiresAt: {
+      type: Date,
+      required: true,
+      default: () => new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000),
+    },
     consumed: { type: Boolean, default: false },
     attempts: { type: Number, default: 0 },
   },

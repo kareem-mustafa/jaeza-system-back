@@ -32,25 +32,18 @@ scientificPublishingJournalEntrySchema.add({
   },
 });
 
-// البحث والمجلة مش إجباريين على مستوى الداتابيز أساسًا — التنفيذ بيتم في الكونترولر
-// لما الطلب بيتحول لـ pending. عشان النموذج draft يقدر يتسجل والبيانات ناقصة.
 scientificPublishingJournalEntrySchema.path("journalTitle").required(false);
 scientificPublishingJournalEntrySchema.path("researchTitle").required(false);
 scientificPublishingJournalEntrySchema.path("journalRole").required(false);
 
-const isDraftApp = (parent) => {
-  if (!parent) return false;
-  if (parent.status === "draft") return true;
-  return false;
-};
-
 scientificPublishingJournalEntrySchema.pre("validate", function () {
-  const parent = this.parent && this.parent ? this.parent() : null;
-  if (isDraftApp(parent)) return;
+  const rootDoc = this.ownerDocument();
+  if (rootDoc?.status === "draft") return;
 
   if (!this.journalTitle || !String(this.journalTitle).trim()) {
     this.invalidate("journalTitle", "عنوان المجلة مطلوب عند تقديم الطلب");
   }
+
   if (!this.researchTitle || !String(this.researchTitle).trim()) {
     this.invalidate("researchTitle", "عنوان البحث مطلوب عند تقديم الطلب");
   }

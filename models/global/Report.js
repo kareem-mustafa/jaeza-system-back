@@ -6,6 +6,31 @@ const fs = require("fs");
 const PROJECT_ROOT = path.join(__dirname, "../../");
 const REPORT_DIR = path.join(PROJECT_ROOT, "generated-files", "scientificPublishing");
 
+const APPLICATION_MODELS = [
+  require("../scientificPublishing/Application"),
+  require("../encouraging/ApplicationGeneralSector"),
+  require("../encouraging/ApplicationHumanSector"),
+  require("../appreciation/ApplicationGeneralSector"),
+  require("../appreciation/ApplicationHumanSector"),
+  require("../superiority/ApplicationGeneralSector"),
+  require("../superiority/ApplicationHumanSector"),
+];
+
+const reportSchema = new Schema(
+  {
+    applicantId: { type: Types.ObjectId, ref: "User" },
+    applicationId: { type: Types.ObjectId, ref: "ScientificPublishingApplication" },
+    type: { type: Types.ObjectId, ref: "Prize", required: true },
+    awardId: { type: Types.ObjectId, ref: "Award" },
+    category: { type: Types.ObjectId, ref: "Category" },
+    filename: { type: String },
+  },
+  { timestamps: true },
+);
+
+reportSchema.index({ applicationId: 1 }, { unique: true, sparse: true });
+
+/* ------------------------------ helpers ------------------------------ */
 const normalizeReportPath = (filename) => String(filename).replace(/\\/g, "/");
 
 const escapeRegExp = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -18,23 +43,16 @@ const reportDiskPath = (filename) => {
   return path.join(REPORT_DIR, filename);
 };
 
-const reportSchema = new Schema(
-  {
-    applicantId: { type: Types.ObjectId, ref: "User" },
-    applicationId: { type: Types.ObjectId, ref: "ScientificPublishingApplication" },
-    type: { type: Types.ObjectId, ref: "Prize", required: true },
-    awardId: { type: Types.ObjectId, ref: "Award" },
-    category: { type: Types.ObjectId, ref: "Category"},
-    filename: { type: String },
-  },
-  { timestamps: true },
-);
-
-reportSchema.index({ applicationId: 1 }, { unique: true, sparse: true });
+const findApplication = async (applicationId) => {
+  for (const Model of APPLICATION_MODELS) {
+    const app = await Model.findById(applicationId);
+    if (app) return app;
+  }
+  return null;
+};
 
 const checkReportAccess = async (report, user) => {
-  const Application = require("../scientificPublishing/Application");
-  const application = await Application.findById(report.applicationId);
+  const application = await findApplication(report.applicationId);
   if (!application) return false;
 
   const requesterId = String(user._id || user.id);
@@ -78,6 +96,7 @@ const resolveReportFile = async (filename, user) => {
   };
 };
 
+/* ------------------------------ statics ------------------------------ */
 reportSchema.statics.view = async function (filename, user) {
   return resolveReportFile(filename, user);
 };

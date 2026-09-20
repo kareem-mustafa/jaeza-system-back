@@ -19,6 +19,7 @@ const APPLICATION_MODELS = [
   require("../../models/superiority/ApplicationHumanSector"),
 ];
 
+/* ------------------------------ helpers ------------------------------ */
 const getRequesterId = (req) => String(req.user._id || req.user.id);
 
 const findApplicationById = async (applicationId) => {
@@ -70,6 +71,17 @@ const buildReportResult = (report) => {
   };
 };
 
+const findReportByPath = async (rawPath) => {
+  const normalized = normalizeReportPath(rawPath).replace(/^\/+/, "");
+  const basename = path.basename(normalized);
+  return Report.findOne({
+    $or: [
+      { filename: normalized },
+      { filename: { $regex: new RegExp(`${escapeRegExp(basename)}$`) } },
+    ],
+  }).lean();
+};
+
 const resolveFile = async ({ id, url, filename }, user) => {
   if (id) {
     const attachment = await Attachment.findById(id).lean();
@@ -91,6 +103,8 @@ const resolveFile = async ({ id, url, filename }, user) => {
     return { error: "الملف غير موجود", status: 404 };
   }
 
+  if (!url && !filename) return { error: "رابط الملف مطلوب", status: 400 };
+
   if (url) {
     const attachment = await Attachment.findOne({ url }).lean();
     if (attachment) {
@@ -99,60 +113,20 @@ const resolveFile = async ({ id, url, filename }, user) => {
         return { error: "غير مسموح لك بالوصول لهذا الملف", status: 403 };
       return buildAttachmentResult(attachment);
     }
-
-    const normalized = normalizeReportPath(url).replace(/^\/+/, "");
-    const basename = path.basename(normalized);
-    const report = await Report.findOne({
-      $or: [
-        { filename: normalized },
-        { filename: { $regex: new RegExp(`${escapeRegExp(basename)}$`) } },
-      ],
-    }).lean();
-    if (report) {
-      const allowed = await hasAccess(report.applicationId, user);
-      if (!allowed)
-        return { error: "غير مسموح لك بالوصول لهذا التقرير", status: 403 };
-      return buildReportResult(report);
-    }
   }
 
-  if (filename) {
-    const normalized = normalizeReportPath(filename).replace(/^\/+/, "");
-    const basename = path.basename(normalized);
-    const report = await Report.findOne({
-      $or: [
-        { filename: normalized },
-        { filename: { $regex: new RegExp(`${escapeRegExp(basename)}$`) } },
-      ],
-    }).lean();
-    if (report) {
-      const allowed = await hasAccess(report.applicationId, user);
-      if (!allowed)
-        return { error: "غير مسموح لك بالوصول لهذا التقرير", status: 403 };
-      return buildReportResult(report);
-    }
+  const report = await findReportByPath(url || filename);
+  if (report) {
+    const allowed = await hasAccess(report.applicationId, user);
+    if (!allowed)
+      return { error: "غير مسموح لك بالوصول لهذا التقرير", status: 403 };
+    return buildReportResult(report);
   }
 
-  if (!url && !filename) return { error: "رابط الملف مطلوب", status: 400 };
-
-  const diskPath = urlToDiskPath(url || filename);
-  if (!fs.existsSync(diskPath))
-    return { error: "الملف غير موجود على السيرفر", status: 404 };
-
-  const ext = path.extname(diskPath).toLowerCase();
-  const mimeMap = {
-    ".pdf": "application/pdf",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".png": "image/png",
-  };
-  return {
-    diskPath,
-    mimeType: mimeMap[ext] || "application/octet-stream",
-    fileName: path.basename(diskPath),
-  };
+  return { error: "الملف غير موجود", status: 404 };
 };
 
+/* ------------------------------ viewAttachment ------------------------------ */
 const viewAttachment = async (req, res, next) => {
   try {
     const result = await resolveFile(
@@ -179,6 +153,7 @@ const viewAttachment = async (req, res, next) => {
   }
 };
 
+/* ------------------------------ downloadAttachment ------------------------------ */
 const downloadAttachment = async (req, res, next) => {
   try {
     const result = await resolveFile(
@@ -205,6 +180,7 @@ const downloadAttachment = async (req, res, next) => {
   }
 };
 
+/* ------------------------------ viewReport ------------------------------ */
 const viewReport = async (req, res, next) => {
   try {
     const result = await resolveFile(
@@ -231,6 +207,7 @@ const viewReport = async (req, res, next) => {
   }
 };
 
+/* ------------------------------ downloadReport ------------------------------ */
 const downloadReport = async (req, res, next) => {
   try {
     const result = await resolveFile(

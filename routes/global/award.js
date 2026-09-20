@@ -2,7 +2,10 @@ const express = require("express");
 const auth = require("../../middleware/auth");
 const { allowRoles } = require("../../middleware/roles");
 const validate = require("../../middleware/validate");
-const { generalLimiter, writeLimiter } = require("../../middleware/rateLimiter");
+const {
+  generalLimiter,
+  writeLimiter,
+} = require("../../middleware/rateLimiter");
 const {
   addAwardSchema,
   updateAwardSchema,
@@ -26,7 +29,7 @@ router.use(generalLimiter);
 router.post(
   "/",
   auth,
-  allowRoles("admin"),
+  allowRoles("admin", "supervisor"),
   writeLimiter,
   validate(addAwardSchema),
   addAward,
@@ -35,7 +38,7 @@ router.post(
 router.put(
   "/:id",
   auth,
-  allowRoles("admin"),
+  allowRoles("admin", "supervisor"),
   writeLimiter,
   validate(updateAwardSchema),
   updateAward,
@@ -44,16 +47,22 @@ router.put(
 router.patch(
   "/:id/status",
   auth,
-  allowRoles("admin"),
+  allowRoles("admin", "supervisor"),
   writeLimiter,
   validate(updateAwardStatusSchema),
   updateAwardStatus,
 );
 
-router.delete("/:id", auth, allowRoles("admin"), writeLimiter, deleteAward);
+router.delete(
+  "/:id",
+  auth,
+  allowRoles("admin", "supervisor"),
+  writeLimiter,
+  deleteAward,
+);
 
 router.get("/", auth, getAward);
-router.get("/stats", auth, allowRoles("admin"), stats);
+router.get("/stats", auth, allowRoles("admin", "supervisor"), stats);
 router.get("/category/:categoryId", auth, getAwardByCategoryId);
 router.get("/type/:typeId", auth, getAwardByTypeId);
 router.get("/:id", auth, getAwardById);
