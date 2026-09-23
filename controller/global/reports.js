@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
+const fs = require("fs");
 const Report = require("../../models/global/Report");
+const { logActivity } = require("../../middleware/activityLogger");
 
 const APPLICATION_MODELS = [
   require("../../models/scientificPublishing/Application"),
@@ -230,6 +232,54 @@ const getReportsByAward = async (req, res) => {
   }
 };
 
+/* ------------------------------ deleteReportById ------------------------------ */
+const deleteReportById = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "معرف التقرير غير صالح" });
+    }
+
+    const report = await Report.findById(id);
+    if (!report) {
+      return res
+        .status(404)
+        .json({ success: false, message: "التقرير غير موجود" });
+    }
+
+    const diskPath = report.filename
+      ? Report.reportDiskPath(report.filename)
+      : null;
+
+    await report.deleteOne();
+
+    let fileDeleted = false;
+    if (diskPath && fs.existsSync(diskPath)) {
+      try {
+        await fs.promises.unlink(diskPath);
+        fileDeleted = true;
+      } catch (unlinkErr) {
+        console.error("فشل حذف ملف التقرير من القرص:", unlinkErr.message);
+      }
+    }
+
+    await logActivity(req, {
+      action: "deleteReport",
+      details: report.filename || id,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "تم حذف التقرير بنجاح",
+      fileDeleted,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 module.exports = {
   getReportById,
   getAllReports,
@@ -237,4 +287,5 @@ module.exports = {
   getReportsByUser,
   getReportsByApplication,
   getReportsByAward,
+  deleteReportById,
 };

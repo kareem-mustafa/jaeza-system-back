@@ -55,7 +55,7 @@ router.post(
 router.put(
   "/:id",
   auth,
-  allowRoles("applicant", "judge"),
+  allowRoles("applicant", "judge", "admin", "supervisor"),
   writeLimiter,
   loadApplicationForUpdate,
   allFiles,

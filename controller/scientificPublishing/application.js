@@ -755,7 +755,18 @@ const assignJudgers = async (req, res, next) => {
         .status(404)
         .json({ success: false, message: "الطلب غير موجود" });
     }
-    application.judgmentIds = req.body.judgeIds;
+    await application.populate("applicantId", "_id");
+    const applicantId = String(
+      application.applicantId?._id || application.applicantId,
+    );
+    const judgeIds = req.body.judgeIds;
+    if (Array.isArray(judgeIds) && judgeIds.some((j) => String(j) === applicantId)) {
+      return res.status(400).json({
+        success: false,
+        message: "لا يمكن تعيين المتقدم محكمًا على بحثه الخاص",
+      });
+    }
+    application.judgmentIds = judgeIds;
     await application.save();
     return res.json({
       success: true,
