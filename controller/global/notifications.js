@@ -2,6 +2,43 @@ const Notification = require("../../models/global/Notification");
 const FcmRegistration = require("../../models/global/FcmRegistration");
 const { messaging } = require("../../config/firebase-admin");
 
+const registerFcmToken = async (req, res, next) => {
+  try {
+    const { fid } = req.body;
+
+    if (!fid) {
+      return res.status(400).json({
+        success: false,
+        message: "FCM token is required",
+      });
+    }
+
+    const userId = req.user._id;
+
+    const registration = await FcmRegistration.findOneAndUpdate(
+      { fid },
+      {
+        userId,
+        fid,
+        lastSeenAt: new Date(),
+      },
+      {
+        new: true,
+        upsert: true,
+        setDefaultsOnInsert: true,
+      }
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "FCM token registered successfully",
+      data: registration,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 const sendNotificationToUser = async ({
   userId,
   title,
@@ -25,13 +62,22 @@ const sendNotificationToUser = async ({
     link,
   });
 
+  console.log("[sendNotificationToUser] userId:", userId);
+
   // 2. Get all devices for this user
   const registrations = await FcmRegistration.find({
     userId,
   }).lean();
 
+  console.log(
+    "[sendNotificationToUser] registrations found:",
+    registrations.length,
+    registrations.map((r) => r.fid),
+  );
+
   // User has no registered devices
   if (registrations.length === 0) {
+    console.log("[sendNotificationToUser] لا يوجد أي FcmRegistration لهذا الـ userId");
     return {
       notification,
       push: {
@@ -67,19 +113,55 @@ const sendNotificationToUser = async ({
       webpush: {
         fcmOptions: {
           link: link
-            ? `http://127.0.0.1:8080${link}`
-            : "http://127.0.0.1:8080/",
+            ? `http://localhost:4200/${link}`
+            : "http://localhost:4200/",
         },
       },
 
-      fids: chunk,
+      tokens: chunk,
     };
 
-    const response =
-      await messaging.sendEachForMulticast(messagePayload);
+    console.log(
+      "[sendNotificationToUser] sending messagePayload:",
+      JSON.stringify(messagePayload, null, 2),
+    );
 
-    sent += response.successCount;
-    failed += response.failureCount;
+    try {
+      const response =
+        await messaging.sendEachForMulticast(messagePayload);
+
+      console.log(
+        "[sendNotificationToUser] successCount:",
+        response.successCount,
+        "failureCount:",
+        response.failureCount,
+      );
+
+      // مهم جدًا: نطبع تفاصيل كل رد لكل توكن على حدة
+      response.responses.forEach((r, idx) => {
+        if (r.success) {
+          console.log(
+            `[sendNotificationToUser] token[${idx}] (${chunk[idx]}) -> SUCCESS`,
+            r.messageId,
+          );
+        } else {
+          console.error(
+            `[sendNotificationToUser] token[${idx}] (${chunk[idx]}) -> FAILED`,
+            r.error?.code,
+            r.error?.message,
+          );
+        }
+      });
+
+      sent += response.successCount;
+      failed += response.failureCount;
+    } catch (fcmErr) {
+      console.error(
+        "[sendNotificationToUser] sendEachForMulticast رمى خطأ:",
+        fcmErr,
+      );
+      throw fcmErr;
+    }
   }
 
   return {
@@ -91,6 +173,33 @@ const sendNotificationToUser = async ({
   };
 };
 
+const unregisterFcmToken = async (req, res, next) => {
+  try {
+    const { fid } = req.body;
+
+    if (!fid) {
+      return res.status(400).json({
+        success: false,
+        message: "FCM token is required",
+      });
+    }
+
+    const result = await FcmRegistration.deleteOne({
+      userId: req.user._id,
+      fid,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "FCM token unregistered successfully",
+      deleted: result.deletedCount,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
 module.exports = {
   sendNotificationToUser,
+  registerFcmToken,
+  unregisterFcmToken
 };

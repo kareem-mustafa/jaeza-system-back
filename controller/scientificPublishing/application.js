@@ -813,7 +813,44 @@ const updateJournalEntryStatus = async (req, res, next) => {
     if (req.body.status === "rejected") {
       entry.rejectionReason = req.body.reason || null;
     }
+
     await application.save();
+
+    // إشعار صاحب الطلب بتغيير حالة البحث (لا يوقف الاستجابة لو فشل)
+    try {
+      const award = await Award.findById(application.awardId).select(
+        "title category type",
+      );
+
+      const entryStatusLabels = {
+        pending: "معلّق",
+        approved: "مقبول",
+        rejected: "مرفوض",
+        // كمّل باقي القيم الحقيقية الموجودة عندك في entry.status enum
+      };
+      const statusLabel =
+        entryStatusLabels[entry.status] || entry.status;
+
+      const entryTitle =
+        entry.title || entry.journalTitle || "أحد الأبحاث";
+
+      await sendNotificationToUser({
+        userId: application.applicantId,
+        title: "تحديث حالة بحث",
+        message: `تم تغيير حالة "${entryTitle}" ضمن طلبك على جائزة "${award?.title || ""}" إلى "${statusLabel}"`,
+        notificationType: "JOURNAL_ENTRY_STATUS_CHANGED",
+        category: award?.category,
+        type: award?.type,
+        awardId: application.awardId,
+        link: `/applications/${application._id}`,
+      });
+    } catch (notifErr) {
+      console.error(
+        "updateJournalEntryStatus: فشل إرسال الإشعار",
+        notifErr.message,
+      );
+    }
+
     return res.json({
       success: true,
       data: await toApiApplication(application),
@@ -855,6 +892,7 @@ const updateApplicationStatus = async (req, res, next) => {
     }
 
     const newStatus = req.body.status;
+    const oldStatus = application.status;
 
     if (newStatus === "pending" && application.status === "under_review") {
       application.statusReason = req.body.reason || null;
@@ -865,7 +903,42 @@ const updateApplicationStatus = async (req, res, next) => {
     }
 
     application.status = newStatus;
+
+    // نحفظ الطلب الأول، ونبعت الإشعار بعد التأكد من نجاح الحفظ
     await application.save();
+
+    // إشعار صاحب الطلب بتغيير الحالة (لا يوقف الاستجابة لو فشل)
+    try {
+      const award = await Award.findById(application.awardId).select(
+        "title category type",
+      );
+
+      const statusLabels = {
+        pending: "معلّق",
+        under_review: "قيد المراجعة",
+        approved: "مقبول",
+        rejected: "مرفوض",
+        // كمّل باقي الحالات الموجودة عندك فعليًا
+      };
+      const statusLabel = statusLabels[newStatus] || newStatus;
+
+      await sendNotificationToUser({
+        userId: application.applicantId,
+        title: "تحديث حالة طلبك",
+        message: `تم تغيير حالة طلبك على جائزة "${award?.title || ""}" إلى "${statusLabel}"`,
+        notificationType: "APPLICATION_STATUS_CHANGED",
+        category: award?.category,
+        type: award?.type,
+        awardId: application.awardId,
+        link: `/applications/${application._id}`,
+      });
+    } catch (notifErr) {
+      console.error(
+        "updateApplicationStatus: فشل إرسال الإشعار",
+        notifErr.message,
+      );
+    }
+
     return res.json({
       success: true,
       data: await toApiApplication(application),
