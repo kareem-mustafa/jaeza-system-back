@@ -130,6 +130,16 @@ const applicationStatusEnum = z.enum(["draft", "pending"], {
   errorMap: () => ({ message: "حالة الطلب غير صالحة (يجب أن تكون: draft أو pending)" }),
 });
 
+const applicationFullStatusEnum = z.enum(
+  ["draft", "pending", "under_review", "evaluated", "rejected", "accepted"],
+  {
+    errorMap: () => ({
+      message:
+        "حالة الطلب غير صالحة (يجب أن تكون: draft، pending، under_review، evaluated، rejected، accepted)",
+    }),
+  },
+);
+
 const createApplicationSchema = z.object({
   awardId: objectId,
   status: applicationStatusEnum.optional().default("pending"),
@@ -143,7 +153,7 @@ const createApplicationSchema = z.object({
 });
 
 const updateApplicationSchema = z.object({
-  status: applicationStatusEnum.optional(),
+  status: applicationFullStatusEnum.optional(),
   internationalResearchEvaluation: z
     .array(journalEntryUpdateSchema, {
       invalid_type_error: "الأبحاث العلمية يجب أن تكون مصفوفة",
