@@ -941,7 +941,7 @@ const updateApplicationStatus = async (req, res, next) => {
         category: award?.category,
         type: award?.type,
         awardId: application.awardId,
-        link: `/applications/${application._id}`,
+        link: `applicant/my-applications`,
       });
     } catch (notifErr) {
       console.error(
