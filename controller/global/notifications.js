@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Notification = require("../../models/global/Notification");
 const FcmRegistration = require("../../models/global/FcmRegistration");
 const { messaging } = require("../../config/firebase-admin");
@@ -198,8 +199,145 @@ const unregisterFcmToken = async (req, res, next) => {
     next(error);
   }
 };
+/* =============================================================
+   In-App Notifications — قراءة + تعليم كمقروء
+   -------------------------------------------------------------
+   ملاحظات أمنية مهمة:
+   - كل الـqueries معتمدة على `req.user._id` من الـ auth middleware.
+     مافيش أي endpoint بياخد userId من الـbody/الـquery، فالمستخدم
+     مش بيقدر يعرض إشعارات حد تاني ولا يعدّلها.
+   - `markAsSeen` بيتأكد إن الإشعار نفسه تابع للمستخدم قبل التعديل.
+   - التواريخ: `createdAt: -1` (الأحدث أولاً).
+   ============================================================= */
+
+const getRequesterId = (req) => req.user && req.user._id;
+
+const listNotifications = async (req, res, next) => {
+  try {
+    const userId = getRequesterId(req);
+    if (!userId) {
+      return res
+        .status(401)
+        .json({ success: false, message: "You must be logged in" });
+    }
+
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(
+      50,
+      Math.max(1, parseInt(req.query.limit, 10) || 20),
+    );
+
+    //  الفلتر ثابت على userId بتاع الـtoken — مافيش مدخل من المستخدم
+    const filter = { userId };
+
+    const [data, total] = await Promise.all([
+      Notification.find(filter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Notification.countDocuments(filter),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      data,
+      total,
+      page,
+      pages: Math.max(1, Math.ceil(total / limit)),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const getUnreadCount = async (req, res, next) => {
+  try {
+    const userId = getRequesterId(req);
+    if (!userId) {
+      return res
+        .status(401)
+        .json({ success: false, message: "You must be logged in" });
+    }
+
+    const count = await Notification.countDocuments({
+      userId,
+      seen: false,
+    });
+
+    return res.status(200).json({ success: true, count });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const markAsSeen = async (req, res, next) => {
+  try {
+    const userId = getRequesterId(req);
+    if (!userId) {
+      return res
+        .status(401)
+        .json({ success: false, message: "You must be logged in" });
+    }
+
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Invalid notification id" });
+    }
+
+    //  `userId` جوّه الفلتر: حتى لو حد عرف id إشعار حد تاني،
+    // الـupdate مش هيحصل ومش هيتبعتلوش بيانات.
+    const notification = await Notification.findOneAndUpdate(
+      { _id: id, userId },
+      { seen: true },
+      { new: true },
+    ).lean();
+
+    if (!notification) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Notification not found" });
+    }
+
+    return res.status(200).json({ success: true, data: notification });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const markAllAsSeen = async (req, res, next) => {
+  try {
+    const userId = getRequesterId(req);
+    if (!userId) {
+      return res
+        .status(401)
+        .json({ success: false, message: "You must be logged in" });
+    }
+
+    const result = await Notification.updateMany(
+      { userId, seen: false },
+      { seen: true },
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "All notifications marked as seen",
+      modifiedCount: result.modifiedCount,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   sendNotificationToUser,
   registerFcmToken,
-  unregisterFcmToken
+  unregisterFcmToken,
+  listNotifications,
+  getUnreadCount,
+  markAsSeen,
+  markAllAsSeen,
 };

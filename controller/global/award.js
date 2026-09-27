@@ -3,6 +3,8 @@ const { logActivity } = require("../../middleware/activityLogger");
 const Award = require("../../models/global/Award");
 const Category = require("../../models/global/Category");
 const Prize = require("../../models/global/Prize");
+const { sendNotificationToUser } = require("../global/notifications");
+const User = require("../../models/global/User");
 
 const STATUS_LABELS = {
   draft: "مسودة",
@@ -76,6 +78,48 @@ const addAward = async (req, res) => {
     });
 
     await logActivity(req, { action: "awards_POST", details: award });
+
+    //  نبعت إشعار للـ applicants والـ judges بس لو الجائزة اتنشرت فعليًا
+    // (مش draft) — عشان محدش ياخد إشعار عن جائزة لسه مش ظاهرة له أصلاً.
+    if (award.status !== "draft") {
+      const [applicants, judges] = await Promise.all([
+        User.find({ role: "applicant" }, "_id"),
+        User.find({ role: "judge" }, "_id"),
+      ]);
+
+      const notifyAll = [
+        // applicants: بيروحوا لصفحة التقديم على الجائزة نفسها
+        ...applicants.map((user) =>
+          sendNotificationToUser({
+            userId: user._id,
+            title: "جائزة جديدة متاحة",
+            message: `تم إضافة جائزة جديدة "${award.title}"، يمكنك التقديم عليها الآن`,
+            notificationType: "AWARD_CREATED",
+            category: award.category,
+            type: award.type,
+            awardId: award._id,
+            link: `applicant/select-award?prizeId=6aa204e7e33a70ce12fe093e`,
+          }),
+        ),
+        // judges: لسه مش معينين عليها، فبنوريهم بس إن جائزة جديدة اتفتحت
+        //  عدّل اللينك ده لو عندك صفحة تانية مخصوصة لعرض الجوائز من ناحية الـ judge
+        ...judges.map((user) =>
+          sendNotificationToUser({
+            userId: user._id,
+            title: "جائزة جديدة متاحة",
+            message: `تم فتح جائزة جديدة "${award.title}" للتقديم`,
+            notificationType: "AWARD_CREATED",
+            category: award.category,
+            type: award.type,
+            awardId: award._id,
+            link: `judge/select-award?prizeId=6aa204e7e33a70ce12fe093e`,
+          }),
+        ),
+      ];
+
+      await Promise.all(notifyAll);
+    }
+
     return res.status(201).json({
       success: true,
       message: "تم إضافة الجائزة بنجاح",
@@ -184,6 +228,47 @@ const updateAwardStatus = async (req, res) => {
       event: `تغيير حالة جائزة "${award.title}" من "${STATUS_LABELS[currentStatus]}" إلى "${STATUS_LABELS[newStatus]}"`,
       details: { awardId: award._id, from: currentStatus, to: newStatus },
     });
+
+    // ✅ لو الجائزة كانت "مسودة" (draft) وبقت أي حالة تانية، يبقى دي أول مرة
+    // بتظهر فعليًا للمستخدمين => نبعت إشعار "جائزة جديدة متاحة" بنفس منطق
+    // addAward، للـ applicants والـ judges.
+    if (currentStatus === "draft" && newStatus !== "draft") {
+      const [applicants, judges] = await Promise.all([
+        User.find({ role: "applicant" }, "_id"),
+        User.find({ role: "judge" }, "_id"),
+      ]);
+
+      const notifyAll = [
+        // applicants: بيروحوا لصفحة التقديم على الجائزة نفسها
+        ...applicants.map((user) =>
+          sendNotificationToUser({
+            userId: user._id,
+            title: "جائزة جديدة متاحة",
+            message: `تم إضافة جائزة جديدة "${award.title}"، يمكنك التقديم عليها الآن`,
+            notificationType: "AWARD_CREATED",
+            category: award.category,
+            type: award.type,
+            awardId: award._id,
+            link: `applicant/select-award?prizeId=6aa204e7e33a70ce12fe093e`,
+          }),
+        ),
+        // judges: نفس اللينك ونفس الـ query param بتاع الـ applicant، بس تحت مسار judge
+        ...judges.map((user) =>
+          sendNotificationToUser({
+            userId: user._id,
+            title: "جائزة جديدة متاحة",
+            message: `تم فتح جائزة جديدة "${award.title}" للتقديم`,
+            notificationType: "AWARD_CREATED",
+            category: award.category,
+            type: award.type,
+            awardId: award._id,
+            link: `judge/select-award?prizeId=6aa204e7e33a70ce12fe093e`,
+          }),
+        ),
+      ];
+
+      await Promise.all(notifyAll);
+    }
 
     return res.status(200).json({
       success: true,

@@ -228,7 +228,7 @@ const createApplication = async (req, res, next) => {
             category: award.category,
             type: award.type,
             awardId: application.awardId,
-            link: `/applications/${application._id}`,
+            link: `/admin/applications`,
           }),
         ),
       );
@@ -755,19 +755,50 @@ const assignJudgers = async (req, res, next) => {
         .status(404)
         .json({ success: false, message: "الطلب غير موجود" });
     }
-    await application.populate("applicantId", "_id");
+
+    await application.populate([
+      { path: "applicantId", select: "_id" },
+      { path: "awardId", select: "title category type" },
+    ]);
+
     const applicantId = String(
       application.applicantId?._id || application.applicantId,
     );
+
     const judgeIds = req.body.judgeIds;
-    if (Array.isArray(judgeIds) && judgeIds.some((j) => String(j) === applicantId)) {
+
+    if (!Array.isArray(judgeIds) || judgeIds.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "لازم تحدد قائمة المحكّمين",
+      });
+    }
+
+    if (judgeIds.some((j) => String(j) === applicantId)) {
       return res.status(400).json({
         success: false,
         message: "لا يمكن تعيين المتقدم محكمًا على بحثه الخاص",
       });
     }
+
     application.judgmentIds = judgeIds;
     await application.save();
+
+    await Promise.all(
+      judgeIds.map((judgeId) =>
+        sendNotificationToUser({
+          userId: judgeId,
+          title: "تم تعيينك محكمًا على بحث جديد",
+          message: `تم تعيينك محكمًا لتقييم بحث مقدَّم على جائزة "${application.awardId?.title || ""}"`,
+          notificationType: "JUDGERS_ASSIGNED",
+          category: application.awardId?.category,
+          type: application.awardId?.type,
+          awardId: application.awardId?._id,
+          link: `judge/assigned-applications`,
+        }),
+      ),
+    );
+
     return res.json({
       success: true,
       data: await toApiApplication(application),
@@ -779,7 +810,6 @@ const assignJudgers = async (req, res, next) => {
     return next(err);
   }
 };
-
 const updateJournalEntryStatus = async (req, res, next) => {
   try {
     if (
@@ -853,7 +883,7 @@ const updateJournalEntryStatus = async (req, res, next) => {
         category: award?.category,
         type: award?.type,
         awardId: application.awardId,
-        link: `/applications/${application._id}`,
+        link: `/applicant/scientific-publishing/${application._id}/edit`,
       });
     } catch (notifErr) {
       console.error(

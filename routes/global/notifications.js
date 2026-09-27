@@ -4,9 +4,24 @@ const router = express.Router();
 
 const auth = require("../../middleware/auth");
 
-const {registerFcmToken, sendNotificationToUser,unregisterFcmToken} = require("../../controller/global/notifications");
+const {
+  registerFcmToken,
+  sendNotificationToUser,
+  unregisterFcmToken,
+  listNotifications,
+  getUnreadCount,
+  markAsSeen,
+  markAllAsSeen,
+} = require("../../controller/global/notifications");
 
 router.post("/register-fcm-token", auth, registerFcmToken);
 router.post("/send-notification-to-user", auth, sendNotificationToUser);
 router.delete("/unregister", auth, unregisterFcmToken);
+
+// ✅ In-App Notifications — كل الـroutes محمية بنفس الـauth middleware
+router.get("/", auth, listNotifications);
+router.get("/unread-count", auth, getUnreadCount);
+router.patch("/mark-all-seen", auth, markAllAsSeen);
+router.patch("/:id/seen", auth, markAsSeen);
+
 module.exports = router;
