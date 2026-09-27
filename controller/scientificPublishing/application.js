@@ -228,7 +228,8 @@ const createApplication = async (req, res, next) => {
             category: award.category,
             type: award.type,
             awardId: application.awardId,
-            link: `/admin/applications`,
+            // ✅ بيودّي الأدمن على طلب التقديم نفسه في وضع العرض، مش الليستة العامة
+            link: `admin/applications/${application._id}?mode=view`,
           }),
         ),
       );
@@ -313,6 +314,10 @@ const updateApplication = async (req, res, next) => {
 
     let removedEntries = [];
 
+    //  الحالة الأصلية للطلب قبل أي تعديل — محتاجينها بعدين عشان نعرف
+    // هل ده أول تقديم للطلب ولا بحث إضافي على طلب اتبعت قبل كده
+    const applicationWasAlreadySubmitted = application.status === "pending";
+
     if (Array.isArray(internationalResearchEvaluation)) {
       const oldEntries = application.internationalResearchEvaluation;
       const oldById = new Map(oldEntries.map((e) => [String(e._id), e]));
@@ -372,6 +377,8 @@ const updateApplication = async (req, res, next) => {
           finalAttachments,
           oldAttachments,
           entryFiles,
+          //  مفيش oldEntry مطابق => ده بحث جديد اتضاف دلوقتي، مش بحث موجود اتعدّل
+          isNew: !oldEntry,
         };
       });
 
@@ -477,6 +484,47 @@ const updateApplication = async (req, res, next) => {
 
     for (const url of filesToDeleteFromDisk) {
       await safeUnlinkByUrl(url);
+    }
+
+    //  لو الطلب كان أصلاً معلّق (اتبعت قبل كده) وضيف المتقدم بحث جديد
+    // ضمنه، نبعت إشعار للأدمن بنفس منطق createApplication
+    try {
+      const addedNewEntries = preparedEntries
+        ? preparedEntries.filter((e) => e.isNew).length
+        : 0;
+
+      if (applicationWasAlreadySubmitted && addedNewEntries > 0) {
+        const [applicant, award, admins] = await Promise.all([
+          User.findById(application.applicantId).select("fullName username"),
+          Award.findById(application.awardId).select("title category type"),
+          User.find({ role: "admin", isActive: true }).select("_id"),
+        ]);
+
+        const applicantName =
+          applicant?.fullName || applicant?.username || "مستخدم";
+
+        const entriesLabel =
+          addedNewEntries === 1
+            ? "بحث جديد"
+            : `${addedNewEntries} أبحاث جديدة`;
+
+        await Promise.allSettled(
+          admins.map((admin) =>
+            sendNotificationToUser({
+              userId: admin._id,
+              title: "بحث جديد على طلب سابق",
+              message: `قام ${applicantName} بإضافة ${entriesLabel} على طلبه المُقدَّم على جائزة "${award?.title || ""}"`,
+              notificationType: "APPLICATION_ENTRY_ADDED",
+              category: award?.category,
+              type: award?.type,
+              awardId: application.awardId,
+              link: `admin/applications/${application._id}?mode=view`,
+            }),
+          ),
+        );
+      }
+    } catch (notifErr) {
+      console.error("updateApplication: فشل إرسال الإشعارات", notifErr.message);
     }
 
     let responseData;
