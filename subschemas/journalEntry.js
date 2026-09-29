@@ -17,7 +17,7 @@ const journalEntrySchema = new Schema(
       type: String,
       enum: ["باحث اول", "باحث مراسل", "غير ذلك"],
     },
-    impactFactor: { type: Number, min: 0, max: 10 },
+    impactFactor: { type: Number, min: 0, max: 100 },
     researchTitle: { type: String, required: true },
     researchUrl: { type: String },
     researchAuthors: [{ type: String }],
