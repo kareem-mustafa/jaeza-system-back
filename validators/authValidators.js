@@ -1,87 +1,136 @@
 const { z } = require("zod");
+const {
+  requiredError,
+  nonEmptyString,
+  boolField,
+  enumOf,
+  objectIdField,
+} = require("./zodMessages");
 
+/* ================================================================== */
+/* Field schemas                                                        */
+/* ================================================================== */
+
+const PASSWORD_MIN = 6;
+const PASSWORD_MAX = 128;
 
 const emailSchema = z
-  .string({ invalid_type_error: "البريد الإلكتروني يجب أن يكون نصاً" })
+  .string({
+    error: requiredError(
+      "البريد الإلكتروني مطلوب",
+      "البريد الإلكتروني يجب أن يكون نصاً",
+    ),
+  })
   .trim()
   .toLowerCase()
-  .min(1, "البريد الإلكتروني مطلوب")
-  .email("البريد الإلكتروني غير صالح")
-  .regex(/^[^\s@]+@(svu|svnu)\.edu\.eg$/, "البريد الإلكتروني يجب أن ينتهي بـ @svu.edu.eg أو @svnu.edu.eg");
+  .min(1, { error: "البريد الإلكتروني مطلوب", abort: true })
+  .email({
+    error: "صيغة البريد الإلكتروني غير صحيحة (مثال: name@svu.edu.eg)",
+    abort: true,
+  })
+  .regex(
+    /^[^\s@]+@(svu|svnu)\.edu\.eg$/,
+    "يجب استخدام البريد الجامعي الذي ينتهي بـ @svu.edu.eg أو @svnu.edu.eg",
+  );
 
-const passwordSchema = z
-  .string({ invalid_type_error: "كلمة المرور يجب أن تكون نصاً" })
-  .min(6, "كلمة المرور يجب أن تكون 6 أحرف على الأقل");
+/**
+ * كلمة مرور جديدة (بنتحقق من الطول). مفيش trim عشان المسافات ممكن تكون جزء منها.
+ * @param {string} [label]
+ */
+const passwordField = (label = "كلمة المرور") =>
+  z
+    .string({
+      error: requiredError(`${label} مطلوبة`, `${label} يجب أن تكون نصاً`),
+    })
+    .min(1, { error: `${label} مطلوبة`, abort: true })
+    .min(PASSWORD_MIN, `${label} قصيرة جداً، يجب ألا تقل عن ${PASSWORD_MIN} أحرف`)
+    .max(PASSWORD_MAX, `${label} طويلة جداً، يجب ألا تزيد عن ${PASSWORD_MAX} حرفاً`);
+
+const passwordSchema = passwordField();
 
 const phoneSchema = z
-  .string({ invalid_type_error: "رقم الهاتف يجب أن يكون نصاً" })
+  .string({
+    error: requiredError("رقم الهاتف مطلوب", "رقم الهاتف يجب أن يكون نصاً"),
+  })
   .trim()
-  .regex(/^(01)(0|1|2|5)[0-9]{8}$/, "رقم الهاتف غير صالح (يجب أن يبدأ بـ 010، 011، 012، 015 ويتبعه 8 أرقام)");
+  .min(1, { error: "رقم الهاتف مطلوب", abort: true })
+  .regex(
+    /^01[0125][0-9]{8}$/,
+    "رقم الهاتف غير صالح، يجب أن يكون رقم موبايل مصري من 11 رقماً ويبدأ بـ 010 أو 011 أو 012 أو 015 (مثال: 01012345678)",
+  );
 
 const nidSchema = z
-  .string({ invalid_type_error: "الرقم القومي يجب أن يكون نصاً" })
+  .string({
+    error: requiredError("الرقم القومي مطلوب", "الرقم القومي يجب أن يكون نصاً"),
+  })
   .trim()
-  .regex(/^\d{14}$/, "الرقم القومي يجب أن يكون 14 رقماً");
+  .min(1, { error: "الرقم القومي مطلوب", abort: true })
+  .regex(/^\d{14}$/, "الرقم القومي غير صالح، يجب أن يتكوّن من 14 رقماً بدون مسافات أو حروف");
 
 const otpSchema = z
-  .string({ invalid_type_error: "رمز التحقق يجب أن يكون نصاً" })
+  .string({
+    error: requiredError("رمز التحقق مطلوب", "رمز التحقق يجب أن يكون نصاً"),
+  })
   .trim()
-  .regex(/^\d{6}$/, "رمز التحقق يجب أن يكون 6 أرقام");
+  .min(1, { error: "رمز التحقق مطلوب", abort: true })
+  .regex(/^\d{6}$/, "رمز التحقق غير صالح، يجب أن يتكوّن من 6 أرقام");
 
-const objectIdSchema = z
-  .string({ invalid_type_error: "المعرّف يجب أن يكون نصاً" })
-  .trim()
-  .regex(/^[0-9a-fA-F]{24}$/, "المعرّف غير صالح (يجب أن يكون 24 حرفاً هكساديسيمال)");
+const userIdSchema = objectIdField("معرّف المستخدم");
 
+/** حقول الاسم/الكلية/القسم... (نص مطلوب). */
+const requiredText = (label, requiredMsg) => nonEmptyString(label, requiredMsg);
 
-const nonEmptyString = (label, requiredMsg) =>
-  z
-    .string({ invalid_type_error: `${label} يجب أن يكون نصاً` })
-    .trim()
-    .min(1, requiredMsg);
+/** نفس اللي فوق بس اختياري، ولو اتبعت لازم يكون مش فاضي. */
+const optionalText = (label, emptyMsg) =>
+  nonEmptyString(label, emptyMsg, { emptyMsg }).optional();
 
-
+/* ================================================================== */
+/* Registration flow                                                    */
+/* ================================================================== */
 
 const firstRegisterSchema = z.object({
   email: emailSchema,
 });
 
 const verifyEmailSchema = z.object({
-  userId: objectIdSchema,
+  userId: userIdSchema,
   otp: otpSchema,
 });
 
 const secondRegisterSchema = z.object({
-  userId: objectIdSchema,
-  username: nonEmptyString("اسم المستخدم", "اسم المستخدم مطلوب"),
-  fullName: nonEmptyString("الاسم الكامل", "الاسم الكامل مطلوب"),
+  userId: userIdSchema,
+  username: requiredText("اسم المستخدم", "اسم المستخدم مطلوب"),
+  fullName: requiredText("الاسم الكامل", "الاسم الكامل مطلوب"),
   password: passwordSchema,
   phoneNumber: phoneSchema,
   NID: nidSchema,
-  college: nonEmptyString("الكلية", "الكلية مطلوبة"),
-  department: nonEmptyString("القسم", "القسم مطلوب"),
+  college: requiredText("الكلية", "الكلية مطلوبة"),
+  department: requiredText("القسم", "القسم مطلوب"),
 });
 
 const resendOTPSchema = z.object({
-  userId: objectIdSchema,
+  userId: userIdSchema,
 });
 
 const loginSchema = z.object({
   email: emailSchema,
-  password: nonEmptyString("كلمة المرور", "كلمة المرور مطلوبة"),
+  // في تسجيل الدخول مش بنتحقق من الطول، بس نتأكد إنها مش فاضية.
+  password: requiredText("كلمة المرور", "كلمة المرور مطلوبة"),
 });
 
-
+/* ================================================================== */
+/* Admin-side user management                                           */
+/* ================================================================== */
 
 const createApplicantSchema = z.object({
   email: emailSchema,
-  username: nonEmptyString("اسم المستخدم", "اسم المستخدم مطلوب").optional(),
-  fullName: nonEmptyString("الاسم الكامل", "الاسم الكامل مطلوب"),
+  username: optionalText("اسم المستخدم", "اسم المستخدم لا يمكن أن يكون فارغاً"),
+  fullName: requiredText("الاسم الكامل", "الاسم الكامل مطلوب"),
   password: passwordSchema,
   phoneNumber: phoneSchema,
   NID: nidSchema,
-  college: nonEmptyString("الكلية", "الكلية مطلوبة"),
-  department: nonEmptyString("القسم", "القسم مطلوب"),
+  college: requiredText("الكلية", "الكلية مطلوبة"),
+  department: requiredText("القسم", "القسم مطلوب"),
 });
 
 const createJudgmentSchema = createApplicantSchema;
@@ -89,8 +138,8 @@ const createJudgmentSchema = createApplicantSchema;
 const createAdminSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
-  username: nonEmptyString("اسم المستخدم", "اسم المستخدم لا يمكن أن يكون فارغًا").optional(),
-  fullName: nonEmptyString("الاسم الكامل", "الاسم الكامل مطلوب").optional(),
+  username: optionalText("اسم المستخدم", "اسم المستخدم لا يمكن أن يكون فارغاً"),
+  fullName: optionalText("الاسم الكامل", "الاسم الكامل لا يمكن أن يكون فارغاً"),
   phoneNumber: phoneSchema.optional(),
   NID: nidSchema.optional(),
 });
@@ -98,41 +147,34 @@ const createAdminSchema = z.object({
 const createSupervisorSchema = createAdminSchema;
 
 const updateUserSchema = z.object({
-  username: nonEmptyString("اسم المستخدم", "اسم المستخدم لا يمكن أن يكون فارغًا").optional(),
-  fullName: nonEmptyString("الاسم الكامل", "الاسم الكامل لا يمكن أن يكون فارغًا").optional(),
+  username: optionalText("اسم المستخدم", "اسم المستخدم لا يمكن أن يكون فارغاً"),
+  fullName: optionalText("الاسم الكامل", "الاسم الكامل لا يمكن أن يكون فارغاً"),
   password: passwordSchema.optional(),
   phoneNumber: phoneSchema.optional(),
   NID: nidSchema.optional(),
-  college: nonEmptyString("الكلية", "الكلية لا يمكن أن تكون فارغة").optional(),
-  department: nonEmptyString("القسم", "القسم لا يمكن أن يكون فارغًا").optional(),
-  role: z
-    .enum(["applicant", "judge", "admin", "supervisor"], {
-      errorMap: () => ({
-        message: "الدور غير صالح (يجب أن يكون: applicant، judge، admin، supervisor)",
-      }),
-    })
-    .optional(),
-  isActive: z
-    .boolean({ invalid_type_error: "الحالة يجب أن تكون صحيحة أو خاطئة" })
-    .optional(),
-  isVerified: z
-    .boolean({ invalid_type_error: "حالة التحقق يجب أن تكون صحيحة أو خاطئة" })
-    .optional(),
+  college: optionalText("الكلية", "الكلية لا يمكن أن تكون فارغة"),
+  department: optionalText("القسم", "القسم لا يمكن أن يكون فارغاً"),
+  role: enumOf(["applicant", "judge", "admin", "supervisor"], "الدور").optional(),
+  isActive: boolField("حالة تفعيل الحساب").optional(),
+  isVerified: boolField("حالة التحقق من الحساب").optional(),
 });
 
+/* ================================================================== */
+/* Password reset                                                       */
+/* ================================================================== */
 
 const sendForgotPasswordOTPSchema = z.object({
   email: emailSchema,
 });
 
 const verifyResetOTPSchema = z.object({
-  userId: objectIdSchema,
+  userId: userIdSchema,
   otp: otpSchema,
 });
 
 const resetPasswordSchema = z.object({
-  resetToken: nonEmptyString("resetToken", "resetToken مطلوب"),
-  newpassword: passwordSchema,
+  resetToken: requiredText("رمز الاستعادة", "رمز الاستعادة مطلوب"),
+  newpassword: passwordField("كلمة المرور الجديدة"),
 });
 
 module.exports = {

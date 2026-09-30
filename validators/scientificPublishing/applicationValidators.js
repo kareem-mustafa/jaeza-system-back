@@ -1,10 +1,19 @@
 const { z } = require("zod");
+const {
+  enumOf,
+  textField,
+  boolField,
+  numberField,
+  arrayField,
+  objectIdField,
+} = require("../zodMessages");
 
 /* ================================================================== */
 /* Constants                                                            */
 /* ================================================================== */
 
 const MAX_ENTRIES = 3;
+const MAX_JUDGES = 20;
 
 const APPLICATION_STATUSES = [
   "draft",
@@ -27,44 +36,37 @@ const JOURNAL_ROLES = ["باحث اول", "باحث مراسل", "غير ذلك"
 /* Building blocks                                                      */
 /* ================================================================== */
 
-const enumOf = (values, message) =>
-  z.enum(values, {
-    errorMap: () => ({ message: `${message} (يجب أن تكون: ${values.join("، ")})` }),
-  });
+const isHttpUrl = (value) => {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+};
 
-const text = (label, max = 255) =>
-  z
-    .string({ invalid_type_error: `${label} يجب أن يكون نصاً` })
-    .trim()
-    .max(max, `${label} طويل جداً (الحد الأقصى ${max} حرفاً)`);
-
-const bool = (label) =>
-  z.boolean({ invalid_type_error: `${label} يجب أن تكون صحيحة أو خاطئة` });
-
+/**
+ * رابط اختياري (يقبل نص فاضي). بنستخدم refine بدل `.or(z.literal(""))`
+ * لأن الـunion في Zod v4 كان بيرجّع رسالة عامة بدل الرسالة العربية.
+ */
 const optionalUrl = (label) =>
   z
-    .string({ invalid_type_error: `${label} يجب أن يكون نصاً` })
+    .string({ error: `${label} يجب أن يكون نصاً` })
     .trim()
-    .url(`${label} غير صالح (يجب أن يبدأ بـ http:// أو https://)`)
-    .max(2048, `${label} طويل جداً`)
-    .optional()
-    .or(z.literal(""));
+    .max(2048, `${label} طويل جداً (الحد الأقصى 2048 حرفاً)`)
+    .refine((value) => value === "" || isHttpUrl(value), {
+      message: `${label} غير صالح، يجب أن يكون رابطاً كاملاً يبدأ بـ http:// أو https://`,
+    })
+    .optional();
 
-const objectId = z
-  .string({ invalid_type_error: "المعرّف يجب أن يكون نصاً" })
-  .trim()
-  .min(1, "المعرّف مطلوب")
-  .regex(/^[0-9a-fA-F]{24}$/, "المعرّف غير صالح (يجب أن يكون 24 حرفاً هكساديسيمال)");
+const reasonSchema = textField("السبب", 1000).optional();
 
-const reasonSchema = text("السبب", 1000).optional();
-
-const requireReasonWhenRejected = (data) =>
-  data.status !== "rejected" || Boolean(data.reason);
-
-const rejectionReasonError = {
-  message: "سبب الرفض مطلوب",
-  path: ["reason"],
-};
+/** لو الحالة "rejected" لازم يتبعت سبب (مش فاضي). */
+const withRejectionReason = (schema, message) =>
+  schema.refine((data) => data.status !== "rejected" || Boolean(data.reason), {
+    message,
+    path: ["reason"],
+  });
 
 /* ================================================================== */
 /* Journal entry                                                        */
@@ -72,22 +74,24 @@ const rejectionReasonError = {
 
 const paymentSchema = z
   .object({
-    valueNumber: z
-      .number({ invalid_type_error: "قيمة الدفع يجب أن تكون رقماً" })
-      .min(0, "قيمة الدفع لا يمكن أن تكون سالبة")
+    valueNumber: numberField("قيمة الدفع", undefined, {
+      min: 0,
+      minMsg: "قيمة الدفع لا يمكن أن تكون سالبة",
+    }).optional(),
+    valueWords: textField("قيمة الدفع بالحروف").optional(),
+    currency: enumOf(CURRENCIES, "العملة", true).optional(),
+    date: z.coerce
+      .date({ error: "تاريخ الدفع غير صالح، الصيغة المطلوبة YYYY-MM-DD" })
       .optional(),
-    valueWords: text("قيمة الدفع بالحروف").optional(),
-    currency: enumOf(CURRENCIES, "العملة غير صالحة").optional(),
-    date: z.coerce.date({ invalid_type_error: "تاريخ الدفع غير صالح" }).optional(),
-    name: text("اسم المستلم").optional(),
-    receiptNumber: text("رقم الإيصال", 100).optional(),
-    method: enumOf(PAYMENT_METHODS, "طريقة الدفع غير صالحة").optional(),
+    name: textField("اسم المستلم").optional(),
+    receiptNumber: textField("رقم الإيصال", 100).optional(),
+    method: enumOf(PAYMENT_METHODS, "طريقة الدفع", true).optional(),
   })
   .optional();
 
 const financialDetailsSchema = z
   .object({
-    isPaidByApplicant: bool("قيمة 'هل دفع المتقدم الرسوم'").optional(),
+    isPaidByApplicant: boolField("قيمة 'هل دفع المتقدم الرسوم'").optional(),
     payment: paymentSchema,
   })
   .optional();
@@ -95,91 +99,105 @@ const financialDetailsSchema = z
 const classificationSchema = (quartileField, label) =>
   z
     .object({
-      active: bool("قيمة 'نشط'").optional(),
-      [quartileField]: enumOf(QUARTILES, `تصنيف ${label} غير صالح`).optional(),
+      active: boolField("قيمة 'نشط'").optional(),
+      [quartileField]: enumOf(QUARTILES, `تصنيف ${label}`).optional(),
     })
     .optional();
 
 const journalEntryCreateSchema = z.object({
-  journalTitle: text("عنوان المجلة", 500).optional(),
+  journalTitle: textField("عنوان المجلة", 500).optional(),
   journalUrl: optionalUrl("رابط المجلة"),
-  isDrafted: bool("قيمة 'مسودة'").optional(),
+  isDrafted: boolField("قيمة 'مسودة'").optional(),
   wosClassification: classificationSchema("wosQuartile", "WOS"),
   scopusClassification: classificationSchema("scopusQuartile", "Scopus"),
-  journalRole: enumOf(JOURNAL_ROLES, "دور الباحث غير صالح").optional(),
-  impactFactor: z
-    .number({ invalid_type_error: "معامل التأثير يجب أن يكون رقماً" })
-    .min(0, "معامل التأثير لا يمكن أن يكون سالباً")
-    .max(100, "معامل التأثير لا يمكن أن يتجاوز 100")
-    .optional(),
-  researchTitle: text("عنوان البحث", 500).optional(),
+  journalRole: enumOf(JOURNAL_ROLES, "دور الباحث").optional(),
+  impactFactor: numberField("معامل التأثير", undefined, {
+    min: 0,
+    minMsg: "معامل التأثير لا يمكن أن يكون سالباً",
+    max: 100,
+    maxMsg: "معامل التأثير لا يمكن أن يتجاوز 100",
+  }).optional(),
+  researchTitle: textField("عنوان البحث", 500).optional(),
   researchUrl: optionalUrl("رابط البحث"),
-  researchAuthors: z
-    .array(text("اسم المؤلف", 200), {
-      invalid_type_error: "المؤلفون يجب أن يكونوا مصفوفة",
-    })
-    .max(50, "عدد المؤلفين كبير جداً")
+  researchAuthors: arrayField(
+    "قائمة المؤلفين",
+    undefined,
+    textField("اسم المؤلف", 200),
+    { max: 50, maxMsg: "عدد المؤلفين كبير جداً (الحد الأقصى 50 مؤلفاً)" },
+  ).optional(),
+  publishDate: z.coerce
+    .date({ error: "تاريخ النشر غير صالح، الصيغة المطلوبة YYYY-MM-DD" })
     .optional(),
-  publishDate: z.coerce.date({ invalid_type_error: "تاريخ النشر غير صالح" }).optional(),
-  journalId: text("رقم المجلة", 100).optional(),
-  pageCountFrom: text("رقم الصفحة الابتدائية", 20).optional(),
-  pageCountTo: text("رقم الصفحة النهائية", 20).optional(),
-  DOIFactor: text("DOI", 255).optional(),
+  journalId: textField("رقم المجلة", 100).optional(),
+  pageCountFrom: textField("رقم الصفحة الابتدائية", 20).optional(),
+  pageCountTo: textField("رقم الصفحة النهائية", 20).optional(),
+  DOIFactor: textField("DOI", 255).optional(),
   financialDetails: financialDetailsSchema,
 });
 
 const journalEntryUpdateSchema = journalEntryCreateSchema.extend({
-  _id: objectId.optional(),
-  attachments: z.record(z.string()).optional(),
+  _id: objectIdField("معرّف البحث").optional(),
+  // في Zod v4 الـz.record لازم ياخد نوع المفتاح ونوع القيمة.
+  attachments: z
+    .record(z.string(), z.string(), {
+      error: "المرفقات يجب أن تكون كائناً (اسم المرفق: رابط المرفق)",
+    })
+    .optional(),
 });
 
-/* ================================================================== */
-/* Application                                                          */
-/* ================================================================== */
+const applicationStatusEnum = (values) => enumOf(values, "حالة الطلب", true);
 
 const entriesArray = (entrySchema) =>
-  z
-    .array(entrySchema, {
-      invalid_type_error: "الأبحاث العلمية يجب أن تكون مصفوفة",
-    })
-    .max(MAX_ENTRIES, `لا يمكن إضافة أكثر من ${MAX_ENTRIES} أبحاث علمية`);
+  arrayField("قائمة الأبحاث العلمية", undefined, entrySchema, {
+    max: MAX_ENTRIES,
+    maxMsg: `لا يمكن إضافة أكثر من ${MAX_ENTRIES} أبحاث علمية في الطلب الواحد`,
+  });
 
 const createApplicationSchema = z.object({
-  awardId: objectId,
-  status: enumOf(APPLICANT_STATUSES, "حالة الطلب غير صالحة").optional().default("draft"),
+  awardId: objectIdField("معرّف الجائزة"),
+  status: applicationStatusEnum(APPLICANT_STATUSES).optional().default("draft"),
   internationalResearchEvaluation: entriesArray(journalEntryCreateSchema)
     .optional()
     .default([]),
 });
 
 const updateApplicationSchema = z.object({
-  status: enumOf(APPLICANT_STATUSES, "حالة الطلب غير صالحة").optional(),
+  status: applicationStatusEnum(APPLICANT_STATUSES).optional(),
   internationalResearchEvaluation: entriesArray(journalEntryUpdateSchema).optional(),
 });
 
 const assignJudgersSchema = z.object({
-  judgeIds: z
-    .array(objectId, {
-      invalid_type_error: "قائمة المحكّمين يجب أن تكون مصفوفة",
-      required_error: "قائمة المحكّمين مطلوبة",
-    })
-    .min(1, "لازم تحدد محكّم واحد على الأقل")
-    .max(20, "عدد المحكّمين كبير جداً"),
+  judgeIds: arrayField(
+    "قائمة المحكّمين",
+    "قائمة المحكّمين مطلوبة",
+    objectIdField("معرّف المحكّم"),
+    {
+      min: 1,
+      minMsg: "يجب تحديد محكّم واحد على الأقل",
+      max: MAX_JUDGES,
+      maxMsg: `لا يمكن تعيين أكثر من ${MAX_JUDGES} محكّماً في المرة الواحدة`,
+    },
+  ).refine(
+    (ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length,
+    "قائمة المحكّمين تحتوي على معرّفات مكررة، تأكد من عدم اختيار نفس المحكّم أكثر من مرة",
+  ),
 });
 
-const updateJournalEntryStatusSchema = z
-  .object({
-    status: enumOf(ENTRY_STATUSES, "حالة البحث غير صالحة"),
+const updateJournalEntryStatusSchema = withRejectionReason(
+  z.object({
+    status: enumOf(ENTRY_STATUSES, "حالة البحث", true),
     reason: reasonSchema,
-  })
-  .refine(requireReasonWhenRejected, rejectionReasonError);
+  }),
+  "سبب رفض البحث مطلوب",
+);
 
-const updateApplicationStatusSchema = z
-  .object({
-    status: enumOf(REVIEW_STATUSES, "حالة الطلب غير صالحة"),
+const updateApplicationStatusSchema = withRejectionReason(
+  z.object({
+    status: applicationStatusEnum(REVIEW_STATUSES),
     reason: reasonSchema,
-  })
-  .refine(requireReasonWhenRejected, rejectionReasonError);
+  }),
+  "سبب رفض الطلب مطلوب",
+);
 
 module.exports = {
   createApplicationSchema,

@@ -1,18 +1,40 @@
+"use strict";
+
 const ActivityLog = require("../models/global/ActivityLog");
 
-const SENSITIVE_KEYS = new Set([
-  "password",
-  "newpassword",
-  "confirmpassword",
-  "otp",
-  "token",
-  "authorization",
-  "nid",
-  "phonenumber",
-  "resettoken",
-]);
+/* ------------------------------------------------------------------ */
+/* Config                                                               */
+/* ------------------------------------------------------------------ */
 
-const FIELD_LABELS = {
+// أقصى عدد حقول تتعرض بالاسم قبل ما نلخصها بـ "و X حقول أخرى"
+const MAX_VISIBLE_FIELDS = 3;
+
+// حدود التنضيف قبل الحفظ
+const MAX_ARRAY_ITEMS = 20;
+const MAX_OBJECT_KEYS = 30;
+const MAX_STRING_LENGTH = 500;
+const MAX_DEPTH = 5;
+
+const GUEST_ACTOR = "زائر (بدون تسجيل دخول)";
+const UNKNOWN_ACTOR = "غير معروف";
+
+const READ_METHODS = new Set(["GET", "HEAD"]);
+const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+// بدل قايمة حرفية: بنطبّع اسم الحقل (lowercase + شيل أي رموز) وبعدين نطابق
+// بـ pattern، عشان نمسك كمان currentPassword / refreshToken / national_id ...
+// (otp بس لو بداية أو نهاية الاسم عشان ميمسكش كلمات زي footprint)
+const SENSITIVE_PATTERN =
+  /password|passwd|secret|token|authorization|cookie|apikey|nationalid|phone|^nid|nid$|^otp|otp$/;
+
+const normalizeKey = (key) => String(key).toLowerCase().replace(/[^a-z0-9]/g, "");
+const isSensitiveKey = (key) => SENSITIVE_PATTERN.test(normalizeKey(key));
+
+// null-prototype عشان مفتاح جاي من المستخدم زي "constructor" أو "toString"
+// ميرجّعش حاجة من Object.prototype
+const dict = (obj) => Object.assign(Object.create(null), obj);
+
+const FIELD_LABELS = dict({
   title: "الاسم",
   name: "الاسم",
   description: "الوصف",
@@ -41,56 +63,83 @@ const FIELD_LABELS = {
   updateJournals: "بحوث معدّلة",
   deleteJournals: "بحوث محذوفة",
   judgeIds: "المحكمين",
-};
+});
 
-// أقصى عدد حقول تتعرض بالاسم قبل ما نلخصها بـ "و X حقول أخرى"
-const MAX_VISIBLE_FIELDS = 3;
+/* ------------------------------------------------------------------ */
+/* Small helpers                                                        */
+/* ------------------------------------------------------------------ */
+
+const isPlainObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+// أول قيمة نصية غير فاضية (بيتجاهل objects/arrays اللي ممكن تيجي من body)
+const firstString = (...values) => {
+  for (const v of values) {
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return null;
+};
 
 /* ------------------------------------------------------------------ */
 /* Request helpers                                                      */
 /* ------------------------------------------------------------------ */
 
-const actionFromRoute = (req) => {
-  const cleanPath = (req.originalUrl || req.path || "")
+const toKey = (parts) => parts.filter(Boolean).join("_");
+
+const splitPath = (path) =>
+  String(path)
     .split("?")[0]
     .replace(/^\/api\//, "")
-    .replace(/\/+$/, "");
+    .replace(/\/+$/, "")
+    .split("/")
+    .filter(Boolean);
 
-  const parts = cleanPath.split("/").filter(Boolean);
+// الأفضل: نبني الـ key من تعريف الـ route نفسه (/awards/:id/status)
+// فمش محتاجين نخمّن إيه الـ id — شغّال مع ObjectId أو UUID أو رقم.
+const patternFromRoute = (req) => {
+  const routePath = req.route?.path;
+  if (typeof routePath !== "string") return null;
+
+  const parts = splitPath(`${req.baseUrl || ""}${routePath}`).map((p) =>
+    p.startsWith(":") ? "*" : p,
+  );
+  return toKey(parts) || null;
+};
+
+// Fallback: لو مفيش req.route (مثلاً middleware اتنده قبل الـ router)
+const patternFromUrl = (req) => {
+  const parts = splitPath(req.originalUrl || req.path || "");
   const paramNames = new Set(["title", "type", "category", "status"]);
 
-  const pattern = parts
-    .map((p, i) => {
+  return toKey(
+    parts.map((p, i) => {
       if (/^[0-9a-f]{24}$/i.test(p)) return "*";
       if (i > 0 && paramNames.has(parts[i - 1])) return "*";
       return p;
-    })
-    .join("_");
-
-  return pattern || "unknown";
+    }),
+  );
 };
 
-const getEmail = (req) => {
-  const body = req.body || {};
-  const query = req.query || {};
-  const params = req.params || {};
-  return body.email || query.email || params.email || req.user?.email || null;
-};
+const actionFromRoute = (req) =>
+  patternFromRoute(req) || patternFromUrl(req) || "unknown";
 
-const getTitle = (req) => {
-  const body = req.body || {};
-  const params = req.params || {};
-  return body.title || body.name || params.title || null;
-};
+const getEmail = (req) =>
+  firstString(
+    req.body?.email,
+    req.query?.email,
+    req.params?.email,
+    req.user?.email,
+  );
+
+const getTitle = (req) =>
+  firstString(req.body?.title, req.body?.name, req.params?.title);
 
 const getChangedFieldsLabel = (req) => {
-  const body = req.body || {};
-  const keys = Object.keys(body).filter(
-    (k) => !SENSITIVE_KEYS.has(k.toLowerCase()),
-  );
+  if (!isPlainObject(req.body)) return null;
+
+  const keys = Object.keys(req.body).filter((k) => !isSensitiveKey(k));
   if (!keys.length) return null;
 
-  const labels = keys.map((k) => FIELD_LABELS[k] || k);
+  const labels = keys.map((k) => FIELD_LABELS[k] ?? k);
 
   if (labels.length > MAX_VISIBLE_FIELDS) {
     const remaining = labels.length - MAX_VISIBLE_FIELDS;
@@ -102,327 +151,192 @@ const getChangedFieldsLabel = (req) => {
   return labels.join("، ");
 };
 
+// الـ actor بييجي من الـ req.user بس. الإيميل اللي بيتبعت في الـ body
+// مش موثوق (أي حد يقدر يكتب إيميل حد تاني)، فبنسجله في attemptedEmail
+// كحقل منفصل بدل ما نعرضه كهوية.
 const getActor = (req, user) => {
   const u = user || req.user;
-  if (u) {
-    const name = (u.name || u.fullName || u.username || u.email || "").trim();
-    return name || "غير معروف";
-  }
-
-  const email = getEmail(req);
-  return email || "غير معروف (زائر / بدون تسجيل دخول)";
+  if (!u) return GUEST_ACTOR;
+  return firstString(u.name, u.fullName, u.username, u.email) ?? UNKNOWN_ACTOR;
 };
 
-// أدوات صغيرة لتوليد نص الحدث من غير ما نكرر نفس الـternary في كل Action
+const getAttemptedEmail = (req, user) => {
+  if (user || req.user) return {};
+  const email = getEmail(req);
+  return email ? { attemptedEmail: email } : {};
+};
+
+const identifyUser = (req, user) => {
+  const u = user || req.user;
+  if (!u) return {};
+
+  return {
+    userId: u._id || u.id,
+    email: u.email,
+    role: u.role,
+  };
+};
+
+/* ------------------------------------------------------------------ */
+/* Action builders                                                      */
+/*                                                                      */
+/* بدل ما نكرر نفس الـ object 60 مرة، كل Action بيتعرّف بـ helper:       */
+/*   view(...)     → عرض/استعراض  (important: false)                    */
+/*   mutation(...) → حدث فعلي مهم (important: true)                      */
+/* ------------------------------------------------------------------ */
+
+const toEvent = (event) => (typeof event === "function" ? event : () => event);
+
 const titledEvent = (base, ctx) => (ctx.title ? `${base} "${ctx.title}"` : base);
 const withFields = (base, ctx) => (ctx.fields ? `${base}: ${ctx.fields}` : base);
+const withEmail = (base) => (ctx) => (ctx.email ? `${base} - ${ctx.email}` : base);
+
+const view = (label, event = label) => ({
+  label,
+  event: toEvent(event),
+  important: false,
+});
+
+const mutation = (label, event = label) => ({
+  label,
+  event: toEvent(event),
+  important: true,
+});
+
+/**
+ * CRUD كامل لمورد واحد: list / get / add / update / delete
+ * aliasSuffix: لو اتحدد بيضيف addX / updateX / deleteX
+ * (بتتستخدم بس عن طريق logActivity(req, { action }) — مش بتتطابق مع routes)
+ */
+const crudActions = ({ key, noun, plural, aliasSuffix }) => {
+  const add = mutation(`إضافة ${noun}`, (ctx) => titledEvent(`إضافة ${noun}`, ctx));
+  const update = mutation(`تعديل ${noun}`, (ctx) =>
+    withFields(titledEvent(`تعديل ${noun}`, ctx), ctx),
+  );
+  const remove = mutation(`حذف ${noun}`);
+
+  const actions = {
+    [key]: view(`عرض ${plural}`, `عرض قائمة ${plural}`),
+    [`${key}_*`]: view(`عرض ${noun}`),
+    [`${key}_POST`]: add,
+    [`${key}_*_PUT`]: update,
+    [`${key}_*_DELETE`]: remove,
+  };
+
+  if (aliasSuffix) {
+    actions[`add${aliasSuffix}`] = add;
+    actions[`update${aliasSuffix}`] = update;
+    actions[`delete${aliasSuffix}`] = remove;
+  }
+
+  return actions;
+};
 
 /* ------------------------------------------------------------------ */
 /* Actions map                                                          */
 /*                                                                      */
-/* كل Action معرّف مرة واحدة بـ: label (اسم الحدث في الواجهة) +          */
-/* event (نص تفصيلي) + important.                                       */
+/* الـ key = نمط الـ route (الـ id بيتحوّل لـ *) + _METHOD للتعديل/الحذف.   */
 /*                                                                      */
 /* important: true  → حدث فعلي مهم (تسجيل دخول/إنشاء/تعديل/حذف/تغيير     */
 /*                     حالة...) وده اللي بيتسجل تلقائيًا في activityLogger */
-/* important: false → مجرد عرض/استعراض بيانات (list/get) — بيتحسب لو      */
-/*                     احتجت تتبّعه لاحقًا بس مش بيتسجل تلقائيًا عشان      */
-/*                     ميغرقش اللوج المهم في ضوضاء                       */
+/* important: false → مجرد عرض/استعراض بيانات (list/get) — مش بيتسجل       */
+/*                     تلقائيًا عشان ميغرقش اللوج المهم في ضوضاء            */
 /* ------------------------------------------------------------------ */
 
-const ACTIONS = {
-  // ---- Auth & Account ----
-  register_first: {
-    label: "بدء التسجيل",
-    event: (ctx) => (ctx.email ? `طلب تسجيل جديد - ${ctx.email}` : `طلب تسجيل جديد`),
-    important: true,
-  },
-  register_verify: {
-    label: "تأكيد البريد الإلكتروني",
-    event: (ctx) =>
-      ctx.email ? `تأكيد البريد الإلكتروني - ${ctx.email}` : `تأكيد البريد الإلكتروني`,
-    important: true,
-  },
-  register_complete: {
-    label: "استكمال التسجيل",
-    event: (ctx) =>
-      ctx.email ? `استكمال بيانات الحساب - ${ctx.email}` : `استكمال بيانات الحساب`,
-    important: true,
-  },
-  register_resend: {
-    label: "إعادة إرسال رمز التحقق",
-    event: (ctx) =>
-      ctx.email ? `إعادة إرسال رمز التحقق - ${ctx.email}` : `إعادة إرسال رمز التحقق`,
-    important: true,
-  },
-  login: {
-    label: "تسجيل دخول",
-    event: (ctx) => (ctx.email ? `تسجيل دخول - ${ctx.email}` : `تسجيل دخول`),
-    important: true,
-  },
-  logout: {
-    label: "تسجيل خروج",
-    event: () => `تسجيل خروج`,
-    important: true,
-  },
-  password_forgot: {
-    label: "طلب إعادة تعيين كلمة المرور",
-    event: (ctx) =>
-      ctx.email
-        ? `طلب إعادة تعيين كلمة المرور - ${ctx.email}`
-        : `طلب إعادة تعيين كلمة المرور`,
-    important: true,
-  },
-  password_reset_verify: {
-    label: "تأكيد رمز إعادة التعيين",
-    event: (ctx) =>
-      ctx.email ? `تأكيد رمز إعادة التعيين - ${ctx.email}` : `تأكيد رمز إعادة التعيين`,
-    important: true,
-  },
-  password_reset: {
-    label: "تغيير كلمة المرور",
-    event: (ctx) => (ctx.email ? `تغيير كلمة المرور - ${ctx.email}` : `تغيير كلمة المرور`),
-    important: true,
-  },
-
-  // ---- Users ----
-  users: {
-    label: "عرض المستخدمين",
-    event: () => `عرض قائمة المستخدمين`,
-    important: false,
-  },
-  "users_*": {
-    label: "عرض مستخدم",
-    event: () => `عرض بيانات مستخدم`,
-    important: false,
-  },
-  "users_*_PUT": {
-    label: "تعديل مستخدم",
-    event: (ctx) => withFields(`تعديل بيانات مستخدم`, ctx),
-    important: true,
-  },
-  "users_*_DELETE": {
-    label: "حذف مستخدم",
-    event: () => `حذف مستخدم`,
-    important: true,
-  },
-  delete_user: {
-    label: "حذف مستخدم",
-    event: () => `حذف مستخدم`,
-    important: true,
-  },
-
-  // ---- Admin: account creation ----
-  admin_applicants_POST: {
-    label: "إنشاء حساب مقدم طلب",
-    event: (ctx) =>
-      ctx.email ? `إنشاء حساب مقدم طلب - ${ctx.email}` : `إنشاء حساب مقدم طلب`,
-    important: true,
-  },
-  admin_admins_POST: {
-    label: "إنشاء حساب أدمن",
-    event: (ctx) => (ctx.email ? `إنشاء حساب أدمن - ${ctx.email}` : `إنشاء حساب أدمن`),
-    important: true,
-  },
-  admin_judgments_POST: {
-    label: "إنشاء حساب حَكَم",
-    event: (ctx) => (ctx.email ? `إنشاء حساب حَكَم - ${ctx.email}` : `إنشاء حساب حَكَم`),
-    important: true,
-  },
-  admin_supervisors_POST: {
-    label: "إنشاء حساب مشرف",
-    event: (ctx) => (ctx.email ? `إنشاء حساب مشرف - ${ctx.email}` : `إنشاء حساب مشرف`),
-    important: true,
-  },
-
-  // ---- Prizes ----
-  prizes_POST: {
-    label: "إضافة جائزة",
-    event: (ctx) => titledEvent("إضافة جائزة", ctx),
-    important: true,
-  },
-  "prizes_*_PUT": {
-    label: "تعديل جائزة",
-    event: (ctx) => withFields(titledEvent("تعديل جائزة", ctx), ctx),
-    important: true,
-  },
-  "prizes_*_DELETE": {
-    label: "حذف جائزة",
-    event: () => `حذف جائزة`,
-    important: true,
-  },
-  prizes: {
-    label: "عرض الجوائز",
-    event: () => `عرض قائمة الجوائز`,
-    important: false,
-  },
-  addPrize: {
-    label: "إضافة جائزة",
-    event: (ctx) => titledEvent("إضافة جائزة", ctx),
-    important: true,
-  },
-  updatePrize: {
-    label: "تعديل جائزة",
-    event: (ctx) => withFields(titledEvent("تعديل جائزة", ctx), ctx),
-    important: true,
-  },
-  deletePrize: {
-    label: "حذف جائزة",
-    event: () => `حذف جائزة`,
-    important: true,
-  },
-  "prizes_*": {
-    label: "عرض جائزة",
-    event: () => `عرض جائزة`,
-    important: false,
-  },
-  "prizes_title_*": {
-    label: "بحث عن جائزة",
-    event: (ctx) => (ctx.title ? `بحث عن جائزة - ${ctx.title}` : `بحث عن جائزة`),
-    important: false,
-  },
-
-  // ---- Categories ----
-  categories_POST: {
-    label: "إضافة فئة",
-    event: (ctx) => titledEvent("إضافة فئة", ctx),
-    important: true,
-  },
-  "categories_*_PUT": {
-    label: "تعديل فئة",
-    event: (ctx) => withFields(titledEvent("تعديل فئة", ctx), ctx),
-    important: true,
-  },
-  "categories_*_DELETE": {
-    label: "حذف فئة",
-    event: () => `حذف فئة`,
-    important: true,
-  },
-  categories: {
-    label: "عرض الفئات",
-    event: () => `عرض قائمة الفئات`,
-    important: false,
-  },
-  addCategory: {
-    label: "إضافة فئة",
-    event: (ctx) => titledEvent("إضافة فئة", ctx),
-    important: true,
-  },
-  updateCategory: {
-    label: "تعديل فئة",
-    event: (ctx) => withFields(titledEvent("تعديل فئة", ctx), ctx),
-    important: true,
-  },
-  deleteCategory: {
-    label: "حذف فئة",
-    event: () => `حذف فئة`,
-    important: true,
-  },
-  "categories_*": {
-    label: "عرض فئة",
-    event: () => `عرض فئة`,
-    important: false,
-  },
-  "categories_type_*": {
-    label: "عرض فئات جائزة",
-    event: () => `عرض فئات جائزة`,
-    important: false,
-  },
-
-  // ---- Awards ----
-  awards_POST: {
-    label: "إضافة جائزة",
-    event: (ctx) => titledEvent("إضافة جائزة", ctx),
-    important: true,
-  },
-  "awards_*_PUT": {
-    label: "تعديل جائزة",
-    event: (ctx) => withFields(titledEvent("تعديل جائزة", ctx), ctx),
-    important: true,
-  },
-  "awards_*_status_PATCH": {
-    label: "تحديث حالة جائزة",
-    event: () => `تحديث حالة جائزة`,
-    important: true,
-  },
-  "awards_*_DELETE": {
-    label: "حذف جائزة",
-    event: () => `حذف جائزة`,
-    important: true,
-  },
-  awards: {
-    label: "عرض الجوائز",
-    event: () => `عرض قائمة الجوائز`,
-    important: false,
-  },
-  "awards_*": {
-    label: "عرض جائزة",
-    event: () => `عرض جائزة`,
-    important: false,
-  },
-  "awards_category_*": {
-    label: "عرض جوائز فئة",
-    event: () => `عرض جوائز فئة`,
-    important: false,
-  },
-  "awards_type_*": {
-    label: "عرض جوائز نوع",
-    event: () => `عرض جوائز نوع`,
-    important: false,
-  },
-
-  // ---- Scientific Publishing ----
-  "scientific-publishing_applications_POST": {
-    label: "إنشاء طلب تقديم على جائزة النشر العلمى",
-    event: () => `إنشاء طلب تقديم على جائزة النشر العلمى جديد`,
-    important: true,
-  },
-  "scientific-publishing_applications_*_PUT": {
-    label: "تعديل طلب تقديم على جائزة النشر العلمى",
-    event: (ctx) => withFields(`تعديل طلب تقديم على جائزة النشر العلمى`, ctx),
-    important: true,
-  },
-  "scientific-publishing_applications_*_DELETE": {
-    label: "حذف طلب تقديم على جائزة النشر العلمى",
-    event: () => `حذف طلب تقديم على جائزة النشر العلمى`,
-    important: true,
-  },
-  "scientific-publishing_applications_*_judges_PATCH": {
-    label: "تعيين محكمين على طلب تقديم على جائزة النشر العلمى",
-    event: () => `تعيين محكمين على طلب تقديم على جائزة النشر العلمى`,
-    important: true,
-  },
-  "scientific-publishing_applications_*_journals_*_PATCH": {
-    label: "تحديث حالة بحث فى طلب تقديم على جائزة النشر العلمى",
-    event: () => `تحديث حالة بحث فى طلب تقديم على جائزة النشر العلمى`,
-    important: true,
-  },
-  "scientific-publishing_applications_*_status_PATCH": {
-    label: "تحديث حالة طلب تقديم على جائزة النشر العلمى",
-    event: () => `تحديث حالة طلب تقديم على جائزة النشر العلمى`,
-    important: true,
-  },
-  "scientific-publishing_applications_*": {
-    label: "عرض طلب تقديم على جائزة النشر العلمى",
-    event: () => `عرض طلب تقديم على جائزة النشر العلمى`,
-    important: false,
-  },
-  "scientific-publishing_applications_my": {
-    label: "عرض طلباتى للتقديم على جائزة النشر العلمى",
-    event: () => `عرض قائمة طلباتى للتقديم على جائزة النشر العلمى`,
-    important: false,
-  },
-  "scientific-publishing_applications_all": {
-    label: "عرض جميع طلبات التقديم على جائزة النشر العلمى",
-    event: () => `عرض جميع طلبات التقديم على جائزة النشر العلمى`,
-    important: false,
-  },
-  "scientific-publishing_applications_user_*": {
-    label: "عرض طلبات تقديم على جائزة النشر العلمى لمستخدم",
-    event: () => `عرض طلبات تقديم على جائزة النشر العلمى لمستخدم معيّن`,
-    important: false,
-  },
+const AUTH_ACTIONS = {
+  register_first: mutation("بدء التسجيل", withEmail("طلب تسجيل جديد")),
+  register_verify: mutation("تأكيد البريد الإلكتروني", withEmail("تأكيد البريد الإلكتروني")),
+  register_complete: mutation("استكمال التسجيل", withEmail("استكمال بيانات الحساب")),
+  register_resend: mutation("إعادة إرسال رمز التحقق", withEmail("إعادة إرسال رمز التحقق")),
+  login: mutation("تسجيل دخول", withEmail("تسجيل دخول")),
+  logout: mutation("تسجيل خروج"),
+  password_forgot: mutation(
+    "طلب إعادة تعيين كلمة المرور",
+    withEmail("طلب إعادة تعيين كلمة المرور"),
+  ),
+  password_reset_verify: mutation(
+    "تأكيد رمز إعادة التعيين",
+    withEmail("تأكيد رمز إعادة التعيين"),
+  ),
+  password_reset: mutation("تغيير كلمة المرور", withEmail("تغيير كلمة المرور")),
 };
+
+const USER_ACTIONS = {
+  users: view("عرض المستخدمين", "عرض قائمة المستخدمين"),
+  "users_*": view("عرض مستخدم", "عرض بيانات مستخدم"),
+  "users_*_PUT": mutation("تعديل مستخدم", (ctx) => withFields("تعديل بيانات مستخدم", ctx)),
+  "users_*_DELETE": mutation("حذف مستخدم"),
+  delete_user: mutation("حذف مستخدم"),
+};
+
+const ACCOUNT_TYPES = {
+  applicants: "مقدم طلب",
+  admins: "أدمن",
+  judgments: "حَكَم",
+  supervisors: "مشرف",
+};
+
+const ADMIN_ACCOUNT_ACTIONS = Object.fromEntries(
+  Object.entries(ACCOUNT_TYPES).map(([path, noun]) => [
+    `admin_${path}_POST`,
+    mutation(`إنشاء حساب ${noun}`, withEmail(`إنشاء حساب ${noun}`)),
+  ]),
+);
+
+const PRIZE_ACTIONS = {
+  ...crudActions({ key: "prizes", noun: "جائزة", plural: "الجوائز", aliasSuffix: "Prize" }),
+  "prizes_title_*": view("بحث عن جائزة", (ctx) =>
+    ctx.title ? `بحث عن جائزة - ${ctx.title}` : `بحث عن جائزة`,
+  ),
+};
+
+const CATEGORY_ACTIONS = {
+  ...crudActions({ key: "categories", noun: "فئة", plural: "الفئات", aliasSuffix: "Category" }),
+  "categories_type_*": view("عرض فئات جائزة"),
+};
+
+const AWARD_ACTIONS = {
+  ...crudActions({ key: "awards", noun: "جائزة", plural: "الجوائز" }),
+  "awards_*_status_PATCH": mutation("تحديث حالة جائزة"),
+  "awards_category_*": view("عرض جوائز فئة"),
+  "awards_type_*": view("عرض جوائز نوع"),
+};
+
+const SP = "scientific-publishing_applications";
+const SP_NOUN = "طلب تقديم على جائزة النشر العلمى";
+
+const SCIENTIFIC_PUBLISHING_ACTIONS = {
+  [`${SP}_POST`]: mutation(`إنشاء ${SP_NOUN}`, `إنشاء ${SP_NOUN} جديد`),
+  [`${SP}_*_PUT`]: mutation(`تعديل ${SP_NOUN}`, (ctx) =>
+    withFields(`تعديل ${SP_NOUN}`, ctx),
+  ),
+  [`${SP}_*_DELETE`]: mutation(`حذف ${SP_NOUN}`),
+  [`${SP}_*_judges_PATCH`]: mutation(`تعيين محكمين على ${SP_NOUN}`),
+  [`${SP}_*_journals_*_PATCH`]: mutation(`تحديث حالة بحث فى ${SP_NOUN}`),
+  [`${SP}_*_status_PATCH`]: mutation(`تحديث حالة ${SP_NOUN}`),
+  [`${SP}_*`]: view(`عرض ${SP_NOUN}`),
+  [`${SP}_my`]: view(
+    "عرض طلباتى للتقديم على جائزة النشر العلمى",
+    "عرض قائمة طلباتى للتقديم على جائزة النشر العلمى",
+  ),
+  [`${SP}_all`]: view("عرض جميع طلبات التقديم على جائزة النشر العلمى"),
+  [`${SP}_user_*`]: view(
+    `عرض طلبات تقديم على جائزة النشر العلمى لمستخدم`,
+    `عرض طلبات تقديم على جائزة النشر العلمى لمستخدم معيّن`,
+  ),
+};
+
+const ACTIONS = Object.freeze(
+  dict({
+    ...AUTH_ACTIONS,
+    ...USER_ACTIONS,
+    ...ADMIN_ACCOUNT_ACTIONS,
+    ...PRIZE_ACTIONS,
+    ...CATEGORY_ACTIONS,
+    ...AWARD_ACTIONS,
+    ...SCIENTIFIC_PUBLISHING_ACTIONS,
+  }),
+);
 
 /* ------------------------------------------------------------------ */
 /* Core logic                                                           */
@@ -447,71 +361,96 @@ const buildLogEntry = (actionKey, req) => {
 
 const getActionKey = (req) => {
   const route = actionFromRoute(req);
-  const method = req.method;
+  const withMethod = `${route}_${req.method}`;
 
-  const withMethod = `${route}_${method}`;
   if (ACTIONS[withMethod]) return withMethod;
+  if (READ_METHODS.has(req.method)) return route;
 
-  return route;
+  // POST/PUT/PATCH/DELETE: نقبل الـ key من غير method بس لو حدث "مهم"
+  // (زي login / logout). غير كده request كتابة كان ممكن يتصنّف غلط كـ "عرض"
+  // ويتتجاهل من غير أي تحذير — دلوقتي بيطلع تحذير في الـ dev.
+  return ACTIONS[route]?.important ? route : withMethod;
 };
 
-const clean = (value) => {
+/**
+ * يشيل null/فاضي، يخفي الحقول الحساسة، ويقص النصوص والمصفوفات الكبيرة.
+ * محمي من الـ circular references ومن العمق الزيادة.
+ */
+const clean = (value, depth = 0, ancestors = new WeakSet()) => {
   if (value === null || value === undefined) return undefined;
 
-  if (Array.isArray(value)) {
-    const arr = value
-      .slice(0, 20)
-      .map(clean)
-      .filter((v) => v !== undefined);
-    return arr.length ? arr : undefined;
+  switch (typeof value) {
+    case "function":
+    case "symbol":
+      return undefined;
+    case "bigint":
+      return value.toString();
+    case "string": {
+      if (value.trim() === "") return undefined;
+      return value.length > MAX_STRING_LENGTH
+        ? `${value.slice(0, MAX_STRING_LENGTH)}...[TRUNCATED]`
+        : value;
+    }
+    case "object":
+      break;
+    default:
+      return value; // number / boolean
   }
 
-  if (typeof value === "object") {
-    if (
-      typeof value.toJSON === "function" ||
-      value.constructor?.name !== "Object"
-    ) {
-      return value;
+  if (value instanceof Date) return value;
+  if (depth >= MAX_DEPTH || ancestors.has(value)) return undefined;
+
+  ancestors.add(value);
+  try {
+    // Mongoose documents / ObjectId / Buffer / أي object عنده toJSON:
+    // نحوّله لـ plain الأول عشان الـ redaction يشتغل عليه كمان.
+    if (typeof value.toJSON === "function") {
+      const json = value.toJSON();
+      if (json !== value) return clean(json, depth + 1, ancestors);
     }
+
+    if (Array.isArray(value)) {
+      const arr = value
+        .slice(0, MAX_ARRAY_ITEMS)
+        .map((item) => clean(item, depth + 1, ancestors))
+        .filter((item) => item !== undefined);
+      return arr.length ? arr : undefined;
+    }
+
     const out = {};
-    for (const [k, v] of Object.entries(value).slice(0, 30)) {
-      if (SENSITIVE_KEYS.has(k.toLowerCase())) {
+    for (const [k, v] of Object.entries(value).slice(0, MAX_OBJECT_KEYS)) {
+      if (isSensitiveKey(k)) {
         out[k] = "[REDACTED]";
         continue;
       }
-      const cleaned = clean(v);
+      const cleaned = clean(v, depth + 1, ancestors);
       if (cleaned !== undefined) out[k] = cleaned;
     }
     return Object.keys(out).length ? out : undefined;
+  } finally {
+    ancestors.delete(value);
   }
+};
 
-  if (typeof value === "string") {
-    if (value.trim() === "") return undefined;
-    return value.length > 500
-      ? value.slice(0, 500) + "...[TRUNCATED]"
-      : value;
+// fire-and-forget: عمره ما بيرمي error (ولا حتى sync) ولا بيعطّل الـ request
+const persist = async (doc) => {
+  try {
+    await ActivityLog.create(clean(doc) || {});
+  } catch (err) {
+    console.error("activity log failed:", err.message);
   }
-
-  return value;
 };
 
-const persist = (doc) => {
-  const cleaned = clean(doc) || {};
-  ActivityLog.create(cleaned).catch((err) =>
-    console.error("activity log failed:", err.message),
-  );
-};
-
-const identifyUser = (req, user) => {
-  const u = user || req.user;
-  if (!u) return {};
-
-  return {
-    userId: u._id || u.id,
-    email: u.email,
-    role: u.role,
-  };
-};
+const buildRecord = (req, { user, actionKey, action, event, details }) => ({
+  ...identifyUser(req, user),
+  actor: getActor(req, user),
+  ...getAttemptedEmail(req, user),
+  action,
+  actionKey,
+  event,
+  method: req.method,
+  details,
+});
 
 // نداء صريح من جوه الكنترولر (مثلاً بعد register/login) — بيتسجل دايمًا
 // لأن المطور قرر بنفسه إنه حدث يستاهل يتسجل، بغض النظر عن important
@@ -519,23 +458,35 @@ const logActivity = (
   req,
   { user = null, action = null, details = null, event: eventOverride } = {},
 ) => {
-  req._skipAutoLog = true;
-
   const actionKey = action || getActionKey(req);
   const entry = buildLogEntry(actionKey, req);
 
   const finalEvent = eventOverride || entry?.event;
   if (!finalEvent) return;
 
-  persist({
-    ...identifyUser(req, user),
-    actor: getActor(req, user),
-    action: entry?.action || actionKey,
-    actionKey,
-    event: finalEvent,
-    method: req.method,
-    details,
-  });
+  // بنعلّم الـ request إنه اتسجل يدويًا بعد ما نتأكد إن فيه event فعلًا،
+  // عشان لو رجعنا بدري الـ auto logger يفضل شغال.
+  req._skipAutoLog = true;
+
+  persist(
+    buildRecord(req, {
+      user,
+      actionKey,
+      action: entry?.action || actionKey,
+      event: finalEvent,
+      details,
+    }),
+  );
+};
+
+// تحذير الـ route غير المعرّف بيطلع مرة واحدة لكل key بدل ما يغرق الكونسول
+const warnedKeys = new Set();
+
+const warnUnmapped = (actionKey, method) => {
+  if (process.env.NODE_ENV === "production") return;
+  if (!WRITE_METHODS.has(method) || warnedKeys.has(actionKey)) return;
+  warnedKeys.add(actionKey);
+  console.warn(`[activityLogger] no ACTIONS entry for: ${actionKey}`);
 };
 
 // اللوجر التلقائي: بيتسجل بس على الأحداث المهمة (important !== false) عشان
@@ -544,34 +495,28 @@ const logActivity = (
 // عشان محدش ينسى يضيفه.
 const activityLogger = (req, res, next) => {
   res.on("finish", () => {
-    if (req._skipAutoLog) return;
-    if (res.statusCode < 200 || res.statusCode >= 300) return;
+    try {
+      if (req._skipAutoLog) return;
+      if (res.statusCode < 200 || res.statusCode >= 300) return;
 
-    const actionKey = getActionKey(req);
-    const entry = buildLogEntry(actionKey, req);
+      const actionKey = getActionKey(req);
+      const entry = buildLogEntry(actionKey, req);
 
-    if (!entry) {
-      if (
-        process.env.NODE_ENV !== "production" &&
-        ["POST", "PUT", "PATCH", "DELETE"].includes(req.method)
-      ) {
-        console.warn(
-          `[activityLogger] لا يوجد Action معرّف لـ "${actionKey}" (${req.method}) — العملية دي مش بتتسجل`,
-        );
-      }
-      return;
+      if (!entry) return warnUnmapped(actionKey, req.method);
+      if (!entry.important) return;
+
+      persist(
+        buildRecord(req, {
+          user: req.user,
+          actionKey,
+          action: entry.action,
+          event: entry.event,
+        }),
+      );
+    } catch (err) {
+      // الـ logging عمره ما يوقّع الـ process
+      console.error("activityLogger failed:", err.message);
     }
-
-    if (!entry.important) return;
-
-    persist({
-      ...identifyUser(req, req.user),
-      actor: getActor(req),
-      action: entry.action,
-      actionKey,
-      event: entry.event,
-      method: req.method,
-    });
   });
   next();
 };

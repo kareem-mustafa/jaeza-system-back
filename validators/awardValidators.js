@@ -1,53 +1,45 @@
 const { z } = require("zod");
+const {
+  nonEmptyString,
+  enumOf,
+  dateField,
+  objectIdField,
+} = require("./zodMessages");
 
 const STATUSES = ["open", "closed", "draft", "in_progress", "completed"];
 
-const objectId = z
-  .string({ invalid_type_error: "المعرّف يجب أن يكون نصاً", required_error: "المعرّف مطلوب" })
-  .trim()
-  .min(1, "المعرّف مطلوب")
-  .regex(/^[0-9a-fA-F]{24}$/, "المعرّف غير صالح (يجب أن يكون 24 حرفاً هكساديسيمال)");
-
-const statusEnum = z.enum(STATUSES, {
-  errorMap: () => ({
-    message: "حالة الجائزة غير صالحة (يجب أن تكون: open، closed، draft، in_progress، completed)",
-  }),
-});
-
-const dateString = z
-  .string({ invalid_type_error: "التاريخ يجب أن يكون نصاً", required_error: "التاريخ مطلوب" })
-  .min(1, "التاريخ مطلوب")
-  .refine((val) => !isNaN(Date.parse(val)), {
-    message: "صيغة التاريخ غير صالحة (يجب أن يكون بصيغة YYYY-MM-DD)",
-  })
-  .transform((val) => new Date(val));
+const statusEnum = enumOf(STATUSES, "حالة الجائزة", true);
 
 const baseAwardShape = {
-  category: objectId.optional(),
-  type: objectId,
-  title: z
-    .string({ invalid_type_error: "عنوان الجائزة يجب أن يكون نصاً" })
-    .trim()
-    .min(3, "عنوان الجائزة لازم يكون 3 أحرف على الأقل")
-    .max(200, "عنوان الجائزة طويل جدًا (الحد الأقصى 200 حرف)")
-    .optional(),
-  description: z
-    .string({
-      invalid_type_error: "وصف الجائزة يجب أن يكون نصاً",
-      required_error: "وصف الجائزة مطلوب",
-    })
-    .trim()
-    .min(10, "الوصف لازم يكون 10 أحرف على الأقل")
-    .max(2000, "الوصف طويل جدًا (الحد الأقصى 2000 حرف)"),
-  startDate: dateString,
-  endDate: dateString,
+  category: objectIdField("معرّف الفئة").optional(),
+  type: objectIdField("معرّف نوع الجائزة"),
+  title: nonEmptyString("عنوان الجائزة", "عنوان الجائزة مطلوب", {
+    min: 3,
+    minMsg: "عنوان الجائزة قصير جداً، يجب ألا يقل عن 3 أحرف",
+    max: 200,
+    maxMsg: "عنوان الجائزة طويل جداً، يجب ألا يزيد عن 200 حرف",
+  }).optional(),
+  description: nonEmptyString("وصف الجائزة", "وصف الجائزة مطلوب", {
+    min: 10,
+    minMsg: "وصف الجائزة قصير جداً، يجب ألا يقل عن 10 أحرف",
+    max: 2000,
+    maxMsg: "وصف الجائزة طويل جداً، يجب ألا يزيد عن 2000 حرف",
+  }),
+  startDate: dateField("تاريخ البداية", "تاريخ البداية مطلوب"),
+  endDate: dateField("تاريخ النهاية", "تاريخ النهاية مطلوب"),
 };
 
 const withDateOrderCheck = (schema) =>
-  schema.refine((data) => data.startDate < data.endDate, {
-    message: "تاريخ البداية لازم يكون قبل تاريخ النهاية",
-    path: ["endDate"],
-  });
+  schema.refine(
+    // لو أي تاريخ فيه خطأ، رسالته الأصلية كفاية ومش محتاجين نضيف رسالة الترتيب.
+    (data) =>
+      !(data.startDate instanceof Date && data.endDate instanceof Date) ||
+      data.startDate < data.endDate,
+    {
+      message: "تاريخ النهاية يجب أن يكون بعد تاريخ البداية",
+      path: ["endDate"],
+    },
+  );
 
 const addAwardSchema = withDateOrderCheck(
   z.object({

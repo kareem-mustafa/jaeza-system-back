@@ -1,23 +1,18 @@
 const { z } = require("zod");
+const { enumOf, objectIdField } = require("./zodMessages");
 
 const TITLES = [
   "العلوم الإنسانية والتربوية والتجارية",
   "العلوم والبحث العلمى التطبيقى",
 ];
 
-const objectId = z
-  .string({ invalid_type_error: "المعرّف يجب أن يكون نصاً" })
-  .trim()
-  .regex(/^[0-9a-fA-F]{24}$/, "المعرّف غير صالح (يجب أن يكون 24 حرفاً هكساديسيمال)");
+// معرّف عام (متصدّر عشان يتستخدم في الـcontrollers/params).
+const objectId = objectIdField("المعرّف");
 
-const titleEnum = z.enum(TITLES, {
-  errorMap: () => ({
-    message: `عنوان الفئة غير صالح (يجب أن يكون أحد: ${TITLES.join("، ")})`,
-  }),
-});
+const titleEnum = enumOf(TITLES, "عنوان الفئة");
 
 const categoryShape = {
-  type: objectId,
+  type: objectIdField("معرّف النوع"),
   title: titleEnum,
 };
 

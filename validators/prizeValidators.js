@@ -1,4 +1,5 @@
 const { z } = require("zod");
+const { enumOf, objectIdField } = require("./zodMessages");
 
 const TITLES = [
   "جائزة الجامعة التقديرية",
@@ -7,17 +8,10 @@ const TITLES = [
   "جائزة مساهمة تكليف النشر العلمى",
 ];
 
-const objectId = z
-  .string({ invalid_type_error: "المعرّف يجب أن يكون نصاً" })
-  .trim()
-  .regex(/^[0-9a-fA-F]{24}$/, "المعرّف غير صالح (يجب أن يكون 24 حرفاً هكساديسيمال)");
+// معرّف عام (متصدّر عشان يتستخدم في الـcontrollers/params).
+const objectId = objectIdField("المعرّف");
 
-const titleEnum = z.enum(TITLES, {
-  errorMap: () => ({
-    message:
-      "عنوان الجائزة غير صالح (يجب أن يكون أحد: الجامعة التقديرية، الجامعة التشجيعية، الجامعة للتفوق، مساهمة تكليف النشر العلمى)",
-  }),
-});
+const titleEnum = enumOf(TITLES, "عنوان الجائزة");
 
 const prizeShape = {
   title: titleEnum,

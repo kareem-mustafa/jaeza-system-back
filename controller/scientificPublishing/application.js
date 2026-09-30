@@ -75,6 +75,7 @@ const MSG = {
   FORBIDDEN_VIEW: "غير مسموح لك بعرض هذا الطلب",
   NOT_ASSIGNED_JUDGE: "غير مسموح لك، لست من المحكمين المعينين على هذا الطلب",
   INCOMPLETE_PENDING: "بيانات الطلب ناقصة للتحويل إلى معلق",
+  INVALID_DATA: "بيانات غير صالحة",
 };
 
 /* ================================================================== */
@@ -92,9 +93,48 @@ const ok = (res, data, statusCode = 200, extra = {}) =>
 const fail = (res, statusCode, message, extra = {}) =>
   res.status(statusCode).json({ success: false, message, ...extra });
 
+/**
+ * أخطاء Mongoose بتيجي في `err.errors` بالشكل
+ * `{ "<المسار>": ValidationError }`، والمسارات جاية index-based
+ * (`internationalResearchEvaluation.0.journalTitle`) — يعني **نفس** شكل
+ * `errorsByField` اللي بيطلعه الـZod. بنحوّلها عشان الفرونت يلاقي
+ * نفس العقد في كل أنواع أخطاء الـ400، مش بس أخطاء الـschema.
+ */
+const mongooseErrorsByField = (err) => {
+  const out = {};
+  for (const [path, detail] of Object.entries(err.errors || {})) {
+    const key = path || "root";
+    if (key in out) continue;
+    out[key] = detail?.message || MSG.INVALID_DATA;
+  }
+  return out;
+};
+
+/** نفس منطق `buildSummaryMessage` في `middleware/validate.js` — نصوص عربية للمستخدم. */
+const summarizeFieldErrors = (errorsByField) => {
+  const keys = Object.keys(errorsByField);
+  if (keys.length === 0) return MSG.INVALID_DATA;
+  return keys.length === 1
+    ? errorsByField[keys[0]]
+    : `بيانات غير صالحة (${keys.length} أخطاء)`;
+};
+
 const handleError = (err, res, next) => {
-  if (err.name === "ValidationError") return fail(res, 400, err.message);
-  if (err.name === "CastError") return fail(res, 400, MSG.INVALID_ID);
+  if (err.name === "ValidationError") {
+    const errorsByField = mongooseErrorsByField(err);
+    return fail(res, 400, summarizeFieldErrors(errorsByField), {
+      errors: Object.entries(errorsByField).map(([field, message]) =>
+        field === "root" ? message : `[${field}]: ${message}`,
+      ),
+      errorsByField,
+    });
+  }
+  if (err.name === "CastError") {
+    return fail(res, 400, MSG.INVALID_ID, {
+      errors: [MSG.INVALID_ID],
+      errorsByField: {},
+    });
+  }
   return next(err);
 };
 
@@ -161,39 +201,168 @@ const getNextReferenceCode = async () => {
   return `SPA-${String(counter.seq).padStart(4, "0")}`;
 };
 
+/**
+ * ⭐ تحقق التقديم النهائي — runs على `status === "pending"` بس.
+ *
+ * دي **المصدر الوحيد** لقواعد "الطلب لازم يتقبل". الفرونت
+ * (`collectMissing` في scientific-publishing.component.ts) مبني على نفس
+ * القائمة بالظبط، فلو عدّلت هنا لازم تعدّل هناك كمان.
+ *
+ * المسارات بتطلع جاهزة للفرونت:
+ *   `internationalResearchEvaluation.<i>.<field>[.<subfield>]`
+ * (نفس الشكل اللي `errorsByField` بتاع الـZod بيستخدمه)
+ *
+ * ملاحظات مهمة:
+ *  - **لا تكرّر** قيود الـZod (نوع/مدى/صيغة الرابط). لو عدّى الـZod
+ *    يبقى القيمة صح، فالمهم هنا هو **الوجود** بس.
+ *  - `isDrafted` + `active` مع بعض: لو التصنيف مش مفعّل أصلاً مش
+ *    منطقي نجبّر حد يدخل رتبة ليه.
+ */
 const validatePendingApplicationData = (entries) => {
   if (!entries || entries.length === 0) {
-    return ["يجب إضافة بحث واحد على الأقل"];
+    return {
+      errors: ["يجب إضافة بحث واحد على الأقل"],
+      errorsByField: {},
+    };
   }
 
   const errors = [];
+  const errorsByField = {};
+  const entryPath = (idx, ...rest) =>
+    ["internationalResearchEvaluation", String(idx), ...rest].join(".");
+
+  // لو نفس المسار اتسجّل أكتر من مرة، أول رسالة بس هي اللي بتتفضّل.
+  const add = (path, label, feminine = false) => {
+    if (errorsByField[path]) return;
+    errorsByField[path] = `${label} ${feminine ? "مطلوبة" : "مطلوب"}`;
+  };
 
   entries.forEach((entry, idx) => {
     const missing = [];
 
-    if (!hasText(entry.journalTitle)) missing.push("عنوان المجلة");
-    if (!hasText(entry.researchTitle)) missing.push("عنوان البحث");
+    /** سجّل "مطلوب" في الملخص + في `errorsByField` لو الشرط مش متحقق. */
+    const requireAt = (path, label, ok, feminine = false) => {
+      if (ok) return;
+      missing.push(label);
+      add(path, label, feminine);
+    };
 
-    const paidByApplicant = entry.financialDetails?.isPaidByApplicant;
-    if (typeof paidByApplicant !== "boolean") {
-      missing.push("بيان الجهة المتحملة لرسوم النشر");
-    } else if (paidByApplicant) {
-      const payment = entry.financialDetails.payment || {};
-      if (payment.valueNumber == null || Number(payment.valueNumber) < 0)
-        missing.push("قيمة الدفع");
-      if (!payment.currency) missing.push("العملة");
-      if (!payment.method) missing.push("طريقة الدفع");
-      if (!payment.date) missing.push("التاريخ");
-    } else if (!getAttachmentsObj(entry.attachments).declarationFile) {
-      missing.push("ملف الإقرار (declarationFile)");
+    /** نفس الكده بس بمفتاح الحقل مباشرة جوّه البحث رقم `idx`. */
+    const requireField = (field, label, feminine = false) =>
+      requireAt(entryPath(idx, field), label, hasText(entry[field]), feminine);
+
+    // ====== 1) بيانات البحث الأساسية ======
+    requireField("researchTitle", "عنوان البحث");
+    requireField("researchUrl", "رابط البحث");
+    requireField("publishDate", "تاريخ النشر");
+    requireField("DOIFactor", "DOI");
+    requireField("pageCountFrom", "رقم الصفحة الابتدائية", true);
+    requireField("pageCountTo", "رقم الصفحة النهائية", true);
+    requireAt(
+      entryPath(idx, "researchAuthors"),
+      "اسم مؤلف واحد على الأقل",
+      Array.isArray(entry.researchAuthors) &&
+        entry.researchAuthors.some((author) => hasText(author)),
+      true,
+    );
+
+    // ====== 2) بيانات المجلة العلمية ======
+    requireField("journalTitle", "عنوان المجلة");
+    requireField("journalUrl", "رابط المجلة");
+    requireField("journalId", "رقم المجلة");
+    requireField("journalRole", "دور الباحث");
+    // المدى (0..100) بيتحقّق منه الـZod قبل ما نوصل هنا.
+    requireAt(
+      entryPath(idx, "impactFactor"),
+      "معامل التأثير",
+      entry.impactFactor !== null && entry.impactFactor !== undefined,
+    );
+
+    // التصنيف مطلوب بس لو المجلة مصنّفة **و** التصنيف مفعّل.
+    if (entry.isDrafted && entry.wosClassification?.active) {
+      requireAt(
+        entryPath(idx, "wosClassification", "wosQuartile"),
+        "تصنيف WOS",
+        hasText(entry.wosClassification.wosQuartile),
+      );
+    }
+    if (entry.isDrafted && entry.scopusClassification?.active) {
+      requireAt(
+        entryPath(idx, "scopusClassification", "scopusQuartile"),
+        "تصنيف Scopus",
+        hasText(entry.scopusClassification.scopusQuartile),
+      );
     }
 
+    // ====== 3) بيانات الدعم المالى المطلوب =====
+    const financial = entry.financialDetails || {};
+    const attachments = getAttachmentsObj(entry.attachments);
+    if (typeof financial.isPaidByApplicant !== "boolean") {
+      requireAt(
+        entryPath(idx, "financialDetails", "isPaidByApplicant"),
+        "بيان الجهة المتحملة لرسوم النشر",
+        false,
+      );
+    } else if (financial.isPaidByApplicant) {
+      // المتقدم هو اللي دفع بنفسه → لازم نلاقي إثبات الدفع: الفاتورة
+      // وتأكيدها. من غير كده مفيش طريقة نتأكد إن الرسوم اتدفعت.
+      requireAt(
+        entryPath(idx, "attachments", "invoiceFile"),
+        "ملف الفاتورة",
+        Boolean(attachments.invoiceFile),
+      );
+      requireAt(
+        entryPath(idx, "attachments", "confirmationFile"),
+        "ملف تأكيد الفاتورة",
+        Boolean(attachments.confirmationFile),
+      );
+    } else if (!attachments.declarationFile) {
+      // الجهة المتحملة هي اللي دفعت → المتقدم يوقّع إقرار.
+      requireAt(
+        entryPath(idx, "attachments", "declarationFile"),
+        "ملف الإقرار",
+        false,
+      );
+    }
+
+    // ⭐ بيانات الدفع مطلوبة **دايمًا** عند التقديم — سواء دفع المتقدم
+    // الرسوم بنفسه أو الجهة المتحملة. في الحالتين لازم نعرف قيمة
+    // الرسوم ومصدرها. الفرق الوحيد هو ملف الإقرار، اللي مطلوب بس
+    // لمّا ما دفعش المتقدم بنفسه.
+    const payment = financial.payment || {};
+    const payPath = (field) =>
+      entryPath(idx, "financialDetails", "payment", field);
+
+    requireAt(
+      payPath("valueNumber"),
+      "قيمة الدفع",
+      payment.valueNumber != null && Number(payment.valueNumber) >= 0,
+      true,
+    );
+    requireAt(
+      payPath("valueWords"),
+      "قيمة الدفع بالحروف",
+      hasText(payment.valueWords),
+      true,
+    );
+    requireAt(payPath("currency"), "العملة", Boolean(payment.currency), true);
+    requireAt(payPath("method"), "طريقة الدفع", Boolean(payment.method), true);
+    requireAt(payPath("date"), "تاريخ الدفع", Boolean(payment.date));
+    requireAt(payPath("name"), "اسم المستلم", hasText(payment.name));
+    requireAt(
+      payPath("receiptNumber"),
+      "رقم الإيصال",
+      hasText(payment.receiptNumber),
+    );
+
     if (missing.length > 0) {
-      errors.push(`البحث رقم ${idx + 1}: ${missing.join("، ")} مطلوبة`);
+      errors.push(
+        `البحث رقم ${idx + 1}: الحقول التالية ناقصة — ${missing.join("، ")}`,
+      );
     }
   });
 
-  return errors;
+  return { errors, errorsByField };
 };
 
 /* ---------------------------- Serialization ---------------------------- */
@@ -547,8 +716,9 @@ const createApplication = async (req, res, next) => {
     }));
 
     if (status === STATUS.PENDING) {
-      const errors = validatePendingApplicationData(entries);
-      if (errors.length > 0) return abort(400, MSG.INCOMPLETE_PENDING, { errors });
+      const { errors, errorsByField } = validatePendingApplicationData(entries);
+      if (errors.length > 0)
+        return abort(400, MSG.INCOMPLETE_PENDING, { errors, errorsByField });
     }
 
     const application = new Application({
@@ -733,10 +903,11 @@ const updateApplication = async (req, res, next) => {
     if (requestedStatus) application.status = requestedStatus;
 
     if (application.status === STATUS.PENDING) {
-      const errors = validatePendingApplicationData(
+      const { errors, errorsByField } = validatePendingApplicationData(
         application.internationalResearchEvaluation,
       );
-      if (errors.length > 0) return abort(400, MSG.INCOMPLETE_PENDING, { errors });
+      if (errors.length > 0)
+        return abort(400, MSG.INCOMPLETE_PENDING, { errors, errorsByField });
 
       if (!application.referenceCode) {
         application.referenceCode = await getNextReferenceCode();

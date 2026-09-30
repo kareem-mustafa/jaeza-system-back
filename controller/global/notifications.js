@@ -63,22 +63,15 @@ const sendNotificationToUser = async ({
     link,
   });
 
-  console.log("[sendNotificationToUser] userId:", userId);
 
   // 2. Get all devices for this user
   const registrations = await FcmRegistration.find({
     userId,
   }).lean();
 
-  console.log(
-    "[sendNotificationToUser] registrations found:",
-    registrations.length,
-    registrations.map((r) => r.fid),
-  );
 
   // User has no registered devices
   if (registrations.length === 0) {
-    console.log("[sendNotificationToUser] لا يوجد أي FcmRegistration لهذا الـ userId");
     return {
       notification,
       push: {
@@ -122,29 +115,15 @@ const sendNotificationToUser = async ({
       tokens: chunk,
     };
 
-    console.log(
-      "[sendNotificationToUser] sending messagePayload:",
-      JSON.stringify(messagePayload, null, 2),
-    );
 
     try {
       const response =
         await messaging.sendEachForMulticast(messagePayload);
 
-      console.log(
-        "[sendNotificationToUser] successCount:",
-        response.successCount,
-        "failureCount:",
-        response.failureCount,
-      );
 
       // مهم جدًا: نطبع تفاصيل كل رد لكل توكن على حدة
       response.responses.forEach((r, idx) => {
         if (r.success) {
-          console.log(
-            `[sendNotificationToUser] token[${idx}] (${chunk[idx]}) -> SUCCESS`,
-            r.messageId,
-          );
         } else {
           console.error(
             `[sendNotificationToUser] token[${idx}] (${chunk[idx]}) -> FAILED`,
