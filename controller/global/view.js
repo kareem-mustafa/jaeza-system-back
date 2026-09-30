@@ -23,6 +23,64 @@ const APPLICATION_MODELS = [
 /* ------------------------------ helpers ------------------------------ */
 const getRequesterId = (req) => String(req.user._id || req.user.id);
 
+/**
+ * ✅ بثّ الملف للعميل **بمعالجة أخطاء**.
+ *
+ * ❌ ليه دي مهمة؟
+ *    `fs.createReadStream(path).pipe(res)` لو حصل خطأ في القراءة
+ *    (الملف اتمسح بعد ماHeaders اتبعت، خطأ I/O مؤقت، إلخ) الـstream
+ *    بيطلّع 'error' من غير ما حد يسمعه. النتيجة:
+ *      - الـstatus بيضل **200** (لأن الـheaders already اتبعت)
+ *      - الـresponse **مش بيخلص** → الطلب يفضل Pending للأبد
+ *      - من جهة الفرونت: الـspinner مش بيقف + مفيش حاجة بتظهر
+ *
+ * ✅ هنا من غيرها: لو Headers مبعوتة بنقفل الـresponse (على الأقل
+ *    الطلب بيخلص والـUI بيعرف إن القراءة فشلت)، ولو_headers لسه
+ *    مبعوتة بنرجع 404 برسالة واضحة.
+ */
+const streamFile = (res, diskPath) => {
+  /**
+   * ✅ نبعت `Content-Length` صراحةً.
+   *
+   * من غيرها الـresponse بيروح `Transfer-Encoding: chunked`، والمتصفح
+   * لازم يستنى الـterminating chunk عشان يعتبر الرد "خلص". لو الرد
+   * اتقفل بـabort (طلب اتلغى، timeout في الفرونت، المستخدم قفل التبويب)
+   * من غير Terminator، كروم بيخلي الـsocket محجوز — والطلبات
+   * الجاية لنفس الـhost بتقعد Pending لحد ما الـkeep-alive يخلص.
+   * Firefox أبقى أرحم في السلوك ده.
+   *
+   * بـContent-Length والطول معروف، المتصفح بيعرف إن الرد خلص أول ما
+   * يقرأ العدد ده، والـsocket بيتحرر على طول.
+   */
+  try {
+    const { size } = fs.statSync(diskPath);
+    if (!res.headersSent) res.setHeader("Content-Length", size);
+  } catch {
+    // لو الـstat فشل، هنكمل chunked عادي
+  }
+
+  const stream = fs.createReadStream(diskPath);
+
+  stream.on("error", (err) => {
+    console.error("[files] stream failed for", diskPath, "-", err.message);
+    if (res.headersSent) {
+      // ⚠️ Mesopot headers بالفعل — نكتفي بإنهاء الـresponse
+      //    (مينفعش نغيّر الـstatus دلوقتي)
+      res.end();
+      return;
+    }
+    res.status(404).json({
+      success: false,
+      message: "الملف غير موجود على السيرفر",
+    });
+  });
+
+  // لو الـclient قفل الاتصال، نوقف القراءة بدل ما نكمّل
+  res.on("close", () => stream.destroy());
+
+  return stream.pipe(res);
+};
+
 const findApplicationById = async (applicationId) => {
   if (!applicationId) return null;
   for (const Model of APPLICATION_MODELS) {
@@ -151,7 +209,7 @@ const viewAttachment = async (req, res, next) => {
       "Content-Disposition",
       `inline; filename="${encodeURIComponent(result.fileName)}"`,
     );
-    return fs.createReadStream(result.diskPath).pipe(res);
+    return streamFile(res, result.diskPath);
   } catch (err) {
     return next(err);
   }
@@ -178,7 +236,7 @@ const downloadAttachment = async (req, res, next) => {
       "Content-Disposition",
       `attachment; filename="${encodeURIComponent(result.fileName)}"`,
     );
-    return fs.createReadStream(result.diskPath).pipe(res);
+    return streamFile(res, result.diskPath);
   } catch (err) {
     return next(err);
   }
@@ -205,7 +263,7 @@ const viewReport = async (req, res, next) => {
       "Content-Disposition",
       `inline; filename="${encodeURIComponent(result.fileName)}"`,
     );
-    return fs.createReadStream(result.diskPath).pipe(res);
+    return streamFile(res, result.diskPath);
   } catch (err) {
     return next(err);
   }
@@ -232,7 +290,7 @@ const downloadReport = async (req, res, next) => {
       "Content-Disposition",
       `attachment; filename="${encodeURIComponent(result.fileName)}"`,
     );
-    return fs.createReadStream(result.diskPath).pipe(res);
+    return streamFile(res, result.diskPath);
   } catch (err) {
     return next(err);
   }

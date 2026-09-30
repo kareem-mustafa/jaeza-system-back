@@ -862,12 +862,19 @@ const updateApplication = async (req, res, next) => {
     const requesterId = getRequesterId(req);
     const privileged = isPrivileged(req.user.role);
     const isOwner = isOwnerOf(application, requesterId);
+    // ✅ المحكّم المسند للطلب يقدر يعدّل بيانات أبحاثه ومجلاته.
+    //    مش أي محكّم — لازم يكون في `judgmentIds` بتاع الطلب.
+    const isReviewer =
+      req.user.role === "judge" && isAssignedJudge(application, requesterId);
     const previousStatus = application.status;
 
-    if (!isOwner && !privileged) {
+    if (!isOwner && !privileged && !isReviewer) {
       return abort(403, "غير مسموح لك بتعديل هذا الطلب");
     }
-    if (!privileged && !OWNER_EDITABLE_STATUSES.includes(previousStatus)) {
+    // المحكّم يعدّل أثناء المراجعة والتقييم، فبنشيل عنه شرط
+    // "ما بعد بدء المراجعة". تغيير **الحالة** نفسه لسه محمي
+    // بالتحققات اللي تحتها (مش محكّم يرجع الطلب لحالة تانية من هنا).
+    if (!privileged && !isReviewer && !OWNER_EDITABLE_STATUSES.includes(previousStatus)) {
       return abort(403, "لا يمكن تعديل الطلب بعد بدء مراجعته");
     }
 
