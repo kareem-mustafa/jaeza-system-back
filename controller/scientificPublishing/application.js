@@ -868,13 +868,10 @@ const updateApplication = async (req, res, next) => {
       req.user.role === "judge" && isAssignedJudge(application, requesterId);
     const previousStatus = application.status;
 
-    if (!isOwner && !privileged && !isReviewer) {
+    if (!isOwner && !privileged) {
       return abort(403, "غير مسموح لك بتعديل هذا الطلب");
     }
-    // المحكّم يعدّل أثناء المراجعة والتقييم، فبنشيل عنه شرط
-    // "ما بعد بدء المراجعة". تغيير **الحالة** نفسه لسه محمي
-    // بالتحققات اللي تحتها (مش محكّم يرجع الطلب لحالة تانية من هنا).
-    if (!privileged && !isReviewer && !OWNER_EDITABLE_STATUSES.includes(previousStatus)) {
+    if (!privileged && !OWNER_EDITABLE_STATUSES.includes(previousStatus)) {
       return abort(403, "لا يمكن تعديل الطلب بعد بدء مراجعته");
     }
 
@@ -895,6 +892,7 @@ const updateApplication = async (req, res, next) => {
       ? prepareEntries(application, incomingEntries, filesByEntry)
       : null;
 
+    // حذف بحث تم البت فيه: للأدمن/المشرف بس (زي deleteJournalEntry)
     if (
       plan &&
       !privileged &&
@@ -1212,20 +1210,27 @@ const updateApplicationStatus = async (req, res, next) => {
     const { status: newStatus, reason } = req.body;
     const previousStatus = application.status;
 
-    if (!STATUS_TRANSITIONS[previousStatus]?.includes(newStatus)) {
+    // ✅ أي حالة صالحة (غير مسودة) مسموحة من أي حالة تانية
+    if (!Object.values(STATUS).includes(newStatus)) {
+      return fail(res, 400, "حالة الطلب غير صحيحة");
+    }
+    if (newStatus === STATUS.DRAFT) {
+      return fail(res, 400, "لا يمكن إرجاع الطلب إلى حالة مسودة");
+    }
+    if (previousStatus === STATUS.DRAFT) {
+      return fail(res, 400, "لا يمكن تغيير حالة طلب لم يتم تقديمه بعد");
+    }
+    if (previousStatus === newStatus) {
       return fail(
         res,
         400,
-        `لا يمكن تغيير حالة الطلب من "${STATUS_LABELS[previousStatus] || previousStatus}" إلى "${STATUS_LABELS[newStatus] || newStatus}"`,
+        `الطلب بالفعل في حالة "${STATUS_LABELS[newStatus] || newStatus}"`,
       );
     }
 
     application.status = newStatus;
-    application.statusReason = [STATUS.PENDING, STATUS.REJECTED].includes(
-      newStatus,
-    )
-      ? reason || null
-      : null;
+    // السبب اختياري ومقبول مع أي حالة، ولو اتبعت فاضي بيتمسح السبب القديم
+    application.statusReason = hasText(reason) ? String(reason).trim() : null;
     await application.save();
 
     await safeNotify("updateApplicationStatus", async () => {
