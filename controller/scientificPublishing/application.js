@@ -864,10 +864,25 @@ const updateApplication = async (req, res, next) => {
     const isOwner = isOwnerOf(application, requesterId);
     const previousStatus = application.status;
 
-    if (!isOwner && !privileged) {
+    // ✅ المحكم المعيّن على الطلب ده بالذات (مش أي محكم)
+    const isJudge = req.user.role === "judge";
+    const isAssignedJudgeHere =
+      isJudge && isAssignedJudge(application, requesterId);
+
+    // مين يقدر يعدّل بعد ما الطلب يتقدّم: الأدمن/المشرف + المحكم المعيّن
+    const isStaff = privileged || isAssignedJudgeHere;
+
+    if (isJudge && !isOwner && !isAssignedJudgeHere) {
+      return abort(403, MSG.NOT_ASSIGNED_JUDGE);
+    }
+    if (!isOwner && !isStaff) {
       return abort(403, "غير مسموح لك بتعديل هذا الطلب");
     }
-    if (!privileged && !OWNER_EDITABLE_STATUSES.includes(previousStatus)) {
+    // المحكم ما يشوفش المسودات أصلًا (canViewApplication)، فمايعدّلهاش
+    if (isAssignedJudgeHere && !isOwner && previousStatus === STATUS.DRAFT) {
+      return abort(403, "لا يمكن تعديل طلب لم يتم تقديمه بعد");
+    }
+    if (!isStaff && !OWNER_EDITABLE_STATUSES.includes(previousStatus)) {
       return abort(403, "لا يمكن تعديل الطلب بعد بدء مراجعته");
     }
 
@@ -888,6 +903,7 @@ const updateApplication = async (req, res, next) => {
       ? prepareEntries(application, incomingEntries, filesByEntry)
       : null;
 
+    // حذف بحث تم البت فيه: للأدمن/المشرف بس (زي deleteJournalEntry)
     if (
       plan &&
       !privileged &&
@@ -1205,20 +1221,27 @@ const updateApplicationStatus = async (req, res, next) => {
     const { status: newStatus, reason } = req.body;
     const previousStatus = application.status;
 
-    if (!STATUS_TRANSITIONS[previousStatus]?.includes(newStatus)) {
+    // ✅ أي حالة صالحة (غير مسودة) مسموحة من أي حالة تانية
+    if (!Object.values(STATUS).includes(newStatus)) {
+      return fail(res, 400, "حالة الطلب غير صحيحة");
+    }
+    if (newStatus === STATUS.DRAFT) {
+      return fail(res, 400, "لا يمكن إرجاع الطلب إلى حالة مسودة");
+    }
+    if (previousStatus === STATUS.DRAFT) {
+      return fail(res, 400, "لا يمكن تغيير حالة طلب لم يتم تقديمه بعد");
+    }
+    if (previousStatus === newStatus) {
       return fail(
         res,
         400,
-        `لا يمكن تغيير حالة الطلب من "${STATUS_LABELS[previousStatus] || previousStatus}" إلى "${STATUS_LABELS[newStatus] || newStatus}"`,
+        `الطلب بالفعل في حالة "${STATUS_LABELS[newStatus] || newStatus}"`,
       );
     }
 
     application.status = newStatus;
-    application.statusReason = [STATUS.PENDING, STATUS.REJECTED].includes(
-      newStatus,
-    )
-      ? reason || null
-      : null;
+    // السبب اختياري ومقبول مع أي حالة، ولو اتبعت فاضي بيتمسح السبب القديم
+    application.statusReason = hasText(reason) ? String(reason).trim() : null;
     await application.save();
 
     await safeNotify("updateApplicationStatus", async () => {
