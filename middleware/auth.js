@@ -27,7 +27,6 @@ async function auth(req, res, next) {
     req.user = {
       _id: decoded.id,
       role: decoded.role,
-      userName: decoded.userName,
       email: decoded.email,
       fullName: decoded.fullName,
       phoneNumber: decoded.phoneNumber,

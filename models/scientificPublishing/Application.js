@@ -45,8 +45,6 @@ const applicationSchema = new Schema(
   { timestamps: true },
 );
 
-applicationSchema.index({ awardId: 1, applicantId: 1 }, { unique: true });
-
 applicationSchema.index({ status: 1 });
 
 applicationSchema.index({ judgmentIds: 1, status: 1 });

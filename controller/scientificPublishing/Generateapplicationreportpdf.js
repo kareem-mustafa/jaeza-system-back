@@ -7,6 +7,11 @@ const mongoose = require("mongoose");
 
 const ScientificPublishingApplication = require("../../models/scientificPublishing/Application");
 const Report = require("../../models/global/Report");
+const {
+  applicantPopulate,
+  judgePopulate,
+  academicTitle,
+} = require("../../utils/academicRefs");
 
 // ─────────────────────────────────────────────
 // Helpers
@@ -75,8 +80,8 @@ const canAccessReport = (application, user) => {
 const fetchReportData = async (applicationId, judgeId) => {
   const application = await ScientificPublishingApplication.findById(applicationId)
     .populate({ path: "awardId", populate: [{ path: "type" }, { path: "category" }] })
-    .populate("applicantId", "fullName NID college department email phoneNumber")
-    .populate("judgmentIds", "fullName name")
+    .populate(applicantPopulate("fullName NID college department email phoneNumber"))
+    .populate(judgePopulate("fullName name college department"))
     .lean();
 
   if (!application) return null;
@@ -347,9 +352,9 @@ const buildReportHtml = ({
           </tr>
           <tr>
             <td class="label-cell">الكلية المقيد بها:</td>
-            <td class="value-cell">${escapeHtml(applicantInfo.college)}</td>
+            <td class="value-cell">${escapeHtml(academicTitle(applicantInfo.college))}</td>
             <td class="label-cell">القسم العلمي:</td>
-            <td class="value-cell">${escapeHtml(applicantInfo.department)}</td>
+            <td class="value-cell">${escapeHtml(academicTitle(applicantInfo.department))}</td>
           </tr>
         </tbody>
       </table>

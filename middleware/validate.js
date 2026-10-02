@@ -67,17 +67,34 @@ const buildSummaryMessage = ({ errors }) =>
   errors.length === 1 ? errors[0].replace(/^\[[^\]]*\]:\s*/, "") : `بيانات غير صالحة (${errors.length} أخطاء)`;
 
 /**
+ * يحدد الجزء اللي هيتفحص من الـrequest.
+ * - لو الـsource اتمرّر صراحةً: بنستخدمه.
+ * - لو لأ: لو كل مفاتيح الـschema موجودة في req.params (زي { id } على route فيه /:id)
+ *   بنفحص params، وغير كده بنفحص body (السلوك القديم).
+ * ملحوظة: الاستنتاج بيعتمد على schema.shape، فلو الـschema ملفوف بـ transform/pipe
+ * مرّر "params" صراحةً في الـroute.
+ */
+const resolveSource = (schema, explicitSource, req) => {
+  if (explicitSource) return explicitSource;
+  const keys = schema?.shape ? Object.keys(schema.shape) : [];
+  const params = req.params ?? {};
+  return keys.length > 0 && keys.every((key) => key in params) ? "params" : "body";
+};
+
+/**
  * Express middleware للتحقق باستخدام Zod.
  *
  * @param {import("zod").ZodType} schema
- * @param {"body" | "query" | "params"} [source="body"] الجزء اللي هيتفحص من الـrequest.
+ * @param {"body" | "query" | "params"} [explicitSource] لو مش متحدد بيتم استنتاجه (params أو body).
  */
-const validate = (schema, source = "body") => {
-  if (!VALID_SOURCES.includes(source)) {
-    throw new Error(`validate: source غير صالح "${source}" (المسموح: ${VALID_SOURCES.join(", ")})`);
+const validate = (schema, explicitSource) => {
+  if (explicitSource && !VALID_SOURCES.includes(explicitSource)) {
+    throw new Error(`validate: source غير صالح "${explicitSource}" (المسموح: ${VALID_SOURCES.join(", ")})`);
   }
 
   return (req, res, next) => {
+    const source = resolveSource(schema, explicitSource, req);
+
     // لو مفيش body parser (أو body فاضي) بنعتبره {} عشان الرسائل تقول "الحقل مطلوب".
     const input = req[source] ?? (source === "body" ? {} : req[source]);
     const result = schema.safeParse(input);

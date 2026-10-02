@@ -1,4 +1,4 @@
-const { Schema, model } = require("mongoose");
+const { Schema, model,Types  } = require("mongoose");
 const bcrypt = require("bcryptjs");
 
 const userSchema = new Schema(
@@ -10,17 +10,14 @@ const userSchema = new Schema(
       lowercase: true,
       trim: true,
       match: [
-        /^[^\s@]+@(svu|svnu)\.edu\.eg$/,
-        "Email must end with @svu.edu.eg or @svnu.edu.eg",
+        /^[^\s@]+@([a-z0-9-]+\.)*(svu|svnu)\.edu\.eg$/i,
+        "Email must end with svu.edu.eg or svnu.edu.eg",
       ],
     },
     password: {
       type: String,
       required: true,
       minlength: 6,
-    },
-    username: {
-      type: String,
     },
     fullName: {
       type: String,
@@ -41,10 +38,12 @@ const userSchema = new Schema(
       match: [/^\d{14}$/, "NID must be exactly 14 digits"],
     },
     college: {
-      type: String,
+      type: Types.ObjectId,
+      ref: "College",
     },
     department: {
-      type: String,
+      type: Types.ObjectId,
+      ref: "Department",
     },
     isActive: {
       type: Boolean,

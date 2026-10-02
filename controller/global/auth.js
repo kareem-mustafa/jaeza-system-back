@@ -6,21 +6,35 @@ const User = require("../../models/global/User");
 const Otp = require("../../models/global/Otp");
 const { sendOTP, sendPasswordResetOTP } = require("../../utils/nodemailer");
 const { logActivity } = require("../../middleware/activityLogger");
+const { resolveCollegeDepartment } = require("./collegeDepartment");
+const { ACADEMIC_POPULATE } = require("../../utils/academicRefs");
 
 if (!process.env.JWT_SECRET) {
   throw new Error("JWT_SECRET غير موجود في environment variables");
 }
 
+/**
+ * college/ department بقوا ObjectId بيأشروا على College/ Department.
+ * بنرجّعهم في الرد كـ { _id, title } (بعد الـpopulate) عشان الـfrontend
+ * يقدر يبعتهم تاني زي ما هم من غير lookup.
+ */
+const academicRef = (value) => {
+  if (!value) return null;
+  if (typeof value === "object") {
+    return { _id: value._id, title: value.title ?? null };
+  }
+  return { _id: value, title: null };
+};
+
 const sanitizeUser = (user) => ({
   id: user._id,
   email: user.email,
-  username: user.username,
   fullName: user.fullName,
   phoneNumber: user.phoneNumber,
   role: user.role,
   NID: user.NID,
-  college: user.college,
-  department: user.department,
+  college: academicRef(user.college),
+  department: academicRef(user.department),
   isActive: user.isActive,
   isVerified: user.isVerified,
 });
@@ -43,7 +57,6 @@ const generateToken = (user) =>
     {
       id: user._id,
       role: user.role,
-      userName: user.username,
       email: user.email,
       fullName: user.fullName,
       phoneNumber: user.phoneNumber,
@@ -58,12 +71,20 @@ const generateToken = (user) =>
 
 const createUserWithRole = async (role, payload) => {
   try {
+    const { college, department, ...rest } = payload;
+
+    const academic = await resolveCollegeDepartment({ college, department });
+    if (academic.error) return { error: academic.error };
+
     const user = await User.create({
-      ...payload,
+      ...rest,
+      college: academic.college?._id ?? college ?? undefined,
+      department: academic.department?._id ?? department ?? undefined,
       role,
       isVerified: true,
       isActive: true,
     });
+    await user.populate(ACADEMIC_POPULATE);
     return { user };
   } catch (err) {
     return { error: { status: 400, message: validationMessage(err) } };
@@ -103,7 +124,6 @@ const FirstRegister = async (req, res) => {
       try {
         user = await User.create({
           email,
-          username: `${prefix}_${Date.now().toString().slice(-5)}`,
           password: `Temp-${crypto.randomBytes(8).toString("hex")}`,
           isVerified: false,
           isActive: true,
@@ -210,7 +230,6 @@ const SecondRegister = async (req, res) => {
   try {
     const {
       userId,
-      username,
       fullName,
       password,
       phoneNumber,
@@ -245,12 +264,18 @@ const SecondRegister = async (req, res) => {
       });
     }
 
-    user.username = username;
+    const academic = await resolveCollegeDepartment({ college, department });
+    if (academic.error) {
+      return res
+        .status(academic.error.status)
+        .json({ success: false, message: academic.error.message });
+    }
+
     user.fullName = fullName;
     user.phoneNumber = phoneNumber;
     user.NID = NID;
-    user.college = college;
-    user.department = department;
+    user.college = academic.college._id;
+    user.department = academic.department._id;
     user.role = "applicant";
     user.password = password;
 
@@ -261,6 +286,8 @@ const SecondRegister = async (req, res) => {
         .status(400)
         .json({ success: false, message: validationMessage(err) });
     }
+
+    await user.populate(ACADEMIC_POPULATE);
 
     const token = generateToken(user);
 
@@ -280,7 +307,7 @@ const login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email }).populate(ACADEMIC_POPULATE);
     if (!user || !user.password) {
       return res.status(401).json({
         success: false,
@@ -419,7 +446,6 @@ const updateUser = async (req, res) => {
     }
 
     const {
-      username,
       fullName,
       password,
       phoneNumber,
@@ -439,12 +465,29 @@ const updateUser = async (req, res) => {
       }
       user.role = role;
     }
-    if (username) user.username = username;
+
+    // college/ department مبعوتين كـ ObjectId — بنتحقق إنهم موجودين فعلاً،
+    // وإن القسم المختار بيتبع الكلية (سواء الجديدة أو الحالية).
+    if (college || department) {
+      const academic = await resolveCollegeDepartment({
+        college,
+        department,
+        currentCollege: user.college,
+      });
+
+      if (academic.error) {
+        return res
+          .status(academic.error.status)
+          .json({ success: false, message: academic.error.message });
+      }
+
+      if (academic.college) user.college = academic.college._id;
+      if (academic.department) user.department = academic.department._id;
+    }
+
     if (fullName) user.fullName = fullName;
     if (phoneNumber) user.phoneNumber = phoneNumber;
     if (NID) user.NID = NID;
-    if (college) user.college = college;
-    if (department) user.department = department;
     if (password) user.password = password;
     if (isActive !== undefined) user.isActive = isActive;
     if (isVerified !== undefined) user.isVerified = isVerified;
@@ -456,6 +499,8 @@ const updateUser = async (req, res) => {
         .status(400)
         .json({ success: false, message: validationMessage(err) });
     }
+
+    await user.populate(ACADEMIC_POPULATE);
 
     const token = generateToken(user);
 
@@ -474,7 +519,6 @@ const updateUser = async (req, res) => {
 const createApplicant = async (req, res) => {
   try {
     const {
-      username,
       email,
       password,
       fullName,
@@ -486,11 +530,8 @@ const createApplicant = async (req, res) => {
 
     const prefix =
       email.split("@")[0].replace(/[^a-zA-Z0-9._-]/g, "") || "user";
-    const usernameValue =
-      username || `${prefix}_${Date.now().toString().slice(-5)}`;
-
+    
     const result = await createUserWithRole("applicant", {
-      username: usernameValue,
       email,
       password,
       fullName,
@@ -518,10 +559,9 @@ const createApplicant = async (req, res) => {
 /* -------------------------------- createAdmin ------------------------------- */
 const createAdmin = async (req, res) => {
   try {
-    const { email, password, fullName, username, phoneNumber, NID } = req.body;
+    const { email, password, fullName, phoneNumber, NID } = req.body;
 
     const result = await createUserWithRole("admin", {
-      username,
       email,
       password,
       fullName,
@@ -547,10 +587,9 @@ const createAdmin = async (req, res) => {
 /* ------------------------------- createSupervisor ------------------------------ */
 const createSupervisor = async (req, res) => {
   try {
-    const { email, password, fullName, username, phoneNumber, NID } = req.body;
+    const { email, password, fullName, phoneNumber, NID } = req.body;
 
     const result = await createUserWithRole("supervisor", {
-      username,
       email,
       password,
       fullName,
@@ -580,7 +619,6 @@ const createJudgment = async (req, res) => {
       email,
       password,
       fullName,
-      username,
       phoneNumber,
       NID,
       college,
@@ -588,7 +626,6 @@ const createJudgment = async (req, res) => {
     } = req.body;
 
     const result = await createUserWithRole("judge", {
-      username,
       email,
       password,
       fullName,
@@ -821,6 +858,7 @@ const getAllUsers = async (req, res) => {
     const total = await User.countDocuments(filter);
     const users = await User.find(filter)
       .select("-password")
+      .populate(ACADEMIC_POPULATE)
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit);
@@ -848,7 +886,9 @@ const getUserById = async (req, res) => {
         .status(400)
         .json({ success: false, message: "صيغة الـ ID غير صحيحة" });
     }
-    const user = await User.findById(id).select("-password");
+    const user = await User.findById(id)
+      .select("-password")
+      .populate(ACADEMIC_POPULATE);
     if (!user)
       return res
         .status(404)

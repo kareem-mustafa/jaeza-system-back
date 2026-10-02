@@ -111,12 +111,6 @@ const journalEntryCreateSchema = z.object({
   wosClassification: classificationSchema("wosQuartile", "WOS"),
   scopusClassification: classificationSchema("scopusQuartile", "Scopus"),
   journalRole: enumOf(JOURNAL_ROLES, "دور الباحث").optional(),
-  impactFactor: numberField("معامل التأثير", undefined, {
-    min: 0,
-    minMsg: "معامل التأثير لا يمكن أن يكون سالباً",
-    max: 100,
-    maxMsg: "معامل التأثير لا يمكن أن يتجاوز 100",
-  }).optional(),
   researchTitle: textField("عنوان البحث", 500).optional(),
   researchUrl: optionalUrl("رابط البحث"),
   researchAuthors: arrayField(
@@ -128,7 +122,7 @@ const journalEntryCreateSchema = z.object({
   publishDate: z.coerce
     .date({ error: "تاريخ النشر غير صالح، الصيغة المطلوبة YYYY-MM-DD" })
     .optional(),
-  journalId: textField("رقم المجلة", 100).optional(),
+  journal_ISSN: textField("رقم المجلة", 100).optional(),
   pageCountFrom: textField("رقم الصفحة الابتدائية", 20).optional(),
   pageCountTo: textField("رقم الصفحة النهائية", 20).optional(),
   DOIFactor: textField("DOI", 255).optional(),
@@ -163,7 +157,9 @@ const createApplicationSchema = z.object({
 
 const updateApplicationSchema = z.object({
   status: applicationStatusEnum(APPLICANT_STATUSES).optional(),
-  internationalResearchEvaluation: entriesArray(journalEntryUpdateSchema).optional(),
+  internationalResearchEvaluation: entriesArray(
+    journalEntryUpdateSchema,
+  ).optional(),
 });
 
 const assignJudgersSchema = z.object({
@@ -172,8 +168,7 @@ const assignJudgersSchema = z.object({
     "قائمة المحكّمين مطلوبة",
     objectIdField("معرّف المحكّم"),
     {
-      min: 1,
-      minMsg: "يجب تحديد محكّم واحد على الأقل",
+      min: 0,
       max: MAX_JUDGES,
       maxMsg: `لا يمكن تعيين أكثر من ${MAX_JUDGES} محكّماً في المرة الواحدة`,
     },

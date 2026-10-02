@@ -157,7 +157,7 @@ const getChangedFieldsLabel = (req) => {
 const getActor = (req, user) => {
   const u = user || req.user;
   if (!u) return GUEST_ACTOR;
-  return firstString(u.name, u.fullName, u.username, u.email) ?? UNKNOWN_ACTOR;
+  return firstString(u.name, u.fullName, u.email) ?? UNKNOWN_ACTOR;
 };
 
 const getAttemptedEmail = (req, user) => {
@@ -302,6 +302,19 @@ const AWARD_ACTIONS = {
   "awards_type_*": view("عرض جوائز نوع"),
 };
 
+const COLLEGE_ACTIONS = {
+  ...crudActions({ key: "colleges", noun: "كلية", plural: "الكليات", aliasSuffix: "College" }),
+  "colleges_with-departments": view("عرض الكليات وأقسامها"),
+  "colleges_*_departments": view("عرض أقسام كلية"),
+};
+
+const DEPARTMENT_ACTIONS = crudActions({
+  key: "departments",
+  noun: "قسم",
+  plural: "الأقسام",
+  aliasSuffix: "Department",
+});
+
 const SP = "scientific-publishing_applications";
 const SP_NOUN = "طلب تقديم على جائزة النشر العلمى";
 
@@ -334,6 +347,8 @@ const ACTIONS = Object.freeze(
     ...PRIZE_ACTIONS,
     ...CATEGORY_ACTIONS,
     ...AWARD_ACTIONS,
+    ...COLLEGE_ACTIONS,
+    ...DEPARTMENT_ACTIONS,
     ...SCIENTIFIC_PUBLISHING_ACTIONS,
   }),
 );

@@ -72,18 +72,8 @@ router.get(
   allowRoles("admin", "supervisor", "applicant", "judge"),
   getApplicationByUserId,
 );
-router.get(
-  "/all",
-  auth,
-  allowRoles("admin", "supervisor"),
-  getAllApplications,
-);
-router.get(
-  "/judge",
-  auth,
-  allowRoles("judge"),
-  getJudgeApplications,
-);
+router.get("/all", auth, allowRoles("admin", "supervisor"), getAllApplications);
+router.get("/judge", auth, allowRoles("judge"), getJudgeApplications);
 router.get("/:id", auth, getApplication);
 
 /* -------------------------------- حذف طلب -------------------------------- */
@@ -97,7 +87,7 @@ router.delete(
 
 /* -------------------------------- حذف بحث من طلب -------------------------------- */
 router.delete(
-  "/:id/journals/:journalId",
+  "/:id/journals/:journal_ISSN",
   auth,
   allowRoles("applicant", "judge", "admin", "supervisor"),
   writeLimiter,
@@ -117,7 +107,7 @@ router.patch(
 
 /* -------------------------------- تغيير حالة بحث -------------------------------- */
 router.patch(
-  "/:id/journals/:journalId/status",
+  "/:id/journals/:journal_ISSN/status",
   auth,
   allowRoles("judge", "admin", "supervisor"),
   writeLimiter,

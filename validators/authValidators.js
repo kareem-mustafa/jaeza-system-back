@@ -29,8 +29,8 @@ const emailSchema = z
     abort: true,
   })
   .regex(
-    /^[^\s@]+@(svu|svnu)\.edu\.eg$/,
-    "يجب استخدام البريد الجامعي الذي ينتهي بـ @svu.edu.eg أو @svnu.edu.eg",
+    /^[^\s@]+@([a-z0-9-]+\.)*(svu|svnu)\.edu\.eg$/i,
+    "يجب استخدام البريد الجامعي الذي ينتهي بـ svu.edu.eg أو svnu.edu.eg",
   );
 
 /**
@@ -84,6 +84,16 @@ const requiredText = (label, requiredMsg) => nonEmptyString(label, requiredMsg);
 const optionalText = (label, emptyMsg) =>
   nonEmptyString(label, emptyMsg, { emptyMsg }).optional();
 
+/* ------------------------------------------------------------------ */
+/* College / Department references (ObjectId)                          */
+/* ------------------------------------------------------------------ */
+
+const collegeIdSchema = objectIdField("معرّف الكلية");
+const departmentIdSchema = objectIdField("معرّف القسم");
+
+/** اختياري: لو مبعتش الـ field خالص مش بنلمسه، ولو اتبعت لازم ObjectId. */
+const optionalObjectId = (label) => objectIdField(label).optional();
+
 /* ================================================================== */
 /* Registration flow                                                    */
 /* ================================================================== */
@@ -99,13 +109,12 @@ const verifyEmailSchema = z.object({
 
 const secondRegisterSchema = z.object({
   userId: userIdSchema,
-  username: requiredText("اسم المستخدم", "اسم المستخدم مطلوب"),
   fullName: requiredText("الاسم الكامل", "الاسم الكامل مطلوب"),
   password: passwordSchema,
   phoneNumber: phoneSchema,
   NID: nidSchema,
-  college: requiredText("الكلية", "الكلية مطلوبة"),
-  department: requiredText("القسم", "القسم مطلوب"),
+  college: collegeIdSchema,
+  department: departmentIdSchema,
 });
 
 const resendOTPSchema = z.object({
@@ -124,13 +133,12 @@ const loginSchema = z.object({
 
 const createApplicantSchema = z.object({
   email: emailSchema,
-  username: optionalText("اسم المستخدم", "اسم المستخدم لا يمكن أن يكون فارغاً"),
   fullName: requiredText("الاسم الكامل", "الاسم الكامل مطلوب"),
   password: passwordSchema,
   phoneNumber: phoneSchema,
   NID: nidSchema,
-  college: requiredText("الكلية", "الكلية مطلوبة"),
-  department: requiredText("القسم", "القسم مطلوب"),
+  college: collegeIdSchema,
+  department: departmentIdSchema,
 });
 
 const createJudgmentSchema = createApplicantSchema;
@@ -138,7 +146,6 @@ const createJudgmentSchema = createApplicantSchema;
 const createAdminSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
-  username: optionalText("اسم المستخدم", "اسم المستخدم لا يمكن أن يكون فارغاً"),
   fullName: optionalText("الاسم الكامل", "الاسم الكامل لا يمكن أن يكون فارغاً"),
   phoneNumber: phoneSchema.optional(),
   NID: nidSchema.optional(),
@@ -147,13 +154,12 @@ const createAdminSchema = z.object({
 const createSupervisorSchema = createAdminSchema;
 
 const updateUserSchema = z.object({
-  username: optionalText("اسم المستخدم", "اسم المستخدم لا يمكن أن يكون فارغاً"),
   fullName: optionalText("الاسم الكامل", "الاسم الكامل لا يمكن أن يكون فارغاً"),
   password: passwordSchema.optional(),
   phoneNumber: phoneSchema.optional(),
   NID: nidSchema.optional(),
-  college: optionalText("الكلية", "الكلية لا يمكن أن تكون فارغة"),
-  department: optionalText("القسم", "القسم لا يمكن أن يكون فارغاً"),
+  college: optionalObjectId("معرّف الكلية"),
+  department: optionalObjectId("معرّف القسم"),
   role: enumOf(["applicant", "judge", "admin", "supervisor"], "الدور").optional(),
   isActive: boolField("حالة تفعيل الحساب").optional(),
   isVerified: boolField("حالة التحقق من الحساب").optional(),

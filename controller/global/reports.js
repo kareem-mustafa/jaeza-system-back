@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const fs = require("fs");
 const Report = require("../../models/global/Report");
 const { logActivity } = require("../../middleware/activityLogger");
+const { applicantPopulate } = require("../../utils/academicRefs");
 
 const APPLICATION_MODELS = [
   require("../../models/scientificPublishing/Application"),
@@ -22,7 +23,7 @@ const RESEARCH_ENTRY_PATHS = [
 const APPLICANT_FIELDS = "fullName email NID college department";
 
 const reportPopulate = [
-  { path: "applicantId", select: APPLICANT_FIELDS },
+  applicantPopulate(APPLICANT_FIELDS),
   { path: "type", select: "title" },
   { path: "category", select: "title" },
   { path: "awardId", select: "title status" },
@@ -52,20 +53,6 @@ const getApplicationIdsWhereJudgedBy = async (judgeId) => {
   return ids;
 };
 
-// بيدور على الطلبات اللي فيها بحث/journal entry معين جواها (مش طلب بعينه
-// بالـid بتاعه) — مستخدمة لو حابب لاحقًا تعمل "reports by journal id".
-const getApplicationIdsWhereAppExists = async (journalId) => {
-  const ids = [];
-  for (const Model of APPLICATION_MODELS) {
-    for (const entryPath of RESEARCH_ENTRY_PATHS) {
-      const apps = await Model.find({ [entryPath]: journalId })
-        .select("_id")
-        .lean();
-      ids.push(...apps.map((a) => a._id));
-    }
-  }
-  return [...new Set(ids.map(String))];
-};
 
 const getScopeFilter = async (req) => {
   const requesterId = getRequesterId(req);

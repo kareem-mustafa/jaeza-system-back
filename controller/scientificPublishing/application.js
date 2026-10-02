@@ -12,6 +12,11 @@ const {
   safeUnlinkByUrl,
   deleteMulterFiles,
 } = require("../../utils/files");
+const {
+  applicantPopulate,
+  judgePopulate,
+  APPLICANT_PROFILE_FIELDS,
+} = require("../../utils/academicRefs");
 
 /* ================================================================== */
 /* Constants                                                            */
@@ -65,8 +70,7 @@ const SERVER_MANAGED_ENTRY_FIELDS = [
   "__v",
 ];
 
-const APPLICANT_PROFILE_FIELDS =
-  "fullName email NID phoneNumber college department";
+const JUDGE_PROFILE_FIELDS = "fullName name email college department";
 
 const MSG = {
   INVALID_ID: "صيغة الـ ID غير صحيحة",
@@ -269,7 +273,7 @@ const validatePendingApplicationData = (entries) => {
     // ====== 2) بيانات المجلة العلمية ======
     requireField("journalTitle", "عنوان المجلة");
     requireField("journalUrl", "رابط المجلة");
-    requireField("journalId", "رقم المجلة");
+    requireField("journal_ISSN", "رقم المجلة");
     requireField("journalRole", "دور الباحث");
     // المدى (0..100) بيتحقّق منه الـZod قبل ما نوصل هنا.
     requireAt(
@@ -390,7 +394,9 @@ const buildAttachmentsList = (application, attachmentDocs) => {
 
 const toApiApplication = async (application, attachmentDocs) => {
   if (!application.populated("applicantId")) {
-    await application.populate("applicantId", APPLICANT_PROFILE_FIELDS);
+    await application.populate(
+      applicantPopulate(APPLICANT_PROFILE_FIELDS),
+    );
   }
 
   const docs = attachmentDocs ?? (await getAttachmentDocs([application._id]));
@@ -479,10 +485,8 @@ const safeNotify = async (label, fn) => {
 };
 
 const getApplicantName = async (applicantId) => {
-  const applicant = await User.findById(applicantId).select(
-    "fullName username",
-  );
-  return applicant?.fullName || applicant?.username || "مستخدم";
+  const applicant = await User.findById(applicantId).select("fullName");
+  return applicant?.fullName || "مستخدم";
 };
 
 const notifyAdmins = async (payload) => {
@@ -663,7 +667,9 @@ const syncAttachmentDocs = async (application, plan, uploadedBy) => {
     await Attachment.deleteMany({
       applicationId: application._id,
       journalEntryId: savedEntry._id,
-      category: { $nin: Object.keys(getAttachmentsObj(savedEntry.attachments)) },
+      category: {
+        $nin: Object.keys(getAttachmentsObj(savedEntry.attachments)),
+      },
     });
   }
 
@@ -774,8 +780,8 @@ const getApplication = async (req, res, next) => {
 
     const application = await Application.findById(req.params.id)
       .populate("awardId")
-      .populate("applicantId", APPLICANT_PROFILE_FIELDS)
-      .populate("judgmentIds", "fullName name email");
+      .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS))
+      .populate(judgePopulate(JUDGE_PROFILE_FIELDS));
 
     if (!application) return fail(res, 404, MSG.APPLICATION_NOT_FOUND);
     if (!canViewApplication(application, req.user)) {
@@ -794,8 +800,8 @@ const getAllApplications = async (req, res, next) => {
       status: { $ne: STATUS.DRAFT },
     })
       .populate("awardId")
-      .populate("applicantId", APPLICANT_PROFILE_FIELDS)
-      .populate("judgmentIds", "fullName name email")
+      .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS))
+      .populate(judgePopulate(JUDGE_PROFILE_FIELDS))
       .sort({ createdAt: -1 });
 
     return ok(res, await toApiApplications(applications));
@@ -811,7 +817,7 @@ const getJudgeApplications = async (req, res, next) => {
       status: { $ne: STATUS.DRAFT },
     })
       .populate("awardId")
-      .populate("applicantId", APPLICANT_PROFILE_FIELDS)
+      .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS))
       .sort({ createdAt: -1 });
 
     return ok(res, await toApiApplications(applications));
@@ -837,7 +843,7 @@ const getApplicationByUserId = async (req, res, next) => {
 
     const applications = await Application.find(filter)
       .populate("awardId")
-      .populate("applicantId", APPLICANT_PROFILE_FIELDS)
+      .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS))
       .sort({ createdAt: -1 });
 
     return ok(res, await toApiApplications(applications));
@@ -880,7 +886,11 @@ const updateApplication = async (req, res, next) => {
     }
     const isSubmission =
       previousStatus === STATUS.DRAFT && requestedStatus === STATUS.PENDING;
-    if (requestedStatus && requestedStatus !== previousStatus && !isSubmission) {
+    if (
+      requestedStatus &&
+      requestedStatus !== previousStatus &&
+      !isSubmission
+    ) {
       return abort(400, "لا يمكن تغيير حالة الطلب من هذا المسار");
     }
 
@@ -996,7 +1006,10 @@ const deleteApplication = async (req, res, next) => {
     try {
       await Attachment.deleteMany({ applicationId: application._id });
     } catch (cleanupErr) {
-      console.error("deleteApplication: فشل تنظيف المرفقات", cleanupErr.message);
+      console.error(
+        "deleteApplication: فشل تنظيف المرفقات",
+        cleanupErr.message,
+      );
     }
     await unlinkFiles([...urlsToDelete]);
 
@@ -1015,7 +1028,7 @@ const deleteApplication = async (req, res, next) => {
 
 const deleteJournalEntry = async (req, res, next) => {
   try {
-    if (!isValidId(req.params.journalId)) {
+    if (!isValidId(req.params.journal_ISSN)) {
       return fail(res, 400, MSG.INVALID_ID);
     }
     const application = await findApplicationOrFail(res, req.params.id);
@@ -1028,7 +1041,7 @@ const deleteJournalEntry = async (req, res, next) => {
     }
 
     const entry = application.internationalResearchEvaluation.id(
-      req.params.journalId,
+      req.params.journal_ISSN,
     );
     if (!entry) return fail(res, 404, MSG.ENTRY_NOT_FOUND);
 
@@ -1060,7 +1073,10 @@ const deleteJournalEntry = async (req, res, next) => {
         journalEntryId: entryId,
       });
     } catch (cleanupErr) {
-      console.error("deleteJournalEntry: فشل تنظيف المرفقات", cleanupErr.message);
+      console.error(
+        "deleteJournalEntry: فشل تنظيف المرفقات",
+        cleanupErr.message,
+      );
     }
     await unlinkFiles(urlsToDelete);
 
@@ -1082,8 +1098,9 @@ const assignJudgers = async (req, res, next) => {
     }
 
     const { judgeIds } = req.body;
-    if (!Array.isArray(judgeIds) || judgeIds.length === 0) {
-      return fail(res, 400, "لازم تحدد قائمة المحكّمين");
+    // المصفوفة الفاضية مسموحة (معناها: إزالة كل المحكّمين)
+    if (!Array.isArray(judgeIds)) {
+      return fail(res, 400, "لازم تبعت قائمة المحكّمين (ممكن تكون فاضية)");
     }
 
     const uniqueJudgeIds = [...new Set(judgeIds.map(String))];
@@ -1094,17 +1111,22 @@ const assignJudgers = async (req, res, next) => {
       return fail(res, 400, "لا يمكن تعيين المتقدم محكمًا على بحثه الخاص");
     }
 
-    const judges = await User.find({
-      _id: { $in: uniqueJudgeIds },
-      role: "judge",
-      isActive: true,
-    }).select("_id");
-    if (judges.length !== uniqueJudgeIds.length) {
-      return fail(res, 400, "بعض المحكّمين غير موجودين أو غير مفعّلين");
+    // تخطّي الاستعلام لو القائمة فاضية
+    if (uniqueJudgeIds.length > 0) {
+      const judges = await User.find({
+        _id: { $in: uniqueJudgeIds },
+        role: "judge",
+        isActive: true,
+      }).select("_id");
+      if (judges.length !== uniqueJudgeIds.length) {
+        return fail(res, 400, "بعض المحكّمين غير موجودين أو غير مفعّلين");
+      }
     }
 
     const previousJudges = new Set(application.judgmentIds.map(String));
-    const newlyAssigned = uniqueJudgeIds.filter((id) => !previousJudges.has(id));
+    const newlyAssigned = uniqueJudgeIds.filter(
+      (id) => !previousJudges.has(id),
+    );
 
     application.judgmentIds = uniqueJudgeIds;
     await application.save();
@@ -1139,7 +1161,7 @@ const assignJudgers = async (req, res, next) => {
 
 const updateJournalEntryStatus = async (req, res, next) => {
   try {
-    if (!isValidId(req.params.journalId)) {
+    if (!isValidId(req.params.journal_ISSN)) {
       return fail(res, 400, MSG.INVALID_ID);
     }
     const application = await findApplicationOrFail(res, req.params.id);
@@ -1156,7 +1178,7 @@ const updateJournalEntryStatus = async (req, res, next) => {
     }
 
     const entry = application.internationalResearchEvaluation.id(
-      req.params.journalId,
+      req.params.journal_ISSN,
     );
     if (!entry) return fail(res, 404, MSG.ENTRY_NOT_FOUND);
 

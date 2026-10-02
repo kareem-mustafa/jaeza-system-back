@@ -20,7 +20,7 @@ const researchEntrySchema = new Schema(
     researchUrl: { type: String },
     researchAuthors: [{ type: String }],
     publishDate: { type: Date },
-    journalId: { type: String },
+    journal_ISSN: { type: String },
     pageCountFrom: { type: String },
     pageCountTo: { type: String },
     journalRole: {
