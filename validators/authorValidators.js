@@ -9,7 +9,7 @@ const {
 const { SCIENTIFIC_DEGREES } = require("../utils/academicDegrees");
 
 const objectId = objectIdField("معرّف المؤلف");
-const belongsToQU = boolField("هل المؤلف من جامعة جنوب الوادي");
+const belongsToQU = boolField("هل المؤلف من جامعة قنا");
 
 const nameAr = nonEmptyString("الاسم بالعربي", "الاسم بالعربي مطلوب", {
   min: 3,
@@ -71,7 +71,7 @@ const affiliationRules = (data, ctx) => {
       ctx.addIssue({
         code: "custom",
         path: [field],
-        message: "هذا الحقل مطلوب إذا كان المؤلف من جامعة جنوب الوادي",
+        message: "هذا الحقل مطلوب إذا كان المؤلف من جامعة قنا",
       });
     }
   }
@@ -80,7 +80,7 @@ const affiliationRules = (data, ctx) => {
     ctx.addIssue({
       code: "custom",
       path: ["nationalId"],
-      message: "الرقم القومي مطلوب إذا كان المؤلف من جامعة جنوب الوادي",
+      message: "الرقم القومي مطلوب إذا كان المؤلف من جامعة قنا",
     });
   }
 };

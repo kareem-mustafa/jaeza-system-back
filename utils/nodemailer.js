@@ -38,7 +38,12 @@ const normalizeEmail = (email) => String(email).toLowerCase().trim();
 /* ---------------------------------- Template ---------------------------------- */
 
 // body HTML جاهز (مقصود)، أما title وotp فبيتعملهم escape
-const emailTemplate = ({ title, body, accentColor = "#2563eb", otp = null }) => {
+const emailTemplate = ({
+  title,
+  body,
+  accentColor = "#2563eb",
+  otp = null,
+}) => {
   const safeTitle = escapeHtml(title);
 
   return `
@@ -146,7 +151,7 @@ const emailTemplate = ({ title, body, accentColor = "#2563eb", otp = null }) => 
         }
       </div>
       <div class="footer">
-        © ${new Date().getFullYear()} ${BRAND_NAME} — جامعة جنوب الوادي<br/>
+        © ${new Date().getFullYear()} ${BRAND_NAME} — جامعة قنا<br/>
         هذه رسالة تلقائية، يرجى عدم الرد عليها
       </div>
     </div>
@@ -195,10 +200,14 @@ const assertResendAllowed = async (userId, type) => {
     .lean();
   if (!last) return;
 
-  const elapsedSeconds = (Date.now() - new Date(last.createdAt).getTime()) / 1000;
+  const elapsedSeconds =
+    (Date.now() - new Date(last.createdAt).getTime()) / 1000;
   const remaining = Math.ceil(OTP_RESEND_COOLDOWN_SECONDS - elapsedSeconds);
   if (remaining > 0) {
-    throw new OtpError(`برجاء الانتظار ${remaining} ثانية قبل طلب رمز جديد`, 429);
+    throw new OtpError(
+      `برجاء الانتظار ${remaining} ثانية قبل طلب رمز جديد`,
+      429,
+    );
   }
 };
 
@@ -254,7 +263,7 @@ const sendOTP = (to, userId) =>
     title: "رمز التحقق من البريد الإلكتروني",
     failureMessage: "فشل إرسال رمز التحقق إلى البريد الإلكتروني",
     body: `
-      <p>نشكر لكم تسجيلكم في <b>${BRAND_NAME}</b> الخاصة بجوائز جامعة جنوب الوادي.</p>
+      <p>نشكر لكم تسجيلكم في <b>${BRAND_NAME}</b> الخاصة بجوائز جامعة قنا.</p>
       <p>برجاء استخدام رمز التحقق التالي لاستكمال عملية التسجيل:</p>
     `,
   });
