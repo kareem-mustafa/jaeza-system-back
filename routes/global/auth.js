@@ -95,7 +95,6 @@ router.post(
 
 router.post(
   "/register/complete",
-  auth,
   authLimiter,
   validate(secondRegisterSchema),
   SecondRegister,

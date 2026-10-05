@@ -309,10 +309,6 @@ const verifyEmail = handle(async (req, res) => {
 const SecondRegister = handle(async (req, res) => {
   const { userId, university, college, department } = req.body;
 
-  if (!isSameId(req.user._id, userId)) {
-    throw new HttpError(403, "غير مصرح لك بإكمال بيانات هذا الحساب");
-  }
-
   const user = await findUser(userId);
   if (!user.isVerified) {
     throw new HttpError(400, "يجب تأكيد البريد الإلكتروني أولاً");

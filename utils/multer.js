@@ -103,14 +103,45 @@ const storage = multer.diskStorage({
       }
       const targetDir = path.join(baseUploadsDir, awardType);
       await fs.promises.mkdir(targetDir, { recursive: true });
+      req._currentUploadDir = targetDir; // مهم للـ uniqueness في filename
       cb(null, targetDir);
     } catch (err) {
       cb(err);
     }
   },
-  // الاسم على الـdisk عشوائي (مش متوقع ومفيش تكرار)، والاسم الأصلي في file.decodedName.
+
   filename: (req, file, cb) => {
-    cb(null, `${crypto.randomUUID()}${MIME_TO_EXT[file.mimetype]}`);
+    // استخدم الاسم المفكوك (عربي سليم) لو موجود، وإلا فكّه هنا
+    const originalName = file.decodedName || decodeOriginalName(file.originalname);
+
+    const ext =
+      MIME_TO_EXT[file.mimetype] ||
+      path.extname(originalName) ||
+      path.extname(file.originalname) ||
+      "";
+
+    // الحفاظ على الاسم الأصلي (عربي) زي ما هو
+    let base = path.basename(originalName, path.extname(originalName));
+
+    // إزالة الرموز الخطيرة فقط
+    base = base
+      .replace(/[<>:"/\\|?*\x00-\x1F]/g, "")
+      .replace(/^\.+/, "")
+      .trim()
+      .slice(0, 150);
+
+    if (!base) base = "file";
+
+    const dir = req._currentUploadDir;
+    let candidate = `${base}${ext}`;
+    let counter = 1;
+
+    while (dir && fs.existsSync(path.join(dir, candidate))) {
+      candidate = `${base}(${counter})${ext}`;
+      counter++;
+    }
+
+    cb(null, candidate);
   },
 });
 
