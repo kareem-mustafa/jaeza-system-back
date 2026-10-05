@@ -6,6 +6,7 @@ const departmentSchema = new Schema(
       type: Types.ObjectId,
       ref: "College",
       required: true,
+      index: true,
     },
     title: {
       type: String,
@@ -16,6 +17,6 @@ const departmentSchema = new Schema(
   { timestamps: true },
 );
 
-departmentSchema.index({ college: 1, title: 1 });
+departmentSchema.index({ college: 1, title: 1 }, { unique: true });
 
 module.exports = model("Department", departmentSchema);

@@ -1,55 +1,55 @@
 const { z } = require("zod");
 const { nonEmptyString, objectIdField } = require("./zodMessages");
 
-/* ================================================================== */
-/* Field schemas                                                        */
-/* ================================================================== */
-
-/** عنوان الكلية/القسم: نص مطلوب غير فاضي. */
 const titleField = nonEmptyString("العنوان", "العنوان مطلوب");
-
-/** معرّف الكلية (ObjectId) — 24 خانة hex. */
+const universityIdField = objectIdField("معرّف الجامعة");
 const collegeIdField = objectIdField("معرّف الكلية");
-
-/** معرّف القسم (ObjectId) — 24 خانة hex. */
 const departmentIdField = objectIdField("معرّف القسم");
 
-/* ================================================================== */
-/* Colleges                                                             */
-/* ================================================================== */
-
-const addCollegeSchema = z.object({
+const addUniversitySchema = z.object({
   title: titleField,
 });
 
-const updateCollegeSchema = addCollegeSchema;
+const updateUniversitySchema = z.object({
+  title: titleField,
+});
 
-/* ================================================================== */
-/* Departments                                                          */
-/* ================================================================== */
+const addCollegeSchema = z.object({
+  university: universityIdField,
+  title: titleField,
+});
 
-const departmentShape = {
+const updateCollegeSchema = z.object({
+  university: universityIdField,
+  title: titleField,
+});
+
+const addDepartmentSchema = z.object({
   college: collegeIdField,
   title: titleField,
-};
+});
 
-const addDepartmentSchema = z.object(departmentShape);
-const updateDepartmentSchema = z.object(departmentShape);
+const updateDepartmentSchema = z.object({
+  college: collegeIdField,
+  title: titleField,
+});
 
-/* ================================================================== */
-/* Params                                                               */
-/* ================================================================== */
-
+const universityIdParamsSchema = z.object({ id: universityIdField });
 const collegeIdParamsSchema = z.object({ id: collegeIdField });
 const departmentIdParamsSchema = z.object({ id: departmentIdField });
 const collegeParamSchema = z.object({ collegeId: collegeIdField });
+const universityParamSchema = z.object({ universityId: universityIdField });
 
 module.exports = {
+  addUniversitySchema,
+  updateUniversitySchema,
   addCollegeSchema,
   updateCollegeSchema,
   addDepartmentSchema,
   updateDepartmentSchema,
+  universityIdParamsSchema,
   collegeIdParamsSchema,
   departmentIdParamsSchema,
   collegeParamSchema,
+  universityParamSchema,
 };

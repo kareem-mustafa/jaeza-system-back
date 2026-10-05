@@ -47,6 +47,11 @@ const {
 const router = express.Router();
 router.use(generalLimiter);
 
+const staffOnly = [auth, allowRoles("admin", "supervisor")];
+const adminOnly = [auth, allowRoles("admin")];
+
+/* Public */
+
 router.post(
   "/register/first",
   authLimiter,
@@ -60,19 +65,13 @@ router.post(
   verifyEmail,
 );
 router.post(
-  "/register/complete",
-  authLimiter,
-  validate(secondRegisterSchema),
-  SecondRegister,
-);
-router.post(
   "/register/resend",
   otpLimiter,
   validate(resendOTPSchema),
   resendOTP,
 );
 router.post("/login", authLimiter, validate(loginSchema), login);
-router.post("/logout", auth, logout);
+
 router.post(
   "/password/forgot",
   otpLimiter,
@@ -92,10 +91,19 @@ router.post(
   resetpassword,
 );
 
-router.get("/users", auth, allowRoles("admin", "supervisor"), getAllUsers);
-router.get("/stats", auth, allowRoles("admin", "supervisor"), stats);
-router.get("/users/:id", auth, getUserById);
+/* Logged in */
 
+router.post(
+  "/register/complete",
+  auth,
+  authLimiter,
+  validate(secondRegisterSchema),
+  SecondRegister,
+);
+router.post("/logout", auth, logout);
+
+// صيغة الـ :id بتتفحص جوه الكنترولر (assertObjectId)
+router.get("/users/:id", auth, getUserById);
 router.put(
   "/users/:id",
   auth,
@@ -103,44 +111,40 @@ router.put(
   validate(updateUserSchema),
   updateUser,
 );
+
+/* Admin / Staff */
+
+router.get("/users", staffOnly, getAllUsers);
+router.get("/stats", staffOnly, stats);
+router.delete("/users/:id", staffOnly, writeLimiter, deleteUser);
+
 router.post(
   "/admin/applicants",
-  auth,
-  allowRoles("admin", "supervisor"),
+  staffOnly,
   writeLimiter,
   validate(createApplicantSchema),
   createApplicant,
 );
 router.post(
+  "/admin/judgments",
+  staffOnly,
+  writeLimiter,
+  validate(createJudgmentSchema),
+  createJudgment,
+);
+router.post(
   "/admin/supervisors",
-  auth,
-  allowRoles("admin"),
+  adminOnly,
   writeLimiter,
   validate(createSupervisorSchema),
   createSupervisor,
 );
 router.post(
   "/admin/admins",
-  auth,
-  allowRoles("admin"),
+  adminOnly,
   writeLimiter,
   validate(createAdminSchema),
   createAdmin,
-);
-router.post(
-  "/admin/judgments",
-  auth,
-  allowRoles("admin", "supervisor"),
-  writeLimiter,
-  validate(createJudgmentSchema),
-  createJudgment,
-);
-router.delete(
-  "/users/:id",
-  auth,
-  allowRoles("admin", "supervisor"),
-  writeLimiter,
-  deleteUser,
 );
 
 module.exports = router;

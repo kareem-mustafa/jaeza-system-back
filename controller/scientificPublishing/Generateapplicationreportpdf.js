@@ -10,7 +10,9 @@ const Report = require("../../models/global/Report");
 const {
   applicantPopulate,
   judgePopulate,
+  researchAuthorsPopulate,
   academicTitle,
+  authorDisplayName,
 } = require("../../utils/academicRefs");
 
 // ─────────────────────────────────────────────
@@ -80,8 +82,9 @@ const canAccessReport = (application, user) => {
 const fetchReportData = async (applicationId, judgeId) => {
   const application = await ScientificPublishingApplication.findById(applicationId)
     .populate({ path: "awardId", populate: [{ path: "type" }, { path: "category" }] })
-    .populate(applicantPopulate("fullName NID college department email phoneNumber"))
-    .populate(judgePopulate("fullName name college department"))
+    .populate(applicantPopulate("fullName NID scientificDegree university college department email phoneNumber"))
+    .populate(judgePopulate("fullName name scientificDegree university college department"))
+    .populate(researchAuthorsPopulate())
     .lean();
 
   if (!application) return null;
@@ -134,11 +137,12 @@ const buildPaperCardHTML = (p, index) => {
     </div>
     <div class="paper-details">
       <div><strong>عنوان البحث:</strong> <span class="ltr-num">${escapeHtml(p.researchTitle)}</span></div>
-      <div><strong>المؤلفون:</strong> <span class="ltr-num">${
-        (p.researchAuthors || []).length
-          ? escapeHtml((p.researchAuthors || []).join(" ، "))
-          : "—"
-      }</span></div>
+      <div><strong>المؤلفون:</strong> <span class="ltr-num">${(() => {
+        const names = (p.researchAuthors || [])
+          .map(authorDisplayName)
+          .filter(Boolean);
+        return names.length ? escapeHtml(names.join(" ، ")) : "—";
+      })()}</span></div>
       <div class="break-all"><strong>رابط البحث:</strong> <span class="ltr-num">${escapeHtml(p.researchUrl)}</span></div>
       <div><strong>المجلة:</strong> <span class="ltr-num">${escapeHtml(p.journalTitle)}</span> ( IF: ${wrapLtrNumber(p.impactFactor)} )</div>
       ${p.DOIFactor ? `<div class="break-all"><strong>DOI:</strong> <span class="ltr-num">${escapeHtml(p.DOIFactor)}</span></div>` : ""}
@@ -349,6 +353,12 @@ const buildReportHtml = ({
             <td class="value-cell">${escapeHtml(applicantName)}</td>
             <td class="label-cell">الرقم القومي:</td>
             <td class="value-cell">${wrapLtrNumber(applicantInfo.NID)}</td>
+          </tr>
+          <tr>
+            <td class="label-cell">الجامعة:</td>
+            <td class="value-cell">${escapeHtml(academicTitle(applicantInfo.university))}</td>
+            <td class="label-cell">الدرجة العلمية:</td>
+            <td class="value-cell">${escapeHtml(applicantInfo.scientificDegree ?? "—")}</td>
           </tr>
           <tr>
             <td class="label-cell">الكلية المقيد بها:</td>

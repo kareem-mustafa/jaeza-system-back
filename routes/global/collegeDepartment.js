@@ -7,15 +7,24 @@ const {
   writeLimiter,
 } = require("../../middleware/rateLimiter");
 const {
+  addUniversitySchema,
+  updateUniversitySchema,
   addCollegeSchema,
   updateCollegeSchema,
   addDepartmentSchema,
   updateDepartmentSchema,
+  universityIdParamsSchema,
   collegeIdParamsSchema,
   departmentIdParamsSchema,
   collegeParamSchema,
 } = require("../../validators/collegeDepartmentValidators");
 const {
+  addUniversity,
+  updateUniversity,
+  deleteUniversity,
+  getUniversities,
+  getUniversityById,
+  getAcademicStructureTree,
   addCollege,
   updateCollege,
   deleteCollege,
@@ -32,9 +41,45 @@ const {
 
 const WRITE_ROLES = ["admin", "supervisor"];
 
-/* ================================================================== */
-/* Colleges — /api/colleges                                              */
-/* ================================================================== */
+const universityRouter = express.Router();
+universityRouter.use(generalLimiter);
+
+universityRouter.post(
+  "/",
+  auth,
+  allowRoles(...WRITE_ROLES),
+  writeLimiter,
+  validate(addUniversitySchema),
+  addUniversity,
+);
+
+universityRouter.put(
+  "/:id",
+  auth,
+  allowRoles(...WRITE_ROLES),
+  writeLimiter,
+  validate(universityIdParamsSchema, "params"),
+  validate(updateUniversitySchema),
+  updateUniversity,
+);
+
+universityRouter.delete(
+  "/:id",
+  auth,
+  allowRoles(...WRITE_ROLES),
+  writeLimiter,
+  validate(universityIdParamsSchema, "params"),
+  deleteUniversity,
+);
+
+universityRouter.get("/tree", getAcademicStructureTree);
+universityRouter.get("/", auth, getUniversities);
+universityRouter.get(
+  "/:id",
+  auth,
+  validate(universityIdParamsSchema, "params"),
+  getUniversityById,
+);
 
 const collegeRouter = express.Router();
 collegeRouter.use(generalLimiter);
@@ -53,6 +98,7 @@ collegeRouter.put(
   auth,
   allowRoles(...WRITE_ROLES),
   writeLimiter,
+  validate(collegeIdParamsSchema, "params"),
   validate(updateCollegeSchema),
   updateCollege,
 );
@@ -62,29 +108,24 @@ collegeRouter.delete(
   auth,
   allowRoles(...WRITE_ROLES),
   writeLimiter,
-  validate(collegeIdParamsSchema),
+  validate(collegeIdParamsSchema, "params"),
   deleteCollege,
 );
 
-// static path قبل "/:id"
 collegeRouter.get("/", auth, getColleges);
-collegeRouter.get("/with-departments", auth, getCollegeDepartmentTree);
+collegeRouter.get("/with-departments", getCollegeDepartmentTree);
 collegeRouter.get(
   "/:collegeId/departments",
   auth,
-  validate(collegeParamSchema),
+  validate(collegeParamSchema, "params"),
   getDepartmentsByCollege,
 );
 collegeRouter.get(
   "/:id",
   auth,
-  validate(collegeIdParamsSchema),
+  validate(collegeIdParamsSchema, "params"),
   getCollegeById,
 );
-
-/* ================================================================== */
-/* Departments — /api/departments                                       */
-/* ================================================================== */
 
 const departmentRouter = express.Router();
 departmentRouter.use(generalLimiter);
@@ -103,6 +144,7 @@ departmentRouter.put(
   auth,
   allowRoles(...WRITE_ROLES),
   writeLimiter,
+  validate(departmentIdParamsSchema, "params"),
   validate(updateDepartmentSchema),
   updateDepartment,
 );
@@ -112,7 +154,7 @@ departmentRouter.delete(
   auth,
   allowRoles(...WRITE_ROLES),
   writeLimiter,
-  validate(departmentIdParamsSchema),
+  validate(departmentIdParamsSchema, "params"),
   deleteDepartment,
 );
 
@@ -120,8 +162,8 @@ departmentRouter.get("/", auth, getDepartments);
 departmentRouter.get(
   "/:id",
   auth,
-  validate(departmentIdParamsSchema),
+  validate(departmentIdParamsSchema, "params"),
   getDepartmentById,
 );
 
-module.exports = { collegeRouter, departmentRouter };
+module.exports = { universityRouter, collegeRouter, departmentRouter };

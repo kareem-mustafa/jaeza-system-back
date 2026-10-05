@@ -1,191 +1,257 @@
-
 const { z } = require("zod");
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
+const OBJECT_ID_LENGTH = 24;
 
-/** الحقل مش موجود ولا null. */
 const isMissing = (value) => value === undefined || value === null;
+const isSchema = (value) => typeof value?.safeParse === "function";
 
-/**
- * دالة `error` لـZod v4 تفصل بين "الحقل مش موجود" و"نوع الحقل غلط".
- *
- * @param {string} requiredMsg رسالة لو الحقل مش مبعوت أصلاً.
- * @param {string} [typeMsg] رسالة لو الحقل موجود بس نوعه غلط (اختياري).
- * @returns {(issue: { input?: unknown }) => string}
- */
-const requiredError = (requiredMsg, typeMsg) => (issue) =>
-  isMissing(issue?.input) ? requiredMsg : typeMsg || requiredMsg;
+const forms = (feminine = false) => ({
+  required: feminine ? "مطلوبة" : "مطلوب",
+  mustBe: feminine ? "يجب أن تكون" : "يجب أن يكون",
+  invalid: feminine ? "غير صالحة" : "غير صالح",
+  tooShort: feminine ? "قصيرة" : "قصير",
+  tooLong: feminine ? "طويلة" : "طويل",
+});
+const M = forms(false);
+const F = forms(true);
 
-/**
- * نفس `requiredError` بس بيقبل رسالة واحدة للحالتين.
- * مفيد لما "مطلوب" و"يجب أن يكون نصاً" نفس الكلام للمستخدم.
- */
+const countAr = (n, [one, two, few, many]) => {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  return `${n} ${n <= 10 ? few : many}`;
+};
+
+const CHARS = ["حرف واحد", "حرفين", "أحرف", "حرفاً"];
+const ITEMS = ["عنصر واحد", "عنصرين", "عناصر", "عنصراً"];
+const DIGITS = ["رقم واحد", "رقمين", "أرقام", "رقماً"];
+
+const typeLabel = (input) => {
+  if (Array.isArray(input)) return "مصفوفة";
+  switch (typeof input) {
+    case "string":
+      return "نص";
+    case "number":
+      return "رقم";
+    case "boolean":
+      return "قيمة منطقية (true/false)";
+    case "object":
+      return "كائن (object)";
+    default:
+      return typeof input;
+  }
+};
+
+const shorten = (text, max = 40) =>
+  text.length > max ? `${text.slice(0, max)}…` : text;
+
+const sentValue = (input) =>
+  ["string", "number", "boolean"].includes(typeof input)
+    ? ` (القيمة المُرسلة: "${shorten(String(input))}")`
+    : "";
+
+const requiredError = (requiredMsg, typeMsg) => (issue) => {
+  if (isMissing(issue?.input)) return requiredMsg;
+  return typeMsg
+    ? `${typeMsg} (تم إرسال ${typeLabel(issue.input)})`
+    : requiredMsg;
+};
+
 const typeError = (message) => () => message;
 
-/**
- * نص إجباري (لازم يكون موجود وغير فاضي) مع تحقق الطول اختياري.
- *
- * @param {string} label اسم الحقل بالعربي (مثال: "اسم المستخدم").
- * @param {string} requiredMsg رسالة الإلزام لو الحقل مش مبعوت.
- * @param {object} [opts]
- * @param {number} [opts.min=1] أقل عدد أحرف (0 لإلغاء الحد الأدنى).
- * @param {string} [opts.minMsg] رسالة عند قلة الأحرف.
- * @param {string} [opts.emptyMsg] رسالة لو النص فاضي (default: requiredMsg).
- *   مفيد في التعديل: "الاسم لا يمكن أن يكون فارغاً".
- * @param {number} [opts.max] أقصى عدد أحرف.
- * @param {string} [opts.maxMsg] رسالة عند زيادة الأحرف.
- * @param {boolean} [opts.trim=true] نعمل trim قبل باقي الفاليديشن.
- */
-const nonEmptyString = (label, requiredMsg, opts = {}) => {
-  const { min = 1, minMsg, emptyMsg, max, maxMsg, trim = true } = opts;
-  let schema = z.string({
-    error: requiredError(requiredMsg, `${label} يجب أن يكون نصاً`),
-  });
+// رسالة لحقول الأرقام فقط: بتفرّق بين حروف في الرقم وبين طول غلط (من غير ما تعرض القيمة)
+const digitsError = (label, length, fallback) => (issue) => {
+  const value = String(issue?.input ?? "");
+  if (!/^\d+$/.test(value)) {
+    return `${label} يجب أن يتكوّن من أرقام إنجليزية (0-9) فقط، بدون مسافات أو حروف أو رموز`;
+  }
+  if (value.length !== length) {
+    return `${label} يجب أن يتكوّن من ${countAr(length, DIGITS)} بالضبط (المُرسل ${countAr(value.length, DIGITS)})`;
+  }
+  return fallback ?? `${label} غير صالح`;
+};
+
+const lengthOf = (issue) => String(issue?.input ?? "").length;
+
+const nonEmptyString = (label, second, third) => {
+  const hasMsg = typeof second === "string";
+  const opts = (hasMsg || second === undefined ? third : second) ?? {};
+  const {
+    min = 1,
+    minMsg,
+    emptyMsg,
+    max,
+    maxMsg,
+    trim = true,
+    feminine = false,
+  } = opts;
+  const f = forms(feminine);
+
+  const requiredMsg = hasMsg ? second : `${label} ${f.required}`;
+  const typeMsg = `${label} ${f.mustBe} نصاً`;
+
+  let schema = z.string({ error: requiredError(requiredMsg, typeMsg) });
   if (trim) schema = schema.trim();
+
   if (min > 0) {
     const message =
       minMsg ??
       (min === 1
         ? (emptyMsg ?? requiredMsg)
-        : `${label} قصير جداً (الحد الأدنى ${min} أحرف)`);
+        : (issue) =>
+            `${label} ${f.tooShort} جداً: الحد الأدنى ${countAr(min, CHARS)} والمُرسل ${countAr(lengthOf(issue), CHARS)}`);
     schema = schema.min(min, { error: message, abort: true });
   }
+
   if (max !== undefined) {
-    schema = schema.max(
-      max,
-      maxMsg ?? `${label} طويل جداً (الحد الأقصى ${max} حرفاً)`,
-    );
+    schema = schema.max(max, {
+      error:
+        maxMsg ??
+        ((issue) =>
+          `${label} ${f.tooLong} جداً: الحد الأقصى ${countAr(max, CHARS)} والمُرسل ${countAr(lengthOf(issue), CHARS)}`),
+    });
   }
+
   return schema;
 };
 
-/**
- * نص عادي (مسموح يكون فاضي) مع حد أقصى للطول. بنستخدمه للحقول الاختيارية.
- */
 const textField = (label, max = 255) =>
   z
-    .string({ error: `${label} يجب أن يكون نصاً` })
+    .string({
+      error: requiredError(`${label} ${M.required}`, `${label} ${M.mustBe} نصاً`),
+    })
     .trim()
-    .max(max, `${label} طويل جداً (الحد الأقصى ${max} حرفاً)`);
+    .max(max, {
+      error: (issue) =>
+        `${label} ${M.tooLong} جداً: الحد الأقصى ${countAr(max, CHARS)} والمُرسل ${countAr(lengthOf(issue), CHARS)}`,
+    });
 
-/**
- * قيمة من قائمة ثابتة (enum) برسالة عربية توضح القيم المسموحة.
- * في v4 الـ`errorMap` بقى متجاهل، والـ`error` هو الصح.
- *
- * @param {readonly string[]} values القيم المسموحة.
- * @param {string} label اسم الحقل بالعربي (مثال: "حالة الطلب").
- * @param {boolean} [feminine=false] لو الاسم مؤنث ("مطلوبة"/"غير صالحة").
- */
 const enumOf = (values, label, feminine = false) => {
-  const requiredMsg = `${label} ${feminine ? "مطلوبة" : "مطلوب"}`;
-  const invalidMsg = `${label} ${feminine ? "غير صالحة" : "غير صالح"}، القيم المسموحة: ${values.join("، ")}`;
+  const f = forms(feminine);
+  const requiredMsg = `${label} ${f.required}`;
   return z.enum(values, {
-    error: (issue) => (isMissing(issue?.input) ? requiredMsg : invalidMsg),
+    error: (issue) =>
+      isMissing(issue?.input)
+        ? requiredMsg
+        : `${label} ${f.invalid}${sentValue(issue.input)}، القيم المسموحة: ${values.join("، ")}`,
   });
 };
 
-/**
- * رقم برسالة عربية.
- *
- * @param {string} label
- * @param {string} [requiredMsg]
- * @param {object} [opts] { min, minMsg, max, maxMsg, int }
- */
-const numberField = (label, requiredMsg = `${label} مطلوب`, opts = {}) => {
+const numberField = (label, requiredMsg = `${label} ${M.required}`, opts = {}) => {
   const { min, minMsg, max, maxMsg, int = false } = opts;
   let schema = z.number({
-    error: requiredError(requiredMsg, `${label} يجب أن يكون رقماً`),
+    error: requiredError(requiredMsg, `${label} ${M.mustBe} رقماً`),
   });
-  if (int) schema = schema.int(`${label} يجب أن يكون رقماً صحيحاً بدون كسور`);
+  if (int) {
+    schema = schema.int({
+      error: (issue) =>
+        `${label} ${M.mustBe} رقماً صحيحاً بدون كسور${sentValue(issue?.input)}`,
+    });
+  }
   if (min !== undefined) {
-    schema = schema.min(
-      min,
-      minMsg ?? `${label} أقل من الحد الأدنى المسموح (${min})`,
-    );
+    schema = schema.min(min, {
+      error:
+        minMsg ??
+        ((issue) =>
+          `${label} أقل من الحد الأدنى المسموح (${min})${sentValue(issue?.input)}`),
+    });
   }
   if (max !== undefined) {
-    schema = schema.max(
-      max,
-      maxMsg ?? `${label} أكبر من الحد الأقصى المسموح (${max})`,
-    );
+    schema = schema.max(max, {
+      error:
+        maxMsg ??
+        ((issue) =>
+          `${label} أكبر من الحد الأقصى المسموح (${max})${sentValue(issue?.input)}`),
+    });
   }
   return schema;
 };
 
-/** Boolean برسالة عربية. */
-const boolField = (label, requiredMsg = `${label} مطلوبة`) =>
+const boolField = (label, requiredMsg = `${label} ${F.required}`) =>
   z.boolean({
-    error: requiredError(requiredMsg, `${label} يجب أن تكون true أو false`),
+    error: requiredError(requiredMsg, `${label} ${F.mustBe} true أو false`),
   });
 
-/**
- * مصفوفة برسالة عربية مع حد أدنى/أقصى اختياري.
- *
- * @param {string} label مثال: "قائمة المحكّمين".
- * @param {string} [requiredMsg]
- * @param {import("zod").ZodType} element
- * @param {object} [opts] { min, minMsg, max, maxMsg }
- */
-const arrayField = (label, requiredMsg = `${label} مطلوبة`, element, opts = {}) => {
-  const { min, minMsg, max, maxMsg } = opts;
+const arrayField = (label, ...args) => {
+  const hasMsg = !isSchema(args[0]);
+  const requiredMsg = (hasMsg ? args[0] : undefined) ?? `${label} ${F.required}`;
+  const element = hasMsg ? args[1] : args[0];
+  const { min, minMsg, max, maxMsg } = (hasMsg ? args[2] : args[1]) ?? {};
+
+  const sentCount = (issue) =>
+    Array.isArray(issue?.input)
+      ? ` (المُرسل ${countAr(issue.input.length, ITEMS)})`
+      : "";
+
   let schema = z.array(element, {
-    error: requiredError(requiredMsg, `${label} يجب أن تكون مصفوفة (قائمة)`),
+    error: requiredError(requiredMsg, `${label} ${F.mustBe} مصفوفة (قائمة)`),
   });
   if (min !== undefined) {
-    schema = schema.min(
-      min,
-      minMsg ?? `${label} يجب أن تحتوي على ${min} عناصر على الأقل`,
-    );
+    schema = schema.min(min, {
+      error:
+        minMsg ??
+        ((issue) =>
+          `${label} ${F.mustBe} تحتوي على ${countAr(min, ITEMS)} على الأقل${sentCount(issue)}`),
+    });
   }
   if (max !== undefined) {
-    schema = schema.max(
-      max,
-      maxMsg ?? `${label} يجب ألا تتجاوز ${max} عناصر`,
-    );
+    schema = schema.max(max, {
+      error:
+        maxMsg ??
+        ((issue) =>
+          `${label} يجب ألا تتجاوز ${countAr(max, ITEMS)}${sentCount(issue)}`),
+    });
   }
   return schema;
 };
 
-/**
- * تاريخ (ISO string بيتحول لـDate) برسالة عربية.
- *
- * @param {string} label مثال: "تاريخ البداية".
- * @param {string} requiredMsg
- */
-const dateField = (label, requiredMsg) =>
+const isValidDate = (value) => {
+  if (Number.isNaN(Date.parse(value))) return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!match) return true;
+  const [year, month, day] = match.slice(1).map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+};
+
+const dateField = (label, requiredMsg = `${label} ${M.required}`) =>
   z
     .string({
       error: requiredError(
         requiredMsg,
-        `${label} يجب أن يكون نصاً بصيغة YYYY-MM-DD`,
+        `${label} ${M.mustBe} نصاً بصيغة YYYY-MM-DD`,
       ),
     })
     .trim()
     .min(1, { error: requiredMsg, abort: true })
-    .refine((val) => !Number.isNaN(Date.parse(val)), {
-      message: `${label} غير صالح، الصيغة المطلوبة YYYY-MM-DD (مثال: 2026-09-30)`,
+    .refine(isValidDate, {
+      error: (issue) =>
+        `${label} ${M.invalid}${sentValue(issue?.input)}، الصيغة المطلوبة YYYY-MM-DD (مثال: 2026-09-30)`,
     })
-    .transform((val) => new Date(val));
+    .transform((value) => new Date(value));
 
-/**
- * معرّف MongoDB (ObjectId) — 24 خانة hex.
- *
- * @param {string} label اسم المعرّف بالعربي (مثال: "معرّف المستخدم").
- */
 const objectIdField = (label) =>
   z
     .string({
-      error: requiredError(`${label} مطلوب`, `${label} يجب أن يكون نصاً`),
+      error: requiredError(`${label} ${M.required}`, `${label} ${M.mustBe} نصاً`),
     })
     .trim()
-    .min(1, { error: `${label} مطلوب`, abort: true })
-    .regex(
-      OBJECT_ID_REGEX,
-      `${label} غير صالح، يجب أن يتكوّن من 24 خانة (أرقام 0-9 وحروف a-f)`,
-    );
+    .min(1, { error: `${label} ${M.required}`, abort: true })
+    .regex(OBJECT_ID_REGEX, {
+      error: (issue) =>
+        `${label} ${M.invalid}: يجب أن يتكوّن من ${OBJECT_ID_LENGTH} خانة (أرقام 0-9 وحروف a-f فقط)، والمُرسل ${lengthOf(issue)} خانة`,
+    })
+    .toLowerCase();
 
 module.exports = {
   OBJECT_ID_REGEX,
+  OBJECT_ID_LENGTH,
+  CHARS,
+  ITEMS,
+  DIGITS,
+  countAr,
+  sentValue,
+  digitsError,
   requiredError,
   typeError,
   nonEmptyString,

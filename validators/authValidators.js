@@ -1,29 +1,21 @@
 const { z } = require("zod");
 const {
-  requiredError,
   nonEmptyString,
   boolField,
   enumOf,
   objectIdField,
+  digitsError,
 } = require("./zodMessages");
-
-/* ================================================================== */
-/* Field schemas                                                        */
-/* ================================================================== */
+const { SCIENTIFIC_DEGREES } = require("../utils/academicDegrees");
 
 const PASSWORD_MIN = 6;
-const PASSWORD_MAX = 128;
+const PASSWORD_MAX_BYTES = 72; // bcrypt بيتجاهل أي حاجة بعد 72 بايت
+const ROLES = ["applicant", "judge", "admin", "supervisor"];
 
-const emailSchema = z
-  .string({
-    error: requiredError(
-      "البريد الإلكتروني مطلوب",
-      "البريد الإلكتروني يجب أن يكون نصاً",
-    ),
-  })
-  .trim()
+/* ------------------------------ Field schemas ------------------------------ */
+
+const emailSchema = nonEmptyString("البريد الإلكتروني")
   .toLowerCase()
-  .min(1, { error: "البريد الإلكتروني مطلوب", abort: true })
   .email({
     error: "صيغة البريد الإلكتروني غير صحيحة (مثال: name@svu.edu.eg)",
     abort: true,
@@ -33,157 +25,129 @@ const emailSchema = z
     "يجب استخدام البريد الجامعي الذي ينتهي بـ svu.edu.eg أو svnu.edu.eg",
   );
 
-/**
- * كلمة مرور جديدة (بنتحقق من الطول). مفيش trim عشان المسافات ممكن تكون جزء منها.
- * @param {string} [label]
- */
+// من غير trim: المسافات ممكن تكون جزء من كلمة المرور
 const passwordField = (label = "كلمة المرور") =>
-  z
-    .string({
-      error: requiredError(`${label} مطلوبة`, `${label} يجب أن تكون نصاً`),
+  nonEmptyString(label, { feminine: true, trim: false })
+    .min(PASSWORD_MIN, {
+      error: `${label} قصيرة جداً، يجب ألا تقل عن ${PASSWORD_MIN} أحرف`,
+      abort: true,
     })
-    .min(1, { error: `${label} مطلوبة`, abort: true })
-    .min(PASSWORD_MIN, `${label} قصيرة جداً، يجب ألا تقل عن ${PASSWORD_MIN} أحرف`)
-    .max(PASSWORD_MAX, `${label} طويلة جداً، يجب ألا تزيد عن ${PASSWORD_MAX} حرفاً`);
+    .refine(
+      (value) => value.trim().length > 0,
+      `${label} لا يمكن أن تتكوّن من مسافات فقط`,
+    )
+    .refine(
+      (value) => Buffer.byteLength(value, "utf8") <= PASSWORD_MAX_BYTES,
+      `${label} طويلة جداً، يجب ألا تزيد عن ${PASSWORD_MAX_BYTES} بايت (الحرف العربي يساوي بايتين)`,
+    );
 
-const passwordSchema = passwordField();
+// في تسجيل الدخول بنتأكد إنها مش فاضية وبحد أقصى للطول، ومن غير trim عشان تطابق اللي اتسجل
+const loginPasswordSchema = nonEmptyString("كلمة المرور", {
+  feminine: true,
+  trim: false,
+  max: PASSWORD_MAX_BYTES,
+});
 
-const phoneSchema = z
-  .string({
-    error: requiredError("رقم الهاتف مطلوب", "رقم الهاتف يجب أن يكون نصاً"),
-  })
-  .trim()
-  .min(1, { error: "رقم الهاتف مطلوب", abort: true })
-  .regex(
-    /^01[0125][0-9]{8}$/,
-    "رقم الهاتف غير صالح، يجب أن يكون رقم موبايل مصري من 11 رقماً ويبدأ بـ 010 أو 011 أو 012 أو 015 (مثال: 01012345678)",
-  );
+const phoneSchema = nonEmptyString("رقم الهاتف").regex(/^01[0125][0-9]{8}$/, {
+  error: digitsError(
+    "رقم الهاتف",
+    11,
+    "رقم الهاتف غير صالح، يجب أن يبدأ بـ 010 أو 011 أو 012 أو 015 (مثال: 01012345678)",
+  ),
+});
 
-const nidSchema = z
-  .string({
-    error: requiredError("الرقم القومي مطلوب", "الرقم القومي يجب أن يكون نصاً"),
-  })
-  .trim()
-  .min(1, { error: "الرقم القومي مطلوب", abort: true })
-  .regex(/^\d{14}$/, "الرقم القومي غير صالح، يجب أن يتكوّن من 14 رقماً بدون مسافات أو حروف");
+const nidSchema = nonEmptyString("الرقم القومي").regex(/^\d{14}$/, {
+  error: digitsError("الرقم القومي", 14),
+});
 
-const otpSchema = z
-  .string({
-    error: requiredError("رمز التحقق مطلوب", "رمز التحقق يجب أن يكون نصاً"),
-  })
-  .trim()
-  .min(1, { error: "رمز التحقق مطلوب", abort: true })
-  .regex(/^\d{6}$/, "رمز التحقق غير صالح، يجب أن يتكوّن من 6 أرقام");
+const otpSchema = nonEmptyString("رمز التحقق").regex(/^\d{6}$/, {
+  error: digitsError("رمز التحقق", 6),
+});
 
 const userIdSchema = objectIdField("معرّف المستخدم");
-
-/** حقول الاسم/الكلية/القسم... (نص مطلوب). */
-const requiredText = (label, requiredMsg) => nonEmptyString(label, requiredMsg);
-
-/** نفس اللي فوق بس اختياري، ولو اتبعت لازم يكون مش فاضي. */
-const optionalText = (label, emptyMsg) =>
-  nonEmptyString(label, emptyMsg, { emptyMsg }).optional();
-
-/* ------------------------------------------------------------------ */
-/* College / Department references (ObjectId)                          */
-/* ------------------------------------------------------------------ */
-
+const universityIdSchema = objectIdField("معرّف الجامعة");
 const collegeIdSchema = objectIdField("معرّف الكلية");
 const departmentIdSchema = objectIdField("معرّف القسم");
 
-/** اختياري: لو مبعتش الـ field خالص مش بنلمسه، ولو اتبعت لازم ObjectId. */
-const optionalObjectId = (label) => objectIdField(label).optional();
+const scientificDegreeSchema = enumOf(SCIENTIFIC_DEGREES, "الدرجة العلمية", true);
 
-/* ================================================================== */
-/* Registration flow                                                    */
-/* ================================================================== */
+/* ------------------------ Shared field groups ------------------------------ */
 
-const firstRegisterSchema = z.object({
-  email: emailSchema,
-});
-
-const verifyEmailSchema = z.object({
-  userId: userIdSchema,
-  otp: otpSchema,
-});
-
-const secondRegisterSchema = z.object({
-  userId: userIdSchema,
-  fullName: requiredText("الاسم الكامل", "الاسم الكامل مطلوب"),
-  password: passwordSchema,
+// بيانات الملف الشخصي الكاملة (التسجيل وإنشاء المتقدم/المحكّم)
+const requiredProfile = {
+  fullName: nonEmptyString("الاسم الكامل", { max: 150 }),
+  password: passwordField(),
   phoneNumber: phoneSchema,
   NID: nidSchema,
+  scientificDegree: scientificDegreeSchema.optional(),
+  university: universityIdSchema,
   college: collegeIdSchema,
   department: departmentIdSchema,
-});
+};
 
-const resendOTPSchema = z.object({
-  userId: userIdSchema,
-});
+// نفس الحقول لكن اختيارية (الأدمن/المشرف والتعديل). لو اتبعتت لازم تكون صحيحة.
+const optionalProfile = {
+  fullName: nonEmptyString("الاسم الكامل", "الاسم الكامل لا يمكن أن يكون فارغاً", {
+    max: 150,
+  }).optional(),
+  phoneNumber: phoneSchema.optional(),
+  NID: nidSchema.optional(),
+  scientificDegree: scientificDegreeSchema.optional(),
+  university: universityIdSchema.optional(),
+  college: collegeIdSchema.optional(),
+  department: departmentIdSchema.optional(),
+};
 
-const loginSchema = z.object({
-  email: emailSchema,
-  // في تسجيل الدخول مش بنتحقق من الطول، بس نتأكد إنها مش فاضية.
-  password: requiredText("كلمة المرور", "كلمة المرور مطلوبة"),
-});
+/* -------------------------------- Registration ----------------------------- */
 
-/* ================================================================== */
-/* Admin-side user management                                           */
-/* ================================================================== */
+const firstRegisterSchema = z.object({ email: emailSchema });
 
-const createApplicantSchema = z.object({
-  email: emailSchema,
-  fullName: requiredText("الاسم الكامل", "الاسم الكامل مطلوب"),
-  password: passwordSchema,
-  phoneNumber: phoneSchema,
-  NID: nidSchema,
-  college: collegeIdSchema,
-  department: departmentIdSchema,
-});
+const verifyEmailSchema = z.object({ userId: userIdSchema, otp: otpSchema });
+
+const secondRegisterSchema = z.object({ userId: userIdSchema, ...requiredProfile });
+
+const resendOTPSchema = z.object({ userId: userIdSchema });
+
+const loginSchema = z.object({ email: emailSchema, password: loginPasswordSchema });
+
+/* --------------------------- User management (admin) ----------------------- */
+
+const createApplicantSchema = z.object({ email: emailSchema, ...requiredProfile });
 
 const createJudgmentSchema = createApplicantSchema;
 
+// الأدمن/المشرف مش لازم يكون ليهم بيانات شخصية أو أكاديمية
 const createAdminSchema = z.object({
   email: emailSchema,
-  password: passwordSchema,
-  fullName: optionalText("الاسم الكامل", "الاسم الكامل لا يمكن أن يكون فارغاً"),
-  phoneNumber: phoneSchema.optional(),
-  NID: nidSchema.optional(),
+  password: passwordField(),
+  ...optionalProfile,
 });
 
 const createSupervisorSchema = createAdminSchema;
 
-const updateUserSchema = z.object({
-  fullName: optionalText("الاسم الكامل", "الاسم الكامل لا يمكن أن يكون فارغاً"),
-  password: passwordSchema.optional(),
-  phoneNumber: phoneSchema.optional(),
-  NID: nidSchema.optional(),
-  college: optionalObjectId("معرّف الكلية"),
-  department: optionalObjectId("معرّف القسم"),
-  role: enumOf(["applicant", "judge", "admin", "supervisor"], "الدور").optional(),
-  isActive: boolField("حالة تفعيل الحساب").optional(),
-  isVerified: boolField("حالة التحقق من الحساب").optional(),
-});
+const updateUserSchema = z
+  .object({
+    ...optionalProfile,
+    password: passwordField().optional(),
+    role: enumOf(ROLES, "الدور").optional(),
+    isActive: boolField("حالة تفعيل الحساب").optional(),
+    isVerified: boolField("حالة التحقق من الحساب").optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, "لم يتم إرسال أي بيانات للتعديل");
 
-/* ================================================================== */
-/* Password reset                                                       */
-/* ================================================================== */
+/* ------------------------------ Password reset ----------------------------- */
 
-const sendForgotPasswordOTPSchema = z.object({
-  email: emailSchema,
-});
+const sendForgotPasswordOTPSchema = z.object({ email: emailSchema });
 
-const verifyResetOTPSchema = z.object({
-  userId: userIdSchema,
-  otp: otpSchema,
-});
+const verifyResetOTPSchema = z.object({ userId: userIdSchema, otp: otpSchema });
 
 const resetPasswordSchema = z.object({
-  resetToken: requiredText("رمز الاستعادة", "رمز الاستعادة مطلوب"),
+  resetToken: nonEmptyString("رمز الاستعادة", { max: 2048 }),
   newpassword: passwordField("كلمة المرور الجديدة"),
 });
 
 module.exports = {
+  SCIENTIFIC_DEGREES,
   firstRegisterSchema,
   verifyEmailSchema,
   secondRegisterSchema,

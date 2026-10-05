@@ -1,41 +1,54 @@
-const { Schema, model,Types  } = require("mongoose");
+const { Schema, model, Types } = require("mongoose");
 const bcrypt = require("bcryptjs");
+const { SCIENTIFIC_DEGREES } = require("../../utils/academicDegrees");
 
 const userSchema = new Schema(
   {
     email: {
       type: String,
-      required: true,
+      required: [true, "البريد الإلكتروني مطلوب"],
       unique: true,
       lowercase: true,
       trim: true,
       match: [
         /^[^\s@]+@([a-z0-9-]+\.)*(svu|svnu)\.edu\.eg$/i,
-        "Email must end with svu.edu.eg or svnu.edu.eg",
+        "يجب استخدام البريد الجامعي الذي ينتهي بـ svu.edu.eg أو svnu.edu.eg",
       ],
     },
     password: {
       type: String,
-      required: true,
-      minlength: 6,
+      required: [true, "كلمة المرور مطلوبة"],
+      minlength: [6, "كلمة المرور يجب ألا تقل عن 6 أحرف"],
     },
     fullName: {
       type: String,
     },
+    scientificDegree: {
+      type: String,
+      enum: { values: SCIENTIFIC_DEGREES, message: "الدرجة العلمية غير صالحة" },
+      trim: true,
+    },
     phoneNumber: {
       type: String,
-      match: /^(01)(0|1|2|5)[0-9]{8}$/,
+      match: [/^01[0125][0-9]{8}$/, "رقم الهاتف غير صالح"],
     },
     role: {
       type: String,
-      enum: ["applicant", "judge", "admin", "supervisor"],
+      enum: {
+        values: ["applicant", "judge", "admin", "supervisor"],
+        message: "الدور غير صالح",
+      },
       default: "applicant",
     },
     NID: {
       type: String,
       unique: true,
       sparse: true,
-      match: [/^\d{14}$/, "NID must be exactly 14 digits"],
+      match: [/^\d{14}$/, "الرقم القومي يجب أن يتكوّن من 14 رقماً"],
+    },
+    university: {
+      type: Types.ObjectId,
+      ref: "University",
     },
     college: {
       type: Types.ObjectId,
@@ -56,9 +69,14 @@ const userSchema = new Schema(
   },
   { timestamps: true },
 );
+
+userSchema.index({ createdAt: -1 });
+userSchema.index({ role: 1, createdAt: -1 });
+
 userSchema.pre("save", async function () {
   if (this.isModified("password")) {
     this.password = await bcrypt.hash(this.password, 10);
   }
 });
+
 module.exports = model("User", userSchema);

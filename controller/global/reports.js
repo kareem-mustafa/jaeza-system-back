@@ -20,7 +20,8 @@ const RESEARCH_ENTRY_PATHS = [
   "councilApprovedResearch._id",
 ];
 
-const APPLICANT_FIELDS = "fullName email NID college department";
+const APPLICANT_FIELDS =
+  "fullName email NID scientificDegree university college department";
 
 const reportPopulate = [
   applicantPopulate(APPLICANT_FIELDS),

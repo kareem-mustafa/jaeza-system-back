@@ -1,13 +1,29 @@
-
 const DATA = require("./seedData");
 
-const BASE_URL = (process.env.BASE_URL || "http://localhost:3000").replace(/\/$/, "");
-const TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZhYjAxMTU0YjhhMjNiZWI3MTM5Yjc4NCIsInJvbGUiOiJhZG1pbiIsImVtYWlsIjoiYWRtaW5Ac3Z1LmVkdS5lZyIsImZ1bGxOYW1lIjoi2YXYs9ik2YjZhCDYp9mE2YbYuNin2YUiLCJwaG9uZU51bWJlciI6IjAxMjIyMjIyMjIxIiwiaXNBY3RpdmUiOnRydWUsImlzVmVyaWZpZWQiOnRydWUsImlhdCI6MTc5MDk1Mzg5OCwiZXhwIjoxNzkxNTU4Njk4fQ.AIpk5M2-pmRP9832IhF9l6VhpDD7eIX8M7zwBaEuuaU";
+const BASE_URL = (process.env.BASE_URL || "http://localhost:3000").replace(
+  /\/$/,
+  "",
+);
+const TOKEN =
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZhYjAxMTU0YjhhMjNiZWI3MTM5Yjc4NCIsInJvbGUiOiJhZG1pbiIsImVtYWlsIjoiYWRtaW5Ac3Z1LmVkdS5lZyIsImZ1bGxOYW1lIjoi2YXYs9ik2YjZhCDYp9mE2YbYuNin2YUiLCJwaG9uZU51bWJlciI6IjAxMjIyMjIyMjIxIiwiaXNBY3RpdmUiOnRydWUsImlzVmVyaWZpZWQiOnRydWUsImlhdCI6MTc5MTAzODk1NCwiZXhwIjoxNzkxNjQzNzU0fQ.GSC04hgmzURLYdRd9DNeeTXNr1AE8M7fwSE2sh_Qxy4";
 const DRY_RUN = process.argv.includes("--dry-run");
 const DELAY_MS = 400; // مسافة بين الريكوستات عشان الـ writeLimiter
 const MAX_RETRIES = 5;
 
+// الـbackend بيضيف كلية "اخرى" وقسم "آخر" تلقائي، فالسكريبت مش بيضيفهم بنفسه.
+const OTHER_COLLEGE_TITLE = "اخرى";
+const OTHER_DEPARTMENT_TITLE = "آخر";
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const norm = (s) =>
+  String(s || "")
+    .trim()
+    .toLowerCase();
+const isOtherCollege = (title) => norm(title) === norm(OTHER_COLLEGE_TITLE);
+const isOtherDepartment = (title) =>
+  norm(title) === norm(OTHER_DEPARTMENT_TITLE);
+const isDryRunId = (id) => String(id).startsWith("__dryrun_");
 
 /**
  * ريكوست واحد مع retry لو الـ rate limiter رد بـ 429.
@@ -19,14 +35,14 @@ const request = async (method, path, payload) => {
       method,
       headers: {
         "Content-Type": "application/json",
-        // لو الـ auth middleware عندك مش Bearer، عدّل السطر ده
         Authorization: ` ${TOKEN}`,
       },
       body: payload ? JSON.stringify(payload) : undefined,
     });
 
     if (res.status === 429) {
-      const wait = Number(res.headers.get("retry-after")) * 1000 || 5000 * attempt;
+      const wait =
+        Number(res.headers.get("retry-after")) * 1000 || 5000 * attempt;
       console.warn(`  rate limited, waiting ${Math.round(wait / 1000)}s...`);
       await sleep(wait);
       continue;
@@ -38,61 +54,149 @@ const request = async (method, path, payload) => {
   throw new Error(`Too many 429 responses for ${method} ${path}`);
 };
 
-const norm = (s) => String(s || "").trim().toLowerCase();
+/**
+ * يضمن إن العنصر موجود، ويجيب الـ_id بتاعه.
+ * @param {string} path مثال: "/api/colleges"
+ * @param {object} payload
+ * @param {Map<string,string>} cache الـid الموجود لكل title.
+ * @returns {Promise<{ id: string|null, created: boolean }>}
+ */
+const ensure = async (path, payload, cache) => {
+  const key = norm(payload.title);
+  const existing = cache.get(key);
+  if (existing) return { id: existing, created: false };
+
+  if (DRY_RUN) {
+    const placeholder = `__dryrun_${cache.size}`;
+    cache.set(key, placeholder);
+    console.log(`+ ${payload.title}`);
+    return { id: placeholder, created: true };
+  }
+
+  const res = await request("POST", path, payload);
+  await sleep(DELAY_MS);
+
+  if (res.status === 201) {
+    const id = res.body.data._id;
+    cache.set(key, id);
+    console.log(`+ ${payload.title}`);
+    return { id, created: true };
+  }
+
+  console.error(`  FAILED (${res.status}): ${res.body?.message}`);
+  return { id: null, created: false };
+};
+
+/**
+ * يجيب كليات جامعة معينة من الـAPI (بعد ما الجامعة تتضاف، عشان كلية "اخرى"
+ * اللي اتضافت أوتوماتيك تبقى موجودة في الـcache).
+ * @returns {Promise<Map<string,string>>}
+ */
+const fetchCollegeCache = async (universityId) => {
+  const res = await request(
+    "GET",
+    `/api/colleges?universityId=${universityId}`,
+  );
+  if (res.status !== 200) {
+    throw new Error(
+      `GET /api/colleges failed (${res.status}): ${res.body?.message}`,
+    );
+  }
+  return new Map((res.body.data || []).map((c) => [norm(c.title), c._id]));
+};
 
 const main = async () => {
-  if (!TOKEN) throw new Error("TOKEN env variable is required");
-
-  // الكليات الموجودة أصلاً: title -> _id
-  const existing = await request("GET", "/api/colleges");
-  if (existing.status !== 200) {
-    throw new Error(`GET /api/colleges failed (${existing.status}): ${existing.body?.message}`);
+  if (!TOKEN) {
+    console.error("TOKEN env variable is required");
+    console.error(
+      'مثال (PowerShell):  $env:TOKEN = "<jwt token>";  node scripts/seedViaApi.js',
+    );
+    process.exitCode = 1;
+    return;
   }
-  const collegeIds = new Map(existing.body.data.map((c) => [norm(c.title), c._id]));
 
-  const total = { colleges: 0, departments: 0, skipped: 0 };
+  const universitiesRes = await request("GET", "/api/universities");
+  if (universitiesRes.status !== 200) {
+    throw new Error(
+      `GET /api/universities failed (${universitiesRes.status}): ${universitiesRes.body?.message}`,
+    );
+  }
+  const universityCache = new Map(
+    (universitiesRes.body.data || []).map((u) => [norm(u.title), u._id]),
+  );
 
-  for (const { title, departments } of DATA) {
-    let collegeId = collegeIds.get(norm(title));
+  const total = { universities: 0, colleges: 0, departments: 0, skipped: 0 };
 
-    if (!collegeId) {
-      console.log(`+ college: ${title}`);
-      total.colleges += 1;
-      if (DRY_RUN) {
-        departments.forEach((d) => console.log(`    + department: ${d}`));
-        total.departments += departments.length;
-        continue;
-      }
-      const res = await request("POST", "/api/colleges", { title });
-      await sleep(DELAY_MS);
-      if (res.status !== 201) {
-        console.error(`  FAILED (${res.status}): ${res.body?.message}`);
-        continue;
-      }
-      collegeId = res.body.data._id;
-    }
+  for (const university of DATA.universities) {
+    const { id: universityId, created: createdUniversity } = await ensure(
+      "/api/universities",
+      { title: university.title },
+      universityCache,
+    );
+    if (createdUniversity) total.universities += 1;
+    if (!universityId) continue;
 
-    for (const depTitle of departments) {
-      if (DRY_RUN) continue; // تم عدّها فوق للكليات الجديدة بس
-      const res = await request("POST", "/api/departments", {
-        college: collegeId,
-        title: depTitle,
-      });
-      await sleep(DELAY_MS);
+    // نفس اسم الكلية ممكن يتكرر في جامعتين، فالـcache لازم يكون لكل جامعة لوحدها.
+    // بنجيبه بعد إضافة الجامعة عشان يشمل كلية "اخرى" الأوتوماتيك.
+    const collegeCache = isDryRunId(universityId)
+      ? new Map()
+      : await fetchCollegeCache(universityId);
 
-      if (res.status === 201) {
-        console.log(`    + department: ${depTitle}`);
-        total.departments += 1;
-      } else if (res.status === 409) {
-        total.skipped += 1; // موجود قبل كده
-      } else {
-        console.error(`    FAILED ${depTitle} (${res.status}): ${res.body?.message}`);
+    for (const college of university.colleges) {
+      if (isOtherCollege(college.title)) continue; // بتتضاف أوتوماتيك مع الجامعة
+
+      const { id: collegeId, created: createdCollege } = await ensure(
+        "/api/colleges",
+        { university: universityId, title: college.title },
+        collegeCache,
+      );
+      if (createdCollege) total.colleges += 1;
+      if (!collegeId || isDryRunId(collegeId)) continue;
+
+      // بعد إضافة الكلية، قسم "آخر" بيبقى اتضاف أوتوماتيك وهيظهر في الـGET ده
+      const departmentsRes = await request(
+        "GET",
+        `/api/departments?collegeId=${collegeId}`,
+      );
+      const departmentIds = new Set(
+        (departmentsRes.body?.data || []).map((d) => norm(d.title)),
+      );
+
+      for (const depTitle of college.departments) {
+        if (isOtherDepartment(depTitle)) continue; // بيتضاف أوتوماتيك مع الكلية
+
+        if (departmentIds.has(norm(depTitle))) {
+          total.skipped += 1;
+          continue;
+        }
+        if (DRY_RUN) {
+          console.log(`    + department: ${depTitle}`);
+          total.departments += 1;
+          continue;
+        }
+
+        const res = await request("POST", "/api/departments", {
+          college: collegeId,
+          title: depTitle,
+        });
+        await sleep(DELAY_MS);
+
+        if (res.status === 201) {
+          console.log(`    + department: ${depTitle}`);
+          total.departments += 1;
+        } else if (res.status === 409) {
+          total.skipped += 1;
+        } else {
+          console.error(
+            `    FAILED ${depTitle} (${res.status}): ${res.body?.message}`,
+          );
+        }
       }
     }
   }
 
   console.log(
-    `\nDone${DRY_RUN ? " (DRY RUN)" : ""}. Colleges: ${total.colleges}, departments: ${total.departments}, already existed: ${total.skipped}.`,
+    `\nDone${DRY_RUN ? " (DRY RUN)" : ""}. Universities: ${total.universities}, colleges: ${total.colleges}, departments: ${total.departments}, already existed: ${total.skipped}.`,
   );
 };
 

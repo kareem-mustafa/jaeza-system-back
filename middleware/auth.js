@@ -5,11 +5,14 @@ if (!process.env.JWT_SECRET) {
   throw new Error("JWT_SECRET is not configured");
 }
 
+const unauthorized = (res, message) =>
+  res.status(401).json({ success: false, message });
+
 async function auth(req, res, next) {
   const { authorization } = req.headers;
 
   if (!authorization) {
-    return res.status(401).json({ message: "You must be logged in" });
+    return unauthorized(res, "يجب تسجيل الدخول أولاً");
   }
 
   // يدعم "Bearer <token>" أو التوكن خام
@@ -18,11 +21,17 @@ async function auth(req, res, next) {
     : authorization.trim();
 
   if (!token) {
-    return res.status(401).json({ message: "You must be logged in" });
+    return unauthorized(res, "يجب تسجيل الدخول أولاً");
   }
 
   try {
-    const decoded = await promisify(jwt.verify)(token, process.env.JWT_SECRET);
+    const decoded = await promisify(jwt.verify)(token, process.env.JWT_SECRET, {
+      algorithms: ["HS256"],
+    });
+
+    if (!decoded.id) {
+      return unauthorized(res, "التوكن غير صالح");
+    }
 
     req.user = {
       _id: decoded.id,
@@ -47,15 +56,18 @@ async function auth(req, res, next) {
     ) {
       return res
         .status(403)
-        .json({ message: "You are not allowed to access this account" });
+        .json({
+          success: false,
+          message: "غير مسموح لك بالوصول إلى هذا الحساب",
+        });
     }
 
     next();
   } catch (err) {
     if (err.name === "TokenExpiredError") {
-      return res.status(401).json({ message: "Token expired, please log in again" });
+      return unauthorized(res, "انتهت صلاحية الجلسة، سجّل الدخول مرة أخرى");
     }
-    return res.status(401).json({ message: "Invalid token" });
+    return unauthorized(res, "التوكن غير صالح");
   }
 }
 

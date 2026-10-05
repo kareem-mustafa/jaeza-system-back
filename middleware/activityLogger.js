@@ -2,18 +2,22 @@
 
 const ActivityLog = require("../models/global/ActivityLog");
 
-/* ------------------------------------------------------------------ */
-/* Config                                                               */
-/* ------------------------------------------------------------------ */
+/* Config */
 
-// أقصى عدد حقول تتعرض بالاسم قبل ما نلخصها بـ "و X حقول أخرى"
 const MAX_VISIBLE_FIELDS = 3;
 
-// حدود التنضيف قبل الحفظ
 const MAX_ARRAY_ITEMS = 20;
 const MAX_OBJECT_KEYS = 30;
 const MAX_STRING_LENGTH = 500;
 const MAX_DEPTH = 5;
+
+const MAX_TITLE_LENGTH = 80;
+const MAX_EMAIL_LENGTH = 254;
+const MAX_USER_AGENT_LENGTH = 200;
+
+const INCLUDE_CLIENT_INFO = true;
+
+const MOUNT_PREFIXES = ["auth_"];
 
 const GUEST_ACTOR = "زائر (بدون تسجيل دخول)";
 const UNKNOWN_ACTOR = "غير معروف";
@@ -21,21 +25,46 @@ const UNKNOWN_ACTOR = "غير معروف";
 const READ_METHODS = new Set(["GET", "HEAD"]);
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-// بدل قايمة حرفية: بنطبّع اسم الحقل (lowercase + شيل أي رموز) وبعدين نطابق
-// بـ pattern، عشان نمسك كمان currentPassword / refreshToken / national_id ...
-// (otp بس لو بداية أو نهاية الاسم عشان ميمسكش كلمات زي footprint)
-const SENSITIVE_PATTERN =
-  /password|passwd|secret|token|authorization|cookie|apikey|nationalid|phone|^nid|nid$|^otp|otp$/;
+/* Messages */
 
-const normalizeKey = (key) => String(key).toLowerCase().replace(/[^a-z0-9]/g, "");
+const MESSAGES = {
+  failureActionSuffix: " (فشل)",
+  failureEventPrefix: "محاولة فاشلة: ",
+  fieldsLabel: "الحقول",
+  fieldsSeparator: "، ",
+};
+
+const formatQuoted = (text) => ` «${text}»`;
+const formatEmail = (email) => ` — ${email}`;
+const formatFields = (fields) => ` (${MESSAGES.fieldsLabel}: ${fields})`;
+
+const remainingFieldsLabel = (n) => {
+  if (n === 1) return "حقل آخر";
+  if (n === 2) return "حقلين آخرين";
+  if (n <= 10) return `${n} حقول أخرى`;
+  return `${n} حقلاً آخر`;
+};
+
+/* Sensitive data */
+
+// بنطبّع اسم الحقل (lowercase + شيل الرموز) وبعدين نطابق بـ pattern، عشان نمسك currentPassword / refreshToken / national_id ...
+const SENSITIVE_PATTERN =
+  /password|passwd|secret|token|authorization|cookie|apikey|jwt|credential|privatekey|session|cvv|cardnumber|nationalid|phone|^nid|nid$|^otp|otp$|^ssn|ssn$|^iban|iban$/;
+
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+const normalizeKey = (key) =>
+  String(key)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
 const isSensitiveKey = (key) => SENSITIVE_PATTERN.test(normalizeKey(key));
 
-// null-prototype عشان مفتاح جاي من المستخدم زي "constructor" أو "toString"
-// ميرجّعش حاجة من Object.prototype
 const dict = (obj) => Object.assign(Object.create(null), obj);
 
+/* Field labels */
+
 const FIELD_LABELS = dict({
-  title: "الاسم",
+  title: "العنوان",
   name: "الاسم",
   description: "الوصف",
   image: "الصورة",
@@ -44,14 +73,24 @@ const FIELD_LABELS = dict({
   startDate: "تاريخ البداية",
   endDate: "تاريخ النهاية",
   status: "الحالة",
-  role: "الدور",
-  email: "البريد الإلكتروني",
-  phone: "رقم الهاتف",
   type: "النوع",
   category: "الفئة",
   order: "الترتيب",
   active: "الحالة (فعّال)",
-  // ---- Scientific Publishing ----
+  fullName: "الاسم الكامل",
+  email: "البريد الإلكتروني",
+  password: "كلمة المرور",
+  newpassword: "كلمة المرور الجديدة",
+  phone: "رقم الهاتف",
+  phoneNumber: "رقم الهاتف",
+  NID: "الرقم القومي",
+  scientificDegree: "الدرجة العلمية",
+  university: "الجامعة",
+  college: "الكلية",
+  department: "القسم",
+  role: "الدور",
+  isActive: "حالة التفعيل",
+  isVerified: "حالة التوثيق",
   awardId: "الجائزة",
   journalTitle: "عنوان المجلة",
   researchTitle: "عنوان البحث",
@@ -59,19 +98,18 @@ const FIELD_LABELS = dict({
   isPaidByApplicant: "دفع الرسوم",
   internationalResearchEvaluation: "الأبحاث العلمية",
   attachments: "المرفقات",
-  addJournals: "بحوث مضافة",
-  updateJournals: "بحوث معدّلة",
-  deleteJournals: "بحوث محذوفة",
-  judgeIds: "المحكمين",
+  addJournals: "أبحاث مضافة",
+  updateJournals: "أبحاث معدّلة",
+  deleteJournals: "أبحاث محذوفة",
+  judgeIds: "المحكّمون",
+  judgmentIds: "المحكّمون",
 });
 
-/* ------------------------------------------------------------------ */
-/* Small helpers                                                        */
-/* ------------------------------------------------------------------ */
+/* Small helpers */
 
-const isPlainObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const isPlainObject = (v) =>
+  v !== null && typeof v === "object" && !Array.isArray(v);
 
-// أول قيمة نصية غير فاضية (بيتجاهل objects/arrays اللي ممكن تيجي من body)
 const firstString = (...values) => {
   for (const v of values) {
     if (typeof v === "string" && v.trim()) return v.trim();
@@ -79,40 +117,55 @@ const firstString = (...values) => {
   return null;
 };
 
-/* ------------------------------------------------------------------ */
-/* Request helpers                                                      */
-/* ------------------------------------------------------------------ */
+const singleLine = (text, max) => {
+  const flat = String(text)
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+};
+
+const ID_LIKE_PATTERN =
+  /^(?:[0-9a-f]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+)$/i;
+const isIdLike = (segment) => ID_LIKE_PATTERN.test(segment);
+
+const warnedMessages = new Set();
+const warnOnce = (message) => {
+  if (process.env.NODE_ENV === "production" || warnedMessages.has(message))
+    return;
+  warnedMessages.add(message);
+  console.warn(`[activityLogger] ${message}`);
+};
+
+/* Request helpers */
 
 const toKey = (parts) => parts.filter(Boolean).join("_");
 
 const splitPath = (path) =>
   String(path)
-    .split("?")[0]
-    .replace(/^\/api\//, "")
+    .replace(/^\/?api(?:\/v\d+)?\//, "")
     .replace(/\/+$/, "")
     .split("/")
     .filter(Boolean);
 
-// الأفضل: نبني الـ key من تعريف الـ route نفسه (/awards/:id/status)
-// فمش محتاجين نخمّن إيه الـ id — شغّال مع ObjectId أو UUID أو رقم.
 const patternFromRoute = (req) => {
   const routePath = req.route?.path;
   if (typeof routePath !== "string") return null;
 
   const parts = splitPath(`${req.baseUrl || ""}${routePath}`).map((p) =>
-    p.startsWith(":") ? "*" : p,
+    p.startsWith(":") || isIdLike(p) ? "*" : p,
   );
   return toKey(parts) || null;
 };
 
-// Fallback: لو مفيش req.route (مثلاً middleware اتنده قبل الـ router)
 const patternFromUrl = (req) => {
-  const parts = splitPath(req.originalUrl || req.path || "");
+  const url = String(req.originalUrl || req.path || "").split("?")[0];
+  const parts = splitPath(url);
   const paramNames = new Set(["title", "type", "category", "status"]);
 
   return toKey(
     parts.map((p, i) => {
-      if (/^[0-9a-f]{24}$/i.test(p)) return "*";
+      if (isIdLike(p)) return "*";
       if (i > 0 && paramNames.has(parts[i - 1])) return "*";
       return p;
     }),
@@ -122,42 +175,53 @@ const patternFromUrl = (req) => {
 const actionFromRoute = (req) =>
   patternFromRoute(req) || patternFromUrl(req) || "unknown";
 
-const getEmail = (req) =>
-  firstString(
+const getEmail = (req, user) => {
+  const email = firstString(
+    user?.email,
     req.body?.email,
     req.query?.email,
     req.params?.email,
     req.user?.email,
   );
+  return email ? singleLine(email, MAX_EMAIL_LENGTH).toLowerCase() : null;
+};
 
-const getTitle = (req) =>
-  firstString(req.body?.title, req.body?.name, req.params?.title);
+const getTitle = (req) => {
+  const title = firstString(req.body?.title, req.body?.name, req.params?.title);
+  return title ? singleLine(title, MAX_TITLE_LENGTH) : null;
+};
+
+const SAFE_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,39}$/;
+
+const fieldLabel = (key) => {
+  if (FIELD_LABELS[key]) return FIELD_LABELS[key];
+  return !isSensitiveKey(key) && SAFE_KEY_PATTERN.test(key) ? key : null;
+};
 
 const getChangedFieldsLabel = (req) => {
   if (!isPlainObject(req.body)) return null;
 
-  const keys = Object.keys(req.body).filter((k) => !isSensitiveKey(k));
-  if (!keys.length) return null;
-
-  const labels = keys.map((k) => FIELD_LABELS[k] ?? k);
+  const labels = [
+    ...new Set(Object.keys(req.body).map(fieldLabel).filter(Boolean)),
+  ];
+  if (!labels.length) return null;
 
   if (labels.length > MAX_VISIBLE_FIELDS) {
     const remaining = labels.length - MAX_VISIBLE_FIELDS;
-    return `${labels.slice(0, MAX_VISIBLE_FIELDS).join("، ")} و${remaining} ${
-      remaining === 1 ? "حقل آخر" : "حقول أخرى"
-    }`;
+    const visible = labels
+      .slice(0, MAX_VISIBLE_FIELDS)
+      .join(MESSAGES.fieldsSeparator);
+    return `${visible} و${remainingFieldsLabel(remaining)}`;
   }
 
-  return labels.join("، ");
+  return labels.join(MESSAGES.fieldsSeparator);
 };
 
-// الـ actor بييجي من الـ req.user بس. الإيميل اللي بيتبعت في الـ body
-// مش موثوق (أي حد يقدر يكتب إيميل حد تاني)، فبنسجله في attemptedEmail
-// كحقل منفصل بدل ما نعرضه كهوية.
+// الـ actor بييجي من req.user بس. الإيميل في الـ body مش موثوق، فبنسجله في attemptedEmail
 const getActor = (req, user) => {
   const u = user || req.user;
   if (!u) return GUEST_ACTOR;
-  return firstString(u.name, u.fullName, u.email) ?? UNKNOWN_ACTOR;
+  return firstString(u.fullName, u.name, u.email) ?? UNKNOWN_ACTOR;
 };
 
 const getAttemptedEmail = (req, user) => {
@@ -177,133 +241,174 @@ const identifyUser = (req, user) => {
   };
 };
 
-/* ------------------------------------------------------------------ */
-/* Action builders                                                      */
-/*                                                                      */
-/* بدل ما نكرر نفس الـ object 60 مرة، كل Action بيتعرّف بـ helper:       */
-/*   view(...)     → عرض/استعراض  (important: false)                    */
-/*   mutation(...) → حدث فعلي مهم (important: true)                      */
-/* ------------------------------------------------------------------ */
+const getClientInfo = (req) => {
+  if (!INCLUDE_CLIENT_INFO) return {};
 
-const toEvent = (event) => (typeof event === "function" ? event : () => event);
+  const userAgent = firstString(req.headers?.["user-agent"]);
+  return {
+    ip: typeof req.ip === "string" ? req.ip.replace(/^::ffff:/, "") : undefined,
+    userAgent: userAgent
+      ? singleLine(userAgent, MAX_USER_AGENT_LENGTH)
+      : undefined,
+  };
+};
 
-const titledEvent = (base, ctx) => (ctx.title ? `${base} "${ctx.title}"` : base);
-const withFields = (base, ctx) => (ctx.fields ? `${base}: ${ctx.fields}` : base);
-const withEmail = (base) => (ctx) => (ctx.email ? `${base} - ${ctx.email}` : base);
+/* Action builders */
 
-const view = (label, event = label) => ({
-  label,
-  event: toEvent(event),
-  important: false,
-});
+const view = (label, opts = {}) => ({ label, important: false, ...opts });
+const mutation = (label, opts = {}) => ({ label, important: true, ...opts });
 
-const mutation = (label, event = label) => ({
-  label,
-  event: toEvent(event),
-  important: true,
-});
+const composeEvent = (def, req, user) => {
+  const uses = def.uses ?? [];
+  let text = def.event ?? def.label;
 
-/**
- * CRUD كامل لمورد واحد: list / get / add / update / delete
- * aliasSuffix: لو اتحدد بيضيف addX / updateX / deleteX
- * (بتتستخدم بس عن طريق logActivity(req, { action }) — مش بتتطابق مع routes)
- */
-const crudActions = ({ key, noun, plural, aliasSuffix }) => {
-  const add = mutation(`إضافة ${noun}`, (ctx) => titledEvent(`إضافة ${noun}`, ctx));
-  const update = mutation(`تعديل ${noun}`, (ctx) =>
-    withFields(titledEvent(`تعديل ${noun}`, ctx), ctx),
-  );
+  if (uses.includes("title")) {
+    const title = getTitle(req);
+    if (title) text += formatQuoted(title);
+  }
+  if (uses.includes("fields")) {
+    const fields = getChangedFieldsLabel(req);
+    if (fields) text += formatFields(fields);
+  }
+  if (uses.includes("email")) {
+    const email = getEmail(req, user);
+    if (email) text += formatEmail(email);
+  }
+
+  return text;
+};
+
+const crudActions = ({ key, noun, plural, alias }) => {
+  const add = mutation(`إضافة ${noun}`, { uses: ["title"] });
+  const update = mutation(`تعديل ${noun}`, { uses: ["title", "fields"] });
   const remove = mutation(`حذف ${noun}`);
 
   const actions = {
-    [key]: view(`عرض ${plural}`, `عرض قائمة ${plural}`),
+    [key]: view(`عرض ${plural}`, { event: `عرض قائمة ${plural}` }),
     [`${key}_*`]: view(`عرض ${noun}`),
     [`${key}_POST`]: add,
     [`${key}_*_PUT`]: update,
     [`${key}_*_DELETE`]: remove,
   };
 
-  if (aliasSuffix) {
-    actions[`add${aliasSuffix}`] = add;
-    actions[`update${aliasSuffix}`] = update;
-    actions[`delete${aliasSuffix}`] = remove;
+  if (alias) {
+    actions[`add${alias}`] = add;
+    actions[`update${alias}`] = update;
+    actions[`delete${alias}`] = remove;
   }
 
   return actions;
 };
 
-/* ------------------------------------------------------------------ */
-/* Actions map                                                          */
-/*                                                                      */
-/* الـ key = نمط الـ route (الـ id بيتحوّل لـ *) + _METHOD للتعديل/الحذف.   */
-/*                                                                      */
-/* important: true  → حدث فعلي مهم (تسجيل دخول/إنشاء/تعديل/حذف/تغيير     */
-/*                     حالة...) وده اللي بيتسجل تلقائيًا في activityLogger */
-/* important: false → مجرد عرض/استعراض بيانات (list/get) — مش بيتسجل       */
-/*                     تلقائيًا عشان ميغرقش اللوج المهم في ضوضاء            */
-/* ------------------------------------------------------------------ */
+/* Actions map */
 
 const AUTH_ACTIONS = {
-  register_first: mutation("بدء التسجيل", withEmail("طلب تسجيل جديد")),
-  register_verify: mutation("تأكيد البريد الإلكتروني", withEmail("تأكيد البريد الإلكتروني")),
-  register_complete: mutation("استكمال التسجيل", withEmail("استكمال بيانات الحساب")),
-  register_resend: mutation("إعادة إرسال رمز التحقق", withEmail("إعادة إرسال رمز التحقق")),
-  login: mutation("تسجيل دخول", withEmail("تسجيل دخول")),
+  register_first: mutation("بدء التسجيل", {
+    event: "طلب تسجيل جديد",
+    uses: ["email"],
+    audit: true,
+  }),
+  register_verify: mutation("تأكيد البريد الإلكتروني", {
+    uses: ["email"],
+    audit: true,
+  }),
+  register_complete: mutation("استكمال التسجيل", {
+    event: "استكمال بيانات الحساب",
+    uses: ["email"],
+    audit: true,
+  }),
+  register_resend: mutation("إعادة إرسال رمز التحقق", {
+    uses: ["email"],
+    audit: true,
+  }),
+  login: mutation("تسجيل دخول", { uses: ["email"], audit: true }),
   logout: mutation("تسجيل خروج"),
-  password_forgot: mutation(
-    "طلب إعادة تعيين كلمة المرور",
-    withEmail("طلب إعادة تعيين كلمة المرور"),
-  ),
-  password_reset_verify: mutation(
-    "تأكيد رمز إعادة التعيين",
-    withEmail("تأكيد رمز إعادة التعيين"),
-  ),
-  password_reset: mutation("تغيير كلمة المرور", withEmail("تغيير كلمة المرور")),
+  password_forgot: mutation("طلب إعادة تعيين كلمة المرور", {
+    uses: ["email"],
+    audit: true,
+  }),
+  password_reset_verify: mutation("تأكيد رمز إعادة التعيين", {
+    uses: ["email"],
+    audit: true,
+  }),
+  password_reset: mutation("تغيير كلمة المرور", {
+    uses: ["email"],
+    audit: true,
+  }),
 };
 
 const USER_ACTIONS = {
-  users: view("عرض المستخدمين", "عرض قائمة المستخدمين"),
-  "users_*": view("عرض مستخدم", "عرض بيانات مستخدم"),
-  "users_*_PUT": mutation("تعديل مستخدم", (ctx) => withFields("تعديل بيانات مستخدم", ctx)),
+  users: view("عرض المستخدمين", { event: "عرض قائمة المستخدمين" }),
+  "users_*": view("عرض مستخدم", { event: "عرض بيانات مستخدم" }),
+  "users_*_PUT": mutation("تعديل مستخدم", {
+    event: "تعديل بيانات مستخدم",
+    uses: ["fields"],
+  }),
   "users_*_DELETE": mutation("حذف مستخدم"),
   delete_user: mutation("حذف مستخدم"),
+  change_user_role: mutation("تغيير دور مستخدم"),
+  change_user_status: mutation("تغيير حالة حساب مستخدم"),
 };
 
 const ACCOUNT_TYPES = {
-  applicants: "مقدم طلب",
+  applicants: "مقدّم طلب",
   admins: "أدمن",
-  judgments: "حَكَم",
+  judgments: "محكّم",
   supervisors: "مشرف",
 };
 
 const ADMIN_ACCOUNT_ACTIONS = Object.fromEntries(
   Object.entries(ACCOUNT_TYPES).map(([path, noun]) => [
     `admin_${path}_POST`,
-    mutation(`إنشاء حساب ${noun}`, withEmail(`إنشاء حساب ${noun}`)),
+    mutation(`إنشاء حساب ${noun}`, { uses: ["email"] }),
   ]),
 );
 
 const PRIZE_ACTIONS = {
-  ...crudActions({ key: "prizes", noun: "جائزة", plural: "الجوائز", aliasSuffix: "Prize" }),
-  "prizes_title_*": view("بحث عن جائزة", (ctx) =>
-    ctx.title ? `بحث عن جائزة - ${ctx.title}` : `بحث عن جائزة`,
-  ),
+  ...crudActions({
+    key: "prizes",
+    noun: "جائزة",
+    plural: "الجوائز",
+    alias: "Prize",
+  }),
+  "prizes_title_*": view("بحث عن جائزة", { uses: ["title"] }),
 };
 
 const CATEGORY_ACTIONS = {
-  ...crudActions({ key: "categories", noun: "فئة", plural: "الفئات", aliasSuffix: "Category" }),
-  "categories_type_*": view("عرض فئات جائزة"),
+  ...crudActions({
+    key: "categories",
+    noun: "فئة",
+    plural: "الفئات",
+    alias: "Category",
+  }),
+  "categories_type_*": view("عرض الفئات حسب نوع الجائزة"),
 };
 
 const AWARD_ACTIONS = {
   ...crudActions({ key: "awards", noun: "جائزة", plural: "الجوائز" }),
   "awards_*_status_PATCH": mutation("تحديث حالة جائزة"),
-  "awards_category_*": view("عرض جوائز فئة"),
-  "awards_type_*": view("عرض جوائز نوع"),
+  "awards_category_*": view("عرض الجوائز حسب الفئة"),
+  "awards_type_*": view("عرض الجوائز حسب النوع"),
+};
+
+const UNIVERSITY_ACTIONS = {
+  ...crudActions({
+    key: "universities",
+    noun: "جامعة",
+    plural: "الجامعات",
+    alias: "University",
+  }),
+  universities_tree: view("عرض الجامعات وكلياتها وأقسامها"),
+  "universities_*_colleges": view("عرض كليات جامعة"),
 };
 
 const COLLEGE_ACTIONS = {
-  ...crudActions({ key: "colleges", noun: "كلية", plural: "الكليات", aliasSuffix: "College" }),
+  ...crudActions({
+    key: "colleges",
+    noun: "كلية",
+    plural: "الكليات",
+    alias: "College",
+  }),
   "colleges_with-departments": view("عرض الكليات وأقسامها"),
   "colleges_*_departments": view("عرض أقسام كلية"),
 };
@@ -312,85 +417,100 @@ const DEPARTMENT_ACTIONS = crudActions({
   key: "departments",
   noun: "قسم",
   plural: "الأقسام",
-  aliasSuffix: "Department",
+  alias: "Department",
+});
+
+const AUTHOR_ACTIONS = crudActions({
+  key: "authors",
+  noun: "مؤلف",
+  plural: "المؤلفون",
+  alias: "Author",
 });
 
 const SP = "scientific-publishing_applications";
-const SP_NOUN = "طلب تقديم على جائزة النشر العلمى";
+const SP_NOUN = "طلب التقديم على جائزة النشر العلمي";
 
 const SCIENTIFIC_PUBLISHING_ACTIONS = {
-  [`${SP}_POST`]: mutation(`إنشاء ${SP_NOUN}`, `إنشاء ${SP_NOUN} جديد`),
-  [`${SP}_*_PUT`]: mutation(`تعديل ${SP_NOUN}`, (ctx) =>
-    withFields(`تعديل ${SP_NOUN}`, ctx),
-  ),
+  [`${SP}_POST`]: mutation(`إنشاء ${SP_NOUN}`, {
+    event: `إنشاء ${SP_NOUN} جديد`,
+  }),
+  [`${SP}_*_PUT`]: mutation(`تعديل ${SP_NOUN}`, { uses: ["fields"] }),
   [`${SP}_*_DELETE`]: mutation(`حذف ${SP_NOUN}`),
-  [`${SP}_*_judges_PATCH`]: mutation(`تعيين محكمين على ${SP_NOUN}`),
-  [`${SP}_*_journals_*_PATCH`]: mutation(`تحديث حالة بحث فى ${SP_NOUN}`),
+  [`${SP}_*_judges_PATCH`]: mutation(`تعيين المحكّمين على ${SP_NOUN}`),
+  [`${SP}_*_journals_*_PATCH`]: mutation(`تحديث حالة بحث ضمن ${SP_NOUN}`),
   [`${SP}_*_status_PATCH`]: mutation(`تحديث حالة ${SP_NOUN}`),
   [`${SP}_*`]: view(`عرض ${SP_NOUN}`),
-  [`${SP}_my`]: view(
-    "عرض طلباتى للتقديم على جائزة النشر العلمى",
-    "عرض قائمة طلباتى للتقديم على جائزة النشر العلمى",
-  ),
-  [`${SP}_all`]: view("عرض جميع طلبات التقديم على جائزة النشر العلمى"),
-  [`${SP}_user_*`]: view(
-    `عرض طلبات تقديم على جائزة النشر العلمى لمستخدم`,
-    `عرض طلبات تقديم على جائزة النشر العلمى لمستخدم معيّن`,
-  ),
+  [`${SP}_my`]: view("عرض طلباتي للتقديم على جائزة النشر العلمي", {
+    event: "عرض قائمة طلباتي للتقديم على جائزة النشر العلمي",
+  }),
+  [`${SP}_all`]: view("عرض جميع طلبات التقديم على جائزة النشر العلمي"),
+  [`${SP}_user_*`]: view("عرض طلبات التقديم على جائزة النشر العلمي لمستخدم", {
+    event: "عرض طلبات التقديم على جائزة النشر العلمي لمستخدم معيّن",
+  }),
 };
 
-const ACTIONS = Object.freeze(
-  dict({
-    ...AUTH_ACTIONS,
-    ...USER_ACTIONS,
-    ...ADMIN_ACCOUNT_ACTIONS,
-    ...PRIZE_ACTIONS,
-    ...CATEGORY_ACTIONS,
-    ...AWARD_ACTIONS,
-    ...COLLEGE_ACTIONS,
-    ...DEPARTMENT_ACTIONS,
-    ...SCIENTIFIC_PUBLISHING_ACTIONS,
-  }),
+const mergeActions = (...groups) => {
+  const merged = dict();
+  for (const group of groups) {
+    for (const [key, def] of Object.entries(group)) {
+      if (key in merged) warnOnce(`duplicate ACTIONS key: ${key}`);
+      merged[key] = def;
+    }
+  }
+  return Object.freeze(merged);
+};
+
+const ACTIONS = mergeActions(
+  AUTH_ACTIONS,
+  USER_ACTIONS,
+  ADMIN_ACCOUNT_ACTIONS,
+  PRIZE_ACTIONS,
+  CATEGORY_ACTIONS,
+  AWARD_ACTIONS,
+  UNIVERSITY_ACTIONS,
+  COLLEGE_ACTIONS,
+  DEPARTMENT_ACTIONS,
+  AUTHOR_ACTIONS,
+  SCIENTIFIC_PUBLISHING_ACTIONS,
 );
 
-/* ------------------------------------------------------------------ */
-/* Core logic                                                           */
-/* ------------------------------------------------------------------ */
+/* Core logic */
 
-const buildLogEntry = (actionKey, req) => {
+const buildLogEntry = (actionKey, req, user) => {
   const def = ACTIONS[actionKey];
   if (!def) return null;
 
-  const ctx = {
-    email: getEmail(req),
-    title: getTitle(req),
-    fields: getChangedFieldsLabel(req),
-  };
-
   return {
     action: def.label,
-    event: def.event(ctx),
+    event: composeEvent(def, req, user),
     important: def.important !== false,
+    audit: def.audit === true,
   };
 };
 
-const getActionKey = (req) => {
-  const route = actionFromRoute(req);
-  const withMethod = `${route}_${req.method}`;
-
+const matchKey = (route, method) => {
+  const withMethod = `${route}_${method}`;
   if (ACTIONS[withMethod]) return withMethod;
-  if (READ_METHODS.has(req.method)) return route;
-
-  // POST/PUT/PATCH/DELETE: نقبل الـ key من غير method بس لو حدث "مهم"
-  // (زي login / logout). غير كده request كتابة كان ممكن يتصنّف غلط كـ "عرض"
-  // ويتتجاهل من غير أي تحذير — دلوقتي بيطلع تحذير في الـ dev.
-  return ACTIONS[route]?.important ? route : withMethod;
+  if (READ_METHODS.has(method)) return ACTIONS[route] ? route : null;
+  return ACTIONS[route]?.important ? route : null;
 };
 
-/**
- * يشيل null/فاضي، يخفي الحقول الحساسة، ويقص النصوص والمصفوفات الكبيرة.
- * محمي من الـ circular references ومن العمق الزيادة.
- */
+const resolveActionKey = (req) => {
+  const route = actionFromRoute(req);
+  const candidates = [
+    route,
+    ...MOUNT_PREFIXES.filter((p) => route.startsWith(p)).map((p) =>
+      route.slice(p.length),
+    ),
+  ];
+
+  for (const candidate of candidates) {
+    const key = matchKey(candidate, req.method);
+    if (key) return key;
+  }
+  return `${route}_${req.method}`;
+};
+
 const clean = (value, depth = 0, ancestors = new WeakSet()) => {
   if (value === null || value === undefined) return undefined;
 
@@ -409,16 +529,16 @@ const clean = (value, depth = 0, ancestors = new WeakSet()) => {
     case "object":
       break;
     default:
-      return value; // number / boolean
+      return value;
   }
 
   if (value instanceof Date) return value;
+  if (value instanceof Error) return clean(value.message, depth + 1, ancestors);
+  if (Buffer.isBuffer(value)) return `[Buffer ${value.length} bytes]`;
   if (depth >= MAX_DEPTH || ancestors.has(value)) return undefined;
 
   ancestors.add(value);
   try {
-    // Mongoose documents / ObjectId / Buffer / أي object عنده toJSON:
-    // نحوّله لـ plain الأول عشان الـ redaction يشتغل عليه كمان.
     if (typeof value.toJSON === "function") {
       const json = value.toJSON();
       if (json !== value) return clean(json, depth + 1, ancestors);
@@ -434,6 +554,7 @@ const clean = (value, depth = 0, ancestors = new WeakSet()) => {
 
     const out = {};
     for (const [k, v] of Object.entries(value).slice(0, MAX_OBJECT_KEYS)) {
+      if (UNSAFE_KEYS.has(k)) continue;
       if (isSensitiveKey(k)) {
         out[k] = "[REDACTED]";
         continue;
@@ -447,7 +568,6 @@ const clean = (value, depth = 0, ancestors = new WeakSet()) => {
   }
 };
 
-// fire-and-forget: عمره ما بيرمي error (ولا حتى sync) ولا بيعطّل الـ request
 const persist = async (doc) => {
   try {
     await ActivityLog.create(clean(doc) || {});
@@ -464,72 +584,87 @@ const buildRecord = (req, { user, actionKey, action, event, details }) => ({
   actionKey,
   event,
   method: req.method,
-  details,
+  details: { ...details, ...getClientInfo(req) },
 });
 
-// نداء صريح من جوه الكنترولر (مثلاً بعد register/login) — بيتسجل دايمًا
-// لأن المطور قرر بنفسه إنه حدث يستاهل يتسجل، بغض النظر عن important
+// نداء صريح من الكنترولر: بيتسجل دايمًا ويمنع الـ auto logger من تسجيله مرة تانية
 const logActivity = (
   req,
   { user = null, action = null, details = null, event: eventOverride } = {},
 ) => {
-  const actionKey = action || getActionKey(req);
-  const entry = buildLogEntry(actionKey, req);
+  try {
+    const actionKey = action || resolveActionKey(req);
+    const entry = buildLogEntry(actionKey, req, user);
 
-  const finalEvent = eventOverride || entry?.event;
-  if (!finalEvent) return;
+    if (!entry && action)
+      warnOnce(`no ACTIONS entry for explicit action: ${action}`);
 
-  // بنعلّم الـ request إنه اتسجل يدويًا بعد ما نتأكد إن فيه event فعلًا،
-  // عشان لو رجعنا بدري الـ auto logger يفضل شغال.
-  req._skipAutoLog = true;
+    const finalEvent = eventOverride || entry?.event;
+    if (!finalEvent) return;
 
-  persist(
-    buildRecord(req, {
-      user,
-      actionKey,
-      action: entry?.action || actionKey,
-      event: finalEvent,
-      details,
-    }),
-  );
+    req._skipAutoLog = true;
+
+    persist(
+      buildRecord(req, {
+        user,
+        actionKey,
+        action: entry?.action || actionKey,
+        event: finalEvent,
+        details,
+      }),
+    );
+  } catch (err) {
+    console.error("logActivity failed:", err.message);
+  }
 };
 
-// تحذير الـ route غير المعرّف بيطلع مرة واحدة لكل key بدل ما يغرق الكونسول
-const warnedKeys = new Set();
-
-const warnUnmapped = (actionKey, method) => {
-  if (process.env.NODE_ENV === "production") return;
-  if (!WRITE_METHODS.has(method) || warnedKeys.has(actionKey)) return;
-  warnedKeys.add(actionKey);
-  console.warn(`[activityLogger] no ACTIONS entry for: ${actionKey}`);
-};
-
-// اللوجر التلقائي: بيتسجل بس على الأحداث المهمة (important !== false) عشان
-// عمليات العرض/الاستعراض العادية ميغرقوش اللوج المهم. أي route تعديل/حذف
-// جديد لسه مش متعرّف في ACTIONS هيطلع تحذير في الكونسول (غير الـproduction)
-// عشان محدش ينسى يضيفه.
+// اللوجر التلقائي: 2xx بيسجل الأحداث المهمة بس، و4xx بيسجل اللي عليها audit، و429 بيتتجاهل
 const activityLogger = (req, res, next) => {
-  res.on("finish", () => {
+  res.once("finish", () => {
     try {
       if (req._skipAutoLog) return;
-      if (res.statusCode < 200 || res.statusCode >= 300) return;
 
-      const actionKey = getActionKey(req);
-      const entry = buildLogEntry(actionKey, req);
+      const status = res.statusCode;
+      if (status === 429) return;
 
-      if (!entry) return warnUnmapped(actionKey, req.method);
-      if (!entry.important) return;
+      const isSuccess = status >= 200 && status < 300;
+      const isClientError = status >= 400 && status < 500;
+      if (!isSuccess && !isClientError) return;
 
+      const actionKey = resolveActionKey(req);
+      const entry = buildLogEntry(actionKey, req, req.user);
+
+      if (!entry) {
+        if (isSuccess && WRITE_METHODS.has(req.method)) {
+          warnOnce(`no ACTIONS entry for: ${actionKey}`);
+        }
+        return;
+      }
+
+      if (isSuccess) {
+        if (!entry.important) return;
+        persist(
+          buildRecord(req, {
+            user: req.user,
+            actionKey,
+            action: entry.action,
+            event: entry.event,
+          }),
+        );
+        return;
+      }
+
+      if (!entry.audit) return;
       persist(
         buildRecord(req, {
           user: req.user,
           actionKey,
-          action: entry.action,
-          event: entry.event,
+          action: `${entry.action}${MESSAGES.failureActionSuffix}`,
+          event: `${MESSAGES.failureEventPrefix}${entry.event}`,
+          details: { statusCode: status },
         }),
       );
     } catch (err) {
-      // الـ logging عمره ما يوقّع الـ process
       console.error("activityLogger failed:", err.message);
     }
   });

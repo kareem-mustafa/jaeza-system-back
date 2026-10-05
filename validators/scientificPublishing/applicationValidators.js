@@ -8,10 +8,6 @@ const {
   objectIdField,
 } = require("../zodMessages");
 
-/* ================================================================== */
-/* Constants                                                            */
-/* ================================================================== */
-
 const MAX_ENTRIES = 3;
 const MAX_JUDGES = 20;
 
@@ -32,10 +28,6 @@ const PAYMENT_METHODS = ["نقدي", "تحويل من حساب", "فيزا"];
 const QUARTILES = ["q1", "q2", "q3", "q4", "other"];
 const JOURNAL_ROLES = ["باحث اول", "باحث مراسل", "غير ذلك"];
 
-/* ================================================================== */
-/* Building blocks                                                      */
-/* ================================================================== */
-
 const isHttpUrl = (value) => {
   try {
     const { protocol } = new URL(value);
@@ -45,32 +37,28 @@ const isHttpUrl = (value) => {
   }
 };
 
-/**
- * رابط اختياري (يقبل نص فاضي). بنستخدم refine بدل `.or(z.literal(""))`
- * لأن الـunion في Zod v4 كان بيرجّع رسالة عامة بدل الرسالة العربية.
- */
 const optionalUrl = (label) =>
   z
     .string({ error: `${label} يجب أن يكون نصاً` })
     .trim()
-    .max(2048, `${label} طويل جداً (الحد الأقصى 2048 حرفاً)`)
+    .max(2048, { error: `${label} طويل جداً (الحد الأقصى 2048 حرفاً)` })
     .refine((value) => value === "" || isHttpUrl(value), {
-      message: `${label} غير صالح، يجب أن يكون رابطاً كاملاً يبدأ بـ http:// أو https://`,
+      error: `${label} غير صالح، يجب أن يكون رابطاً كاملاً يبدأ بـ http:// أو https://`,
     })
     .optional();
 
 const reasonSchema = textField("السبب", 1000).optional();
 
-/** لو الحالة "rejected" لازم يتبعت سبب (مش فاضي). */
 const withRejectionReason = (schema, message) =>
-  schema.refine((data) => data.status !== "rejected" || Boolean(data.reason), {
-    message,
-    path: ["reason"],
-  });
-
-/* ================================================================== */
-/* Journal entry                                                        */
-/* ================================================================== */
+  schema.refine(
+    (data) =>
+      data.status !== "rejected" ||
+      Boolean(data.reason?.trim?.() || data.reason),
+    {
+      message,
+      path: ["reason"],
+    },
+  );
 
 const paymentSchema = z
   .object({
@@ -116,9 +104,16 @@ const journalEntryCreateSchema = z.object({
   researchAuthors: arrayField(
     "قائمة المؤلفين",
     undefined,
-    textField("اسم المؤلف", 200),
-    { max: 50, maxMsg: "عدد المؤلفين كبير جداً (الحد الأقصى 50 مؤلفاً)" },
-  ).optional(),
+    objectIdField("معرّف المؤلف"),
+    {
+      max: 50,
+      maxMsg: "عدد المؤلفين كبير جداً (الحد الأقصى 50 مؤلفاً)",
+    },
+  )
+    .refine((ids) => new Set(ids).size === ids.length, {
+      error: "قائمة المؤلفين فيها تكرار — كل مؤلف يتكتب مرة واحدة",
+    })
+    .optional(),
   publishDate: z.coerce
     .date({ error: "تاريخ النشر غير صالح، الصيغة المطلوبة YYYY-MM-DD" })
     .optional(),
@@ -126,12 +121,17 @@ const journalEntryCreateSchema = z.object({
   pageCountFrom: textField("رقم الصفحة الابتدائية", 20).optional(),
   pageCountTo: textField("رقم الصفحة النهائية", 20).optional(),
   DOIFactor: textField("DOI", 255).optional(),
+  impactFactor: numberField("معامل التأثير", undefined, {
+    min: 0,
+    minMsg: "معامل التأثير لا يمكن أن يكون سالباً",
+    max: 100,
+    maxMsg: "معامل التأثير لا يمكن أن يتجاوز 100",
+  }).optional(),
   financialDetails: financialDetailsSchema,
 });
 
 const journalEntryUpdateSchema = journalEntryCreateSchema.extend({
   _id: objectIdField("معرّف البحث").optional(),
-  // في Zod v4 الـz.record لازم ياخد نوع المفتاح ونوع القيمة.
   attachments: z
     .record(z.string(), z.string(), {
       error: "المرفقات يجب أن تكون كائناً (اسم المرفق: رابط المرفق)",
@@ -173,8 +173,12 @@ const assignJudgersSchema = z.object({
       maxMsg: `لا يمكن تعيين أكثر من ${MAX_JUDGES} محكّماً في المرة الواحدة`,
     },
   ).refine(
-    (ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length,
-    "قائمة المحكّمين تحتوي على معرّفات مكررة، تأكد من عدم اختيار نفس المحكّم أكثر من مرة",
+    (ids) =>
+      new Set(ids.map((id) => String(id).toLowerCase())).size === ids.length,
+    {
+      error:
+        "قائمة المحكّمين تحتوي على معرّفات مكررة، تأكد من عدم اختيار نفس المحكّم أكثر من مرة",
+    },
   ),
 });
 
@@ -200,4 +204,9 @@ module.exports = {
   assignJudgersSchema,
   updateJournalEntryStatusSchema,
   updateApplicationStatusSchema,
+  APPLICATION_STATUSES,
+  APPLICANT_STATUSES,
+  ENTRY_STATUSES,
+  MAX_ENTRIES,
+  MAX_JUDGES,
 };

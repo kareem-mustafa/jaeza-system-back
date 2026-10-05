@@ -15,7 +15,7 @@ const { activityLogger } = require("./middleware/activityLogger");
 const app = express();
 const server = http.createServer(app);
 
-const { collegeRouter, departmentRouter } = require("./routes/global/collegeDepartment");
+const { universityRouter, collegeRouter, departmentRouter } = require("./routes/global/collegeDepartment");
 
 const { startAwardScheduler } = require("./utils/cron-jobs/awardStatusScheduler");
 startAwardScheduler();
@@ -33,8 +33,10 @@ app.use("/generated-files", express.static(path.join(__dirname, "generated-files
 app.use(activityLogger);
 app.use("/api/", require("./routes/global/auth"));
 app.use("/api/prizes", require("./routes/global/prize"));
+app.use("/api/authors", require("./routes/global/author"));
 app.use("/api/categories", require("./routes/global/category"));
 app.use("/api/awards", require("./routes/global/award"));
+app.use("/api/universities", universityRouter);
 app.use("/api/colleges", collegeRouter);
 app.use("/api/departments", departmentRouter);
 app.use("/api/files", require("./routes/global/view"));

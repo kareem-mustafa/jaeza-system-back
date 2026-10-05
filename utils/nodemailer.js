@@ -1,17 +1,53 @@
+require("dotenv").config();
 const nodemailer = require("nodemailer");
 const crypto = require("crypto");
 const Otp = require("../models/global/Otp");
-require("dotenv").config();
+
+const BRAND_NAME = "منصة جائزة";
+const OTP_TTL_MINUTES = 10;
+const OTP_RESEND_COOLDOWN_SECONDS = 60;
+const MAIL_TIMEOUT_MS = 10_000;
+
+const OTP_TYPES = {
+  EMAIL_VERIFICATION: "email_verification",
+  PASSWORD_RESET: "password_reset",
+};
+
+// 429 للـ cooldown و503 لفشل الإرسال، والكنترولر بيحوّلهم لـ HttpError بنفس الرسالة والحالة
+class OtpError extends Error {
+  constructor(message, status = 429) {
+    super(message);
+    this.name = "OtpError";
+    this.status = status;
+  }
+}
+
+const HTML_ESCAPES = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+const escapeHtml = (value) =>
+  String(value).replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch]);
+
+const normalizeEmail = (email) => String(email).toLowerCase().trim();
 
 /* ---------------------------------- Template ---------------------------------- */
 
-const emailTemplate = ({ title, body, accentColor = "#2563eb", otp = null }) => `
+// body HTML جاهز (مقصود)، أما title وotp فبيتعملهم escape
+const emailTemplate = ({ title, body, accentColor = "#2563eb", otp = null }) => {
+  const safeTitle = escapeHtml(title);
+
+  return `
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${title}</title>
+  <title>${safeTitle}</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -95,22 +131,22 @@ const emailTemplate = ({ title, body, accentColor = "#2563eb", otp = null }) => 
   <div class="wrap">
     <div class="card">
       <div class="header">
-        <div class="brand">منصة جائزة | SVU</div>
-        <h1>${title}</h1>
+        <div class="brand">${BRAND_NAME} | SVU</div>
+        <h1>${safeTitle}</h1>
       </div>
       <div class="content">
         ${body}
         ${
           otp
             ? `<div class="otp-box">
-                 <div class="otp-code">${otp}</div>
-                 <div class="otp-hint">صالح لمدة 10 دقائق فقط — لا تشاركه مع أي شخص</div>
+                 <div class="otp-code">${escapeHtml(otp)}</div>
+                 <div class="otp-hint">صالح لمدة ${OTP_TTL_MINUTES} دقائق فقط — لا تشاركه مع أي شخص</div>
                </div>`
             : ""
         }
       </div>
       <div class="footer">
-        © ${new Date().getFullYear()} منصة جائزة — جامعة جنوب الوادي<br/>
+        © ${new Date().getFullYear()} ${BRAND_NAME} — جامعة جنوب الوادي<br/>
         هذه رسالة تلقائية، يرجى عدم الرد عليها
       </div>
     </div>
@@ -118,93 +154,131 @@ const emailTemplate = ({ title, body, accentColor = "#2563eb", otp = null }) => 
 </body>
 </html>
 `;
+};
 
 /* --------------------------------- Transport --------------------------------- */
 
 const transport = nodemailer.createTransport({
   service: "gmail",
+  pool: true,
   auth: {
     user: process.env.EMAIL_ADMIN,
     pass: process.env.EMAIL_PASSWORD,
   },
+  connectionTimeout: MAIL_TIMEOUT_MS,
+  greetingTimeout: MAIL_TIMEOUT_MS,
+  socketTimeout: MAIL_TIMEOUT_MS,
 });
 
-const generateOTP = () =>
-  crypto.randomInt(100000, 1000000).toString();
-
-const saveOtp = async (userId, email, code, type) => {
-  await Otp.deleteMany({ userId, type, consumed: false });
-  return Otp.create({
-    userId,
-    email: String(email).toLowerCase().trim(),
-    otp: code,
-    type,
-    expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+const deliver = async ({ to, subject, html, text }) => {
+  if (!process.env.EMAIL_ADMIN || !process.env.EMAIL_PASSWORD) {
+    throw new Error("إعدادات البريد الإلكتروني غير مكتملة");
+  }
+  await transport.sendMail({
+    from: `"${BRAND_NAME}" <${process.env.EMAIL_ADMIN}>`,
+    to,
+    subject,
+    html,
+    text,
   });
 };
 
-const sendOTP = async (to, userId) => {
-  const code = generateOTP();
-  const email = String(to).toLowerCase().trim();
+/* ----------------------------------- OTP ------------------------------------ */
 
-  const html = emailTemplate({
-    title: "رمز التحقق من البريد الإلكتروني",
+const generateOTP = () => crypto.randomInt(100000, 1000000).toString();
+
+// بيمنع إرسال رمز جديد قبل ما الـ cooldown يخلص (حماية من email bombing)
+const assertResendAllowed = async (userId, type) => {
+  const last = await Otp.findOne({ userId, type })
+    .sort({ createdAt: -1 })
+    .select("createdAt")
+    .lean();
+  if (!last) return;
+
+  const elapsedSeconds = (Date.now() - new Date(last.createdAt).getTime()) / 1000;
+  const remaining = Math.ceil(OTP_RESEND_COOLDOWN_SECONDS - elapsedSeconds);
+  if (remaining > 0) {
+    throw new OtpError(`برجاء الانتظار ${remaining} ثانية قبل طلب رمز جديد`, 429);
+  }
+};
+
+// بيمسح كل رموز النوع ده للمستخدم (حتى المستهلكة) فأي رمز/توكن قديم يبطل
+const saveOtp = async (userId, email, code, type) => {
+  await Otp.deleteMany({ userId, type });
+  return Otp.create({
+    userId,
+    email,
     otp: code,
+    type,
+    expiresAt: new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000),
+  });
+};
+
+// بيحفظ الرمز الأول وبعدين يبعته. لو الإرسال فشل بيتمسح الرمز عشان الـ cooldown مايمنعش إعادة المحاولة
+const issueOtp = async ({
+  to,
+  userId,
+  type,
+  subject,
+  title,
+  body,
+  accentColor,
+  failureMessage,
+}) => {
+  const email = normalizeEmail(to);
+  await assertResendAllowed(userId, type);
+
+  const code = generateOTP();
+  const record = await saveOtp(userId, email, code, type);
+
+  try {
+    await deliver({
+      to: email,
+      subject,
+      html: emailTemplate({ title, body, accentColor, otp: code }),
+      text: `${title}\n\n${code}\n\nصالح لمدة ${OTP_TTL_MINUTES} دقائق فقط، ولا تشاركه مع أي شخص.`,
+    });
+  } catch (err) {
+    console.error(`${type} mail failed:`, err.message);
+    await Otp.deleteOne({ _id: record._id }).catch(() => {});
+    throw new OtpError(failureMessage, 503);
+  }
+};
+
+const sendOTP = (to, userId) =>
+  issueOtp({
+    to,
+    userId,
+    type: OTP_TYPES.EMAIL_VERIFICATION,
+    subject: `رمز التحقق الخاص بك - ${BRAND_NAME}`,
+    title: "رمز التحقق من البريد الإلكتروني",
+    failureMessage: "فشل إرسال رمز التحقق إلى البريد الإلكتروني",
     body: `
-      <p>نشكر لكم تسجيلكم في <b>منصة جائزة</b> الخاصة بجوائز جامعة جنوب الوادي.</p>
+      <p>نشكر لكم تسجيلكم في <b>${BRAND_NAME}</b> الخاصة بجوائز جامعة جنوب الوادي.</p>
       <p>برجاء استخدام رمز التحقق التالي لاستكمال عملية التسجيل:</p>
     `,
   });
 
-  try {
-    await transport.sendMail({
-      from: `"منصة جائزة" <${process.env.EMAIL_ADMIN}>`,
-      to: email,
-      subject: "رمز التحقق الخاص بك - منصة جائزة",
-      html,
-    });
-  } catch (err) {
-    console.error("sendOTP mail failed:", err.message);
-    throw new Error("فشل إرسال رمز التحقق إلى البريد الإلكتروني");
-  }
-
-  await saveOtp(userId, email, code, "email_verification");
-  return code;
-};
-
-const sendPasswordResetOTP = async (to, userId) => {
-  const code = generateOTP();
-  const email = String(to).toLowerCase().trim();
-
-  const html = emailTemplate({
+const sendPasswordResetOTP = (to, userId) =>
+  issueOtp({
+    to,
+    userId,
+    type: OTP_TYPES.PASSWORD_RESET,
+    subject: `رمز إعادة تعيين كلمة المرور - ${BRAND_NAME}`,
     title: "رمز إعادة تعيين كلمة المرور",
     accentColor: "#dc2626",
-    otp: code,
+    failureMessage: "فشل إرسال رمز إعادة التعيين",
     body: `
-      <p>ورد إلينا طلب بإعادة تعيين كلمة المرور الخاصة بحسابكم في <b>منصة جائزة</b>.</p>
+      <p>ورد إلينا طلب بإعادة تعيين كلمة المرور الخاصة بحسابكم في <b>${BRAND_NAME}</b>.</p>
       <p>برجاء استخدام الرمز التالي للتحقق من ملكية البريد الإلكتروني واستكمال الإجراء:</p>
       <div class="note">في حال عدم تقديمكم لهذا الطلب، يرجى تجاهل هذه الرسالة، وسيبقى حسابكم آمنًا.</div>
     `,
   });
 
-  try {
-    await transport.sendMail({
-      from: `"منصة جائزة" <${process.env.EMAIL_ADMIN}>`,
-      to: email,
-      subject: "رمز إعادة تعيين كلمة المرور - منصة جائزة",
-      html,
-    });
-  } catch (err) {
-    console.error("sendPasswordResetOTP mail failed:", err.message);
-    throw new Error("فشل إرسال رمز إعادة التعيين");
-  }
-
-  await saveOtp(userId, email, code, "password_reset");
-  return code;
-};
-
 module.exports = {
   emailTemplate,
   sendOTP,
   sendPasswordResetOTP,
+  OtpError,
+  OTP_TYPES,
 };

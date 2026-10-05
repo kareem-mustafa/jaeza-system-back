@@ -1,6 +1,8 @@
 const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
+const crypto = require("crypto");
+const mongoose = require("mongoose");
 const { fileTypeFromFile } = require("file-type");
 const Award = require("../models/global/Award");
 
@@ -29,12 +31,22 @@ ALLOWED_AWARD_TYPES.forEach((type) => {
   });
 });
 
-const PRIZE_TITLE_TO_AWARD_TYPE = {
-  "جائزة مساهمة تكليف النشر العلمى": "scientificPublishing",
-  "جائزة الجامعة للتفوق": "superiority",
-  "جائزة الجامعة التشجيعية": "encouraging",
-  "جائزة الجامعة التقديرية": "appreciation",
-};
+/** توحيد الهمزات والألف المقصورة عشان اختلاف الكتابة مايكسرش الـmapping. */
+const normalizeArabic = (text = "") =>
+  String(text)
+    .trim()
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/\s+/g, " ");
+
+const PRIZE_TITLE_TO_AWARD_TYPE = Object.fromEntries(
+  Object.entries({
+    "جائزة مساهمة تكليف النشر العلمى": "scientificPublishing",
+    "جائزة الجامعة للتفوق": "superiority",
+    "جائزة الجامعة التشجيعية": "encouraging",
+    "جائزة الجامعة التقديرية": "appreciation",
+  }).map(([title, type]) => [normalizeArabic(title), type]),
+);
 
 const MIME_TO_EXT = {
   "application/pdf": ".pdf",
@@ -45,12 +57,33 @@ const MIME_TO_EXT = {
 const ALLOWED_MIME_TYPES = Object.keys(MIME_TO_EXT);
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
 const MAX_FILES_PER_REQUEST = 20;
+const PDF_HEADER_SCAN_BYTES = 1024;
+
+class UploadError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.name = "UploadError";
+    this.status = status;
+  }
+}
+
+/**
+ * multer بيقرا `originalname` كـlatin1، فالأسماء العربي بتطلع مشوّهة.
+ * بترجّعها UTF-8 صح، ولو الاسم سليم أصلاً بتسيبه زي ما هو.
+ * @param {string} [name]
+ * @returns {string}
+ */
+const decodeOriginalName = (name = "") => {
+  if (/[^\u0000-\u00ff]/.test(name)) return name.normalize("NFC");
+  const decoded = Buffer.from(name, "latin1").toString("utf8");
+  return (decoded.includes("\uFFFD") ? name : decoded).normalize("NFC");
+};
 
 const resolveAwardTypeFromAwardId = async (awardId) => {
-  if (!awardId) return null;
+  if (!awardId || !mongoose.isValidObjectId(awardId)) return null;
   const award = await Award.findById(awardId).populate("type", "title");
   if (!award || !award.type) return null;
-  return PRIZE_TITLE_TO_AWARD_TYPE[award.type.title] || null;
+  return PRIZE_TITLE_TO_AWARD_TYPE[normalizeArabic(award.type.title)] || null;
 };
 
 const storage = multer.diskStorage({
@@ -58,47 +91,36 @@ const storage = multer.diskStorage({
     try {
       let awardType = req.params.awardType;
       if (!awardType) {
-        if (!req._resolvedAwardType) {
-          req._resolvedAwardType = await resolveAwardTypeFromAwardId(req.body.awardId);
+        if (req._resolvedAwardType === undefined) {
+          req._resolvedAwardType = await resolveAwardTypeFromAwardId(
+            req.body?.awardId,
+          );
         }
         awardType = req._resolvedAwardType;
       }
       if (!ALLOWED_AWARD_TYPES.includes(awardType)) {
-        return cb(new Error("نوع الجائزة غير صالح"));
+        return cb(new UploadError("نوع الجائزة غير صالح"));
       }
       const targetDir = path.join(baseUploadsDir, awardType);
       await fs.promises.mkdir(targetDir, { recursive: true });
-      req._currentUploadDir = targetDir;
       cb(null, targetDir);
     } catch (err) {
       cb(err);
     }
   },
+  // الاسم على الـdisk عشوائي (مش متوقع ومفيش تكرار)، والاسم الأصلي في file.decodedName.
   filename: (req, file, cb) => {
-    const ext = MIME_TO_EXT[file.mimetype] || path.extname(file.originalname) || "";
-    let base = path
-      .basename(file.originalname, path.extname(file.originalname))
-      .replace(/\s+/g, "_")
-      .replace(/[<>:"/\\|?*]/g, "")
-      .replace(/^\.+/, "")
-      .slice(0, 150);
-    if (!base) base = "file";
-
-    const dir = req._currentUploadDir;
-    let candidate = `${base}${ext}`;
-    let counter = 1;
-    while (dir && fs.existsSync(path.join(dir, candidate))) {
-      candidate = `${base}(${counter})${ext}`;
-      counter++;
-    }
-    cb(null, candidate);
+    cb(null, `${crypto.randomUUID()}${MIME_TO_EXT[file.mimetype]}`);
   },
 });
 
 const fileFilter = (req, file, cb) => {
   if (!ALLOWED_MIME_TYPES.includes(file.mimetype)) {
-    return cb(new Error("نوع الملف غير مدعوم، مسموح فقط بـ PDF أو صور JPG/PNG"));
+    return cb(
+      new UploadError("نوع الملف غير مدعوم، مسموح فقط بـ PDF أو صور JPG/PNG"),
+    );
   }
+  file.decodedName = decodeOriginalName(file.originalname);
   cb(null, true);
 };
 
@@ -108,22 +130,49 @@ const upload = multer({
   limits: { fileSize: MAX_FILE_SIZE, files: MAX_FILES_PER_REQUEST },
 });
 
-const verifyFileSignature = async (filePath, declaredMimeType) => {
-  const detected = await fileTypeFromFile(filePath);
-  if (!detected) return declaredMimeType === "application/pdf";
-  return ALLOWED_MIME_TYPES.includes(detected.mime) && detected.mime === declaredMimeType;
+const hasPdfHeader = async (filePath) => {
+  const handle = await fs.promises.open(filePath, "r");
+  try {
+    const { buffer, bytesRead } = await handle.read(
+      Buffer.alloc(PDF_HEADER_SCAN_BYTES),
+      0,
+      PDF_HEADER_SCAN_BYTES,
+      0,
+    );
+    return buffer.subarray(0, bytesRead).includes("%PDF-");
+  } finally {
+    await handle.close();
+  }
 };
 
-const verifyUploadedFiles = async (req, res, next) => {
-  try {
-    const files = req.files
-      ? Array.isArray(req.files) ? req.files : Object.values(req.files).flat()
-      : req.file ? [req.file] : [];
+const verifyFileSignature = async (filePath, declaredMimeType) => {
+  const detected = await fileTypeFromFile(filePath);
+  if (!detected) {
+    return declaredMimeType === "application/pdf" && (await hasPdfHeader(filePath));
+  }
+  return (
+    ALLOWED_MIME_TYPES.includes(detected.mime) &&
+    detected.mime === declaredMimeType
+  );
+};
 
+const collectFiles = (req) => {
+  if (req.files) {
+    return Array.isArray(req.files) ? req.files : Object.values(req.files).flat();
+  }
+  return req.file ? [req.file] : [];
+};
+
+const removeFiles = (files) =>
+  Promise.all(files.map((f) => fs.promises.unlink(f.path).catch(() => {})));
+
+const verifyUploadedFiles = async (req, res, next) => {
+  const files = collectFiles(req);
+  try {
     for (const file of files) {
       const isValid = await verifyFileSignature(file.path, file.mimetype);
       if (!isValid) {
-        await fs.promises.unlink(file.path).catch(() => {});
+        await removeFiles(files);
         return res.status(400).json({
           success: false,
           message: "الملف المرفوع لا يطابق نوعه الحقيقي، تم رفضه لأسباب أمنية",
@@ -132,13 +181,37 @@ const verifyUploadedFiles = async (req, res, next) => {
     }
     next();
   } catch (err) {
+    await removeFiles(files);
     next(err);
   }
+};
+
+const MULTER_ERROR_MESSAGES = {
+  LIMIT_FILE_SIZE: `حجم الملف أكبر من المسموح (${MAX_FILE_SIZE / 1024 / 1024}MB)`,
+  LIMIT_FILE_COUNT: `عدد الملفات أكبر من المسموح (${MAX_FILES_PER_REQUEST})`,
+  LIMIT_UNEXPECTED_FILE: "حقل ملف غير متوقع",
+};
+
+/** error middleware: يتحط بعد الـroute اللي فيه upload عشان أخطاء الرفع ترجع 400 مش 500. */
+const handleUploadError = (err, req, res, next) => {
+  if (err instanceof UploadError) {
+    return res.status(err.status).json({ success: false, message: err.message });
+  }
+  if (err instanceof multer.MulterError) {
+    return res.status(400).json({
+      success: false,
+      message: MULTER_ERROR_MESSAGES[err.code] || "خطأ في رفع الملف",
+    });
+  }
+  next(err);
 };
 
 module.exports = {
   upload,
   verifyUploadedFiles,
+  handleUploadError,
   resolveAwardTypeFromAwardId,
+  decodeOriginalName,
+  UploadError,
   baseUploadsDir,
 };

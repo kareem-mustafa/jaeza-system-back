@@ -20,7 +20,8 @@ const journalEntrySchema = new Schema(
     impactFactor: { type: Number, },
     researchTitle: { type: String, required: true },
     researchUrl: { type: String },
-    researchAuthors: [{ type: String }],
+    // مؤلفو البحث بقوا مراجع للـAuthor بدل نص حر.
+    researchAuthors: [{ type: Schema.Types.ObjectId, ref: "Author" }],
     publishDate: { type: Date },
     journal_ISSN: { type: String },
     pageCountFrom: { type: String },

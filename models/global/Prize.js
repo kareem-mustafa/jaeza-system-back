@@ -7,6 +7,7 @@ const prizeSchema = new Schema(
       type: String,
       required: true,
       unique: true,
+      trim: true,
       enum: [
         "جائزة الجامعة التقديرية",
         "جائزة الجامعة التشجيعية",
