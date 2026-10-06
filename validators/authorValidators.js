@@ -126,6 +126,12 @@ const listAuthorsQuerySchema = z.object({
       error: 'قيمة belongsToQU يجب أن تكون "true" أو "false"',
     })
     .optional(),
+  /**
+   * ✅ جلب مؤلفات مستخدم تاني (صاحب الطلب اللي المحكّم/المشرف بيعدّله).
+   *   مسموح للأدوار اللي بتشوف الطلبات (judge/admin/supervisor) بس،
+   *   وأي دور تاني بيتجاهل الـparam ويرجع "مؤلفاتي" افتراضياً.
+   */
+  owner: objectId.optional(),
   page: z.coerce
     .number({ error: "رقم الصفحة يجب أن يكون رقماً" })
     .int({ error: "رقم الصفحة يجب أن يكون رقماً صحيحاً" })

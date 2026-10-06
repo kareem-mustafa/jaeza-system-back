@@ -605,13 +605,6 @@ const getUserById = handle(async (req, res) => {
   const { id } = req.params;
   assertObjectId(id);
 
-  if (
-    !isSameId(req.user._id, id) &&
-    !ADMIN_LIKE_ROLES.includes(req.user.role)
-  ) {
-    throw new HttpError(403, "غير مصرح لك بعرض بيانات هذا المستخدم");
-  }
-
   const found = await User.findById(id).select("-password").lean();
   if (!found) throw new HttpError(404, USER_NOT_FOUND);
 

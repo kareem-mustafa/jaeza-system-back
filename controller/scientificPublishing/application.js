@@ -90,6 +90,8 @@ const MSG = {
   INVALID_DATA: "بيانات غير صالحة",
   INVALID_STATUS: "حالة الطلب غير صحيحة",
   INVALID_ENTRY_STATUS: "حالة البحث غير صحيحة",
+  INVALID_PAGE_RANGE:
+    "رقم الصفحة الابتدائية يجب أن يكون أصغر من أو يساوي رقم الصفحة النهائية",
   AWARD_NOT_FOUND: "الجائزة غير موجودة",
   AWARD_NOT_OPEN: "لا يمكن التقديم على هذه الجائزة إلا عندما تكون الحالة متاح للتقديم",
   ALREADY_APPLIED: "لقد قمت بالتقديم على هذه الجائزة من قبل",
@@ -109,10 +111,27 @@ const MSG = {
   FORBIDDEN_VIEW_USER: "غير مسموح لك بعرض طلبات هذا المستخدم",
 };
 
+const DIGITS_ONLY = /^\d+$/;
+
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 const getRequesterId = (req) => String(req.user._id || req.user.id);
 const isPrivileged = (role) => PRIVILEGED_ROLES.includes(role);
 const hasText = (value) => Boolean(value && String(value).trim());
+
+/**
+ * يرجّع true لو الصفحة الابتدائية أكبر من النهائية.
+ * المقارنة بتتم بس لما القيمتين أرقام صريحة (digits فقط)،
+ * أما لو أي واحدة فيها حروف (زي e1234 أو xii) بنتجاهل المقارنة.
+ */
+const isInvalidPageRange = (from, to) => {
+  const fromValue = String(from ?? "").trim();
+  const toValue = String(to ?? "").trim();
+  return (
+    DIGITS_ONLY.test(fromValue) &&
+    DIGITS_ONLY.test(toValue) &&
+    Number(fromValue) > Number(toValue)
+  );
+};
 
 const warnedOnce = new Set();
 const warnOnce = (message, key = message) => {
@@ -264,6 +283,13 @@ const validatePendingApplicationData = (entries) => {
     requireField("DOIFactor", "DOI");
     requireField("pageCountFrom", "رقم الصفحة الابتدائية", true);
     requireField("pageCountTo", "رقم الصفحة النهائية", true);
+
+    // الصفحة الابتدائية لازم تكون أصغر من (أو تساوي) الصفحة النهائية
+    if (isInvalidPageRange(entry.pageCountFrom, entry.pageCountTo)) {
+      errorsByField[entryPath(idx, "pageCountTo")] = MSG.INVALID_PAGE_RANGE;
+      errors.push(`البحث رقم ${idx + 1}: ${MSG.INVALID_PAGE_RANGE}`);
+    }
+
     requireAt(
       entryPath(idx, "researchAuthors"),
       "مؤلف واحد على الأقل",
@@ -736,7 +762,7 @@ const createApplication = async (req, res, next) => {
 
     const award = await Award.findById(awardId);
     if (!award) return abort(404, MSG.AWARD_NOT_FOUND);
-    if (award.status !== "open") {
+    if (award.status !== "open" && award.status !== "in_progress") {
       return abort(400, MSG.AWARD_NOT_OPEN);
     }
 
@@ -910,14 +936,29 @@ const updateApplication = async (req, res, next) => {
       req.user.role === "judge" && isAssignedJudge(application, requesterId);
     const previousStatus = application.status;
 
+    // admin / supervisor / المحكّم المسند يقدروا يعدّلوا في أي حالة
+    // (المالك بس هو المقيّد بـ draft/pending)
+    const canEditAnyStatus = privileged || isReviewer;
+
     // مالك أو أدمن/مشرف أو محكم مسند
     if (!isOwner && !privileged && !isReviewer) {
       return abort(403, MSG.FORBIDDEN_EDIT);
     }
 
-    // المالك والمحكم المسند يقدروا يعدّلوا فقط في draft/pending
+    // المحكم المسند مالوش دعوة بالـ draft (مش بيشوفه أصلاً في canViewApplication)
+    // امسح البلوك ده لو عايزه يعدّل الـ draft كمان
     if (
+      isReviewer &&
+      !isOwner &&
       !privileged &&
+      previousStatus === STATUS.DRAFT
+    ) {
+      return abort(403, MSG.FORBIDDEN_EDIT);
+    }
+
+    // المالك بس هو اللي يتقيّد بـ draft/pending
+    if (
+      !canEditAnyStatus &&
       !OWNER_EDITABLE_STATUSES.includes(previousStatus)
     ) {
       return abort(403, MSG.CANNOT_EDIT_AFTER_REVIEW);
@@ -952,7 +993,7 @@ const updateApplication = async (req, res, next) => {
 
     if (
       plan &&
-      !privileged &&
+      !canEditAnyStatus &&
       plan.removedEntries.some((e) => e.status !== ENTRY_STATUS.PENDING)
     ) {
       return abort(400, MSG.CANNOT_DELETE_DECIDED_ENTRY);
@@ -1305,25 +1346,6 @@ const updateApplicationStatus = async (req, res, next) => {
         `الطلب بالفعل في حالة "${STATUS_LABELS[newStatus] || newStatus}"`,
       );
     }
-
-    const allowedTargets = STATUS_TRANSITIONS[previousStatus] || [];
-    if (!allowedTargets.includes(newStatus)) {
-      const fromLabel = STATUS_LABELS[previousStatus] || previousStatus;
-      const toLabel = STATUS_LABELS[newStatus] || newStatus;
-      const allowedLabels = allowedTargets
-        .map((s) => STATUS_LABELS[s] || s)
-        .join("، ");
-      return fail(
-        res,
-        400,
-        `لا يمكن نقل الطلب من حالة "${fromLabel}" إلى "${toLabel}"${
-          allowedLabels
-            ? ` — الحالات المسموحة من "${fromLabel}": ${allowedLabels}`
-            : ""
-        }`,
-      );
-    }
-
     application.status = newStatus;
     application.statusReason = hasText(reason) ? String(reason).trim() : null;
     await application.save();

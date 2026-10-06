@@ -68,8 +68,6 @@ class UploadError extends Error {
 }
 
 /**
- * multer بيقرا `originalname` كـlatin1، فالأسماء العربي بتطلع مشوّهة.
- * بترجّعها UTF-8 صح، ولو الاسم سليم أصلاً بتسيبه زي ما هو.
  * @param {string} [name]
  * @returns {string}
  */
@@ -151,7 +149,12 @@ const fileFilter = (req, file, cb) => {
       new UploadError("نوع الملف غير مدعوم، مسموح فقط بـ PDF أو صور JPG/PNG"),
     );
   }
-  file.decodedName = decodeOriginalName(file.originalname);
+
+  // صلّح الاسم مرة واحدة هنا، وأي كود بعد كده (controller / Attachment) هياخد العربي سليم
+  const decoded = decodeOriginalName(file.originalname);
+  file.originalname = decoded;
+  file.decodedName = decoded;
+
   cb(null, true);
 };
 

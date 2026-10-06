@@ -28,6 +28,35 @@ const PAYMENT_METHODS = ["نقدي", "تحويل من حساب", "فيزا"];
 const QUARTILES = ["q1", "q2", "q3", "q4", "other"];
 const JOURNAL_ROLES = ["باحث اول", "باحث مراسل", "غير ذلك"];
 
+const DIGITS_ONLY = /^\d+$/;
+const PAGE_RANGE_MESSAGE =
+  "رقم الصفحة الابتدائية يجب أن يكون أصغر من أو يساوي رقم الصفحة النهائية";
+
+/**
+ * يرجّع true لو الصفحة الابتدائية أكبر من النهائية.
+ * المقارنة بتتم بس لما القيمتين أرقام صريحة (digits فقط)،
+ * أما لو أي واحدة فيها حروف (زي e1234 أو xii) بنتجاهل المقارنة.
+ */
+const isInvalidPageRange = (from, to) => {
+  const fromValue = String(from ?? "").trim();
+  const toValue = String(to ?? "").trim();
+  return (
+    DIGITS_ONLY.test(fromValue) &&
+    DIGITS_ONLY.test(toValue) &&
+    Number(fromValue) > Number(toValue)
+  );
+};
+
+const validatePageRange = (data, ctx) => {
+  if (isInvalidPageRange(data.pageCountFrom, data.pageCountTo)) {
+    ctx.addIssue({
+      code: "custom",
+      message: PAGE_RANGE_MESSAGE,
+      path: ["pageCountTo"],
+    });
+  }
+};
+
 const isHttpUrl = (value) => {
   try {
     const { protocol } = new URL(value);
@@ -92,7 +121,9 @@ const classificationSchema = (quartileField, label) =>
     })
     .optional();
 
-const journalEntryCreateSchema = z.object({
+// الـ base object بدون refinements، عشان Zod 4 مبيسمحش بـ .extend()
+// على schema عليها .refine/.superRefine
+const journalEntryBaseSchema = z.object({
   journalTitle: textField("عنوان المجلة", 500).optional(),
   journalUrl: optionalUrl("رابط المجلة"),
   isDrafted: boolField("قيمة 'مسودة'").optional(),
@@ -124,20 +155,23 @@ const journalEntryCreateSchema = z.object({
   impactFactor: numberField("معامل التأثير", undefined, {
     min: 0,
     minMsg: "معامل التأثير لا يمكن أن يكون سالباً",
-    max: 100,
-    maxMsg: "معامل التأثير لا يمكن أن يتجاوز 100",
   }).optional(),
   financialDetails: financialDetailsSchema,
 });
 
-const journalEntryUpdateSchema = journalEntryCreateSchema.extend({
-  _id: objectIdField("معرّف البحث").optional(),
-  attachments: z
-    .record(z.string(), z.string(), {
-      error: "المرفقات يجب أن تكون كائناً (اسم المرفق: رابط المرفق)",
-    })
-    .optional(),
-});
+const journalEntryCreateSchema =
+  journalEntryBaseSchema.superRefine(validatePageRange);
+
+const journalEntryUpdateSchema = journalEntryBaseSchema
+  .extend({
+    _id: objectIdField("معرّف البحث").optional(),
+    attachments: z
+      .record(z.string(), z.string(), {
+        error: "المرفقات يجب أن تكون كائناً (اسم المرفق: رابط المرفق)",
+      })
+      .optional(),
+  })
+  .superRefine(validatePageRange);
 
 const applicationStatusEnum = (values) => enumOf(values, "حالة الطلب", true);
 
@@ -209,4 +243,6 @@ module.exports = {
   ENTRY_STATUSES,
   MAX_ENTRIES,
   MAX_JUDGES,
+  isInvalidPageRange,
+  PAGE_RANGE_MESSAGE,
 };

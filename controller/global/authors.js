@@ -10,6 +10,11 @@ const DUPLICATE_NATIONAL_ID = "المؤلف ده (بنفس الرقم القوم
 const NOT_FOUND = "المؤلف غير موجود";
 const SERVER_ERROR = "حدث خطأ في الخادم";
 
+const CAN_VIEW_OTHER_OWNERS = new Set(["judge", "admin", "supervisor"]);
+
+const OTHER_OWNER_FIELDS =
+  "nameAr nameEn email job academicDegree belongsToQU university college department";
+
 const isDuplicateNationalId = (error) => error?.code === 11000;
 
 const fail = (res, status, message, extra = {}) =>
@@ -37,8 +42,19 @@ const createAuthor = async (req, res) => {
 
 const getMyAuthors = async (req, res) => {
   try {
-    const { search, belongsToQU, page, limit } = req.query;
-    const filter = { owner: req.user._id };
+    const { search, belongsToQU, page, limit, owner } = req.query;
+
+    /**
+     * ✅ `owner` = جلب مؤلفات صاحب طلب معيّن (للمحكّم/المشرف/الإدارة).
+     *    لو المطلوب مش مسموح نشوفه، بنرجع "مؤلفاتي" بس من غير أي رسالة.
+     */
+    const requestedOwner = owner ? String(owner) : String(req.user._id);
+    const isOtherOwner = requestedOwner !== String(req.user._id);
+    const canViewOtherOwner = !isOtherOwner || CAN_VIEW_OTHER_OWNERS.has(req.user.role);
+
+    const filter = {
+      owner: canViewOtherOwner ? requestedOwner : req.user._id,
+    };
 
     if (belongsToQU !== undefined) {
       filter.belongsToQU = belongsToQU === "true";
@@ -55,8 +71,13 @@ const getMyAuthors = async (req, res) => {
       ];
     }
 
+    let authorQuery = Author.find(filter);
+    if (isOtherOwner && canViewOtherOwner) {
+      authorQuery = authorQuery.select(OTHER_OWNER_FIELDS);
+    }
+
     const [authors, total] = await Promise.all([
-      Author.find(filter)
+      authorQuery
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
