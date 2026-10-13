@@ -1,9 +1,15 @@
+// كنترولر الهيكل الأكاديمي: الجامعات والكليات والأقسام (إضافة وتعديل وحذف وعرض)، وكل جامعة بتتعمل لها كلية "اخرى" وقسم "آخر" تلقائياً.
+
 const mongoose = require("mongoose");
 const { logActivity } = require("../../middleware/activityLogger");
 const University = require("../../models/global/University");
 const College = require("../../models/global/College");
 const Department = require("../../models/global/Department");
 const User = require("../../models/global/User");
+
+/* ================================================================== */
+/* الرسائل                                                              */
+/* ================================================================== */
 
 const MSG = {
   INVALID_UNIVERSITY_ID: "معرف الجامعة غير صالح",
@@ -25,14 +31,63 @@ const MSG = {
   SERVER_ERROR: "حدث خطأ في الخادم",
 };
 
-const SERVER_ERROR = MSG.SERVER_ERROR;
+/* ================================================================== */
+/* دوال مساعدة عامة                                                     */
+/* ================================================================== */
 
+const isValidId = (id) => mongoose.isValidObjectId(id);
+
+/* رد فشل بالشكل الموحّد */
 const fail = (res, status, message) =>
   res.status(status).json({ success: false, message });
 
+/*
+ * الـ catch المركزي: لو فيه رسالة تكرار والخطأ تكرار مفتاح (11000) بيرجع 409،
+ * وغير كده 500 برسالة عامة (التفاصيل في الـ console بس).
+ */
+const serverError = (res, error, duplicateMessage) => {
+  if (duplicateMessage && error.code === 11000) {
+    return fail(res, 409, duplicateMessage);
+  }
+  console.error("academicStructure:", error.message);
+  return fail(res, 500, MSG.SERVER_ERROR);
+};
+
+/* هل القيمة مبعوتة وفيها كلام؟ */
 const isProvided = (value) =>
   value !== undefined && value !== null && String(value).trim() !== "";
 
+/* ================================================================== */
+/* مقارنة العناوين                                                      */
+/* ================================================================== */
+
+/* هل العنوانين نفس الكلام (من غير مراعاة المسافات وحالة الحروف)؟ */
+const sameTitle = (a, b) =>
+  String(a || "")
+    .trim()
+    .toLowerCase() ===
+  String(b || "")
+    .trim()
+    .toLowerCase();
+
+const escapeRegex = (value) =>
+  String(value || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/* شرط بحث بالعنوان بالظبط (من غير مراعاة حالة الحروف) */
+const titleRegex = (title) => ({
+  $regex: `^${escapeRegex(title)}$`,
+  $options: "i",
+});
+
+/* ================================================================== */
+/* التحقق من الجامعة والكلية والقسم (بيتصدّر لكنترولرات تانية)           */
+/* ================================================================== */
+
+/*
+ * بيتأكد إن الجامعة والكلية والقسم موجودين وكل واحد تابع للي فوقه.
+ * ممكن يتمرر currentUniversity / currentCollege لما حاجة منهم مش مبعوتة (تعديل).
+ * بيرجّع { error } أو { university, college, department } (الموجود منهم بس).
+ */
 const resolveAcademicRefs = async ({
   university,
   college,
@@ -49,7 +104,7 @@ const resolveAcademicRefs = async ({
   let universityDoc = null;
 
   if (hasUniversity) {
-    if (!mongoose.isValidObjectId(university)) {
+    if (!isValidId(university)) {
       return { error: { status: 400, message: MSG.INVALID_UNIVERSITY_ID } };
     }
     universityDoc = await University.findById(university)
@@ -69,7 +124,7 @@ const resolveAcademicRefs = async ({
   let collegeDoc = null;
 
   if (hasCollege) {
-    if (!mongoose.isValidObjectId(college)) {
+    if (!isValidId(college)) {
       return { error: { status: 400, message: MSG.INVALID_COLLEGE_ID } };
     }
     collegeDoc = await College.findById(college)
@@ -97,7 +152,7 @@ const resolveAcademicRefs = async ({
       : null;
 
   if (hasDepartment) {
-    if (!mongoose.isValidObjectId(department)) {
+    if (!isValidId(department)) {
       return { error: { status: 400, message: MSG.INVALID_DEPARTMENT_ID } };
     }
 
@@ -126,21 +181,9 @@ const resolveAcademicRefs = async ({
   return { university: universityDoc, college: collegeDoc };
 };
 
-const sameTitle = (a, b) =>
-  String(a || "")
-    .trim()
-    .toLowerCase() ===
-  String(b || "")
-    .trim()
-    .toLowerCase();
-
-const escapeRegex = (value) =>
-  String(value || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-const titleRegex = (title) => ({
-  $regex: `^${escapeRegex(title)}$`,
-  $options: "i",
-});
+/* ================================================================== */
+/* الكلية والقسم الافتراضيين ("اخرى" / "آخر")                           */
+/* ================================================================== */
 
 const OTHER_COLLEGE_TITLE = "اخرى";
 const OTHER_DEPARTMENT_TITLE = "آخر";
@@ -148,9 +191,11 @@ const OTHER_DEPARTMENT_TITLE = "آخر";
 const isOtherCollege = (title) => sameTitle(title, OTHER_COLLEGE_TITLE);
 const isOtherDepartment = (title) => sameTitle(title, OTHER_DEPARTMENT_TITLE);
 
+/* قسم "آخر" لكلية */
 const createDefaultDepartment = (collegeId) =>
   Department.create({ college: collegeId, title: OTHER_DEPARTMENT_TITLE });
 
+/* كلية "اخرى" لجامعة (مع قسمها الافتراضي، ولو القسم فشل الكلية بتتمسح) */
 const createDefaultCollege = async (universityId) => {
   const college = await College.create({
     university: universityId,
@@ -167,8 +212,11 @@ const createDefaultCollege = async (universityId) => {
   return college;
 };
 
-/* ------------------------------ Universities ------------------------------ */
+/* ================================================================== */
+/* الجامعات                                                             */
+/* ================================================================== */
 
+/* إضافة جامعة (مع كليتها وقسمها الافتراضيين، ولو فشلوا الجامعة بتتمسح) */
 const addUniversity = async (req, res) => {
   try {
     const { title } = req.body;
@@ -176,10 +224,7 @@ const addUniversity = async (req, res) => {
     const duplicate = await University.findOne({
       title: titleRegex(title),
     }).lean();
-
-    if (duplicate) {
-      return fail(res, 409, MSG.DUPLICATE_UNIVERSITY);
-    }
+    if (duplicate) return fail(res, 409, MSG.DUPLICATE_UNIVERSITY);
 
     const university = await University.create({ title });
 
@@ -190,7 +235,7 @@ const addUniversity = async (req, res) => {
       throw error;
     }
 
-    await logActivity(req, { action: "addUniversity", details: university });
+    logActivity(req, { action: "addUniversity", details: university });
 
     return res.status(201).json({
       success: true,
@@ -198,32 +243,27 @@ const addUniversity = async (req, res) => {
       data: university,
     });
   } catch (error) {
-    if (error.code === 11000) {
-      return fail(res, 409, MSG.DUPLICATE_UNIVERSITY);
-    }
-    return fail(res, 500, SERVER_ERROR);
+    return serverError(res, error, MSG.DUPLICATE_UNIVERSITY);
   }
 };
 
+/* تعديل اسم جامعة */
 const updateUniversity = async (req, res) => {
   try {
     const { id } = req.params;
     const { title } = req.body;
 
+    if (!isValidId(id)) return fail(res, 400, MSG.INVALID_UNIVERSITY_ID);
+
     const current = await University.findById(id);
-    if (!current) {
-      return fail(res, 404, MSG.UNIVERSITY_NOT_FOUND);
-    }
+    if (!current) return fail(res, 404, MSG.UNIVERSITY_NOT_FOUND);
 
     if (!sameTitle(current.title, title)) {
       const duplicate = await University.findOne({
         title: titleRegex(title),
         _id: { $ne: id },
       }).lean();
-
-      if (duplicate) {
-        return fail(res, 409, MSG.DUPLICATE_UNIVERSITY);
-      }
+      if (duplicate) return fail(res, 409, MSG.DUPLICATE_UNIVERSITY);
     }
 
     const university = await University.findByIdAndUpdate(
@@ -232,10 +272,7 @@ const updateUniversity = async (req, res) => {
       { returnDocument: "after", runValidators: true },
     );
 
-    await logActivity(req, {
-      action: "updateUniversity",
-      details: university,
-    });
+    logActivity(req, { action: "updateUniversity", details: university });
 
     return res.status(200).json({
       success: true,
@@ -243,21 +280,26 @@ const updateUniversity = async (req, res) => {
       data: university,
     });
   } catch (error) {
-    if (error.code === 11000) {
-      return fail(res, 409, MSG.DUPLICATE_UNIVERSITY);
-    }
-    return fail(res, 500, SERVER_ERROR);
+    return serverError(res, error, MSG.DUPLICATE_UNIVERSITY);
   }
 };
 
+/*
+ * حذف جامعة. ممنوع لو فيها كليات أو أقسام حقيقية (غير الافتراضية) أو مرتبطة بمستخدمين.
+ * الحذف بيبدأ بالأقسام ثم الكليات ثم الجامعة، عشان لو فشل في النص مفيش حاجة تبقى يتيمة.
+ */
 const deleteUniversity = async (req, res) => {
   try {
     const { id } = req.params;
 
+    if (!isValidId(id)) return fail(res, 400, MSG.INVALID_UNIVERSITY_ID);
+
+    const university = await University.findById(id).lean();
+    if (!university) return fail(res, 404, MSG.UNIVERSITY_NOT_FOUND);
+
     const colleges = await College.find({ university: id })
       .select("_id title")
       .lean();
-
     if (colleges.some((c) => !isOtherCollege(c.title))) {
       return fail(res, 409, MSG.UNIVERSITY_HAS_COLLEGES);
     }
@@ -269,79 +311,84 @@ const deleteUniversity = async (req, res) => {
       })
         .select("title")
         .lean();
-
       if (departments.some((d) => !isOtherDepartment(d.title))) {
         return fail(res, 409, MSG.COLLEGE_HAS_DEPARTMENTS);
       }
     }
 
-    const usedBy = await User.exists({ university: id });
-    if (usedBy) {
+    if (await User.exists({ university: id })) {
       return fail(res, 409, MSG.UNIVERSITY_IN_USE);
-    }
-
-    const university = await University.findByIdAndDelete(id);
-
-    if (!university) {
-      return fail(res, 404, MSG.UNIVERSITY_NOT_FOUND);
     }
 
     if (collegeIds.length) {
       await Department.deleteMany({ college: { $in: collegeIds } });
       await College.deleteMany({ university: id });
     }
+    await University.findByIdAndDelete(id);
 
-    await logActivity(req, {
-      action: "deleteUniversity",
-      details: university,
-    });
+    logActivity(req, { action: "deleteUniversity", details: university });
 
     return res
       .status(200)
       .json({ success: true, message: "تم حذف الجامعة بنجاح" });
   } catch (error) {
-    return fail(res, 500, SERVER_ERROR);
+    return serverError(res, error);
   }
 };
 
+/* كل الجامعات (مرتبة بالاسم) */
 const getUniversities = async (req, res) => {
   try {
     const universities = await University.find().sort({ title: 1 }).lean();
     return res.status(200).json({ success: true, data: universities });
   } catch (error) {
-    return fail(res, 500, SERVER_ERROR);
+    return serverError(res, error);
   }
 };
 
+/* جامعة واحدة */
 const getUniversityById = async (req, res) => {
   try {
-    const university = await University.findById(req.params.id).lean();
+    const { id } = req.params;
 
-    if (!university) {
-      return fail(res, 404, MSG.UNIVERSITY_NOT_FOUND);
-    }
+    if (!isValidId(id)) return fail(res, 400, MSG.INVALID_UNIVERSITY_ID);
+
+    const university = await University.findById(id).lean();
+    if (!university) return fail(res, 404, MSG.UNIVERSITY_NOT_FOUND);
 
     return res.status(200).json({ success: true, data: university });
   } catch (error) {
-    return fail(res, 500, SERVER_ERROR);
+    return serverError(res, error);
   }
 };
 
+/* ================================================================== */
+/* الشجرة (جامعات ← كليات ← أقسام)                                      */
+/* ================================================================== */
+
+/* بيجيب الجامعات والكليات والأقسام مرة واحدة، والأقسام متجمّعة حسب الكلية */
+const loadAcademicStructure = async () => {
+  const [universities, colleges, departments] = await Promise.all([
+    University.find().sort({ title: 1 }).lean(),
+    College.find().sort({ title: 1 }).lean(),
+    Department.find().sort({ title: 1 }).lean(),
+  ]);
+
+  const departmentsByCollege = new Map();
+  for (const department of departments) {
+    const key = String(department.college);
+    if (!departmentsByCollege.has(key)) departmentsByCollege.set(key, []);
+    departmentsByCollege.get(key).push(department);
+  }
+
+  return { universities, colleges, departmentsByCollege };
+};
+
+/* الشجرة بالشكل: جامعة ← كلياتها ← أقسام كل كلية */
 const getAcademicStructureTree = async (req, res) => {
   try {
-    const universities = await University.find().sort({ title: 1 }).lean();
-    const colleges = await College.find().sort({ title: 1 }).lean();
-    const departments = await Department.find().sort({ title: 1 }).lean();
-
-    const departmentsByCollege = new Map();
-    for (const department of departments) {
-      const key = String(department.college);
-      if (!departmentsByCollege.has(key)) departmentsByCollege.set(key, []);
-      departmentsByCollege.get(key).push({
-        _id: department._id,
-        title: department.title,
-      });
-    }
+    const { universities, colleges, departmentsByCollege } =
+      await loadAcademicStructure();
 
     const collegesByUniversity = new Map();
     for (const college of colleges) {
@@ -351,7 +398,9 @@ const getAcademicStructureTree = async (req, res) => {
         _id: college._id,
         title: college.title,
         university: key,
-        departments: departmentsByCollege.get(String(college._id)) || [],
+        departments: (departmentsByCollege.get(String(college._id)) || []).map(
+          (department) => ({ _id: department._id, title: department.title }),
+        ),
       });
     }
 
@@ -365,12 +414,46 @@ const getAcademicStructureTree = async (req, res) => {
 
     return res.status(200).json({ success: true, data });
   } catch (error) {
-    return fail(res, 500, SERVER_ERROR);
+    return serverError(res, error);
   }
 };
 
-/* ------------------------------ Colleges ------------------------------ */
+/* الشجرة بالشكل: كلية ← أقسامها (ومعاها قايمة الجامعات) */
+const getCollegeDepartmentTree = async (req, res) => {
+  try {
+    const { universities, colleges, departmentsByCollege } =
+      await loadAcademicStructure();
 
+    const data = colleges.map((college) => ({
+      _id: college._id,
+      title: college.title,
+      university: college.university ?? null,
+      createdAt: college.createdAt,
+      updatedAt: college.updatedAt,
+      departments: (departmentsByCollege.get(String(college._id)) || []).map(
+        (department) => ({
+          _id: department._id,
+          title: department.title,
+          college: String(department.college),
+        }),
+      ),
+    }));
+
+    return res.status(200).json({
+      success: true,
+      data,
+      universities: universities.map((u) => ({ _id: u._id, title: u.title })),
+    });
+  } catch (error) {
+    return serverError(res, error);
+  }
+};
+
+/* ================================================================== */
+/* الكليات                                                              */
+/* ================================================================== */
+
+/* إضافة كلية لجامعة (مع قسمها الافتراضي، ولو فشل الكلية بتتمسح) */
 const addCollege = async (req, res) => {
   try {
     const { university, title } = req.body;
@@ -384,10 +467,7 @@ const addCollege = async (req, res) => {
       university,
       title: titleRegex(title),
     }).lean();
-
-    if (duplicate) {
-      return fail(res, 409, MSG.DUPLICATE_COLLEGE);
-    }
+    if (duplicate) return fail(res, 409, MSG.DUPLICATE_COLLEGE);
 
     const college = await College.create({ university, title });
 
@@ -398,33 +478,29 @@ const addCollege = async (req, res) => {
       throw error;
     }
 
-    await logActivity(req, {
-      action: "addCollege",
-      details: { ...college.toObject(), university: resolved.university },
-    });
+    const data = { ...college.toObject(), university: resolved.university };
+    logActivity(req, { action: "addCollege", details: data });
 
     return res.status(201).json({
       success: true,
       message: "تم إضافة الكلية بنجاح",
-      data: { ...college.toObject(), university: resolved.university },
+      data,
     });
   } catch (error) {
-    if (error.code === 11000) {
-      return fail(res, 409, MSG.DUPLICATE_COLLEGE);
-    }
-    return fail(res, 500, SERVER_ERROR);
+    return serverError(res, error, MSG.DUPLICATE_COLLEGE);
   }
 };
 
+/* تعديل كلية (اسمها أو الجامعة التابعة لها) */
 const updateCollege = async (req, res) => {
   try {
     const { id } = req.params;
     const { university, title } = req.body;
 
+    if (!isValidId(id)) return fail(res, 400, MSG.INVALID_COLLEGE_ID);
+
     const current = await College.findById(id);
-    if (!current) {
-      return fail(res, 404, MSG.COLLEGE_NOT_FOUND);
-    }
+    if (!current) return fail(res, 404, MSG.COLLEGE_NOT_FOUND);
 
     const resolved = await resolveAcademicRefs({ university });
     if (resolved.error) {
@@ -440,10 +516,7 @@ const updateCollege = async (req, res) => {
         title: titleRegex(title),
         _id: { $ne: id },
       }).lean();
-
-      if (duplicate) {
-        return fail(res, 409, MSG.DUPLICATE_COLLEGE);
-      }
+      if (duplicate) return fail(res, 409, MSG.DUPLICATE_COLLEGE);
     }
 
     const college = await College.findByIdAndUpdate(
@@ -452,77 +525,73 @@ const updateCollege = async (req, res) => {
       { returnDocument: "after", runValidators: true },
     );
 
-    await logActivity(req, {
-      action: "updateCollege",
-      details: { ...college.toObject(), university: resolved.university },
-    });
+    const data = { ...college.toObject(), university: resolved.university };
+    logActivity(req, { action: "updateCollege", details: data });
 
     return res.status(200).json({
       success: true,
       message: "تم تحديث الكلية بنجاح",
-      data: { ...college.toObject(), university: resolved.university },
+      data,
     });
   } catch (error) {
-    if (error.code === 11000) {
-      return fail(res, 409, MSG.DUPLICATE_COLLEGE);
-    }
-    return fail(res, 500, SERVER_ERROR);
+    return serverError(res, error, MSG.DUPLICATE_COLLEGE);
   }
 };
 
+/*
+ * حذف كلية. ممنوع لو فيها أقسام حقيقية (غير الافتراضي) أو مرتبطة بمستخدمين.
+ * الأقسام بتتمسح قبل الكلية عشان مفيش حاجة تبقى يتيمة لو حصل خطأ.
+ */
 const deleteCollege = async (req, res) => {
   try {
     const { id } = req.params;
 
+    if (!isValidId(id)) return fail(res, 400, MSG.INVALID_COLLEGE_ID);
+
+    const college = await College.findById(id).lean();
+    if (!college) return fail(res, 404, MSG.COLLEGE_NOT_FOUND);
+
     const departments = await Department.find({ college: id })
       .select("_id title")
       .lean();
-
     if (departments.some((d) => !isOtherDepartment(d.title))) {
       return fail(res, 409, MSG.COLLEGE_HAS_DEPARTMENTS);
     }
 
-    const usedBy = await User.exists({ college: id });
-    if (usedBy) {
+    if (await User.exists({ college: id })) {
       return fail(res, 409, MSG.COLLEGE_IN_USE);
-    }
-
-    const college = await College.findByIdAndDelete(id);
-
-    if (!college) {
-      return fail(res, 404, MSG.COLLEGE_NOT_FOUND);
     }
 
     if (departments.length) {
       await Department.deleteMany({ college: id });
     }
+    await College.findByIdAndDelete(id);
 
-    await logActivity(req, { action: "deleteCollege", details: college });
+    logActivity(req, { action: "deleteCollege", details: college });
 
     return res
       .status(200)
       .json({ success: true, message: "تم حذف الكلية بنجاح" });
   } catch (error) {
-    return fail(res, 500, SERVER_ERROR);
+    return serverError(res, error);
   }
 };
 
+/* كل الكليات (ممكن تتفلتر بالجامعة بـ ?universityId=) */
 const getColleges = async (req, res) => {
   try {
     const { universityId } = req.query;
     const filter = {};
 
     if (isProvided(universityId)) {
-      if (!mongoose.isValidObjectId(universityId)) {
+      if (!isValidId(universityId)) {
         return fail(res, 400, MSG.INVALID_UNIVERSITY_ID);
       }
 
       const university = await University.findById(universityId)
         .select("_id")
         .lean();
-      if (!university) {
-        return fail(res, 404, MSG.UNIVERSITY_NOT_FOUND);
-      }
+      if (!university) return fail(res, 404, MSG.UNIVERSITY_NOT_FOUND);
 
       filter.university = universityId;
     }
@@ -534,64 +603,33 @@ const getColleges = async (req, res) => {
 
     return res.status(200).json({ success: true, data: colleges });
   } catch (error) {
-    return fail(res, 500, SERVER_ERROR);
+    return serverError(res, error);
   }
 };
 
+/* كلية واحدة */
 const getCollegeById = async (req, res) => {
   try {
-    const college = await College.findById(req.params.id)
+    const { id } = req.params;
+
+    if (!isValidId(id)) return fail(res, 400, MSG.INVALID_COLLEGE_ID);
+
+    const college = await College.findById(id)
       .populate("university", "title")
       .lean();
-
-    if (!college) {
-      return fail(res, 404, MSG.COLLEGE_NOT_FOUND);
-    }
+    if (!college) return fail(res, 404, MSG.COLLEGE_NOT_FOUND);
 
     return res.status(200).json({ success: true, data: college });
   } catch (error) {
-    return fail(res, 500, SERVER_ERROR);
+    return serverError(res, error);
   }
 };
 
-const getCollegeDepartmentTree = async (req, res) => {
-  try {
-    const universities = await University.find().sort({ title: 1 }).lean();
-    const colleges = await College.find().sort({ title: 1 }).lean();
-    const departments = await Department.find().sort({ title: 1 }).lean();
+/* ================================================================== */
+/* الأقسام                                                              */
+/* ================================================================== */
 
-    const departmentsByCollege = new Map();
-    for (const department of departments) {
-      const key = String(department.college);
-      if (!departmentsByCollege.has(key)) departmentsByCollege.set(key, []);
-      departmentsByCollege.get(key).push({
-        _id: department._id,
-        title: department.title,
-        college: key,
-      });
-    }
-
-    const data = colleges.map((college) => ({
-      _id: college._id,
-      title: college.title,
-      university: college.university ?? null,
-      createdAt: college.createdAt,
-      updatedAt: college.updatedAt,
-      departments: departmentsByCollege.get(String(college._id)) || [],
-    }));
-
-    return res.status(200).json({
-      success: true,
-      data,
-      universities: universities.map((u) => ({ _id: u._id, title: u.title })),
-    });
-  } catch (error) {
-    return fail(res, 500, SERVER_ERROR);
-  }
-};
-
-/* ------------------------------ Departments ------------------------------ */
-
+/* إضافة قسم لكلية */
 const addDepartment = async (req, res) => {
   try {
     const { college, title } = req.body;
@@ -605,14 +643,11 @@ const addDepartment = async (req, res) => {
       college,
       title: titleRegex(title),
     }).lean();
-
-    if (duplicate) {
-      return fail(res, 409, MSG.DUPLICATE_DEPARTMENT);
-    }
+    if (duplicate) return fail(res, 409, MSG.DUPLICATE_DEPARTMENT);
 
     const department = await Department.create({ college, title });
 
-    await logActivity(req, { action: "addDepartment", details: department });
+    logActivity(req, { action: "addDepartment", details: department });
 
     return res.status(201).json({
       success: true,
@@ -620,22 +655,20 @@ const addDepartment = async (req, res) => {
       data: { ...department.toObject(), college: resolved.college },
     });
   } catch (error) {
-    if (error.code === 11000) {
-      return fail(res, 409, MSG.DUPLICATE_DEPARTMENT);
-    }
-    return fail(res, 500, SERVER_ERROR);
+    return serverError(res, error, MSG.DUPLICATE_DEPARTMENT);
   }
 };
 
+/* تعديل قسم (اسمه أو الكلية التابع لها) */
 const updateDepartment = async (req, res) => {
   try {
     const { id } = req.params;
     const { college, title } = req.body;
 
+    if (!isValidId(id)) return fail(res, 400, MSG.INVALID_DEPARTMENT_ID);
+
     const current = await Department.findById(id);
-    if (!current) {
-      return fail(res, 404, MSG.DEPARTMENT_NOT_FOUND);
-    }
+    if (!current) return fail(res, 404, MSG.DEPARTMENT_NOT_FOUND);
 
     const resolved = await resolveAcademicRefs({ college });
     if (resolved.error) {
@@ -651,10 +684,7 @@ const updateDepartment = async (req, res) => {
         title: titleRegex(title),
         _id: { $ne: id },
       }).lean();
-
-      if (duplicate) {
-        return fail(res, 409, MSG.DUPLICATE_DEPARTMENT);
-      }
+      if (duplicate) return fail(res, 409, MSG.DUPLICATE_DEPARTMENT);
     }
 
     const department = await Department.findByIdAndUpdate(
@@ -663,66 +693,56 @@ const updateDepartment = async (req, res) => {
       { returnDocument: "after", runValidators: true },
     );
 
-    await logActivity(req, {
-      action: "updateDepartment",
-      details: { ...department.toObject(), college: resolved.college },
-    });
+    const data = { ...department.toObject(), college: resolved.college };
+    logActivity(req, { action: "updateDepartment", details: data });
 
     return res.status(200).json({
       success: true,
       message: "تم تحديث القسم بنجاح",
-      data: { ...department.toObject(), college: resolved.college },
+      data,
     });
   } catch (error) {
-    if (error.code === 11000) {
-      return fail(res, 409, MSG.DUPLICATE_DEPARTMENT);
-    }
-    return fail(res, 500, SERVER_ERROR);
+    return serverError(res, error, MSG.DUPLICATE_DEPARTMENT);
   }
 };
 
+/* حذف قسم (ممنوع لو مرتبط بمستخدمين) */
 const deleteDepartment = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const usedBy = await User.exists({ department: id });
-    if (usedBy) {
+    if (!isValidId(id)) return fail(res, 400, MSG.INVALID_DEPARTMENT_ID);
+
+    if (await User.exists({ department: id })) {
       return fail(res, 409, MSG.DEPARTMENT_IN_USE);
     }
 
     const department = await Department.findByIdAndDelete(id);
+    if (!department) return fail(res, 404, MSG.DEPARTMENT_NOT_FOUND);
 
-    if (!department) {
-      return fail(res, 404, MSG.DEPARTMENT_NOT_FOUND);
-    }
-
-    await logActivity(req, {
-      action: "deleteDepartment",
-      details: department,
-    });
+    logActivity(req, { action: "deleteDepartment", details: department });
 
     return res
       .status(200)
       .json({ success: true, message: "تم حذف القسم بنجاح" });
   } catch (error) {
-    return fail(res, 500, SERVER_ERROR);
+    return serverError(res, error);
   }
 };
 
+/* كل الأقسام (ممكن تتفلتر بالكلية بـ ?collegeId=) */
 const getDepartments = async (req, res) => {
   try {
     const { collegeId } = req.query;
     const filter = {};
 
     if (isProvided(collegeId)) {
-      if (!mongoose.isValidObjectId(collegeId)) {
+      if (!isValidId(collegeId)) {
         return fail(res, 400, MSG.INVALID_COLLEGE_ID);
       }
 
       const college = await College.findById(collegeId).select("_id").lean();
-      if (!college) {
-        return fail(res, 404, MSG.COLLEGE_NOT_FOUND);
-      }
+      if (!college) return fail(res, 404, MSG.COLLEGE_NOT_FOUND);
 
       filter.college = collegeId;
     }
@@ -734,36 +754,37 @@ const getDepartments = async (req, res) => {
 
     return res.status(200).json({ success: true, data: departments });
   } catch (error) {
-    return fail(res, 500, SERVER_ERROR);
+    return serverError(res, error);
   }
 };
 
+/* قسم واحد */
 const getDepartmentById = async (req, res) => {
   try {
-    const department = await Department.findById(req.params.id)
+    const { id } = req.params;
+
+    if (!isValidId(id)) return fail(res, 400, MSG.INVALID_DEPARTMENT_ID);
+
+    const department = await Department.findById(id)
       .populate("college", "title")
       .lean();
-
-    if (!department) {
-      return fail(res, 404, MSG.DEPARTMENT_NOT_FOUND);
-    }
+    if (!department) return fail(res, 404, MSG.DEPARTMENT_NOT_FOUND);
 
     return res.status(200).json({ success: true, data: department });
   } catch (error) {
-    return fail(res, 500, SERVER_ERROR);
+    return serverError(res, error);
   }
 };
 
+/* أقسام كلية معيّنة (من الـ path) */
 const getDepartmentsByCollege = async (req, res) => {
   try {
     const { collegeId } = req.params;
 
-    const college = await College.findById(collegeId)
-      .select("_id title")
-      .lean();
-    if (!college) {
-      return fail(res, 404, MSG.COLLEGE_NOT_FOUND);
-    }
+    if (!isValidId(collegeId)) return fail(res, 400, MSG.INVALID_COLLEGE_ID);
+
+    const college = await College.findById(collegeId).select("_id").lean();
+    if (!college) return fail(res, 404, MSG.COLLEGE_NOT_FOUND);
 
     const departments = await Department.find({ college: collegeId })
       .sort({ title: 1 })
@@ -771,7 +792,7 @@ const getDepartmentsByCollege = async (req, res) => {
 
     return res.status(200).json({ success: true, data: departments });
   } catch (error) {
-    return fail(res, 500, SERVER_ERROR);
+    return serverError(res, error);
   }
 };
 

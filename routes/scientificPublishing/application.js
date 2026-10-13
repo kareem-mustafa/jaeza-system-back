@@ -15,6 +15,7 @@ const {
   assignJudgersSchema,
   updateJournalEntryStatusSchema,
   updateApplicationStatusSchema,
+  submitGrievanceSchema,
 } = require("../../validators/scientificPublishing/applicationValidators");
 const {
   createApplication,
@@ -28,6 +29,8 @@ const {
   assignJudgers,
   updateJournalEntryStatus,
   updateApplicationStatus,
+  submitGrievance,
+  listGrievanceApplications,
 } = require("../../controller/scientificPublishing/application");
 const {
   generateApplicationReportPDF,
@@ -63,6 +66,25 @@ router.put(
   parseFormDataBody,
   validate(updateApplicationSchema),
   updateApplication,
+);
+
+/* -------------------------------- التظلم -------------------------------- */
+router.get(
+  "/grievance/list",
+  auth,
+  allowRoles("applicant", "judge", "admin", "supervisor"),
+  generalLimiter,
+  listGrievanceApplications,
+);
+
+router.patch(
+  "/:id/grievance",
+  auth,
+  allowRoles("applicant", "judge", "admin", "supervisor"),
+  writeLimiter,
+  parseFormDataBody,
+  validate(submitGrievanceSchema),
+  submitGrievance,
 );
 
 /* -------------------------------- عرض الطلبات -------------------------------- */

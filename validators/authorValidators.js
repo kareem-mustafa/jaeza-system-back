@@ -1,3 +1,5 @@
+// Zod schemas للمؤلفين: إنشاء مؤلف، تعديل جزئي، الـ id في الـ params، وقائمة المؤلفين (بحث وفلترة وصفحات).
+
 const { z } = require("zod");
 const {
   nonEmptyString,
@@ -8,18 +10,24 @@ const {
 } = require("./zodMessages");
 const { SCIENTIFIC_DEGREES } = require("../utils/academicDegrees");
 
+/* ================================================================== */
+/* الحقول                                                               */
+/* ================================================================== */
+
 const objectId = objectIdField("معرّف المؤلف");
 const belongsToQU = boolField("هل المؤلف من جامعة قنا");
 
-const nameAr = nonEmptyString("الاسم بالعربي", "الاسم بالعربي مطلوب", {
-  min: 3,
-  minMsg: "الاسم بالعربي قصير جداً (الحد الأدنى 3 أحرف)",
-});
-const nameEn = nonEmptyString("الاسم بالإنجليزي", "الاسم بالإنجليزي مطلوب", {
-  min: 3,
-  minMsg: "الاسم بالإنجليزي قصير جداً (الحد الأدنى 3 أحرف)",
-});
+/* الاسم (عربي / إنجليزي): مطلوب، 3 أحرف على الأقل */
+const nameField = (label) =>
+  nonEmptyString(`الاسم ${label}`, `الاسم ${label} مطلوب`, {
+    min: 3,
+    minMsg: `الاسم ${label} قصير جداً (الحد الأدنى 3 أحرف)`,
+  });
 
+const nameAr = nameField("بالعربي");
+const nameEn = nameField("بالإنجليزي");
+
+/* الإيميل: مطلوب وصحيح ويتحوّل لحروف صغيرة */
 const email = z
   .string({ error: "البريد الإلكتروني مطلوب" })
   .trim()
@@ -27,6 +35,7 @@ const email = z
   .email({ error: "البريد الإلكتروني غير صحيح" })
   .transform((val) => val.toLowerCase());
 
+/* الرقم القومي: اختياري (14 رقم)، والفاضي أو null بيتحوّل لـ undefined */
 const nationalId = z
   .union([
     z
@@ -50,6 +59,10 @@ const university = textField("اسم الجامعة", 150).optional();
 const college = textField("اسم الكلية", 150).optional();
 const department = textField("اسم القسم", 150).optional();
 
+/* ================================================================== */
+/* شكل المؤلف وقواعد الانتماء لجامعة قنا                                */
+/* ================================================================== */
+
 const authorShape = {
   belongsToQU,
   nationalId,
@@ -63,6 +76,7 @@ const authorShape = {
   academicDegree,
 };
 
+/* لو المؤلف من جامعة قنا: الكلية والقسم والرقم القومي مطلوبين */
 const affiliationRules = (data, ctx) => {
   if (!data?.belongsToQU) return;
 
@@ -85,6 +99,7 @@ const affiliationRules = (data, ctx) => {
   }
 };
 
+/* تنضيف قبل الفحص: النص الفاضي يتحوّل لـ undefined، ومؤلف قنا مبيحتاجش اسم جامعة */
 const normalizeAffiliation = (data) => {
   if (!data || typeof data !== "object") return data;
 
@@ -103,18 +118,29 @@ const normalizeAffiliation = (data) => {
   return out;
 };
 
+/* ================================================================== */
+/* الـ schemas النهائية                                                 */
+/* ================================================================== */
+
+/* إنشاء مؤلف (كل الحقول المطلوبة + قواعد الانتماء) */
 const authorSchema = z.preprocess(
   normalizeAffiliation,
   z.object(authorShape).superRefine(affiliationRules),
 );
 
+/* تعديل جزئي (الكنترولر بيدمج مع القديم ويفحص بـ authorSchema بعد كده) */
 const updateAuthorSchema = z.preprocess(
   normalizeAffiliation,
   z.object(authorShape).partial(),
 );
 
+/* الـ id في المسار */
 const authorIdParamsSchema = z.object({ id: objectId });
 
+/*
+ * قائمة المؤلفين: بحث وفلتر قنا وصفحات.
+ * owner = مؤلفات صاحب طلب معيّن (مسموح للإدارة، وللمحكّم لو الطلب معيّن عليه، وغير كده بيتجاهل).
+ */
 const listAuthorsQuerySchema = z.object({
   search: z
     .string({ error: "كلمة البحث يجب أن تكون نصاً" })
@@ -126,11 +152,6 @@ const listAuthorsQuerySchema = z.object({
       error: 'قيمة belongsToQU يجب أن تكون "true" أو "false"',
     })
     .optional(),
-  /**
-   * ✅ جلب مؤلفات مستخدم تاني (صاحب الطلب اللي المحكّم/المشرف بيعدّله).
-   *   مسموح للأدوار اللي بتشوف الطلبات (judge/admin/supervisor) بس،
-   *   وأي دور تاني بيتجاهل الـparam ويرجع "مؤلفاتي" افتراضياً.
-   */
   owner: objectId.optional(),
   page: z.coerce
     .number({ error: "رقم الصفحة يجب أن يكون رقماً" })

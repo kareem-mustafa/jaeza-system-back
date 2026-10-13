@@ -10,7 +10,16 @@ scientificPublishingJournalEntrySchema.add({
     enum: ["pending", "approved", "rejected"],
     default: "pending",
   },
+  statusAfterGrievance: {
+    type: String,
+    enum: ["approved", "rejected"],
+    default: null,
+  },
   rejectionReason: {
+    type: String,
+    default: null,
+  },
+  rejectionReasonAfterGrievance: {
     type: String,
     default: null,
   },

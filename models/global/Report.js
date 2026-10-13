@@ -10,6 +10,7 @@ const reportSchema = new Schema(
     applicantId: { type: Types.ObjectId, ref: "User" },
     applicationId: { type: Types.ObjectId, ref: "ScientificPublishingApplication" },
     type: { type: Types.ObjectId, ref: "Prize", required: true },
+    fileType: { type: String, enum: ["upload", "generated"] },
     awardId: { type: Types.ObjectId, ref: "Award" },
     category: { type: Types.ObjectId, ref: "Category" },
     filename: { type: String },
@@ -17,7 +18,8 @@ const reportSchema = new Schema(
   { timestamps: true },
 );
 
-reportSchema.index({ applicationId: 1 }, { unique: true, sparse: true });
+// تقرير مولَّد + تقرير موقّع بيتعايشوا جنب بعض لنفس الطلب
+reportSchema.index({ applicationId: 1 });
 
 /* ------------------------------ helpers ------------------------------ */
 const normalizeReportPath = (filename) => String(filename).replace(/\\/g, "/");
@@ -34,6 +36,7 @@ const reportDiskPath = (filename) => {
 
 /* ------------------------------ model ------------------------------ */
 module.exports = model("Report", reportSchema);
+module.exports.REPORT_DIR = REPORT_DIR;
 module.exports.reportDiskPath = reportDiskPath;
 module.exports.normalizeReportPath = normalizeReportPath;
 module.exports.escapeRegExp = escapeRegExp;

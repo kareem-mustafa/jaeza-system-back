@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const { logActivity } = require("../../middleware/activityLogger");
 const Prize = require("../../models/global/Prize");
+const Award = require("../../models/global/Award");
 
 /* ------------------------------ addPrize ------------------------------ */
 const addPrize = async (req, res) => {
@@ -39,7 +40,7 @@ const updatePrize = async (req, res) => {
     const prize = await Prize.findByIdAndUpdate(
       id,
       { title },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
 
     if (!prize) {
@@ -74,6 +75,13 @@ const deletePrize = async (req, res) => {
       return res
         .status(400)
         .json({ success: false, message: "معرف الجائزة غير صالح" });
+    }
+
+    if (await Award.exists({ type: id })) {
+      return res.status(409).json({
+        success: false,
+        message: "لا يمكن حذف النوع لأنه مستخدم في جوائز موجودة",
+      });
     }
 
     const prize = await Prize.findByIdAndDelete(id);

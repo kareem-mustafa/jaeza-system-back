@@ -15,7 +15,17 @@ const { activityLogger } = require("./middleware/activityLogger");
 const app = express();
 const server = http.createServer(app);
 
-const { universityRouter, collegeRouter, departmentRouter } = require("./routes/global/collegeDepartment");
+// ورا الـproxy (nginx/cloudflare): من غير ده كل الطلبات بتيجي بـIP السيرفر
+// نفسه، والـrate limiter هيقبض على كل المستخدمين مع بعض في حظرة واحدة.
+// TRUST_PROXY = عدد الـhops (افتراضي 1) أو true/false.
+const trustProxyEnv = String(process.env.TRUST_PROXY ?? "1");
+let trustProxy = 1;
+if (trustProxyEnv === "true") trustProxy = true;
+else if (trustProxyEnv === "false") trustProxy = false;
+else if (Number.isFinite(Number(trustProxyEnv))) trustProxy = Number(trustProxyEnv);
+app.set("trust proxy", trustProxy);
+
+const { universityRouter, collegeRouter, departmentRouter } = require("./routes/global/academicStructure");
 
 const { startAwardScheduler } = require("./utils/cron-jobs/awardStatusScheduler");
 startAwardScheduler();

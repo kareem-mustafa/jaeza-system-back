@@ -14,11 +14,19 @@ const {
   academicTitle,
   authorDisplayName,
 } = require("../../utils/academicRefs");
+const { safeUnlink } = require("../../utils/files");
+const {
+  ENTRY_STATUS,
+  getEffectiveStatus,
+  getEffectiveRejectionReason,
+} = require("../../utils/effectiveStatus");
+const { STATUS } = require("../../utils/applicationStatus");
 
 // ─────────────────────────────────────────────
-// Helpers
+// Helpers: تنسيق القيم
 // ─────────────────────────────────────────────
 
+/* تهريب HTML (والقيمة الفاضية بتظهر "—") */
 const escapeHtml = (value) => {
   if (value === null || value === undefined || value === "") return "—";
   return String(value)
@@ -28,6 +36,7 @@ const escapeHtml = (value) => {
     .replace(/"/g, "&quot;");
 };
 
+/* رقم/نص لازم يتعرض يسار-لليمين جوه النص العربي */
 const wrapLtrNumber = (value) =>
   `<span class="ltr-num">${escapeHtml(value)}</span>`;
 
@@ -36,6 +45,7 @@ const ARABIC_MONTHS = [
   "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
 ];
 
+/* تاريخ بالشكل العربي: 5 مارس 2026 */
 const formatArabicDate = (rawDate) => {
   if (!rawDate) return "—";
   const date = new Date(rawDate);
@@ -43,7 +53,7 @@ const formatArabicDate = (rawDate) => {
   return `${date.getDate()} ${ARABIC_MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 };
 
-// FIX #8: قراءة الـ logo مرة واحدة عند تحميل الـ module بدل كل request
+// قراءة الـ logo مرة واحدة عند تحميل الـ module بدل كل request
 const readLogoBase64 = (() => {
   const logoPath = path.join(__dirname, "../../utils/assets/logo.png");
   try {
@@ -59,17 +69,30 @@ const readLogoBase64 = (() => {
 
 const LOGO_BASE64 = readLogoBase64();
 
+// ─────────────────────────────────────────────
+// Helpers: الصلاحيات
+// ─────────────────────────────────────────────
+
+/* id كنص سواء القيمة ObjectId أو object متعمله populate */
+const idOf = (value) => String(value?._id || value || "");
+
+/*
+ * مين يقدر يطلّع التقرير؟
+ *  - المالك دايماً
+ *  - المسودة محدش غيره (زي قواعد عرض الطلب)
+ *  - admin / supervisor أي طلب مش مسودة
+ *  - المحكّم المعيّن على الطلب
+ * (الطلب هنا lean + populate، فـ applicantId ممكن يبقى object مش ObjectId)
+ */
 const canAccessReport = (application, user) => {
-  const role = user.role;
-  if (["admin", "supervisor"].includes(role)) return true;
+  const userId = String(user._id || user.id);
 
-  // FIX #1 pattern: .equals() بدل String()
-  if (application.applicantId?.equals?.(user._id)) return true;
+  if (idOf(application.applicantId) === userId) return true;
+  if (application.status === STATUS.DRAFT) return false;
+  if (["admin", "supervisor"].includes(user.role)) return true;
 
-  if (role === "judge") {
-    return (application.judgmentIds || []).some((j) =>
-      (j._id || j).equals(user._id),
-    );
+  if (user.role === "judge") {
+    return (application.judgmentIds || []).some((j) => idOf(j) === userId);
   }
 
   return false;
@@ -79,6 +102,7 @@ const canAccessReport = (application, user) => {
 // Data fetching
 // ─────────────────────────────────────────────
 
+/* بيجيب الطلب بكل بياناته ويطلّع الأبحاث المقبولة واسم المتقدم والمحكّم */
 const fetchReportData = async (applicationId, judgeId) => {
   const application = await ScientificPublishingApplication.findById(applicationId)
     .populate({ path: "awardId", populate: [{ path: "type" }, { path: "category" }] })
@@ -91,7 +115,9 @@ const fetchReportData = async (applicationId, judgeId) => {
 
   const applicantInfo = application.applicantInfo || application.applicantId || {};
   const topPapers = application.internationalResearchEvaluation || [];
-  const acceptedPapers = topPapers.filter((p) => p.status === "approved");
+  const acceptedPapers = topPapers.filter(
+    (p) => getEffectiveStatus(p) === ENTRY_STATUS.APPROVED,
+  );
   const applicantName = applicantInfo.fullName || applicantInfo.name || "—";
 
   let judgeName = "—";
@@ -109,14 +135,24 @@ const fetchReportData = async (applicationId, judgeId) => {
 // HTML builders
 // ─────────────────────────────────────────────
 
+/* كارت بحث واحد: بياناته وحالته (الفعلية) وسبب الرفض لو مرفوض */
 const buildPaperCardHTML = (p, index) => {
+  const effectiveStatus = getEffectiveStatus(p);
+  const rejectionReason = getEffectiveRejectionReason(p);
+
   const statusText =
-    p.status === "approved" ? "مقبول" :
-    p.status === "rejected" ? "مرفوض" : "قيد المراجعة";
+    effectiveStatus === ENTRY_STATUS.APPROVED
+      ? "مقبول"
+      : effectiveStatus === ENTRY_STATUS.REJECTED
+        ? "مرفوض"
+        : "قيد المراجعة";
 
   const statusClass =
-    p.status === "approved" ? "status-accepted" :
-    p.status === "rejected" ? "status-rejected" : "status-pending";
+    effectiveStatus === ENTRY_STATUS.APPROVED
+      ? "status-accepted"
+      : effectiveStatus === ENTRY_STATUS.REJECTED
+        ? "status-rejected"
+        : "status-pending";
 
   const classification = [];
   if (p.wosClassification?.active)
@@ -125,6 +161,13 @@ const buildPaperCardHTML = (p, index) => {
     classification.push(`Scopus Quartile: ${escapeHtml(p.scopusClassification.scopusQuartile)}`);
 
   const publishYear = p.publishDate ? new Date(p.publishDate).getFullYear() : null;
+
+  const authorNames = (p.researchAuthors || [])
+    .map(authorDisplayName)
+    .filter(Boolean);
+  const authorsHtml = authorNames.length
+    ? escapeHtml(authorNames.join(" ، "))
+    : "—";
 
   return `
   <div class="paper-card">
@@ -137,12 +180,7 @@ const buildPaperCardHTML = (p, index) => {
     </div>
     <div class="paper-details">
       <div><strong>عنوان البحث:</strong> <span class="ltr-num">${escapeHtml(p.researchTitle)}</span></div>
-      <div><strong>المؤلفون:</strong> <span class="ltr-num">${(() => {
-        const names = (p.researchAuthors || [])
-          .map(authorDisplayName)
-          .filter(Boolean);
-        return names.length ? escapeHtml(names.join(" ، ")) : "—";
-      })()}</span></div>
+      <div><strong>المؤلفون:</strong> <span class="ltr-num">${authorsHtml}</span></div>
       <div class="break-all"><strong>رابط البحث:</strong> <span class="ltr-num">${escapeHtml(p.researchUrl)}</span></div>
       <div><strong>المجلة:</strong> <span class="ltr-num">${escapeHtml(p.journalTitle)}</span> ( IF: ${wrapLtrNumber(p.impactFactor)} )</div>
       ${p.DOIFactor ? `<div class="break-all"><strong>DOI:</strong> <span class="ltr-num">${escapeHtml(p.DOIFactor)}</span></div>` : ""}
@@ -155,13 +193,16 @@ const buildPaperCardHTML = (p, index) => {
         <strong>التصنيف:</strong>
         ${classification.length ? `<span class="ltr-num">${classification.join(" | ")}</span>` : "غير مصنف"}
       </div>
-      ${p.status === "rejected" && p.rejectionReason
-        ? `<div class="rejection-reason"><strong>سبب الرفض:</strong> ${escapeHtml(p.rejectionReason)}</div>`
-        : ""}
+      ${
+        effectiveStatus === ENTRY_STATUS.REJECTED && rejectionReason
+          ? `<div class="rejection-reason"><strong>سبب الرفض:</strong> ${escapeHtml(rejectionReason)}</div>`
+          : ""
+      }
     </div>
   </div>`;
 };
 
+/* صف مالي لبحث مقبول (الرقم هو رقم البحث الأصلي في الطلب) */
 const buildFinancialRowHTML = (p, index) => {
   const pay = p.financialDetails?.payment || {};
   return `
@@ -175,6 +216,7 @@ const buildFinancialRowHTML = (p, index) => {
   </tr>`;
 };
 
+/* تنسيق الصفحة (CSS) */
 const REPORT_STYLES = `
   * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -307,6 +349,7 @@ const REPORT_STYLES = `
   }
 `;
 
+/* صفحة التقرير كاملة: الهيدر، بيانات المتقدم، الأبحاث، الشق المالي، التوقيع */
 const buildReportHtml = ({
   application,
   applicantInfo,
@@ -340,6 +383,9 @@ const buildReportHtml = ({
       <h2 class="report-title">تقرير التدقيق والتحكيم المالي والبحثي</h2>
       ${application.awardId?.title
         ? `<h4 class="report-date">دورة الجائزة: ${escapeHtml(application.awardId.title)}</h4>`
+        : ""}
+      ${application.referenceCode
+        ? `<h4 class="report-date">رقم الطلب: ${wrapLtrNumber(application.referenceCode)}</h4>`
         : ""}
       <h4 class="report-date">التاريخ: ${escapeHtml(currentDate)}</h4>
     </div>
@@ -405,7 +451,9 @@ const buildReportHtml = ({
           </thead>
           <tbody>
             ${acceptedPapers.length
-              ? acceptedPapers.map((p, i) => buildFinancialRowHTML(p, i)).join("")
+              ? acceptedPapers
+                  .map((p) => buildFinancialRowHTML(p, topPapers.indexOf(p)))
+                  .join("")
               : `<tr><td colspan="6" class="no-papers">لا توجد أبحاث مقبولة للصرف المالي.</td></tr>`}
           </tbody>
         </table>
@@ -428,7 +476,7 @@ const buildReportHtml = ({
 
 const PDF_OPTIONS = { format: "A4", printBackground: true, preferCSSPageSize: true };
 
-// FIX #9: الـ page بتتغلق صح في الـ finally حتى لو حصل error
+/* بيحوّل الـ HTML لـ PDF ويحفظه. الـ page والـ browser بيتقفلوا في الـ finally */
 const renderPdf = async ({ html, outputDir, refCode }) => {
   const standardFileName = `تقرير_الطلب_${refCode}.pdf`;
   const standardPath = path.join(outputDir, standardFileName);
@@ -454,13 +502,13 @@ const renderPdf = async ({ html, outputDir, refCode }) => {
     } catch (writeErr) {
       if (writeErr.code !== "EBUSY" && writeErr.code !== "EPERM") throw writeErr;
 
+      // لو الملف مفتوح/مقفول: نحفظ باسم بديل
       const fallbackFileName = `تقرير_الطلب_${refCode}_${Date.now()}.pdf`;
       const fallbackPath = path.join(outputDir, fallbackFileName);
       await page.pdf({ path: fallbackPath, ...PDF_OPTIONS });
       return { fileName: fallbackFileName, filePath: fallbackPath };
     }
   } finally {
-    // FIX #9: نغلق الـ page الأول ثم الـ browser
     if (page) await page.close().catch(() => {});
     await browser.close();
   }
@@ -470,36 +518,34 @@ const renderPdf = async ({ html, outputDir, refCode }) => {
 // DB record
 // ─────────────────────────────────────────────
 
-const deleteLocalFileSilently = (outputDir, storedFileName) => {
-  if (!storedFileName) return;
-  const filePath = path.join(outputDir, path.basename(storedFileName));
-  try {
-    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-  } catch {
-    // نتجاهل — الملف ممكن يكون اتمسح قبل كده
-  }
-};
+/* مسح ملف محلي بهدوء (الـsafeUnlink بيعتني بأخطاء المسح وملفات مش موجودة) */
 
-// FIX #11: deleteMany بدل loop على الـ duplicates
+/*
+ * تسجيل التقرير في الداتابيز: سجل واحد "generated" لكل طلب.
+ * لو فيه سجل قديم بيتحدّث، والمكرر والملفات القديمة بتتمسح بعد نجاح الحفظ.
+ * التقرير الموقّع (fileType: upload) سجل مستقل ومبيتمسحش.
+ */
 const upsertReportRecord = async ({ application, storedFileName, outputDir }) => {
   const reportData = {
     applicantId: application.applicantId?._id || application.applicantId,
     applicationId: application._id,
     type: application.awardId?.type?._id || application.awardId?.type,
+    fileType: "generated",
     awardId: application.awardId?._id || application.awardId,
     category: application.awardId?.category?._id || application.awardId?.category,
     filename: storedFileName,
   };
 
-  const existingReports = await Report.find({ applicationId: application._id })
-    .sort({ createdAt: 1 });
+  const existingReports = await Report.find({
+    applicationId: application._id,
+    fileType: { $ne: "upload" },
+  }).sort({ createdAt: 1 });
 
   if (!existingReports.length) {
     return Report.create(reportData);
   }
 
   const [primary, ...duplicates] = existingReports;
-
   const previousFilename = primary.filename;
 
   await primary.set(reportData).save();
@@ -508,12 +554,12 @@ const upsertReportRecord = async ({ application, storedFileName, outputDir }) =>
     await Report.deleteMany({ _id: { $in: duplicates.map((d) => d._id) } });
   }
 
-  // حذف الملفات القديمة بيحصل بعد نجاح الـ DB عشان ميبقاش record بيشاور على ملف اتمسح
+  // حذف الملفات القديمة بعد نجاح الـ DB عشان ميبقاش record بيشاور على ملف اتمسح
   if (previousFilename && previousFilename !== storedFileName) {
-    deleteLocalFileSilently(outputDir, previousFilename);
+    await safeUnlink(path.join(outputDir, path.basename(previousFilename)));
   }
-  if (duplicates.length) {
-    duplicates.forEach((d) => deleteLocalFileSilently(outputDir, d.filename));
+  for (const duplicate of duplicates) {
+    await safeUnlink(path.join(outputDir, path.basename(duplicate.filename)));
   }
 
   return primary;
@@ -523,6 +569,10 @@ const upsertReportRecord = async ({ application, storedFileName, outputDir }) =>
 // Controller
 // ─────────────────────────────────────────────
 
+/*
+ * توليد تقرير PDF للطلب وتنزيله:
+ * فحص الـ id → جلب الطلب → فحص الصلاحية → بناء الـ HTML → PDF → تسجيل الـ record → إرسال الملف.
+ */
 const generateApplicationReportPDF = async (req, res) => {
   let tempFilePath = null;
   let recordCreated = false;
@@ -576,7 +626,7 @@ const generateApplicationReportPDF = async (req, res) => {
     const { fileName: outputName, filePath } = await renderPdf({ html, outputDir, refCode });
     tempFilePath = filePath;
 
-    // فحص وجود وقراءة الملف قبل تسجيل الـ record عشان ميبقاش record بيشاور على ملف مش موجود
+    // نتأكد إن الملف موجود قبل تسجيل الـ record
     if (!fs.existsSync(filePath)) {
       return res.status(500).json({
         success: false,
@@ -620,7 +670,7 @@ const generateApplicationReportPDF = async (req, res) => {
 
     // لو فشل قبل تسجيل الـ record — الملف orphan ويتمسح
     if (tempFilePath && !recordCreated) {
-      fs.promises.unlink(tempFilePath).catch(() => {});
+      await safeUnlink(tempFilePath);
     }
 
     if (!res.headersSent) {

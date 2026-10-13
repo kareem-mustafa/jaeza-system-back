@@ -1,3 +1,5 @@
+// Zod schemas للجوائز: إضافة جائزة، تعديل بياناتها، وتغيير حالتها (وتاريخ النهاية لازم يكون بعد البداية).
+
 const { z } = require("zod");
 const {
   nonEmptyString,
@@ -5,11 +7,17 @@ const {
   dateField,
   objectIdField,
 } = require("./zodMessages");
+const { AWARD_STATUS_VALUES } = require("../utils/awardStatus");
 
-const STATUSES = ["open", "closed", "draft", "in_progress", "completed"];
+/* ================================================================== */
+/* الحقول                                                               */
+/* ================================================================== */
+
+const STATUSES = AWARD_STATUS_VALUES;
 
 const statusEnum = enumOf(STATUSES, "حالة الجائزة", true);
 
+/* الحقول المشتركة بين الإضافة والتعديل (الفئة اختيارية لأن جائزة النشر العلمي من غير فئة) */
 const baseAwardShape = {
   category: objectIdField("معرّف الفئة").optional(),
   type: objectIdField("معرّف نوع الجائزة"),
@@ -29,9 +37,13 @@ const baseAwardShape = {
   endDate: dateField("تاريخ النهاية", "تاريخ النهاية مطلوب"),
 };
 
+/* ================================================================== */
+/* فحص ترتيب التواريخ                                                   */
+/* ================================================================== */
+
+/* تاريخ النهاية لازم يكون بعد البداية (لو أي تاريخ غلط، رسالته الأصلية كفاية) */
 const withDateOrderCheck = (schema) =>
   schema.refine(
-    // لو أي تاريخ فيه خطأ، رسالته الأصلية كفاية ومش محتاجين نضيف رسالة الترتيب.
     (data) =>
       !(data.startDate instanceof Date && data.endDate instanceof Date) ||
       data.startDate < data.endDate,
@@ -41,6 +53,11 @@ const withDateOrderCheck = (schema) =>
     },
   );
 
+/* ================================================================== */
+/* الـ schemas النهائية                                                 */
+/* ================================================================== */
+
+/* إضافة جائزة (الحالة اختيارية والافتراضي مسودة) */
 const addAwardSchema = withDateOrderCheck(
   z.object({
     ...baseAwardShape,
@@ -48,8 +65,10 @@ const addAwardSchema = withDateOrderCheck(
   }),
 );
 
+/* تعديل بيانات الجائزة (من غير الحالة) */
 const updateAwardSchema = withDateOrderCheck(z.object(baseAwardShape));
 
+/* تغيير حالة الجائزة */
 const updateAwardStatusSchema = z.object({
   status: statusEnum,
 });

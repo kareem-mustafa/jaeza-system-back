@@ -1,82 +1,83 @@
+// موديل الجائزة: النوع (Prize) والفئة (Category) والتواريخ والحالة وسجل تغيّر الحالات. جائزة النشر العلمي بتتحفظ من غير فئة.
+
 const mongoose = require("mongoose");
 const Prize = require("./Prize");
+const {
+  AWARD_STATUS,
+  AWARD_STATUS_VALUES,
+  SCIENTIFIC_PUBLISHING_TITLE,
+} = require("../../utils/awardStatus");
 
-const STATUSES = ["open", "closed", "draft", "in_progress", "completed"];
+/* ================================================================== */
+/* سجل تغيّر الحالات                                                    */
+/* ================================================================== */
 
-const SCIENTIFIC_PUBLISHING_TITLE = "جائزة مساهمة تكليف النشر العلمى";
-
-/* ------------------------------ statusHistory ------------------------------ */
+/* كل عنصر = تغيير حالة واحد: من إيه، لإيه، امتى، وبواسطة مين */
 const statusHistorySchema = new mongoose.Schema(
   {
-    from: {
-      type: String,
-      enum: STATUSES,
-      required: true,
-    },
-    to: {
-      type: String,
-      enum: STATUSES,
-      required: true,
-    },
-    changedAt: {
-      type: Date,
-      default: Date.now,
-    },
-    changedBy: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-    },
+    from: { type: String, enum: AWARD_STATUS_VALUES, required: true },
+    to: { type: String, enum: AWARD_STATUS_VALUES, required: true },
+    changedAt: { type: Date, default: Date.now },
+    changedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { _id: false },
 );
 
-/* --------------------------------- Award --------------------------------- */
+/* ================================================================== */
+/* الجائزة                                                              */
+/* ================================================================== */
+
 const awardSchema = new mongoose.Schema(
   {
-    category: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Category",
-    },
+    // الفئة (مش مطلوبة لجائزة النشر العلمي)
+    category: { type: mongoose.Schema.Types.ObjectId, ref: "Category" },
+
+    // نوع الجائزة
     type: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Prize",
       required: true,
     },
-    title: {
-      type: String,
-      required: false,
-      trim: true,
-    },
-    description: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    startDate: {
-      type: Date,
-      required: [true, "تاريخ البداية مطلوب"],
-    },
-    endDate: {
-      type: Date,
-      required: [true, "تاريخ النهاية مطلوب"],
-    },
+
+    title: { type: String, required: false, trim: true },
+    description: { type: String, required: true, trim: true },
+
+    // فترة الجائزة
+    startDate: { type: Date, required: [true, "تاريخ البداية مطلوب"] },
+    endDate: { type: Date, required: [true, "تاريخ النهاية مطلوب"] },
+
+    // الحالة وسجل تغيّرها
     status: {
       type: String,
-      enum: STATUSES,
-      default: "draft",
+      enum: AWARD_STATUS_VALUES,
+      default: AWARD_STATUS.DRAFT,
     },
-    isActive: {
-      type: Boolean,
-      default: true,
-    },
-    statusHistory: {
-      type: [statusHistorySchema],
-      default: [],
-    },
+    isActive: { type: Boolean, default: true },
+    statusHistory: { type: [statusHistorySchema], default: [] },
   },
   { timestamps: true },
 );
 
+/* ================================================================== */
+/* الفهارس (للأداء)                                                     */
+/* ================================================================== */
+
+// البحث بالنوع وبالفئة
+awardSchema.index({ type: 1 });
+awardSchema.index({ category: 1 });
+
+// الـcron والفلترة على حالة الجائزة
+awardSchema.index({ status: 1 });
+
+/* ================================================================== */
+/* فحص النوع والفئة                                                     */
+/* ================================================================== */
+
+/*
+ * جائزة النشر العلمي: بتتشال منها الفئة.
+ * أي نوع تاني: الفئة مطلوبة.
+ * (بيتنفذ على save/create فقط، وfindByIdAndUpdate بيتفحص في الكنترولر)
+ */
 awardSchema.pre("validate", async function () {
   if (this.isModified("type") || this.isNew) {
     const prize = await Prize.findById(this.type);

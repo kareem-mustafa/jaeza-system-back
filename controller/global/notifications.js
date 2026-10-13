@@ -3,6 +3,9 @@ const Notification = require("../../models/global/Notification");
 const FcmRegistration = require("../../models/global/FcmRegistration");
 const { messaging } = require("../../config/firebase-admin");
 
+// رابط الفرونت اللي بتفتح عليه الإشعار؛ قابل للتغيير في الـ.env
+const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:4200";
+
 const registerFcmToken = async (req, res, next) => {
   try {
     const { fid } = req.body;
@@ -24,7 +27,7 @@ const registerFcmToken = async (req, res, next) => {
         lastSeenAt: new Date(),
       },
       {
-        new: true,
+        returnDocument: "after",
         upsert: true,
         setDefaultsOnInsert: true,
       }
@@ -106,9 +109,7 @@ const sendNotificationToUser = async ({
 
       webpush: {
         fcmOptions: {
-          link: link
-            ? `http://localhost:4200/${link}`
-            : "http://localhost:4200/",
+          link: link ? `${FRONTEND_URL}/${link}` : FRONTEND_URL,
         },
       },
 
@@ -136,10 +137,6 @@ const sendNotificationToUser = async ({
       sent += response.successCount;
       failed += response.failureCount;
     } catch (fcmErr) {
-      console.error(
-        "[sendNotificationToUser] sendEachForMulticast رمى خطأ:",
-        fcmErr,
-      );
       throw fcmErr;
     }
   }
@@ -272,7 +269,7 @@ const markAsSeen = async (req, res, next) => {
     const notification = await Notification.findOneAndUpdate(
       { _id: id, userId },
       { seen: true },
-      { new: true },
+      { returnDocument: "after" },
     ).lean();
 
     if (!notification) {
@@ -311,8 +308,80 @@ const markAllAsSeen = async (req, res, next) => {
   }
 };
 
+/* ------------------------------ إرسال إشعار من الأدمن ------------------------------ */
+
+/*
+ * Express handler لـ POST /send-notification-to-user:
+ * بياخد البيانات من الـbody، بيتأكد من صحتها، وبيمررها لـ sendNotificationToUser.
+ * (sendNotificationToUser نفسها دالة مساعدة مش handler، فكانت الـroute بتبوظ بيه 500).
+ */
+const sendNotificationByAdmin = async (req, res, next) => {
+  try {
+    const {
+      userId,
+      title,
+      message,
+      notificationType,
+      category,
+      type,
+      awardId,
+      link,
+    } = req.body;
+
+    if (!userId || !title || !message || !type) {
+      return res.status(400).json({
+        success: false,
+        message: "userId و title و message و type مطلوبون",
+      });
+    }
+    if (!mongoose.isValidObjectId(userId)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "معرف المستخدم غير صالح" });
+    }
+    if (!mongoose.isValidObjectId(type)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "معرف نوع الجائزة غير صالح" });
+    }
+    if (category && !mongoose.isValidObjectId(category)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "معرف الفئة غير صالح" });
+    }
+    if (awardId && !mongoose.isValidObjectId(awardId)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "معرف الجائزة غير صالح" });
+    }
+
+    const result = await sendNotificationToUser({
+      userId,
+      title,
+      message,
+      notificationType,
+      category,
+      type,
+      awardId,
+      link,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "تم إرسال الإشعار بنجاح",
+      data: {
+        notification: result.notification,
+        push: result.push,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   sendNotificationToUser,
+  sendNotificationByAdmin,
   registerFcmToken,
   unregisterFcmToken,
   listNotifications,

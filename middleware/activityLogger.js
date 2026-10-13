@@ -1,11 +1,18 @@
+// بيسجّل نشاط المستخدمين في ActivityLog: تلقائياً من الـ middleware (حسب الـ route وجدول ACTIONS) أو يدوياً بـ logActivity،
+// مع إخفاء البيانات الحساسة وتقصير القيم الكبيرة، وفشل التسجيل مبيأثرش على الطلب.
+
 "use strict";
 
 const ActivityLog = require("../models/global/ActivityLog");
 
-/* Config */
+/* ================================================================== */
+/* Config                                                               */
+/* ================================================================== */
 
+// أقصى عدد حقول بتظهر في نص الحدث (الباقي بيتلخّص "و3 حقول أخرى")
 const MAX_VISIBLE_FIELDS = 3;
 
+// حدود تنضيف الـ details قبل الحفظ
 const MAX_ARRAY_ITEMS = 20;
 const MAX_OBJECT_KEYS = 30;
 const MAX_STRING_LENGTH = 500;
@@ -15,8 +22,10 @@ const MAX_TITLE_LENGTH = 80;
 const MAX_EMAIL_LENGTH = 254;
 const MAX_USER_AGENT_LENGTH = 200;
 
+// تسجيل الـ IP والـ User-Agent مع كل حدث
 const INCLUDE_CLIENT_INFO = true;
 
+// بادئات الـ mount اللي بتتشال من اسم الـ route (auth_login → login)
 const MOUNT_PREFIXES = ["auth_"];
 
 const GUEST_ACTOR = "زائر (بدون تسجيل دخول)";
@@ -25,7 +34,9 @@ const UNKNOWN_ACTOR = "غير معروف";
 const READ_METHODS = new Set(["GET", "HEAD"]);
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-/* Messages */
+/* ================================================================== */
+/* Messages                                                             */
+/* ================================================================== */
 
 const MESSAGES = {
   failureActionSuffix: " (فشل)",
@@ -38,6 +49,7 @@ const formatQuoted = (text) => ` «${text}»`;
 const formatEmail = (email) => ` — ${email}`;
 const formatFields = (fields) => ` (${MESSAGES.fieldsLabel}: ${fields})`;
 
+// صياغة "حقل آخر / حقلين آخرين / 5 حقول أخرى / 12 حقلاً آخر"
 const remainingFieldsLabel = (n) => {
   if (n === 1) return "حقل آخر";
   if (n === 2) return "حقلين آخرين";
@@ -45,7 +57,9 @@ const remainingFieldsLabel = (n) => {
   return `${n} حقلاً آخر`;
 };
 
-/* Sensitive data */
+/* ================================================================== */
+/* Sensitive data                                                       */
+/* ================================================================== */
 
 // بنطبّع اسم الحقل (lowercase + شيل الرموز) وبعدين نطابق بـ pattern، عشان نمسك currentPassword / refreshToken / national_id ...
 const SENSITIVE_PATTERN =
@@ -59,10 +73,14 @@ const normalizeKey = (key) =>
     .replace(/[^a-z0-9]/g, "");
 const isSensitiveKey = (key) => SENSITIVE_PATTERN.test(normalizeKey(key));
 
+// object من غير prototype (عشان مفاتيح زي constructor متعملش مشاكل)
 const dict = (obj) => Object.assign(Object.create(null), obj);
 
-/* Field labels */
+/* ================================================================== */
+/* Field labels                                                         */
+/* ================================================================== */
 
+// الأسماء العربية للحقول اللي بتظهر في نص الحدث (أسماء بس، مش قيم)
 const FIELD_LABELS = dict({
   title: "العنوان",
   name: "الاسم",
@@ -80,7 +98,8 @@ const FIELD_LABELS = dict({
   fullName: "الاسم الكامل",
   email: "البريد الإلكتروني",
   password: "كلمة المرور",
-  newpassword: "كلمة المرور الجديدة",
+  currentPassword: "كلمة المرور الحالية",
+  newPassword: "كلمة المرور الجديدة",
   phone: "رقم الهاتف",
   phoneNumber: "رقم الهاتف",
   NID: "الرقم القومي",
@@ -105,11 +124,14 @@ const FIELD_LABELS = dict({
   judgmentIds: "المحكّمون",
 });
 
-/* Small helpers */
+/* ================================================================== */
+/* Small helpers                                                        */
+/* ================================================================== */
 
 const isPlainObject = (v) =>
   v !== null && typeof v === "object" && !Array.isArray(v);
 
+// أول قيمة نصية مش فاضية
 const firstString = (...values) => {
   for (const v of values) {
     if (typeof v === "string" && v.trim()) return v.trim();
@@ -117,6 +139,7 @@ const firstString = (...values) => {
   return null;
 };
 
+// نص في سطر واحد: يشيل رموز التحكم والمسافات الزايدة ويقصّ الطويل
 const singleLine = (text, max) => {
   const flat = String(text)
     .replace(/[\u0000-\u001f\u007f]+/g, " ")
@@ -125,10 +148,12 @@ const singleLine = (text, max) => {
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 };
 
+// هل الجزء من الـ URL معرّف (ObjectId / UUID / رقم)؟
 const ID_LIKE_PATTERN =
   /^(?:[0-9a-f]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+)$/i;
 const isIdLike = (segment) => ID_LIKE_PATTERN.test(segment);
 
+// تحذير مرة واحدة (في التطوير فقط)
 const warnedMessages = new Set();
 const warnOnce = (message) => {
   if (process.env.NODE_ENV === "production" || warnedMessages.has(message))
@@ -137,10 +162,13 @@ const warnOnce = (message) => {
   console.warn(`[activityLogger] ${message}`);
 };
 
-/* Request helpers */
+/* ================================================================== */
+/* Request helpers                                                      */
+/* ================================================================== */
 
 const toKey = (parts) => parts.filter(Boolean).join("_");
 
+// تقسيم المسار لأجزاء بعد شيل /api و/api/v1
 const splitPath = (path) =>
   String(path)
     .replace(/^\/?api(?:\/v\d+)?\//, "")
@@ -148,6 +176,7 @@ const splitPath = (path) =>
     .split("/")
     .filter(Boolean);
 
+// اسم الـ route من تعريفه في Express (/:id بتتحول لـ *)
 const patternFromRoute = (req) => {
   const routePath = req.route?.path;
   if (typeof routePath !== "string") return null;
@@ -158,6 +187,7 @@ const patternFromRoute = (req) => {
   return toKey(parts) || null;
 };
 
+// بديل لو مفيش req.route: بنخمّن من الـ URL نفسه
 const patternFromUrl = (req) => {
   const url = String(req.originalUrl || req.path || "").split("?")[0];
   const parts = splitPath(url);
@@ -175,12 +205,17 @@ const patternFromUrl = (req) => {
 const actionFromRoute = (req) =>
   patternFromRoute(req) || patternFromUrl(req) || "unknown";
 
+/*
+ * الإيميل اللي بيظهر في الحدث. الأولوية للإيميل المستهدف (body/query/params)
+ * قبل إيميل المستخدم الحالي، عشان إنشاء حساب بواسطة أدمن يتسجل بإيميل الحساب
+ * الجديد مش إيميل الأدمن.
+ */
 const getEmail = (req, user) => {
   const email = firstString(
-    user?.email,
     req.body?.email,
     req.query?.email,
     req.params?.email,
+    user?.email,
     req.user?.email,
   );
   return email ? singleLine(email, MAX_EMAIL_LENGTH).toLowerCase() : null;
@@ -193,11 +228,13 @@ const getTitle = (req) => {
 
 const SAFE_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,39}$/;
 
+// اسم الحقل للعرض: الاسم العربي، أو الاسم نفسه لو آمن، أو null لو حساس
 const fieldLabel = (key) => {
   if (FIELD_LABELS[key]) return FIELD_LABELS[key];
   return !isSensitiveKey(key) && SAFE_KEY_PATTERN.test(key) ? key : null;
 };
 
+// نص الحقول المتغيّرة: "الاسم، الوصف، السعر و3 حقول أخرى"
 const getChangedFieldsLabel = (req) => {
   if (!isPlainObject(req.body)) return null;
 
@@ -230,6 +267,7 @@ const getAttemptedEmail = (req, user) => {
   return email ? { attemptedEmail: email } : {};
 };
 
+// بيانات تعريف المستخدم (id / email / role) لو مسجّل دخول
 const identifyUser = (req, user) => {
   const u = user || req.user;
   if (!u) return {};
@@ -253,11 +291,15 @@ const getClientInfo = (req) => {
   };
 };
 
-/* Action builders */
+/* ================================================================== */
+/* Action builders                                                      */
+/* ================================================================== */
 
+// view = قراءة (مش بتتسجل تلقائياً)، mutation = تعديل (بتتسجل)
 const view = (label, opts = {}) => ({ label, important: false, ...opts });
 const mutation = (label, opts = {}) => ({ label, important: true, ...opts });
 
+// بيبني نص الحدث، ويضيف العنوان والحقول والإيميل حسب `uses`
 const composeEvent = (def, req, user) => {
   const uses = def.uses ?? [];
   let text = def.event ?? def.label;
@@ -278,6 +320,7 @@ const composeEvent = (def, req, user) => {
   return text;
 };
 
+// مجموعة أفعال CRUD جاهزة لمورد معيّن (عرض / إضافة / تعديل / حذف + أسماء بديلة)
 const crudActions = ({ key, noun, plural, alias }) => {
   const add = mutation(`إضافة ${noun}`, { uses: ["title"] });
   const update = mutation(`تعديل ${noun}`, { uses: ["title", "fields"] });
@@ -300,8 +343,11 @@ const crudActions = ({ key, noun, plural, alias }) => {
   return actions;
 };
 
-/* Actions map */
+/* ================================================================== */
+/* Actions map                                                          */
+/* ================================================================== */
 
+// المصادقة (audit: true = المحاولات الفاشلة بتتسجل كمان)
 const AUTH_ACTIONS = {
   register_first: mutation("بدء التسجيل", {
     event: "طلب تسجيل جديد",
@@ -337,6 +383,7 @@ const AUTH_ACTIONS = {
   }),
 };
 
+// إدارة المستخدمين
 const USER_ACTIONS = {
   users: view("عرض المستخدمين", { event: "عرض قائمة المستخدمين" }),
   "users_*": view("عرض مستخدم", { event: "عرض بيانات مستخدم" }),
@@ -350,11 +397,12 @@ const USER_ACTIONS = {
   change_user_status: mutation("تغيير حالة حساب مستخدم"),
 };
 
+// إنشاء حسابات بواسطة الأدمن (لكل نوع حساب)
 const ACCOUNT_TYPES = {
   applicants: "مقدّم طلب",
   admins: "أدمن",
   judgments: "محكّم",
-  supervisors: "مشرف",
+  supervisors: "رئيس لجنة",
 };
 
 const ADMIN_ACCOUNT_ACTIONS = Object.fromEntries(
@@ -364,6 +412,7 @@ const ADMIN_ACCOUNT_ACTIONS = Object.fromEntries(
   ]),
 );
 
+// الجوائز والفئات
 const PRIZE_ACTIONS = {
   ...crudActions({
     key: "prizes",
@@ -391,6 +440,7 @@ const AWARD_ACTIONS = {
   "awards_type_*": view("عرض الجوائز حسب النوع"),
 };
 
+// الجامعات والكليات والأقسام والمؤلفين
 const UNIVERSITY_ACTIONS = {
   ...crudActions({
     key: "universities",
@@ -427,6 +477,7 @@ const AUTHOR_ACTIONS = crudActions({
   alias: "Author",
 });
 
+// طلبات النشر العلمي (مفاتيحها لازم تطابق مسارات الـ router)
 const SP = "scientific-publishing_applications";
 const SP_NOUN = "طلب التقديم على جائزة النشر العلمي";
 
@@ -437,18 +488,60 @@ const SCIENTIFIC_PUBLISHING_ACTIONS = {
   [`${SP}_*_PUT`]: mutation(`تعديل ${SP_NOUN}`, { uses: ["fields"] }),
   [`${SP}_*_DELETE`]: mutation(`حذف ${SP_NOUN}`),
   [`${SP}_*_judges_PATCH`]: mutation(`تعيين المحكّمين على ${SP_NOUN}`),
-  [`${SP}_*_journals_*_PATCH`]: mutation(`تحديث حالة بحث ضمن ${SP_NOUN}`),
+  [`${SP}_*_journals_*_status_PATCH`]: mutation(
+    `تحديث حالة بحث ضمن ${SP_NOUN}`,
+  ),
+  [`${SP}_*_journals_*_DELETE`]: mutation(`حذف بحث من ${SP_NOUN}`),
+  [`${SP}_*_grievance_PATCH`]: mutation(`تقديم تظلم على ${SP_NOUN}`),
   [`${SP}_*_status_PATCH`]: mutation(`تحديث حالة ${SP_NOUN}`),
+  // توليد التقرير بيحفظ ملف وسجل في الداتابيز، فبنعتبره تعديل (بيتسجل رغم إنه GET)
+  [`${SP}_*_report`]: mutation(`توليد تقرير ${SP_NOUN}`),
   [`${SP}_*`]: view(`عرض ${SP_NOUN}`),
   [`${SP}_my`]: view("عرض طلباتي للتقديم على جائزة النشر العلمي", {
     event: "عرض قائمة طلباتي للتقديم على جائزة النشر العلمي",
   }),
   [`${SP}_all`]: view("عرض جميع طلبات التقديم على جائزة النشر العلمي"),
+  [`${SP}_judge`]: view("عرض الطلبات المعيّنة للمحكّم"),
+  [`${SP}_grievance_list`]: view("عرض قائمة التظلمات", {
+    event: "عرض قائمة طلبات التظلم",
+  }),
   [`${SP}_user_*`]: view("عرض طلبات التقديم على جائزة النشر العلمي لمستخدم", {
     event: "عرض طلبات التقديم على جائزة النشر العلمي لمستخدم معيّن",
   }),
 };
 
+// الإشعارات (معظمها view عشان متتسجلش تلقائياً)
+const NOTIFICATION_ACTIONS = {
+  notifications: view("عرض الإشعارات", { event: "عرض قائمة الإشعارات" }),
+  "notifications_unread-count": view("عرض عدد الإشعارات غير المقروءة"),
+  "notifications_*_seen_PATCH": view("تعليم إشعار كمقروء"),
+  "notifications_mark-all-seen_PATCH": view("تعليم كل الإشعارات كمقروءة"),
+  "notifications_register-fcm-token_POST": view("تسجيل جهاز للإشعارات"),
+  "notifications_unregister_DELETE": view("إلغاء تسجيل جهاز للإشعارات"),
+  "notifications_send-notification-to-user_POST": mutation("إرسال إشعار لمستخدم", {
+    uses: ["email"],
+  }),
+};
+
+// التقارير
+const REPORT_ACTIONS = {
+  reports: view("عرض التقارير", { event: "عرض قائمة التقارير" }),
+  "reports_*": view("عرض تقرير"),
+  "reports_judge_*": view("عرض تقارير محكّم"),
+  "reports_user_*": view("عرض تقارير مستخدم"),
+  "reports_application_*": view("عرض تقارير طلب"),
+  "reports_award_*": view("عرض تقارير جائزة"),
+  "reports_*_DELETE": mutation("حذف تقرير"),
+  "reports_application_*_POST": mutation("رفع التقرير الموقّع"),
+  deleteReport: mutation("حذف تقرير"),
+  uploadSignedReport: mutation("رفع التقرير الموقّع"),
+};
+
+const TEST_NOTIFICATION_ACTIONS = {
+  "test-notification_test_POST": view("إرسال إشعار تجريبي"),
+};
+
+// دمج كل المجموعات (مع تحذير لو مفتاح اتكرر) وتجميد النتيجة
 const mergeActions = (...groups) => {
   const merged = dict();
   for (const group of groups) {
@@ -472,10 +565,16 @@ const ACTIONS = mergeActions(
   DEPARTMENT_ACTIONS,
   AUTHOR_ACTIONS,
   SCIENTIFIC_PUBLISHING_ACTIONS,
+  NOTIFICATION_ACTIONS,
+  REPORT_ACTIONS,
+  TEST_NOTIFICATION_ACTIONS,
 );
 
-/* Core logic */
+/* ================================================================== */
+/* Core logic                                                           */
+/* ================================================================== */
 
+// بيجهّز بيانات السجل (الاسم والنص والأهمية) من تعريف الفعل
 const buildLogEntry = (actionKey, req, user) => {
   const def = ACTIONS[actionKey];
   if (!def) return null;
@@ -488,6 +587,7 @@ const buildLogEntry = (actionKey, req, user) => {
   };
 };
 
+// مفتاح الفعل المناسب: route+method الأول، وبعدين route لوحده (قراءة، أو تعديل مهم)
 const matchKey = (route, method) => {
   const withMethod = `${route}_${method}`;
   if (ACTIONS[withMethod]) return withMethod;
@@ -511,6 +611,10 @@ const resolveActionKey = (req) => {
   return `${route}_${req.method}`;
 };
 
+/*
+ * تنضيف أي قيمة قبل الحفظ: بيشيل الفاضي والدوال، بيخفي الحقول الحساسة [REDACTED]،
+ * بيقصّ النصوص والمصفوفات والعمق، وبيتفادى المراجع الدائرية.
+ */
 const clean = (value, depth = 0, ancestors = new WeakSet()) => {
   if (value === null || value === undefined) return undefined;
 
@@ -568,6 +672,7 @@ const clean = (value, depth = 0, ancestors = new WeakSet()) => {
   }
 };
 
+// حفظ السجل (لو فشل بيتسجل في الـ console بس ومبيأثرش على الطلب)
 const persist = async (doc) => {
   try {
     await ActivityLog.create(clean(doc) || {});
@@ -586,6 +691,10 @@ const buildRecord = (req, { user, actionKey, action, event, details }) => ({
   method: req.method,
   details: { ...details, ...getClientInfo(req) },
 });
+
+/* ================================================================== */
+/* Public API                                                           */
+/* ================================================================== */
 
 // نداء صريح من الكنترولر: بيتسجل دايمًا ويمنع الـ auto logger من تسجيله مرة تانية
 const logActivity = (

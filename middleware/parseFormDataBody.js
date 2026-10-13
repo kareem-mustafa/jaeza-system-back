@@ -1,3 +1,5 @@
+// Middleware بيحوّل بيانات الفورم (multipart) من مفاتيح زي items[0][title] لـ objects ومصفوفات حقيقية،
+// وبيحوّل الأرقام والـ booleans من نص، وبيحمي من الأسماء الخطرة والطلبات الضخمة.
 const NUMBER_FIELDS = new Set(["impactFactor", "valueNumber"]);
 const BOOLEAN_FIELDS = new Set(["isDrafted", "active", "isPaidByApplicant"]);
 

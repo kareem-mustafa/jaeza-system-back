@@ -1,13 +1,19 @@
 const mongoose = require("mongoose");
 const Application = require("../models/scientificPublishing/Application");
 const { resolveAwardTypeFromAwardId } = require("../utils/multer");
+const { EDITABLE_STATUSES } = require("../utils/applicationStatus");
 
+/* ================================================================== */
+/* الثوابت والرسائل                                                     */
+/* ================================================================== */
+
+/* الأدوار الإدارية */
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
 
-const EDITABLE_STATUSES = ["draft", "pending"];
-
+/* لو true: غير المالك يشوف 404 بدل 403 (عشان منكشفش إن الطلب موجود) */
 const HIDE_UNOWNED_APPLICATIONS = true;
 
+/* دور الشخص اللي بيعدّل الطلب */
 const EDITOR_ROLES = {
   PRIVILEGED: "privileged",
   REVIEWER: "reviewer",
@@ -19,24 +25,44 @@ const MESSAGES = {
   invalidId: "صيغة الـ ID غير صحيحة",
   notFound: "الطلب غير موجود",
   forbidden: "غير مسموح لك بتعديل هذا الطلب",
-  locked: "لا يمكن تعديل الطلب بعد بدء التحكيم عليه",
+  locked: "لا يمكن تعديل الطلب إلا في حالات: مسودة، معلّق، أو قيد تظلم",
 };
 
-const fail = (res, status, message) =>
-  res.status(status).json({ success: false, message });
+/* ================================================================== */
+/* دوال مساعدة                                                          */
+/* ================================================================== */
 
+/* رد فشل بنفس شكل الـ controller: { success: false, message } */
+const fail = (res, statusCode, message) =>
+  res.status(statusCode).json({ success: false, message });
+
+/* مقارنة id بأمان (بتتعامل مع ObjectId ونص) */
 const sameId = (a, b) => a != null && b != null && String(a) === String(b);
 
+/* هل المستخدم دوره إداري؟ */
 const isPrivileged = (user) => PRIVILEGED_ROLES.includes(user?.role);
 
+/* هل المستخدم محكّم معيّن على الطلب؟ */
 const isAssignedReviewer = (application, userId) =>
   (application.judgmentIds ?? []).some((id) => sameId(id, userId));
 
+/* تحديد دور المعدّل: إداري، أو مالك، أو محكّم معيّن */
 const resolveEditorRole = ({ privileged, isOwner }) => {
   if (privileged) return EDITOR_ROLES.PRIVILEGED;
   return isOwner ? EDITOR_ROLES.OWNER : EDITOR_ROLES.REVIEWER;
 };
 
+/* ================================================================== */
+/* الـ Middleware                                                       */
+/* ================================================================== */
+
+/*
+ * بيحمّل الطلب قبل التعديل ويتأكد إن المستخدم يقدر يعدّله:
+ *  - الإدارة والمحكّم المعيّن: يعدّلوا في أي حالة
+ *  - المالك: بس في مسودة / معلّق / تظلم
+ *  - غير كده: 404 (أو 403 حسب HIDE_UNOWNED_APPLICATIONS)
+ * وبيحط الطلب في req._existingApplication للـ controller.
+ */
 const loadApplicationForUpdate = async (req, res, next) => {
   try {
     const requesterId = req.user?._id ?? req.user?.id;
@@ -80,6 +106,7 @@ const loadApplicationForUpdate = async (req, res, next) => {
           status: { $in: EDITABLE_STATUSES },
         };
 
+    // نوع الجائزة بيتحدد هنا عشان multer يعرف يخزّن الملفات في المكان الصح
     if (req.is("multipart/form-data")) {
       req._resolvedAwardType = await resolveAwardTypeFromAwardId(
         application.awardId,

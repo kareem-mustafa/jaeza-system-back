@@ -2,8 +2,10 @@ const mongoose = require("mongoose");
 const { logActivity } = require("../../middleware/activityLogger");
 const Category = require("../../models/global/Category");
 const Prize = require("../../models/global/Prize");
-
-const SCIENTIFIC_PUBLISHING_TITLE = "جائزة مساهمة تكليف النشر العلمى";
+const Award = require("../../models/global/Award");
+const {
+  SCIENTIFIC_PUBLISHING_TITLE,
+} = require("../../utils/awardStatus");
 
 /* ------------------------- validatePrizeForCategory ------------------------- */
 const validatePrizeForCategory = async (type) => {
@@ -128,6 +130,13 @@ const deleteCategory = async (req, res) => {
       return res
         .status(400)
         .json({ success: false, message: "معرف الفئة غير صالح" });
+    }
+
+    if (await Award.exists({ category: id })) {
+      return res.status(409).json({
+        success: false,
+        message: "لا يمكن حذف الفئة لأنها مستخدمة في جوائز موجودة",
+      });
     }
 
     const category = await Category.findByIdAndDelete(id);

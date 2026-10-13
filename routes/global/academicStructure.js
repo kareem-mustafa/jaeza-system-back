@@ -17,7 +17,7 @@ const {
   collegeIdParamsSchema,
   departmentIdParamsSchema,
   collegeParamSchema,
-} = require("../../validators/collegeDepartmentValidators");
+} = require("../../validators/academicStructureValidators");
 const {
   addUniversity,
   updateUniversity,
@@ -37,7 +37,7 @@ const {
   getDepartments,
   getDepartmentById,
   getDepartmentsByCollege,
-} = require("../../controller/global/collegeDepartment");
+} = require("../../controller/global/academicStructure");
 
 const WRITE_ROLES = ["admin", "supervisor"];
 
@@ -72,7 +72,7 @@ universityRouter.delete(
   deleteUniversity,
 );
 
-universityRouter.get("/tree", getAcademicStructureTree);
+universityRouter.get("/tree", auth, getAcademicStructureTree);
 universityRouter.get("/", auth, getUniversities);
 universityRouter.get(
   "/:id",
@@ -113,7 +113,7 @@ collegeRouter.delete(
 );
 
 collegeRouter.get("/", auth, getColleges);
-collegeRouter.get("/with-departments", getCollegeDepartmentTree);
+collegeRouter.get("/with-departments", auth, getCollegeDepartmentTree);
 collegeRouter.get(
   "/:collegeId/departments",
   auth,

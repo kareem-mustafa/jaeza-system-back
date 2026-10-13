@@ -3,22 +3,13 @@ const path = require("path");
 const mongoose = require("mongoose");
 const Attachment = require("../../models/global/Attachment");
 const Report = require("../../models/global/Report");
+const { findApplicationById } = require("../../utils/applicationModels");
 const { urlToDiskPath } = require("../../utils/files");
 const {
   reportDiskPath,
   normalizeReportPath,
   escapeRegExp,
 } = require("../../models/global/Report");
-
-const APPLICATION_MODELS = [
-  require("../../models/scientificPublishing/Application"),
-  require("../../models/encouraging/ApplicationGeneralSector"),
-  require("../../models/encouraging/ApplicationHumanSector"),
-  require("../../models/appreciation/ApplicationGeneralSector"),
-  require("../../models/appreciation/ApplicationHumanSector"),
-  require("../../models/superiority/ApplicationGeneralSector"),
-  require("../../models/superiority/ApplicationHumanSector"),
-];
 
 /* ------------------------------ helpers ------------------------------ */
 const getRequesterId = (req) => String(req.user._id || req.user.id);
@@ -79,15 +70,6 @@ const streamFile = (res, diskPath) => {
   res.on("close", () => stream.destroy());
 
   return stream.pipe(res);
-};
-
-const findApplicationById = async (applicationId) => {
-  if (!applicationId) return null;
-  for (const Model of APPLICATION_MODELS) {
-    const app = await Model.findById(applicationId).lean();
-    if (app) return app;
-  }
-  return null;
 };
 
 const hasAccess = async (applicationId, user) => {

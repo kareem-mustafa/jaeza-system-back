@@ -19,9 +19,9 @@ const applicationGeneralSectorSchema = new Schema(
         "rejected",
         "accepted",
       ],
-      default: "pending",
+      default: "draft",
     },
-    referenceCode: { type: String, unique: true },
+    referenceCode: { type: String, unique: true, sparse: true },
     finalAvgScore: { type: Number, min: 0, max: 100 },
     internationalPublishing: internationalPublishingSchema,
     internationalResearchEvaluation: {

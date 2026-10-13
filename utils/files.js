@@ -15,17 +15,6 @@ const safeDecode = (value) => {
   }
 };
 
-/**
-
- * @param {string} [name]
- * @returns {string}
- */
-const decodeOriginalName = (name = "") => {
-  if (/[^\u0000-\u00ff]/.test(name)) return name.normalize("NFC");
-  const decoded = Buffer.from(name, "latin1").toString("utf8");
-  return (decoded.includes("\uFFFD") ? name : decoded).normalize("NFC");
-};
-
 const getRequestFiles = (req) => (Array.isArray(req.files) ? req.files : []);
 
 const groupFilesByEntryIndex = (files) => {
@@ -60,27 +49,33 @@ const logUnlinkError = (err) => {
   if (err.code !== "ENOENT") console.error("unlink failed:", err.message);
 };
 
-const safeUnlinkByUrl = async (url) => {
-  if (!url) return;
+/* مسح ملف محلي بأمان: بيرجّع true لو اتمسح، false لو مش موجود أو المسح فشل */
+const safeUnlink = async (filePath) => {
+  if (!filePath) return false;
   try {
-    await fs.promises.unlink(urlToDiskPath(url));
+    await fs.promises.unlink(filePath);
+    return true;
   } catch (err) {
     logUnlinkError(err);
+    return false;
   }
 };
 
+const safeUnlinkByUrl = async (url) => {
+  if (!url) return;
+  await safeUnlink(urlToDiskPath(url));
+};
+
 const deleteMulterFiles = async (files = []) => {
-  await Promise.all(
-    files.map((f) => fs.promises.unlink(f.path).catch(logUnlinkError)),
-  );
+  await Promise.all(files.map((f) => safeUnlink(f.path)));
 };
 
 module.exports = {
-  decodeOriginalName,
   getRequestFiles,
   groupFilesByEntryIndex,
   fileToUrl,
   urlToDiskPath,
+  safeUnlink,
   safeUnlinkByUrl,
   deleteMulterFiles,
 };

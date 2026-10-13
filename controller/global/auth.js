@@ -10,7 +10,7 @@ const {
   OTP_TYPES,
 } = require("../../utils/nodemailer");
 const { logActivity } = require("../../middleware/activityLogger");
-const { resolveAcademicRefs } = require("./collegeDepartment");
+const { resolveAcademicRefs } = require("./academicStructure");
 const { ACADEMIC_POPULATE } = require("../../utils/academicRefs");
 const { OBJECT_ID_REGEX } = require("../../validators/zodMessages");
 
@@ -34,6 +34,7 @@ const INVALID_CREDENTIALS = "البريد الإلكتروني أو كلمة ا�
 const OTP_SEND_FAILED = "فشل إرسال رمز التحقق";
 const OTP_INVALID = "رمز التحقق غير صحيح";
 const USER_NOT_FOUND = "الحساب غير موجود";
+const FULLNAME_REQUIRED = "الاسم الكامل مطلوب للأدمن ورئيس اللجنة";
 const FIELD_LABELS = {
   email: "البريد الإلكتروني",
   NID: "الرقم القومي",
@@ -208,8 +209,15 @@ const assertCanManage = (requester, target) => {
   ) {
     throw new HttpError(
       403,
-      "المشرف ليس له صلاحية التحكم في حسابات الأدمن أو المشرف",
+      "رئيس اللجنة ليس له صلاحية التحكم في حسابات الأدمن أو رئيس اللجنة",
     );
+  }
+};
+
+// الاسم الكامل إجباري للأدمن ورئيس اللجنة (بيتفحص على الدور والاسم النهائيين)
+const assertFullNameForRole = (role, fullName) => {
+  if (ADMIN_LIKE_ROLES.includes(role) && !String(fullName ?? "").trim()) {
+    throw new HttpError(400, FULLNAME_REQUIRED);
   }
 };
 
@@ -362,7 +370,7 @@ const login = handle(async (req, res) => {
   if (!user || !passwordOk) throw new HttpError(401, INVALID_CREDENTIALS);
 
   if (!user.isActive) {
-    throw new HttpError(403, "الحساب غير نشط، الرجاء التواصل مع المشرف");
+    throw new HttpError(403, "الحساب غير نشط، الرجاء التواصل مع رئيس اللجنة");
   }
   if (!user.isVerified) {
     return res.status(403).json({
@@ -438,6 +446,8 @@ const updateUser = handle(async (req, res) => {
   if (isActive !== undefined) user.isActive = isActive;
   if (isVerified !== undefined) user.isVerified = isVerified;
 
+  assertFullNameForRole(user.role, user.fullName);
+
   await user.save();
   await user.populate(ACADEMIC_POPULATE);
 
@@ -463,7 +473,7 @@ const createApplicant = createUserHandler("applicant", "تم إنشاء الحس
 const createAdmin = createUserHandler("admin", "تم إنشاء حساب الأدمن بنجاح");
 const createSupervisor = createUserHandler(
   "supervisor",
-  "تم إنشاء حساب المشرف بنجاح",
+  "تم إنشاء حساب رئيس اللجنة بنجاح",
 );
 const createJudgment = createUserHandler("judge", "تم إنشاء حساب الحُكم بنجاح");
 

@@ -7,21 +7,29 @@ const {
   arrayField,
   objectIdField,
 } = require("../zodMessages");
+const {
+  STATUS,
+  APPLICATION_STATUS_VALUES,
+  CHANGEABLE_STATUSES,
+  MAX_ENTRIES,
+  MAX_JUDGES,
+} = require("../../utils/applicationStatus");
+const { ENTRY_STATUS_VALUES } = require("../../utils/effectiveStatus");
 
-const MAX_ENTRIES = 3;
-const MAX_JUDGES = 20;
+/* ================================================================== */
+/* الثوابت                                                              */
+/* ================================================================== */
 
-const APPLICATION_STATUSES = [
-  "draft",
-  "pending",
-  "under_review",
-  "evaluated",
-  "rejected",
-  "accepted",
-];
-const APPLICANT_STATUSES = ["draft", "pending"];
-const REVIEW_STATUSES = APPLICATION_STATUSES.filter((s) => s !== "draft");
-const ENTRY_STATUSES = ["pending", "approved", "rejected"];
+/* كل حالات الطلب (محتفظ بيها لأن ملفات تانية ممكن تستوردها) */
+const APPLICATION_STATUSES = APPLICATION_STATUS_VALUES;
+
+/* الحالات اللي المتقدم يقدر يبعتها: مسودة أو تقديم فقط */
+const APPLICANT_STATUSES = [STATUS.DRAFT, STATUS.PENDING];
+
+/* الحالات اللي الإدارة/المحكّم يقدروا ينقلوا ليها الطلب */
+const REVIEW_STATUSES = CHANGEABLE_STATUSES;
+
+const ENTRY_STATUSES = ENTRY_STATUS_VALUES;
 
 const CURRENCIES = ["USD", "EUR", "CHF", "GBP", "JPY", "EGP", "SAR"];
 const PAYMENT_METHODS = ["نقدي", "تحويل من حساب", "فيزا"];
@@ -32,10 +40,14 @@ const DIGITS_ONLY = /^\d+$/;
 const PAGE_RANGE_MESSAGE =
   "رقم الصفحة الابتدائية يجب أن يكون أصغر من أو يساوي رقم الصفحة النهائية";
 
+/* ================================================================== */
+/* دوال مساعدة                                                          */
+/* ================================================================== */
+
 /**
- * يرجّع true لو الصفحة الابتدائية أكبر من النهائية.
- * المقارنة بتتم بس لما القيمتين أرقام صريحة (digits فقط)،
- * أما لو أي واحدة فيها حروف (زي e1234 أو xii) بنتجاهل المقارنة.
+ * هل الصفحة الابتدائية أكبر من النهائية؟
+ * المقارنة بتتم بس لو القيمتين أرقام صريحة،
+ * ولو فيهم حروف (زي e1234 أو xii) بنتجاهل المقارنة.
  */
 const isInvalidPageRange = (from, to) => {
   const fromValue = String(from ?? "").trim();
@@ -47,6 +59,7 @@ const isInvalidPageRange = (from, to) => {
   );
 };
 
+/* فحص نطاق الصفحات كـ superRefine، والخطأ بيظهر على pageCountTo */
 const validatePageRange = (data, ctx) => {
   if (isInvalidPageRange(data.pageCountFrom, data.pageCountTo)) {
     ctx.addIssue({
@@ -57,6 +70,7 @@ const validatePageRange = (data, ctx) => {
   }
 };
 
+/* هل النص رابط http/https صالح؟ */
 const isHttpUrl = (value) => {
   try {
     const { protocol } = new URL(value);
@@ -66,6 +80,11 @@ const isHttpUrl = (value) => {
   }
 };
 
+/* ================================================================== */
+/* حقول عامة قابلة لإعادة الاستخدام                                     */
+/* ================================================================== */
+
+/* رابط اختياري (يقبل نص فاضي أو رابط كامل) */
 const optionalUrl = (label) =>
   z
     .string({ error: `${label} يجب أن يكون نصاً` })
@@ -76,19 +95,30 @@ const optionalUrl = (label) =>
     })
     .optional();
 
-const reasonSchema = textField("السبب", 1000).optional();
-
-const withRejectionReason = (schema, message) =>
-  schema.refine(
-    (data) =>
-      data.status !== "rejected" ||
-      Boolean(data.reason?.trim?.() || data.reason),
-    {
-      message,
-      path: ["reason"],
-    },
+/* تاريخ اختياري (النص الفاضي بيتعامل كأنه مش مبعوت) */
+const optionalDate = (label) =>
+  z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.coerce
+      .date({ error: `${label} غير صالح، الصيغة المطلوبة YYYY-MM-DD` })
+      .optional(),
   );
 
+/* سبب اختياري بحد أقصى 1000 حرف */
+const reasonSchema = textField("السبب", 1000).optional();
+
+/* لو الحالة "rejected" يبقى السبب إجباري */
+const withRejectionReason = (schema, message) =>
+  schema.refine(
+    (data) => data.status !== "rejected" || Boolean(data.reason?.trim?.()),
+    { message, path: ["reason"] },
+  );
+
+/* ================================================================== */
+/* الأجزاء الفرعية من البحث (الدفع / التصنيفات)                         */
+/* ================================================================== */
+
+/* بيانات الدفع. اختيارية هنا، والإلزام بيحصل في الـ controller عند التقديم */
 const paymentSchema = z
   .object({
     valueNumber: numberField("قيمة الدفع", undefined, {
@@ -97,15 +127,14 @@ const paymentSchema = z
     }).optional(),
     valueWords: textField("قيمة الدفع بالحروف").optional(),
     currency: enumOf(CURRENCIES, "العملة", true).optional(),
-    date: z.coerce
-      .date({ error: "تاريخ الدفع غير صالح، الصيغة المطلوبة YYYY-MM-DD" })
-      .optional(),
+    date: optionalDate("تاريخ الدفع"),
     name: textField("اسم المستلم").optional(),
     receiptNumber: textField("رقم الإيصال", 100).optional(),
     method: enumOf(PAYMENT_METHODS, "طريقة الدفع", true).optional(),
   })
   .optional();
 
+/* التفاصيل المالية: مين دفع الرسوم + بيانات الدفع */
 const financialDetailsSchema = z
   .object({
     isPaidByApplicant: boolField("قيمة 'هل دفع المتقدم الرسوم'").optional(),
@@ -113,6 +142,7 @@ const financialDetailsSchema = z
   })
   .optional();
 
+/* تصنيف WOS أو Scopus (مفعّل أو لا + الربع) */
 const classificationSchema = (quartileField, label) =>
   z
     .object({
@@ -121,8 +151,15 @@ const classificationSchema = (quartileField, label) =>
     })
     .optional();
 
-// الـ base object بدون refinements، عشان Zod 4 مبيسمحش بـ .extend()
-// على schema عليها .refine/.superRefine
+/* ================================================================== */
+/* البحث (Journal Entry)                                                */
+/* ================================================================== */
+
+/*
+ * الـ base بدون refinements، لأن Zod 4 مبيسمحش بـ .extend()
+ * على schema عليها .refine/.superRefine.
+ * كل الحقول اختيارية عشان المسودة تقبل بيانات ناقصة.
+ */
 const journalEntryBaseSchema = z.object({
   journalTitle: textField("عنوان المجلة", 500).optional(),
   journalUrl: optionalUrl("رابط المجلة"),
@@ -142,12 +179,10 @@ const journalEntryBaseSchema = z.object({
     },
   )
     .refine((ids) => new Set(ids).size === ids.length, {
-      error: "قائمة المؤلفين فيها تكرار — كل مؤلف يتكتب مرة واحدة",
+      error: "قائمة المؤلفين فيها تكرار — كل مؤلف يُكتب مرة واحدة",
     })
     .optional(),
-  publishDate: z.coerce
-    .date({ error: "تاريخ النشر غير صالح، الصيغة المطلوبة YYYY-MM-DD" })
-    .optional(),
+  publishDate: optionalDate("تاريخ النشر"),
   journal_ISSN: textField("رقم المجلة", 100).optional(),
   pageCountFrom: textField("رقم الصفحة الابتدائية", 20).optional(),
   pageCountTo: textField("رقم الصفحة النهائية", 20).optional(),
@@ -159,9 +194,11 @@ const journalEntryBaseSchema = z.object({
   financialDetails: financialDetailsSchema,
 });
 
+/* بحث عند إنشاء الطلب */
 const journalEntryCreateSchema =
   journalEntryBaseSchema.superRefine(validatePageRange);
 
+/* بحث عند تعديل الطلب: يقبل _id (بحث موجود) و attachments (مرفقات / "remove") */
 const journalEntryUpdateSchema = journalEntryBaseSchema
   .extend({
     _id: objectIdField("معرّف البحث").optional(),
@@ -173,14 +210,25 @@ const journalEntryUpdateSchema = journalEntryBaseSchema
   })
   .superRefine(validatePageRange);
 
+/* ================================================================== */
+/* أدوات بناء الـ schemas النهائية                                      */
+/* ================================================================== */
+
+/* enum لحالة الطلب من مجموعة قيم معيّنة */
 const applicationStatusEnum = (values) => enumOf(values, "حالة الطلب", true);
 
+/* مصفوفة أبحاث بحد أقصى MAX_ENTRIES */
 const entriesArray = (entrySchema) =>
   arrayField("قائمة الأبحاث العلمية", undefined, entrySchema, {
     max: MAX_ENTRIES,
     maxMsg: `لا يمكن إضافة أكثر من ${MAX_ENTRIES} أبحاث علمية في الطلب الواحد`,
   });
 
+/* ================================================================== */
+/* الـ schemas النهائية (واحدة لكل endpoint)                            */
+/* ================================================================== */
+
+/* إنشاء طلب: الجائزة مطلوبة، والحالة الافتراضية مسودة */
 const createApplicationSchema = z.object({
   awardId: objectIdField("معرّف الجائزة"),
   status: applicationStatusEnum(APPLICANT_STATUSES).optional().default("draft"),
@@ -189,6 +237,7 @@ const createApplicationSchema = z.object({
     .default([]),
 });
 
+/* تعديل طلب: الحالة والأبحاث، الاتنين اختياريين */
 const updateApplicationSchema = z.object({
   status: applicationStatusEnum(APPLICANT_STATUSES).optional(),
   internationalResearchEvaluation: entriesArray(
@@ -196,6 +245,7 @@ const updateApplicationSchema = z.object({
   ).optional(),
 });
 
+/* تعيين محكّمين: قائمة (ممكن فاضية) من غير تكرار */
 const assignJudgersSchema = z.object({
   judgeIds: arrayField(
     "قائمة المحكّمين",
@@ -216,6 +266,7 @@ const assignJudgersSchema = z.object({
   ),
 });
 
+/* تغيير حالة بحث: السبب إجباري لو الحالة مرفوض */
 const updateJournalEntryStatusSchema = withRejectionReason(
   z.object({
     status: enumOf(ENTRY_STATUSES, "حالة البحث", true),
@@ -224,13 +275,18 @@ const updateJournalEntryStatusSchema = withRejectionReason(
   "سبب رفض البحث مطلوب",
 );
 
-const updateApplicationStatusSchema = withRejectionReason(
-  z.object({
-    status: applicationStatusEnum(REVIEW_STATUSES),
-    reason: reasonSchema,
+/* تغيير حالة الطلب: أي حالة ماعدا المسودة */
+const updateApplicationStatusSchema = z.object({
+  status: applicationStatusEnum(REVIEW_STATUSES),
+  reason: reasonSchema,
+});
+
+/* تقديم تظلم: سبب من 10 لـ 1000 حرف */
+const submitGrievanceSchema = z.object({
+  reason: textField("سبب التظلم", 1000).min(10, {
+    error: "سبب التظلم مطلوب ويجب ألا يقل عن 10 أحرف",
   }),
-  "سبب رفض الطلب مطلوب",
-);
+});
 
 module.exports = {
   createApplicationSchema,
@@ -238,6 +294,7 @@ module.exports = {
   assignJudgersSchema,
   updateJournalEntryStatusSchema,
   updateApplicationStatusSchema,
+  submitGrievanceSchema,
   APPLICATION_STATUSES,
   APPLICANT_STATUSES,
   ENTRY_STATUSES,

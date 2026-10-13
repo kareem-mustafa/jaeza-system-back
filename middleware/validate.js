@@ -1,10 +1,18 @@
+// Middleware بيفحص body/query/params بـ Zod schema، ولو فيه خطأ بيمسح الملفات المرفوعة ويرجّع 400 بالأخطاء بالعربي،
+// ولو سليم بيستبدل البيانات بالنسخة المنضّفة (من غير الحقول الزايدة).
+
 const fs = require("fs");
 const { z } = require("zod");
 
+// رسائل Zod بالعربي
 z.config(z.locales.ar());
 
 const VALID_SOURCES = ["body", "query", "params"];
 
+const ROOT_TYPE_MESSAGE =
+  "البيانات المرسلة غير صالحة، يجب إرسال كائن (JSON object)";
+
+/* كل الملفات المرفوعة في الطلب (multer: array أو object أو ملف واحد) */
 const getUploadedFiles = (req) => {
   if (Array.isArray(req.files)) return req.files;
   if (req.files && typeof req.files === "object") {
@@ -13,52 +21,54 @@ const getUploadedFiles = (req) => {
   return req.file ? [req.file] : [];
 };
 
+/* مسح الملفات المرفوعة (بيتنادى لما الفحص يفشل عشان مفيش ملفات يتيمة) */
 const cleanupRequestFiles = (req) => {
   for (const file of getUploadedFiles(req)) {
     if (file?.path) fs.promises.unlink(file.path).catch(() => {});
   }
 };
 
+/* مسار الحقل كنص: ["a", 0, "b"] → "a.0.b" */
 const pathToField = (path) => path.map(String).join(".");
 
-const ROOT_TYPE_MESSAGE =
-  "البيانات المرسلة غير صالحة، يجب إرسال كائن (JSON object)";
-
+/*
+ * تحويل أخطاء Zod لشكل الرد:
+ *  - errors: قائمة نصية لكل الأخطاء
+ *  - errorsByField: أول خطأ لكل حقل
+ *  - global: أخطاء مش تابعة لحقل معيّن
+ */
 const formatZodError = (error) => {
-  const issues = error.issues.map((issue) => {
-    const isRoot = issue.path.length === 0;
-    return {
-      isRoot,
-      field: isRoot ? "" : pathToField(issue.path),
-      message:
-        isRoot && issue.code === "invalid_type"
-          ? ROOT_TYPE_MESSAGE
-          : issue.message,
-    };
-  });
-
+  const errors = [];
   const errorsByField = Object.create(null);
-  const global = [];
-  for (const { isRoot, field, message } of issues) {
-    if (isRoot) {
-      if (!global.includes(message)) global.push(message);
-    } else if (!(field in errorsByField)) {
-      errorsByField[field] = message;
+  const globalErrors = [];
+
+  for (const issue of error.issues) {
+    if (issue.path.length === 0) {
+      const message =
+        issue.code === "invalid_type" ? ROOT_TYPE_MESSAGE : issue.message;
+      errors.push(message);
+      if (!globalErrors.includes(message)) globalErrors.push(message);
+      continue;
     }
+
+    const field = pathToField(issue.path);
+    errors.push(`[${field}]: ${issue.message}`);
+    if (!(field in errorsByField)) errorsByField[field] = issue.message;
   }
 
-  const errors = issues.map(({ isRoot, field, message }) =>
-    isRoot ? message : `[${field}]: ${message}`,
-  );
-
-  return { errors, errorsByField, global };
+  return { errors, errorsByField, global: globalErrors };
 };
 
+/* رسالة واحدة ملخصة: الخطأ نفسه لو واحد، أو عدد الأخطاء */
 const buildSummaryMessage = ({ errors }) =>
   errors.length === 1
     ? errors[0].replace(/^\[[^\]]*\]:\s*/, "")
     : `بيانات غير صالحة (${errors.length} أخطاء)`;
 
+/*
+ * بيحدد هنفحص أنهي جزء من الطلب:
+ * لو اتحدد صراحة يبقى هو، ولو كل حقول الـ schema موجودة في params يبقى params، وغير كده body.
+ */
 const resolveSource = (schema, explicitSource, req) => {
   if (explicitSource) return explicitSource;
   const keys = schema?.shape ? Object.keys(schema.shape) : [];
@@ -81,8 +91,7 @@ const validate = (schema, explicitSource) => {
 
   return async (req, res, next) => {
     const source = resolveSource(schema, explicitSource, req);
-
-    const input = req[source] ?? (source === "body" ? {} : req[source]);
+    const input = req[source] ?? {};
 
     let result;
     try {
@@ -102,6 +111,7 @@ const validate = (schema, explicitSource) => {
       });
     }
 
+    // req.query في Express 5 للقراءة فقط، فبنعرّفه من جديد بدل ما نكتب عليه
     if (source === "query") {
       Object.defineProperty(req, "query", {
         value: result.data,
@@ -117,4 +127,5 @@ const validate = (schema, explicitSource) => {
 
 module.exports = validate;
 module.exports.formatZodError = formatZodError;
+module.exports.buildSummaryMessage = buildSummaryMessage;
 module.exports.cleanupRequestFiles = cleanupRequestFiles;

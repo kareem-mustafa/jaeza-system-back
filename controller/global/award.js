@@ -1,123 +1,190 @@
+// كنترولر الجوائز: إضافة وتعديل وحذف وعرض الجوائز وتغيير حالتها، وإشعار المتقدمين والمحكّمين لما جائزة جديدة تتفتح.
+
 const mongoose = require("mongoose");
 const { logActivity } = require("../../middleware/activityLogger");
 const Award = require("../../models/global/Award");
 const Category = require("../../models/global/Category");
 const Prize = require("../../models/global/Prize");
-const { sendNotificationToUser } = require("../global/notifications");
 const User = require("../../models/global/User");
+const { anyApplicationExists } = require("../../utils/applicationModels");
+const { sendNotificationToUser } = require("../global/notifications");
+const {
+  AWARD_STATUS,
+  AWARD_STATUS_LABELS,
+  SCIENTIFIC_PUBLISHING_TITLE,
+} = require("../../utils/awardStatus");
 
-const STATUS_LABELS = {
-  draft: "مسودة",
-  open: "مفتوحة",
-  in_progress: "قيد التقييم",
-  closed: "مغلقة",
-  completed: "مكتملة",
+/* ================================================================== */
+/* الرسائل                                                              */
+/* ================================================================== */
+
+const MSG = {
+  INVALID_ID: "معرف الجائزة غير صالح",
+  INVALID_CATEGORY_ID: "معرف الفئة غير صالح",
+  INVALID_TYPE_ID: "معرف النوع غير صالح",
+  INVALID_STATUS: "حالة غير صالحة",
+  INVALID_DATE_RANGE: "تاريخ البداية لازم يكون قبل تاريخ النهاية",
+  INVALID_DATA: "بيانات غير صالحة",
+  AWARD_NOT_FOUND: "الجائزة غير موجودة",
+  TYPE_NOT_FOUND: "النوع المحدد غير موجود",
+  CATEGORY_NOT_FOUND: "الفئة المحددة غير موجودة",
+  CATEGORY_NOT_IN_TYPE: "الفئة المحددة لا تنتمي إلى النوع المحدد",
+  AWARD_HAS_APPLICATIONS: "لا يمكن حذف جائزة لها طلبات تقديم",
+  SERVER_ERROR: "حدث خطأ في الخادم",
 };
 
-const SCIENTIFIC_PUBLISHING_TITLE = "جائزة مساهمة تكليف النشر العلمى";
+/* ================================================================== */
+/* دوال مساعدة                                                          */
+/* ================================================================== */
 
-/* ------------------------- validateAwardTypeAndCategory ------------------------- */
+const isValidId = (id) => mongoose.isValidObjectId(id);
+
+/* رد فشل بالشكل الموحّد */
+const fail = (res, status, message) =>
+  res.status(status).json({ success: false, message });
+
+/*
+ * الـ catch المركزي: أخطاء البيانات والـ ID بترجع 400،
+ * والباقي 500 برسالة عامة (التفاصيل في الـ console بس).
+ */
+const serverError = (res, error) => {
+  if (error.name === "ValidationError") {
+    const first = Object.values(error.errors || {})[0];
+    return fail(res, 400, first?.message || MSG.INVALID_DATA);
+  }
+  if (error.name === "CastError") return fail(res, 400, MSG.INVALID_ID);
+
+  console.error("award:", error.message);
+  return fail(res, 500, MSG.SERVER_ERROR);
+};
+
+/* هل تاريخ البداية مش قبل تاريخ النهاية؟ */
+const hasInvalidDateRange = (startDate, endDate) =>
+  new Date(startDate) >= new Date(endDate);
+
+/* populate للنوع والفئة (العنوان بس) */
+const populateRefs = (query) =>
+  query.populate("category", "title").populate("type", "title");
+
+/* ================================================================== */
+/* فحص النوع والفئة                                                     */
+/* ================================================================== */
+
+/*
+ * جائزة النشر العلمي: من غير فئة.
+ * أي نوع تاني: الفئة لازم تكون موجودة وتابعة للنوع.
+ * بيرجّع { error } أو { isScientificPublishing, category }.
+ */
 const validateAwardTypeAndCategory = async ({ type, category }) => {
   const prizeDoc = await Prize.findById(type);
   if (!prizeDoc) {
-    return { error: { status: 404, message: "النوع المحدد غير موجود" } };
+    return { error: { status: 404, message: MSG.TYPE_NOT_FOUND } };
   }
 
   const isScientificPublishing = prizeDoc.title === SCIENTIFIC_PUBLISHING_TITLE;
-
   if (isScientificPublishing) {
     return { isScientificPublishing, category: undefined };
   }
 
   const categoryDoc = await Category.findById(category);
   if (!categoryDoc) {
-    return { error: { status: 404, message: "الفئة المحددة غير موجودة" } };
+    return { error: { status: 404, message: MSG.CATEGORY_NOT_FOUND } };
   }
 
   if (String(categoryDoc.type) !== String(type)) {
-    return {
-      error: {
-        status: 400,
-        message: "الفئة المحددة لا تنتمي إلى النوع المحدد",
-      },
-    };
+    return { error: { status: 400, message: MSG.CATEGORY_NOT_IN_TYPE } };
   }
 
   return { isScientificPublishing, category };
 };
 
-/* ------------------------------- addAward ------------------------------- */
+/* ================================================================== */
+/* الإشعارات                                                            */
+/* ================================================================== */
+
+/*
+ * إشعار "جائزة جديدة متاحة" لكل المتقدمين والمحكّمين.
+ * بيتبعت بس لما الجائزة تظهر فعلياً (مش مسودة).
+ * فشل الإشعارات مبيبوظش العملية الأساسية.
+ */
+const notifyAwardPublished = async (award) => {
+  try {
+    const [applicants, judges] = await Promise.all([
+      User.find({ role: "applicant" }, "_id"),
+      User.find({ role: "judge" }, "_id"),
+    ]);
+
+    const base = {
+      title: "جائزة جديدة متاحة",
+      notificationType: "AWARD_CREATED",
+      category: award.category,
+      type: award.type,
+      awardId: award._id,
+    };
+    const link = (role) => `${role}/select-award?prizeId=${award.type}`;
+
+    await Promise.allSettled([
+      // المتقدمين: يروحوا لصفحة التقديم على الجائزة
+      ...applicants.map((user) =>
+        sendNotificationToUser({
+          ...base,
+          userId: user._id,
+          message: `تم إضافة جائزة جديدة "${award.title}"، يمكنك التقديم عليها الآن`,
+          link: link("applicant"),
+        }),
+      ),
+      // المحكّمين: لسه مش معيّنين، فبنعرّفهم بس إن جائزة اتفتحت
+      ...judges.map((user) =>
+        sendNotificationToUser({
+          ...base,
+          userId: user._id,
+          message: `تم فتح جائزة جديدة "${award.title}" للتقديم`,
+          link: link("judge"),
+        }),
+      ),
+    ]);
+  } catch (error) {
+    console.error("award: فشل إرسال إشعارات الجائزة", error.message);
+  }
+};
+
+/* ================================================================== */
+/* إضافة وتعديل وحذف                                                    */
+/* ================================================================== */
+
+/* إضافة جائزة (والإشعار بيتبعت بس لو مش مسودة) */
 const addAward = async (req, res) => {
   try {
-    let { category, type, title, description, startDate, endDate, status } =
+    const { category, type, title, description, startDate, endDate } =
       req.body;
+    const status = req.body.status || AWARD_STATUS.DRAFT;
 
-    if (new Date(startDate) >= new Date(endDate)) {
-      return res.status(400).json({
-        success: false,
-        message: "تاريخ البداية لازم يكون قبل تاريخ النهاية",
-      });
+    if (!AWARD_STATUS_LABELS[status]) {
+      return fail(res, 400, MSG.INVALID_STATUS);
+    }
+    if (hasInvalidDateRange(startDate, endDate)) {
+      return fail(res, 400, MSG.INVALID_DATE_RANGE);
     }
 
     const result = await validateAwardTypeAndCategory({ type, category });
     if (result.error) {
-      return res
-        .status(result.error.status)
-        .json({ success: false, message: result.error.message });
+      return fail(res, result.error.status, result.error.message);
     }
-    category = result.category;
 
     const award = await Award.create({
-      category,
+      category: result.category,
       type,
       title,
       description,
       startDate,
       endDate,
-      status: status || "draft",
+      status,
     });
 
-    await logActivity(req, { action: "awards_POST", details: award });
+    logActivity(req, { action: "awards_POST", details: award });
 
-    //  نبعت إشعار للـ applicants والـ judges بس لو الجائزة اتنشرت فعليًا
-    // (مش draft) — عشان محدش ياخد إشعار عن جائزة لسه مش ظاهرة له أصلاً.
-    if (award.status !== "draft") {
-      const [applicants, judges] = await Promise.all([
-        User.find({ role: "applicant" }, "_id"),
-        User.find({ role: "judge" }, "_id"),
-      ]);
-
-      const notifyAll = [
-        // applicants: بيروحوا لصفحة التقديم على الجائزة نفسها
-        ...applicants.map((user) =>
-          sendNotificationToUser({
-            userId: user._id,
-            title: "جائزة جديدة متاحة",
-            message: `تم إضافة جائزة جديدة "${award.title}"، يمكنك التقديم عليها الآن`,
-            notificationType: "AWARD_CREATED",
-            category: award.category,
-            type: award.type,
-            awardId: award._id,
-            link: `applicant/select-award?prizeId=6aa204e7e33a70ce12fe093e`,
-          }),
-        ),
-        // judges: لسه مش معينين عليها، فبنوريهم بس إن جائزة جديدة اتفتحت
-        //  عدّل اللينك ده لو عندك صفحة تانية مخصوصة لعرض الجوائز من ناحية الـ judge
-        ...judges.map((user) =>
-          sendNotificationToUser({
-            userId: user._id,
-            title: "جائزة جديدة متاحة",
-            message: `تم فتح جائزة جديدة "${award.title}" للتقديم`,
-            notificationType: "AWARD_CREATED",
-            category: award.category,
-            type: award.type,
-            awardId: award._id,
-            link: `judge/select-award?prizeId=6aa204e7e33a70ce12fe093e`,
-          }),
-        ),
-      ];
-
-      await Promise.all(notifyAll);
+    if (award.status !== AWARD_STATUS.DRAFT) {
+      await notifyAwardPublished(award);
     }
 
     return res.status(201).json({
@@ -126,91 +193,79 @@ const addAward = async (req, res) => {
       data: award,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return serverError(res, error);
   }
 };
 
-/* ------------------------------ updateAward ------------------------------ */
+/* تعديل بيانات الجائزة (الحالة بتتغير من updateAwardStatus فقط) */
 const updateAward = async (req, res) => {
   try {
     const { id } = req.params;
-    let { category, type, title, description, startDate, endDate } = req.body;
+    const { category, type, title, description, startDate, endDate } =
+      req.body;
 
-    if (!mongoose.isValidObjectId(id)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف الجائزة غير صالح" });
-    }
-
-    if (new Date(startDate) >= new Date(endDate)) {
-      return res.status(400).json({
-        success: false,
-        message: "تاريخ البداية لازم يكون قبل تاريخ النهاية",
-      });
+    if (!isValidId(id)) return fail(res, 400, MSG.INVALID_ID);
+    if (hasInvalidDateRange(startDate, endDate)) {
+      return fail(res, 400, MSG.INVALID_DATE_RANGE);
     }
 
     const result = await validateAwardTypeAndCategory({ type, category });
     if (result.error) {
-      return res
-        .status(result.error.status)
-        .json({ success: false, message: result.error.message });
-    }
-    category = result.category;
-
-    const award = await Award.findByIdAndUpdate(
-      id,
-      { category, type, title, description, startDate, endDate },
-      { returnDocument: "after", runValidators: true },
-    );
-    if (!award) {
-      return res
-        .status(404)
-        .json({ success: false, message: "الجائزة غير موجودة" });
+      return fail(res, result.error.status, result.error.message);
     }
 
-    await logActivity(req, { action: "awards_*_PUT", details: award });
+    // لو النوع جائزة نشر علمي لازم الفئة القديمة تتمسح (undefined لوحدها مبتمسحش حاجة)
+    const update = {
+      $set: { type, title, description, startDate, endDate },
+    };
+    if (result.category) {
+      update.$set.category = result.category;
+    } else {
+      update.$unset = { category: 1 };
+    }
+
+    const award = await Award.findByIdAndUpdate(id, update, {
+      returnDocument: "after",
+      runValidators: true,
+    });
+    if (!award) return fail(res, 404, MSG.AWARD_NOT_FOUND);
+
+    logActivity(req, { action: "awards_*_PUT", details: award });
+
     return res.status(200).json({
       success: true,
       message: "تم تحديث الجائزة بنجاح",
       data: award,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return serverError(res, error);
   }
 };
 
-/* --------------------------- updateAwardStatus --------------------------- */
+/*
+ * تغيير حالة الجائزة وتسجيله في statusHistory.
+ * لو الجائزة كانت مسودة وبقت أي حالة تانية، ده أول ظهور ليها فبنبعت الإشعار.
+ */
 const updateAwardStatus = async (req, res) => {
   try {
     const { id } = req.params;
     const { status: newStatus } = req.body;
 
-    if (!mongoose.isValidObjectId(id)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف الجائزة غير صالح" });
-    }
-
-    if (!STATUS_LABELS[newStatus]) {
-      return res
-        .status(400)
-        .json({ success: false, message: "حالة غير صالحة" });
+    if (!isValidId(id)) return fail(res, 400, MSG.INVALID_ID);
+    if (!AWARD_STATUS_LABELS[newStatus]) {
+      return fail(res, 400, MSG.INVALID_STATUS);
     }
 
     const award = await Award.findById(id);
-    if (!award) {
-      return res
-        .status(404)
-        .json({ success: false, message: "الجائزة غير موجودة" });
-    }
+    if (!award) return fail(res, 404, MSG.AWARD_NOT_FOUND);
 
     const currentStatus = award.status;
-
     if (currentStatus === newStatus) {
-      return res.status(400).json({
-        success: false,
-        message: `الجائزة بالفعل في حالة "${STATUS_LABELS[currentStatus]}"`,
-      });
+      return fail(
+        res,
+        400,
+        `الجائزة بالفعل في حالة "${AWARD_STATUS_LABELS[currentStatus]}"`,
+      );
     }
 
     award.statusHistory.push({
@@ -219,55 +274,20 @@ const updateAwardStatus = async (req, res) => {
       changedAt: new Date(),
       changedBy: req.user?._id,
     });
-
     award.status = newStatus;
     await award.save();
 
-    await logActivity(req, {
+    logActivity(req, {
       action: "awards_*_status_PATCH",
-      event: `تغيير حالة جائزة "${award.title}" من "${STATUS_LABELS[currentStatus]}" إلى "${STATUS_LABELS[newStatus]}"`,
+      event: `تغيير حالة جائزة "${award.title}" من "${AWARD_STATUS_LABELS[currentStatus]}" إلى "${AWARD_STATUS_LABELS[newStatus]}"`,
       details: { awardId: award._id, from: currentStatus, to: newStatus },
     });
 
-    // ✅ لو الجائزة كانت "مسودة" (draft) وبقت أي حالة تانية، يبقى دي أول مرة
-    // بتظهر فعليًا للمستخدمين => نبعت إشعار "جائزة جديدة متاحة" بنفس منطق
-    // addAward، للـ applicants والـ judges.
-    if (currentStatus === "draft" && newStatus !== "draft") {
-      const [applicants, judges] = await Promise.all([
-        User.find({ role: "applicant" }, "_id"),
-        User.find({ role: "judge" }, "_id"),
-      ]);
-
-      const notifyAll = [
-        // applicants: بيروحوا لصفحة التقديم على الجائزة نفسها
-        ...applicants.map((user) =>
-          sendNotificationToUser({
-            userId: user._id,
-            title: "جائزة جديدة متاحة",
-            message: `تم إضافة جائزة جديدة "${award.title}"، يمكنك التقديم عليها الآن`,
-            notificationType: "AWARD_CREATED",
-            category: award.category,
-            type: award.type,
-            awardId: award._id,
-            link: `applicant/select-award?prizeId=6aa204e7e33a70ce12fe093e`,
-          }),
-        ),
-        // judges: نفس اللينك ونفس الـ query param بتاع الـ applicant، بس تحت مسار judge
-        ...judges.map((user) =>
-          sendNotificationToUser({
-            userId: user._id,
-            title: "جائزة جديدة متاحة",
-            message: `تم فتح جائزة جديدة "${award.title}" للتقديم`,
-            notificationType: "AWARD_CREATED",
-            category: award.category,
-            type: award.type,
-            awardId: award._id,
-            link: `judge/select-award?prizeId=6aa204e7e33a70ce12fe093e`,
-          }),
-        ),
-      ];
-
-      await Promise.all(notifyAll);
+    if (
+      currentStatus === AWARD_STATUS.DRAFT &&
+      newStatus !== AWARD_STATUS.DRAFT
+    ) {
+      await notifyAwardPublished(award);
     }
 
     return res.status(200).json({
@@ -276,129 +296,106 @@ const updateAwardStatus = async (req, res) => {
       data: award,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return serverError(res, error);
   }
 };
 
-/* ------------------------------ deleteAward ------------------------------ */
+/* حذف جائزة (ممنوع لو عليها طلبات تقديم، عشان الطلبات متبقاش يتيمة) */
 const deleteAward = async (req, res) => {
   try {
     const { id } = req.params;
 
-    if (!mongoose.isValidObjectId(id)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف الجائزة غير صالح" });
+    if (!isValidId(id)) return fail(res, 400, MSG.INVALID_ID);
+
+    // الفحص على كل موديلات الطلبات السبعة (مش النشر العلمي بس)
+    if (await anyApplicationExists({ awardId: id })) {
+      return fail(res, 409, MSG.AWARD_HAS_APPLICATIONS);
     }
 
     const award = await Award.findByIdAndDelete(id);
+    if (!award) return fail(res, 404, MSG.AWARD_NOT_FOUND);
 
-    if (!award) {
-      return res
-        .status(404)
-        .json({ success: false, message: "الجائزة غير موجودة" });
-    }
+    logActivity(req, { action: "awards_*_DELETE", details: award });
 
-    await logActivity(req, { action: "awards_*_DELETE", details: award });
     return res
       .status(200)
       .json({ success: true, message: "تم حذف الجائزة بنجاح" });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return serverError(res, error);
   }
 };
 
-/* ------------------------------- getAward -------------------------------- */
+/* ================================================================== */
+/* العرض                                                                */
+/* ================================================================== */
+
+/* كل الجوائز (الأحدث أولاً) */
 const getAward = async (req, res) => {
   try {
-    const awards = await Award.find()
-      .populate("category", "title")
-      .populate("type", "title")
-      .sort({ createdAt: -1 });
-
+    const awards = await populateRefs(Award.find()).sort({ createdAt: -1 });
     return res.status(200).json({ success: true, data: awards });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return serverError(res, error);
   }
 };
 
-/* ----------------------------- getAwardById ------------------------------ */
+/* جائزة واحدة (الرد على شكل { award } زي ما الفرونت متعوّد) */
 const getAwardById = async (req, res) => {
   try {
     const { id } = req.params;
 
-    if (!mongoose.isValidObjectId(id)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف الجائزة غير صالح" });
-    }
+    if (!isValidId(id)) return fail(res, 400, MSG.INVALID_ID);
 
-    const award = await Award.findById(id)
-      .populate("category", "title")
-      .populate("type", "title");
+    const award = await populateRefs(Award.findById(id));
+    if (!award) return fail(res, 404, MSG.AWARD_NOT_FOUND);
 
-    if (!award) {
-      return res
-        .status(404)
-        .json({ success: false, message: "الجائزة غير موجودة" });
-    }
-
-    return res.status(200).json({
-      success: true,
-      data: {
-        award,
-      },
-    });
+    return res.status(200).json({ success: true, data: { award } });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return serverError(res, error);
   }
 };
 
-/* ------------------------- getAwardByCategoryId -------------------------- */
+/* الجوائز حسب الفئة */
 const getAwardByCategoryId = async (req, res) => {
   try {
     const { categoryId } = req.params;
 
-    if (!mongoose.isValidObjectId(categoryId)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف الفئة غير صالح" });
+    if (!isValidId(categoryId)) {
+      return fail(res, 400, MSG.INVALID_CATEGORY_ID);
     }
 
-    const awards = await Award.find({ category: categoryId })
-      .populate("category", "title")
-      .populate("type", "title")
-      .sort({ createdAt: -1 });
+    const awards = await populateRefs(
+      Award.find({ category: categoryId }),
+    ).sort({ createdAt: -1 });
 
     return res.status(200).json({ success: true, data: awards });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return serverError(res, error);
   }
 };
 
-/* --------------------------- getAwardByTypeId ----------------------------- */
+/* الجوائز حسب النوع */
 const getAwardByTypeId = async (req, res) => {
   try {
     const { typeId } = req.params;
 
-    if (!mongoose.isValidObjectId(typeId)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف النوع غير صالح" });
-    }
+    if (!isValidId(typeId)) return fail(res, 400, MSG.INVALID_TYPE_ID);
 
-    const awards = await Award.find({ type: typeId })
-      .populate("category", "title")
-      .populate("type", "title")
-      .sort({ createdAt: -1 });
+    const awards = await populateRefs(Award.find({ type: typeId })).sort({
+      createdAt: -1,
+    });
 
     return res.status(200).json({ success: true, data: awards });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return serverError(res, error);
   }
 };
 
-/* ------------------------------ stats ------------------------------ */
+/* ================================================================== */
+/* الإحصائيات                                                           */
+/* ================================================================== */
+
+/* عدد الجوائز والفئات والأنواع */
 const stats = async (req, res) => {
   try {
     const [awardsCount, categoriesCount, prizesCount] = await Promise.all([
@@ -417,7 +414,7 @@ const stats = async (req, res) => {
       },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return serverError(res, error);
   }
 };
 

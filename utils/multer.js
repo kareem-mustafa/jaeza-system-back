@@ -220,32 +220,12 @@ const verifyUploadedFiles = async (req, res, next) => {
   }
 };
 
-const MULTER_ERROR_MESSAGES = {
-  LIMIT_FILE_SIZE: `حجم الملف أكبر من المسموح (${MAX_FILE_SIZE / 1024 / 1024}MB)`,
-  LIMIT_FILE_COUNT: `عدد الملفات أكبر من المسموح (${MAX_FILES_PER_REQUEST})`,
-  LIMIT_UNEXPECTED_FILE: "حقل ملف غير متوقع",
-};
-
-/** error middleware: يتحط بعد الـroute اللي فيه upload عشان أخطاء الرفع ترجع 400 مش 500. */
-const handleUploadError = (err, req, res, next) => {
-  if (err instanceof UploadError) {
-    return res.status(err.status).json({ success: false, message: err.message });
-  }
-  if (err instanceof multer.MulterError) {
-    return res.status(400).json({
-      success: false,
-      message: MULTER_ERROR_MESSAGES[err.code] || "خطأ في رفع الملف",
-    });
-  }
-  next(err);
-};
-
 module.exports = {
   upload,
   verifyUploadedFiles,
-  handleUploadError,
   resolveAwardTypeFromAwardId,
   decodeOriginalName,
   UploadError,
   baseUploadsDir,
+  MAX_FILE_SIZE,
 };

@@ -71,11 +71,13 @@ const departmentIdSchema = objectIdField("معرّف القسم");
 
 const scientificDegreeSchema = enumOf(SCIENTIFIC_DEGREES, "الدرجة العلمية", true);
 
+const fullNameSchema = nonEmptyString("الاسم الكامل", { max: 150 });
+
 /* ------------------------ Shared field groups ------------------------------ */
 
 // بيانات الملف الشخصي الكاملة (التسجيل وإنشاء المتقدم/المحكّم)
 const requiredProfile = {
-  fullName: nonEmptyString("الاسم الكامل", { max: 150 }),
+  fullName: fullNameSchema,
   password: passwordField(),
   phoneNumber: phoneSchema,
   NID: nidSchema,
@@ -85,11 +87,9 @@ const requiredProfile = {
   department: departmentIdSchema,
 };
 
-// نفس الحقول لكن اختيارية (الأدمن/المشرف والتعديل). لو اتبعتت لازم تكون صحيحة.
+// نفس الحقول لكن اختيارية (التعديل، وإنشاء الأدمن/رئيس اللجنة). لو اتبعتت لازم تكون صحيحة.
 const optionalProfile = {
-  fullName: nonEmptyString("الاسم الكامل", "الاسم الكامل لا يمكن أن يكون فارغاً", {
-    max: 150,
-  }).optional(),
+  fullName: fullNameSchema.optional(),
   phoneNumber: phoneSchema.optional(),
   NID: nidSchema.optional(),
   scientificDegree: scientificDegreeSchema.optional(),
@@ -116,11 +116,12 @@ const createApplicantSchema = z.object({ email: emailSchema, ...requiredProfile 
 
 const createJudgmentSchema = createApplicantSchema;
 
-// الأدمن/المشرف مش لازم يكون ليهم بيانات شخصية أو أكاديمية
+// الأدمن/رئيس اللجنة: الاسم الكامل إجباري، وباقي البيانات الشخصية والأكاديمية اختيارية
 const createAdminSchema = z.object({
   email: emailSchema,
   password: passwordField(),
   ...optionalProfile,
+  fullName: fullNameSchema, // لازم بعد الـ spread عشان يغلب النسخة الاختيارية
 });
 
 const createSupervisorSchema = createAdminSchema;
