@@ -1267,13 +1267,13 @@ const deleteApplication = async (req, res, next) => {
 };
 
 /*
- * حذف بحث واحد من الطلب (اسم الباراميتر journal_ISSN لكنه فعلياً _id البحث).
+ * حذف بحث واحد من الطلب (باراميتر journal_id وهو فعلياً _id البحث).
  * ممنوع أثناء التظلم، وغير الإداريين ميحذفوش بحث اتبتّ فيه،
  * ومينفعش يتحذف آخر بحث في طلب مقدَّم.
  */
 const deleteJournalEntry = async (req, res, next) => {
   try {
-    if (!isValidId(req.params.journal_ISSN)) {
+    if (!isValidId(req.params.journal_id)) {
       return fail(res, 400, MSG.INVALID_ID);
     }
     const application = await findApplicationOrFail(res, req.params.id);
@@ -1290,7 +1290,7 @@ const deleteJournalEntry = async (req, res, next) => {
     }
 
     const entry = application.internationalResearchEvaluation.id(
-      req.params.journal_ISSN,
+      req.params.journal_id,
     );
     if (!entry) return fail(res, 404, MSG.ENTRY_NOT_FOUND);
 
@@ -1504,7 +1504,7 @@ const assignJudgers = async (req, res, next) => {
  */
 const updateJournalEntryStatus = async (req, res, next) => {
   try {
-    if (!isValidId(req.params.journal_ISSN)) {
+    if (!isValidId(req.params.journal_id)) {
       return fail(res, 400, MSG.INVALID_ID);
     }
     const application = await findApplicationOrFail(res, req.params.id);
@@ -1521,7 +1521,7 @@ const updateJournalEntryStatus = async (req, res, next) => {
     }
 
     const entry = application.internationalResearchEvaluation.id(
-      req.params.journal_ISSN,
+      req.params.journal_id,
     );
     if (!entry) return fail(res, 404, MSG.ENTRY_NOT_FOUND);
 

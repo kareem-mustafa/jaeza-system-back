@@ -109,7 +109,7 @@ router.delete(
 
 /* -------------------------------- حذف بحث من طلب -------------------------------- */
 router.delete(
-  "/:id/journals/:journal_ISSN",
+  "/:id/journals/:journal_id",
   auth,
   allowRoles("applicant", "judge", "admin", "supervisor"),
   writeLimiter,
@@ -129,7 +129,7 @@ router.patch(
 
 /* -------------------------------- تغيير حالة بحث -------------------------------- */
 router.patch(
-  "/:id/journals/:journal_ISSN/status",
+  "/:id/journals/:journal_id/status",
   auth,
   allowRoles("judge", "admin", "supervisor"),
   writeLimiter,
