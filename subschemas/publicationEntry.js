@@ -1,20 +1,17 @@
 //مؤلفات علمية تم نشرها
 const { Schema } = require("mongoose");
 
-const publicationEntrySchema = new Schema(
-  {
-    scope: {
-      type: String,
-      enum: ["international", "local", "chapter", "review"],
-      required: true,
-    },
-    pdf: { type: String },
-    link: { type: String },
-    publishingHousesName: { type: String },
-    publisherName: { type: String },
-    publishYear: { type: Number },
+const publicationEntrySchema = new Schema({
+  _id: { type: Schema.Types.ObjectId, auto: true },
+  scope: {
+    type: String,
+    enum: ["international", "local", "chapter", "review"],
   },
-  { _id: false },
-);
+  pdf: { type: String },
+  link: { type: String },
+  publishingHousesName: { type: String },
+  publisherName: { type: String },
+  publishYear: { type: Number },
+});
 
 module.exports = publicationEntrySchema;

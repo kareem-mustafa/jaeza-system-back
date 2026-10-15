@@ -2,6 +2,7 @@ const { Schema, model, Types } = require("mongoose");
 
 const collegeSchema = new Schema(
   {
+    _id: { type: Types.ObjectId, auto: true },
     university: {
       type: Types.ObjectId,
       ref: "University",

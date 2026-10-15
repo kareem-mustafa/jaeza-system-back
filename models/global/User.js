@@ -4,6 +4,19 @@ const { SCIENTIFIC_DEGREES } = require("../../utils/academicDegrees");
 
 const userSchema = new Schema(
   {
+    _id: { type: Types.ObjectId, auto: true },
+    university: {
+      type: Types.ObjectId,
+      ref: "University",
+    },
+    college: {
+      type: Types.ObjectId,
+      ref: "College",
+    },
+    department: {
+      type: Types.ObjectId,
+      ref: "Department",
+    },
     email: {
       type: String,
       required: [true, "البريد الإلكتروني مطلوب"],
@@ -45,18 +58,6 @@ const userSchema = new Schema(
       unique: true,
       sparse: true,
       match: [/^\d{14}$/, "الرقم القومي يجب أن يتكوّن من 14 رقماً"],
-    },
-    university: {
-      type: Types.ObjectId,
-      ref: "University",
-    },
-    college: {
-      type: Types.ObjectId,
-      ref: "College",
-    },
-    department: {
-      type: Types.ObjectId,
-      ref: "Department",
     },
     isActive: {
       type: Boolean,

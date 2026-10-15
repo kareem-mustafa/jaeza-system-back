@@ -137,6 +137,16 @@ const enumOf = (values, label, feminine = false) => {
   });
 };
 
+// نص رقمي (مصري/إنجليزي) بيتحوّل لرقم قبل الفاليديشن، والنص الفاضي يتعامل كأنه غير مُرسل
+const NUMERIC_STRING = /^-?\d+(\.\d+)?$/;
+
+const coerceNumberInput = (value) => {
+  if (typeof value !== "string") return value;
+  const trimmed = value.trim();
+  if (trimmed === "") return undefined;
+  return NUMERIC_STRING.test(trimmed) ? Number(trimmed) : value;
+};
+
 const numberField = (label, requiredMsg = `${label} ${M.required}`, opts = {}) => {
   const { min, minMsg, max, maxMsg, int = false } = opts;
   let schema = z.number({
@@ -164,7 +174,7 @@ const numberField = (label, requiredMsg = `${label} ${M.required}`, opts = {}) =
           `${label} أكبر من الحد الأقصى المسموح (${max})${sentValue(issue?.input)}`),
     });
   }
-  return schema;
+  return z.preprocess(coerceNumberInput, schema);
 };
 
 const boolField = (label, requiredMsg = `${label} ${F.required}`) =>

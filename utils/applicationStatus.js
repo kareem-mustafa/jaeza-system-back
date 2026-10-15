@@ -44,6 +44,12 @@ const MAX_ENTRIES = 3;
 /* أقصى عدد محكّمين يتعيّنوا على الطلب في المرة الواحدة */
 const MAX_JUDGES = 1;
 
+/* أقصى عدد أبحاث في طلب القطاع العام (جائزة التفوق - العلوم) */
+const MAX_GENERAL_RESEARCH_ENTRIES = 6;
+
+/* أقصى عدد محكّمين لطلب القطاع العام */
+const MAX_GENERAL_JUDGES = 3;
+
 /* ================================================================== */
 /* مجموعات الحالات                                                      */
 /* ================================================================== */
@@ -95,6 +101,8 @@ module.exports = {
   CHANGEABLE_STATUSES,
   MAX_ENTRIES,
   MAX_JUDGES,
+  MAX_GENERAL_RESEARCH_ENTRIES,
+  MAX_GENERAL_JUDGES,
   AWARD_OPEN_STATUS,
   AWARD_GRIEVANCE_STATUS,
   statusLabel,

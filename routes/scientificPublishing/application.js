@@ -34,7 +34,7 @@ const {
 } = require("../../controller/scientificPublishing/application");
 const {
   generateApplicationReportPDF,
-} = require("../../controller/scientificPublishing/Generateapplicationreportpdf");
+} = require("../../controller/scientificPublishing/generateApplicationReportPdf");
 
 const router = express.Router();
 router.use(generalLimiter);

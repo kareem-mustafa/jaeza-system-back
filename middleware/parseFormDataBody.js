@@ -1,6 +1,13 @@
 // Middleware بيحوّل بيانات الفورم (multipart) من مفاتيح زي items[0][title] لـ objects ومصفوفات حقيقية،
 // وبيحوّل الأرقام والـ booleans من نص، وبيحمي من الأسماء الخطرة والطلبات الضخمة.
-const NUMBER_FIELDS = new Set(["impactFactor", "valueNumber"]);
+const NUMBER_FIELDS = new Set([
+  "impactFactor",
+  "valueNumber",
+  "count",
+  "hIndex",
+  "citations",
+  "publishYear",
+]);
 const BOOLEAN_FIELDS = new Set(["isDrafted", "active", "isPaidByApplicant"]);
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -58,6 +65,7 @@ const coerceValue = (key, value, depth = 0) => {
 
   if (NUMBER_FIELDS.has(key)) {
     const trimmed = value.trim();
+    if (trimmed === "") return undefined;
     if (!NUMBER_REGEX.test(trimmed)) return value;
     const number = Number(trimmed);
     return Number.isFinite(number) ? number : value;

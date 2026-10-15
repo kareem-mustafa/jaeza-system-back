@@ -1,7 +1,7 @@
 // موديل الجائزة: النوع (Prize) والفئة (Category) والتواريخ والحالة وسجل تغيّر الحالات. جائزة النشر العلمي بتتحفظ من غير فئة.
 
 const mongoose = require("mongoose");
-const Prize = require("./Prize");
+const Prize = require("./prize");
 const {
   AWARD_STATUS,
   AWARD_STATUS_VALUES,
@@ -29,10 +29,9 @@ const statusHistorySchema = new mongoose.Schema(
 
 const awardSchema = new mongoose.Schema(
   {
-    // الفئة (مش مطلوبة لجائزة النشر العلمي)
+    _id: { type: mongoose.Schema.Types.ObjectId, auto: true },
     category: { type: mongoose.Schema.Types.ObjectId, ref: "Category" },
 
-    // نوع الجائزة
     type: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Prize",
@@ -42,11 +41,9 @@ const awardSchema = new mongoose.Schema(
     title: { type: String, required: false, trim: true },
     description: { type: String, required: true, trim: true },
 
-    // فترة الجائزة
     startDate: { type: Date, required: [true, "تاريخ البداية مطلوب"] },
     endDate: { type: Date, required: [true, "تاريخ النهاية مطلوب"] },
 
-    // الحالة وسجل تغيّرها
     status: {
       type: String,
       enum: AWARD_STATUS_VALUES,

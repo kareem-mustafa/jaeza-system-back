@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
-const Notification = require("../../models/global/Notification");
-const FcmRegistration = require("../../models/global/FcmRegistration");
+const Notification = require("../../models/global/notification");
+const FcmRegistration = require("../../models/global/fcmRegistration");
 const { messaging } = require("../../config/firebase-admin");
 
 // رابط الفرونت اللي بتفتح عليه الإشعار؛ قابل للتغيير في الـ.env
@@ -55,8 +55,8 @@ const sendNotificationToUser = async ({
 }) => {
   // 1. Save notification in MongoDB
   const notification = await Notification.create({
-    userId,
     awardId,
+    userId,
     category,
     type,
     title,

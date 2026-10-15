@@ -5,8 +5,8 @@ const path = require("path");
 const puppeteer = require("puppeteer");
 const mongoose = require("mongoose");
 
-const ScientificPublishingApplication = require("../../models/scientificPublishing/Application");
-const Report = require("../../models/global/Report");
+const ScientificPublishingApplication = require("../../models/scientificPublishing/application");
+const Report = require("../../models/global/report");
 const {
   applicantPopulate,
   judgePopulate,
@@ -527,12 +527,12 @@ const renderPdf = async ({ html, outputDir, refCode }) => {
  */
 const upsertReportRecord = async ({ application, storedFileName, outputDir }) => {
   const reportData = {
+    awardId: application.awardId?._id || application.awardId,
     applicantId: application.applicantId?._id || application.applicantId,
     applicationId: application._id,
     type: application.awardId?.type?._id || application.awardId?.type,
-    fileType: "generated",
-    awardId: application.awardId?._id || application.awardId,
     category: application.awardId?.category?._id || application.awardId?.category,
+    fileType: "generated",
     filename: storedFileName,
   };
 

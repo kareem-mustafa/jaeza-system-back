@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
-const Application = require("../models/scientificPublishing/Application");
-const { resolveAwardTypeFromAwardId } = require("../utils/multer");
+const ScientificPublishingApplication = require("../models/scientificPublishing/application");
+const { resolveAwardUploadMeta } = require("../utils/multer");
 const { EDITABLE_STATUSES } = require("../utils/applicationStatus");
 
 /* ================================================================== */
@@ -57,13 +57,10 @@ const resolveEditorRole = ({ privileged, isOwner }) => {
 /* ================================================================== */
 
 /*
- * بيحمّل الطلب قبل التعديل ويتأكد إن المستخدم يقدر يعدّله:
- *  - الإدارة والمحكّم المعيّن: يعدّلوا في أي حالة
- *  - المالك: بس في مسودة / معلّق / تظلم
- *  - غير كده: 404 (أو 403 حسب HIDE_UNOWNED_APPLICATIONS)
- * وبيحط الطلب في req._existingApplication للـ controller.
+ * factory بيبني الـmiddleware لموديل طلب معيّن (النشر العلمي / القطاع العام).
+ * كده نفس المنطق بيتشارك من غير تكرار، وكل قطاع بيستدعيه بموديله.
  */
-const loadApplicationForUpdate = async (req, res, next) => {
+const makeLoadApplicationForUpdate = (Application) => async (req, res, next) => {
   try {
     const requesterId = req.user?._id ?? req.user?.id;
     if (!requesterId) return fail(res, 401, MESSAGES.unauthenticated);
@@ -106,11 +103,11 @@ const loadApplicationForUpdate = async (req, res, next) => {
           status: { $in: EDITABLE_STATUSES },
         };
 
-    // نوع الجائزة بيتحدد هنا عشان multer يعرف يخزّن الملفات في المكان الصح
+    // نوع الجائزة والقطاع بيتحددوا هنا عشان multer يعرف يخزّن الملفات في المكان الصح
     if (req.is("multipart/form-data")) {
-      req._resolvedAwardType = await resolveAwardTypeFromAwardId(
-        application.awardId,
-      );
+      const meta = await resolveAwardUploadMeta(application.awardId);
+      req._resolvedAwardType = meta?.awardType ?? null;
+      req._resolvedSector = meta?.sector ?? null;
     }
 
     next();
@@ -119,4 +116,6 @@ const loadApplicationForUpdate = async (req, res, next) => {
   }
 };
 
-module.exports = loadApplicationForUpdate;
+/* الافتراضي: نفس السلوك القديم بالظبط (النشر العلمي) */
+module.exports = makeLoadApplicationForUpdate(ScientificPublishingApplication);
+module.exports.makeLoadApplicationForUpdate = makeLoadApplicationForUpdate;

@@ -2,13 +2,13 @@
 // كان المنطق ده متكرر في أكثر من كنترولر (الـAPPLICATION_MODELS ومشتقاته).
 
 const APPLICATION_MODELS = [
-  require("../models/scientificPublishing/Application"),
-  require("../models/encouraging/ApplicationGeneralSector"),
-  require("../models/encouraging/ApplicationHumanSector"),
-  require("../models/appreciation/ApplicationGeneralSector"),
-  require("../models/appreciation/ApplicationHumanSector"),
-  require("../models/superiority/ApplicationGeneralSector"),
-  require("../models/superiority/ApplicationHumanSector"),
+  require("../models/scientificPublishing/application"),
+  require("../models/encouraging/general/application"),
+  require("../models/encouraging/human/application"),
+  require("../models/appreciation/general/application"),
+  require("../models/appreciation/human/application"),
+  require("../models/superiority/general/application"),
+  require("../models/superiority/human/application"),
 ];
 
 /* بيرجّع أول طلب يلاقيه بالـid عبر الموديلات كلها (lean)، أو null لو مفيش */

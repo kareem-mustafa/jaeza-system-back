@@ -4,6 +4,7 @@ const OTP_TTL_MINUTES = 10;
 
 const otpSchema = new Schema(
   {
+    _id: { type: Types.ObjectId, auto: true },
     userId: { type: Types.ObjectId, ref: "User", required: true },
     email: { type: String, required: true, lowercase: true, trim: true },
     otp: { type: String, required: true },

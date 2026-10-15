@@ -1,5 +1,5 @@
 const cron = require("node-cron");
-const Award = require("../../models/global/Award");
+const Award = require("../../models/global/award");
 const { AWARD_STATUS } = require("../awardStatus");
 
 /*

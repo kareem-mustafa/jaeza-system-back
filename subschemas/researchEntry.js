@@ -3,6 +3,8 @@ const { Schema } = require("mongoose");
 
 const researchEntrySchema = new Schema(
   {
+    // مؤلفو البحث بقوا مراجع للـAuthor بدل نص حر.
+    researchAuthors: [{ type: Schema.Types.ObjectId, ref: "Author" }],
     tier: {
       type: String,
       enum: [
@@ -18,8 +20,6 @@ const researchEntrySchema = new Schema(
     journalUrl: { type: String },
     researchTitle: { type: String, required: true },
     researchUrl: { type: String },
-    // مؤلفو البحث بقوا مراجع للـAuthor بدل نص حر.
-    researchAuthors: [{ type: Schema.Types.ObjectId, ref: "Author" }],
     publishDate: { type: Date },
     journal_ISSN: { type: String },
     pageCountFrom: { type: String },

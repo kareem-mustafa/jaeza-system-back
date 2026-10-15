@@ -9,6 +9,7 @@ const { SCIENTIFIC_DEGREES } = require("../../utils/academicDegrees");
 
 const authorSchema = new Schema(
   {
+    _id: { type: Types.ObjectId, auto: true },
     // صاحب قايمة المؤلفين
     owner: { type: Types.ObjectId, ref: "User", required: true },
 

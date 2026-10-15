@@ -3,6 +3,7 @@ const { Schema, model } = require('mongoose');
 
 const prizeSchema = new Schema(
   {
+    _id: { type: Schema.Types.ObjectId, auto: true },
     title: {
       type: String,
       required: true,

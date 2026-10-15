@@ -7,12 +7,13 @@ const REPORT_DIR = path.join(PROJECT_ROOT, "generated-files", "scientificPublish
 
 const reportSchema = new Schema(
   {
+    _id: { type: Types.ObjectId, auto: true },
+    awardId: { type: Types.ObjectId, ref: "Award" },
     applicantId: { type: Types.ObjectId, ref: "User" },
     applicationId: { type: Types.ObjectId, ref: "ScientificPublishingApplication" },
     type: { type: Types.ObjectId, ref: "Prize", required: true },
-    fileType: { type: String, enum: ["upload", "generated"] },
-    awardId: { type: Types.ObjectId, ref: "Award" },
     category: { type: Types.ObjectId, ref: "Category" },
+    fileType: { type: String, enum: ["upload", "generated"] },
     filename: { type: String },
   },
   { timestamps: true },

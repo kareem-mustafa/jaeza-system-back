@@ -3,7 +3,7 @@
 
 "use strict";
 
-const ActivityLog = require("../models/global/ActivityLog");
+const ActivityLog = require("../models/global/activityLog");
 
 /* ================================================================== */
 /* Config                                                               */
@@ -113,9 +113,22 @@ const FIELD_LABELS = dict({
   awardId: "الجائزة",
   journalTitle: "عنوان المجلة",
   researchTitle: "عنوان البحث",
+  researchUrl: "رابط البحث",
+  journalUrl: "رابط المجلة",
+  journalRole: "دور الباحث",
+  isDrafted: "مسودة",
+  publishDate: "تاريخ النشر",
+  DOIFactor: "DOI",
+  pageCountFrom: "الصفحة الابتدائية",
+  pageCountTo: "الصفحة النهائية",
+  referenceCode: "الرقم المرجعي",
   financialDetails: "التفاصيل المالية",
   isPaidByApplicant: "دفع الرسوم",
   internationalResearchEvaluation: "الأبحاث العلمية",
+  internationalPublishing: "النشر الدولي",
+  scientificActivity: "النشاط العلمي",
+  evaluation: "التقييم",
+  statusOfJudgment: "حكم المحكّم",
   attachments: "المرفقات",
   addJournals: "أبحاث مضافة",
   updateJournals: "أبحاث معدّلة",
@@ -440,6 +453,30 @@ const AWARD_ACTIONS = {
   "awards_type_*": view("عرض الجوائز حسب النوع"),
 };
 
+// طلبات جائزة التفوق - القطاع العام (مفاتيحها لازم تطابق مسارات الـ router)
+const SUP = "superiority_general_applications";
+const SUP_NOUN = "طلب التقديم على جائزة التفوق (القطاع العام)";
+
+const SUPERIORITY_ACTIONS = {
+  [`${SUP}_POST`]: mutation(`إنشاء ${SUP_NOUN}`, {
+    event: `إنشاء ${SUP_NOUN} جديد`,
+  }),
+  [`${SUP}_*_PUT`]: mutation(`تعديل ${SUP_NOUN}`, { uses: ["fields"] }),
+  [`${SUP}_*_DELETE`]: mutation(`حذف ${SUP_NOUN}`),
+  [`${SUP}_*_judges_PATCH`]: mutation(`تعيين المحكّمين على ${SUP_NOUN}`),
+  [`${SUP}_*_researches_*_DELETE`]: mutation(`حذف بحث من ${SUP_NOUN}`),
+  [`${SUP}_*_researches_*_status_PATCH`]: mutation(
+    `تحديث حالة بحث ضمن ${SUP_NOUN}`,
+  ),
+  [`${SUP}_*_grievance_PATCH`]: mutation(`تظلّم على ${SUP_NOUN}`),
+  [`${SUP}_*_status_PATCH`]: mutation(`تحديث حالة ${SUP_NOUN}`),
+  [`${SUP}_*_evaluations_POST`]: mutation(`إضافة تقييم على ${SUP_NOUN}`),
+  [`${SUP}_*_evaluations_*_PUT`]: mutation(`تعديل تقييم على ${SUP_NOUN}`),
+  [`${SUP}_*_evaluations_*_DELETE`]: mutation(`حذف تقييم من ${SUP_NOUN}`),
+  [`${SUP}`]: view(`عرض ${SUP_NOUN}`, { event: `عرض ${SUP_NOUN}` }),
+  [`${SUP}_*`]: view(`عرض ${SUP_NOUN}`),
+};
+
 // الجامعات والكليات والأقسام والمؤلفين
 const UNIVERSITY_ACTIONS = {
   ...crudActions({
@@ -565,6 +602,7 @@ const ACTIONS = mergeActions(
   DEPARTMENT_ACTIONS,
   AUTHOR_ACTIONS,
   SCIENTIFIC_PUBLISHING_ACTIONS,
+  SUPERIORITY_ACTIONS,
   NOTIFICATION_ACTIONS,
   REPORT_ACTIONS,
   TEST_NOTIFICATION_ACTIONS,

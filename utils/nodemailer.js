@@ -1,7 +1,7 @@
 require("dotenv").config();
 const nodemailer = require("nodemailer");
 const crypto = require("crypto");
-const Otp = require("../models/global/Otp");
+const Otp = require("../models/global/otp");
 
 const BRAND_NAME = "منصة جائزة";
 const OTP_TTL_MINUTES = 10;

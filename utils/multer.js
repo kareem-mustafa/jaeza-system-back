@@ -4,7 +4,7 @@ const fs = require("fs");
 const crypto = require("crypto");
 const mongoose = require("mongoose");
 const { fileTypeFromFile } = require("file-type");
-const Award = require("../models/global/Award");
+const Award = require("../models/global/award");
 
 const baseUploadsDir = path.join(__dirname, "../uploads");
 
@@ -55,8 +55,8 @@ const MIME_TO_EXT = {
 };
 
 const ALLOWED_MIME_TYPES = Object.keys(MIME_TO_EXT);
-const MAX_FILE_SIZE = 20 * 1024 * 1024;
-const MAX_FILES_PER_REQUEST = 20;
+const MAX_FILE_SIZE = 100 * 1024 * 1024;
+const MAX_FILES_PER_REQUEST = 100;
 const PDF_HEADER_SCAN_BYTES = 1024;
 
 class UploadError extends Error {
@@ -77,12 +77,40 @@ const decodeOriginalName = (name = "") => {
   return (decoded.includes("\uFFFD") ? name : decoded).normalize("NFC");
 };
 
-const resolveAwardTypeFromAwardId = async (awardId) => {
+// الفئة → مجلد القطاع (general/human)
+const SECTOR_BY_CATEGORY = Object.fromEntries(
+  Object.entries({
+    "العلوم والبحث العلمى التطبيقى": "general",
+    "العلوم الإنسانية والتربوية والتجارية": "human",
+  }).map(([title, sector]) => [normalizeArabic(title), sector]),
+);
+
+/* نوع الجائزة + القطاع (general/human) من الـawardId — بيحدد مجلد تخزين الملفات */
+const resolveAwardUploadMeta = async (awardId) => {
   if (!awardId || !mongoose.isValidObjectId(awardId)) return null;
-  const award = await Award.findById(awardId).populate("type", "title");
+  const award = await Award.findById(awardId)
+    .populate("type", "title")
+    .populate("category", "title");
   if (!award || !award.type) return null;
-  return PRIZE_TITLE_TO_AWARD_TYPE[normalizeArabic(award.type.title)] || null;
+  return {
+    awardType:
+      PRIZE_TITLE_TO_AWARD_TYPE[normalizeArabic(award.type.title)] || null,
+    sector: award.category
+      ? SECTOR_BY_CATEGORY[normalizeArabic(award.category.title)] || null
+      : null,
+  };
 };
+
+const resolveAwardTypeFromAwardId = async (awardId) => {
+  const meta = await resolveAwardUploadMeta(awardId);
+  return meta?.awardType ?? null;
+};
+
+// مجلد القطاع للجائزة (فاضي لو الجائزة مالها قطاعات)
+const sectorDirFor = (awardType, req) =>
+  (AWARD_SUB_DIRS[awardType] || []).length && req._resolvedSector
+    ? req._resolvedSector
+    : "";
 
 const storage = multer.diskStorage({
   destination: async (req, file, cb) => {
@@ -90,16 +118,20 @@ const storage = multer.diskStorage({
       let awardType = req.params.awardType;
       if (!awardType) {
         if (req._resolvedAwardType === undefined) {
-          req._resolvedAwardType = await resolveAwardTypeFromAwardId(
-            req.body?.awardId,
-          );
+          const meta = await resolveAwardUploadMeta(req.body?.awardId);
+          req._resolvedAwardType = meta?.awardType ?? null;
+          req._resolvedSector = meta?.sector ?? null;
         }
         awardType = req._resolvedAwardType;
       }
       if (!ALLOWED_AWARD_TYPES.includes(awardType)) {
         return cb(new UploadError("نوع الجائزة غير صالح"));
       }
-      const targetDir = path.join(baseUploadsDir, awardType);
+      const targetDir = path.join(
+        baseUploadsDir,
+        awardType,
+        sectorDirFor(awardType, req),
+      );
       await fs.promises.mkdir(targetDir, { recursive: true });
       req._currentUploadDir = targetDir; // مهم للـ uniqueness في filename
       cb(null, targetDir);
@@ -224,6 +256,8 @@ module.exports = {
   upload,
   verifyUploadedFiles,
   resolveAwardTypeFromAwardId,
+  resolveAwardUploadMeta,
+  sectorDirFor,
   decodeOriginalName,
   UploadError,
   baseUploadsDir,

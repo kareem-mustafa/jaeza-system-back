@@ -1,8 +1,8 @@
 const mongoose = require("mongoose");
 const { logActivity } = require("../../middleware/activityLogger");
-const Category = require("../../models/global/Category");
-const Prize = require("../../models/global/Prize");
-const Award = require("../../models/global/Award");
+const Category = require("../../models/global/category");
+const Prize = require("../../models/global/prize");
+const Award = require("../../models/global/award");
 const {
   SCIENTIFIC_PUBLISHING_TITLE,
 } = require("../../utils/awardStatus");
@@ -43,7 +43,7 @@ const addCategory = async (req, res) => {
       });
     }
 
-    const category = await Category.create({ title, type });
+    const category = await Category.create({ type, title });
     await logActivity(req, { action: "addCategory", details: category });
     return res.status(201).json({
       success: true,

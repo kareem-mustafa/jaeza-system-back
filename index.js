@@ -52,6 +52,7 @@ app.use("/api/departments", departmentRouter);
 app.use("/api/files", require("./routes/global/view"));
 app.use("/api/reports", require("./routes/global/reports"));
 app.use("/api/scientific-publishing/applications", require("./routes/scientificPublishing/application"));
+app.use("/api/superiority/general/applications", require("./routes/superiority/general/application"));
 app.use("/api/notifications", require("./routes/global/notifications"));
 app.use("/api/test-notification", require("./routes/global/test-notification"));
 

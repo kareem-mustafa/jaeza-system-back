@@ -3,15 +3,16 @@ const { Schema, model, Types } = require("mongoose");
 
 const notificationSchema = new Schema(
   {
+    _id: { type: Types.ObjectId, auto: true },
+    awardId: {
+      type: Types.ObjectId,
+      ref: "Award",
+    },
     userId: {
       type: Types.ObjectId,
       ref: "User",
     },
 
-    awardId: {
-      type: Types.ObjectId,
-      ref: "Award",
-    },
     category: {
       type: Types.ObjectId,
       ref: "Category",
@@ -40,7 +41,6 @@ const notificationSchema = new Schema(
       default: false,
     },
 
-    // الصفحة التي سيتم فتحها عند الضغط على الإشعار
     link: {
       type: String,
       default: null,

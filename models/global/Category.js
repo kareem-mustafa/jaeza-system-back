@@ -2,6 +2,7 @@ const { Schema, model, Types } = require("mongoose");
 
 const categorySchema = new Schema(
   {
+    _id: { type: Types.ObjectId, auto: true },
     type: { type: Types.ObjectId, ref: "Prize", required: true },
     title: {
       type: String,

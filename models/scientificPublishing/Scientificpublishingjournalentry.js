@@ -1,6 +1,6 @@
 const journalEntrySchema = require("../../subschemas/journalEntry");
 const financialDetailsSchema = require("./financialDetails");
-const { ALLOWED_CATEGORIES } = require("../../models/global/Attachment");
+const { RESEARCH_FILE_CATEGORIES } = require("../global/attachment");
 
 const scientificPublishingJournalEntrySchema = journalEntrySchema.clone();
 
@@ -32,7 +32,7 @@ scientificPublishingJournalEntrySchema.add({
       validator(map) {
         if (!map) return true;
         for (const key of map.keys()) {
-          if (!ALLOWED_CATEGORIES.includes(key)) return false;
+          if (!RESEARCH_FILE_CATEGORIES.includes(key)) return false;
         }
         return true;
       },

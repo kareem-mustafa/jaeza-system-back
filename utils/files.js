@@ -1,7 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const { baseUploadsDir } = require("./multer");
-const { ALLOWED_CATEGORIES } = require("../models/global/Attachment");
+const { RESEARCH_FILE_CATEGORIES } = require("../models/global/attachment");
 
 const ENTRY_FILE_FIELD_REGEX = /^add(\d+)_([A-Za-z]+)$/;
 const UPLOADS_URL_PREFIX = /^\/?uploads\//;
@@ -24,7 +24,7 @@ const groupFilesByEntryIndex = (files) => {
     if (!match) continue;
     const entryIndex = Number(match[1]);
     const category = match[2];
-    if (!ALLOWED_CATEGORIES.includes(category)) continue;
+    if (!RESEARCH_FILE_CATEGORIES.includes(category)) continue;
     if (!grouped.has(entryIndex)) grouped.set(entryIndex, new Map());
     grouped.get(entryIndex).set(category, file);
   }
@@ -32,8 +32,12 @@ const groupFilesByEntryIndex = (files) => {
 };
 
 const fileToUrl = (file) => {
-  const awardTypeFolder = path.basename(path.dirname(file.path));
-  return `/uploads/${encodeURIComponent(awardTypeFolder)}/${encodeURIComponent(file.filename)}`;
+  const relative = path
+    .relative(UPLOADS_ROOT, path.resolve(file.path))
+    .split(path.sep)
+    .map(encodeURIComponent)
+    .join("/");
+  return `/uploads/${relative}`;
 };
 
 const urlToDiskPath = (url) => {

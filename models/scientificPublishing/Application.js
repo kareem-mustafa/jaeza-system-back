@@ -13,10 +13,10 @@ const {
 /* كل عنصر = تغيير حالة واحد: من إيه، لإيه، امتى، وبواسطة مين */
 const statusHistorySchema = new Schema(
   {
+    changedBy: { type: Types.ObjectId, ref: "User" },
     from: { type: String, enum: APPLICATION_STATUS_VALUES, required: true },
     to: { type: String, enum: APPLICATION_STATUS_VALUES, required: true },
     changedAt: { type: Date, default: Date.now },
-    changedBy: { type: Types.ObjectId, ref: "User" },
   },
   { _id: false },
 );
@@ -31,15 +31,17 @@ const statusHistorySchema = new Schema(
  */
 const applicationSchema = new Schema(
   {
+    _id: { type: Types.ObjectId, auto: true },
+
+    // الرقم المرجعي (SPA-0001) بيتحط null لحد ما الطلب يتقدّم
+    referenceCode: { type: String, default: null },
+
     // الجائزة والمتقدم
     awardId: { type: Types.ObjectId, ref: "Award", required: true },
     applicantId: { type: Types.ObjectId, ref: "User", required: true },
 
     // المحكّمين المعيّنين على الطلب
     judgmentIds: [{ type: Types.ObjectId, ref: "User" }],
-
-    // الرقم المرجعي (SPA-0001) بيتولّد عند التقديم فقط
-    referenceCode: { type: String, unique: true, sparse: true },
 
     // الحالة الحالية وسببها وسجل التغييرات
     status: {
@@ -90,5 +92,11 @@ applicationSchema.index({ awardId: 1, status: 1 });
 
 // قائمة التظلمات (الأحدث أولاً)
 applicationSchema.index({ status: 1, grievanceAt: -1 });
+
+// الرقم المرجعي فريد بس لما يكون موجود (المسودات بتفضل null)
+applicationSchema.index(
+  { referenceCode: 1 },
+  { unique: true, partialFilterExpression: { referenceCode: { $type: "string" } } },
+);
 
 module.exports = model("ScientificPublishingApplication", applicationSchema);

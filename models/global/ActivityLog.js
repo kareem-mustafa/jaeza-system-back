@@ -2,6 +2,7 @@ const { Schema, model, Types } = require("mongoose");
 
 const activityLogSchema = new Schema(
   {
+    _id: { type: Types.ObjectId, auto: true },
     userId: { type: Types.ObjectId, ref: "User", index: true },
     email: { type: String },
     role: { type: String },
