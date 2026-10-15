@@ -2,10 +2,10 @@
 
 const mongoose = require("mongoose");
 const { logActivity } = require("../../middleware/activityLogger");
-const University = require("../../models/global/university");
-const College = require("../../models/global/college");
-const Department = require("../../models/global/department");
-const User = require("../../models/global/user");
+const University = require("../../models/global/University");
+const College = require("../../models/global/College");
+const Department = require("../../models/global/Department");
+const User = require("../../models/global/User");
 
 /* ================================================================== */
 /* الرسائل                                                              */

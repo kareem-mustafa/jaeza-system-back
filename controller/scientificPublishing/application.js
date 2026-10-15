@@ -1,10 +1,10 @@
 const mongoose = require("mongoose");
-const Application = require("../../models/scientificPublishing/application");
-const Attachment = require("../../models/global/attachment");
-const Award = require("../../models/global/award");
-const Counter = require("../../models/global/counter");
-const User = require("../../models/global/user");
-const Author = require("../../models/global/author");
+const Application = require("../../models/scientificPublishing/Application");
+const Attachment = require("../../models/global/Attachment");
+const Award = require("../../models/global/Award");
+const Counter = require("../../models/global/Counter");
+const User = require("../../models/global/User");
+const Author = require("../../models/global/Author");
 const { sendNotificationToUser } = require("../global/notifications");
 const {
   getRequestFiles,

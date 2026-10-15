@@ -1,10 +1,10 @@
 const mongoose = require("mongoose");
 const Application = require("../../../models/superiority/general/application");
 const Grades = require("../../../models/superiority/general/grades");
-const Attachment = require("../../../models/global/attachment");
-const Award = require("../../../models/global/award");
-const User = require("../../../models/global/user");
-const Author = require("../../../models/global/author");
+const Attachment = require("../../../models/global/Attachment");
+const Award = require("../../../models/global/Award");
+const User = require("../../../models/global/User");
+const Author = require("../../../models/global/Author");
 const { sendNotificationToUser } = require("../../global/notifications");
 const {
   getRequestFiles,
@@ -44,7 +44,7 @@ const {
 } = require("../../../utils/effectiveStatus");
 const { isInvalidPageRange } = require("../../../validators/superiority/generalApplicationValidators");
 const { upsertSuggestedGrades } = require("../../../utils/superiority/general/generalSectorGrades");
-const Counter = require("../../../models/global/counter");
+const Counter = require("../../../models/global/Counter");
 
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
 

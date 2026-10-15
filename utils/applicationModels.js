@@ -2,7 +2,7 @@
 // كان المنطق ده متكرر في أكثر من كنترولر (الـAPPLICATION_MODELS ومشتقاته).
 
 const APPLICATION_MODELS = [
-  require("../models/scientificPublishing/application"),
+  require("../models/scientificPublishing/Application"),
   require("../models/encouraging/general/application"),
   require("../models/encouraging/human/application"),
   require("../models/appreciation/general/application"),

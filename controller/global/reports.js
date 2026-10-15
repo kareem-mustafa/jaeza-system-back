@@ -2,8 +2,8 @@ const mongoose = require("mongoose");
 const fs = require("fs");
 const crypto = require("crypto");
 const multer = require("multer");
-const Report = require("../../models/global/report");
-const Award = require("../../models/global/award");
+const Report = require("../../models/global/Report");
+const Award = require("../../models/global/Award");
 const { UploadError, MAX_FILE_SIZE } = require("../../utils/multer");
 const {
   findApplicationById,

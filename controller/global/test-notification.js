@@ -1,6 +1,6 @@
-const Category = require("../../models/global/category");
-const Prize = require("../../models/global/prize");
-const FcmRegistration = require("../../models/global/fcmRegistration");
+const Category = require("../../models/global/Category");
+const Prize = require("../../models/global/Prize");
+const FcmRegistration = require("../../models/global/FcmRegistration");
 const { sendNotificationToUser } = require("./notifications");
 
 const testNotification = async (req, res) => {

@@ -5,8 +5,8 @@ const {
   formatZodError,
   buildSummaryMessage,
 } = require("../../middleware/validate");
-const Author = require("../../models/global/author");
-const Application = require("../../models/scientificPublishing/application");
+const Author = require("../../models/global/Author");
+const Application = require("../../models/scientificPublishing/Application");
 const { STATUS } = require("../../utils/applicationStatus");
 const {
   authorSchema,

@@ -1,7 +1,7 @@
 // موديل الجائزة: النوع (Prize) والفئة (Category) والتواريخ والحالة وسجل تغيّر الحالات. جائزة النشر العلمي بتتحفظ من غير فئة.
 
 const mongoose = require("mongoose");
-const Prize = require("./prize");
+const Prize = require("./Prize");
 const {
   AWARD_STATUS,
   AWARD_STATUS_VALUES,

@@ -1,8 +1,8 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
-const User = require("../../models/global/user");
-const Otp = require("../../models/global/otp");
+const User = require("../../models/global/User");
+const Otp = require("../../models/global/Otp");
 const {
   sendOTP,
   sendPasswordResetOTP,

@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 const { logActivity } = require("../../middleware/activityLogger");
-const Prize = require("../../models/global/prize");
-const Award = require("../../models/global/award");
+const Prize = require("../../models/global/Prize");
+const Award = require("../../models/global/Award");
 
 /* ------------------------------ addPrize ------------------------------ */
 const addPrize = async (req, res) => {

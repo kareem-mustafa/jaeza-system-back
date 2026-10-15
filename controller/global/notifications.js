@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
-const Notification = require("../../models/global/notification");
-const FcmRegistration = require("../../models/global/fcmRegistration");
+const Notification = require("../../models/global/Notification");
+const FcmRegistration = require("../../models/global/FcmRegistration");
 const { messaging } = require("../../config/firebase-admin");
 
 // رابط الفرونت اللي بتفتح عليه الإشعار؛ قابل للتغيير في الـ.env

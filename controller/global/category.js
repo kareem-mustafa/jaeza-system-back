@@ -1,8 +1,8 @@
 const mongoose = require("mongoose");
 const { logActivity } = require("../../middleware/activityLogger");
-const Category = require("../../models/global/category");
-const Prize = require("../../models/global/prize");
-const Award = require("../../models/global/award");
+const Category = require("../../models/global/Category");
+const Prize = require("../../models/global/Prize");
+const Award = require("../../models/global/Award");
 const {
   SCIENTIFIC_PUBLISHING_TITLE,
 } = require("../../utils/awardStatus");

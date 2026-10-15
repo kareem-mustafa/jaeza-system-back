@@ -1,15 +1,15 @@
 const fs = require("fs");
 const path = require("path");
 const mongoose = require("mongoose");
-const Attachment = require("../../models/global/attachment");
-const Report = require("../../models/global/report");
+const Attachment = require("../../models/global/Attachment");
+const Report = require("../../models/global/Report");
 const { findApplicationById } = require("../../utils/applicationModels");
 const { urlToDiskPath } = require("../../utils/files");
 const {
   reportDiskPath,
   normalizeReportPath,
   escapeRegExp,
-} = require("../../models/global/report");
+} = require("../../models/global/Report");
 
 /* ------------------------------ helpers ------------------------------ */
 const getRequesterId = (req) => String(req.user._id || req.user.id);

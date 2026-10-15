@@ -1,6 +1,6 @@
 const journalEntrySchema = require("../../subschemas/journalEntry");
 const financialDetailsSchema = require("./financialDetails");
-const { RESEARCH_FILE_CATEGORIES } = require("../global/attachment");
+const { RESEARCH_FILE_CATEGORIES } = require("../global/Attachment");
 
 const scientificPublishingJournalEntrySchema = journalEntrySchema.clone();
 

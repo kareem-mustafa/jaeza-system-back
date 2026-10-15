@@ -1,7 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const { baseUploadsDir } = require("./multer");
-const { RESEARCH_FILE_CATEGORIES } = require("../models/global/attachment");
+const { RESEARCH_FILE_CATEGORIES } = require("../models/global/Attachment");
 
 const ENTRY_FILE_FIELD_REGEX = /^add(\d+)_([A-Za-z]+)$/;
 const UPLOADS_URL_PREFIX = /^\/?uploads\//;

@@ -5,8 +5,8 @@ const path = require("path");
 const puppeteer = require("puppeteer");
 const mongoose = require("mongoose");
 
-const ScientificPublishingApplication = require("../../models/scientificPublishing/application");
-const Report = require("../../models/global/report");
+const ScientificPublishingApplication = require("../../models/scientificPublishing/Application");
+const Report = require("../../models/global/Report");
 const {
   applicantPopulate,
   judgePopulate,

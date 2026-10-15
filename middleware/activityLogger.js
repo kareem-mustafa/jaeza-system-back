@@ -3,7 +3,7 @@
 
 "use strict";
 
-const ActivityLog = require("../models/global/activityLog");
+const ActivityLog = require("../models/global/ActivityLog");
 
 /* ================================================================== */
 /* Config                                                               */

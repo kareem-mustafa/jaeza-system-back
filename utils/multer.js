@@ -4,7 +4,7 @@ const fs = require("fs");
 const crypto = require("crypto");
 const mongoose = require("mongoose");
 const { fileTypeFromFile } = require("file-type");
-const Award = require("../models/global/award");
+const Award = require("../models/global/Award");
 
 const baseUploadsDir = path.join(__dirname, "../uploads");
 

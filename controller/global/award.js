@@ -2,10 +2,10 @@
 
 const mongoose = require("mongoose");
 const { logActivity } = require("../../middleware/activityLogger");
-const Award = require("../../models/global/award");
-const Category = require("../../models/global/category");
-const Prize = require("../../models/global/prize");
-const User = require("../../models/global/user");
+const Award = require("../../models/global/Award");
+const Category = require("../../models/global/Category");
+const Prize = require("../../models/global/Prize");
+const User = require("../../models/global/User");
 const { anyApplicationExists } = require("../../utils/applicationModels");
 const { sendNotificationToUser } = require("./notifications");
 const {

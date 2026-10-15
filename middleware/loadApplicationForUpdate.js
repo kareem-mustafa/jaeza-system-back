@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const ScientificPublishingApplication = require("../models/scientificPublishing/application");
+const ScientificPublishingApplication = require("../models/scientificPublishing/Application");
 const { resolveAwardUploadMeta } = require("../utils/multer");
 const { EDITABLE_STATUSES } = require("../utils/applicationStatus");
 
