@@ -18,7 +18,6 @@ const {
   assignGeneralJudgersSchema,
   updateResearchEntryStatusSchema,
   updateGeneralApplicationStatusSchema,
-  submitGeneralGrievanceSchema,
 } = require("../../../validators/superiority/generalApplicationValidators");
 const {
   createApplication,
@@ -32,8 +31,6 @@ const {
   assignJudgers,
   updateResearchEntryStatus,
   updateApplicationStatus,
-  submitGrievance,
-  listGrievanceApplications,
 } = require("../../../controller/superiority/general/application");
 const {
   getSuggestedGrades,
@@ -82,25 +79,6 @@ router.put(
   parseFormDataBody,
   validate(updateGeneralApplicationSchema),
   updateApplication,
-);
-
-/* -------------------------------- التظلم -------------------------------- */
-router.get(
-  "/grievance/list",
-  auth,
-  allowRoles("applicant", "judge", "admin", "supervisor"),
-  generalLimiter,
-  listGrievanceApplications,
-);
-
-router.patch(
-  "/:id/grievance",
-  auth,
-  allowRoles("applicant", "judge", "admin", "supervisor"),
-  writeLimiter,
-  parseFormDataBody,
-  validate(submitGeneralGrievanceSchema),
-  submitGrievance,
 );
 
 /* -------------------------------- عرض الطلبات -------------------------------- */

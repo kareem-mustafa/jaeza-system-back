@@ -10,8 +10,7 @@ const {
 } = require("../zodMessages");
 const {
   STATUS,
-  APPLICATION_STATUS_VALUES,
-  CHANGEABLE_STATUSES,
+  SUPERIORITY_CHANGEABLE_STATUSES,
   MAX_GENERAL_RESEARCH_ENTRIES,
   MAX_GENERAL_JUDGES,
 } = require("../../utils/applicationStatus");
@@ -22,7 +21,7 @@ const { ENTRY_STATUS_VALUES } = require("../../utils/effectiveStatus");
 /* ================================================================== */
 
 const APPLICANT_STATUSES = [STATUS.DRAFT, STATUS.PENDING];
-const REVIEW_STATUSES = CHANGEABLE_STATUSES;
+const REVIEW_STATUSES = SUPERIORITY_CHANGEABLE_STATUSES;
 
 const QUARTILES = ["q1", "q2", "q3", "q4", "other"];
 const JOURNAL_ROLES = ["باحث اول", "باحث مراسل", "غير ذلك"];
@@ -113,7 +112,6 @@ const researchEntryBaseSchema = z.object({
   journalUrl: optionalUrl("رابط المجلة"),
   isDrafted: boolField("قيمة 'مسودة'").optional(),
   wosClassification: classificationSchema("wosQuartile", "WOS"),
-  scopusClassification: classificationSchema("scopusQuartile", "Scopus"),
   journalRole: enumOf(JOURNAL_ROLES, "دور الباحث").optional(),
   researchTitle: textField("عنوان البحث", 500).optional(),
   researchUrl: optionalUrl("رابط البحث"),
@@ -360,19 +358,12 @@ const updateGeneralApplicationStatusSchema = z.object({
   reason: reasonSchema,
 });
 
-const submitGeneralGrievanceSchema = z.object({
-  reason: textField("سبب التظلم", 1000).min(10, {
-    error: "سبب التظلم مطلوب ويجب ألا يقل عن 10 أحرف",
-  }),
-});
-
 module.exports = {
   createGeneralApplicationSchema,
   updateGeneralApplicationSchema,
   assignGeneralJudgersSchema,
   updateResearchEntryStatusSchema,
   updateGeneralApplicationStatusSchema,
-  submitGeneralGrievanceSchema,
   APPLICANT_STATUSES,
   REVIEW_STATUSES,
   QUARTILES,

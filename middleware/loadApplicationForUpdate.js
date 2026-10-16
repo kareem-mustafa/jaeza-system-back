@@ -1,7 +1,8 @@
 const mongoose = require("mongoose");
 const ScientificPublishingApplication = require("../models/scientificPublishing/Application");
+const Award = require("../models/global/Award");
 const { resolveAwardUploadMeta } = require("../utils/multer");
-const { EDITABLE_STATUSES } = require("../utils/applicationStatus");
+const { canApplicantEdit } = require("../utils/applicationStatus");
 
 /* ================================================================== */
 /* الثوابت والرسائل                                                     */
@@ -25,7 +26,8 @@ const MESSAGES = {
   invalidId: "صيغة الـ ID غير صحيحة",
   notFound: "الطلب غير موجود",
   forbidden: "غير مسموح لك بتعديل هذا الطلب",
-  locked: "لا يمكن تعديل الطلب إلا في حالات: مسودة، معلّق، أو قيد تظلم",
+  locked:
+    "لا يمكن تعديل الطلب حالياً — التعديل متاح للمسودة/المعلّق أثناء فتح الجائزة، وللطلب قيد التعديل بعد التظلم أثناء فترة تظلم الجائزة",
 };
 
 /* ================================================================== */
@@ -85,7 +87,9 @@ const makeLoadApplicationForUpdate = (Application) => async (req, res, next) => 
           : fail(res, 403, MESSAGES.forbidden);
       }
 
-      if (!EDITABLE_STATUSES.includes(application.status)) {
+      // حالة الجائزة بتحدد لو المتقدم يقدر يعدّل (open للمسودة/المعلّق، grievance للتعديل بعد التظلم)
+      const award = await Award.findById(application.awardId).select("status");
+      if (!canApplicantEdit(application.status, award?.status)) {
         return fail(res, 403, MESSAGES.locked);
       }
     }
@@ -94,14 +98,6 @@ const makeLoadApplicationForUpdate = (Application) => async (req, res, next) => 
     req._isOwner = isOwner;
     req._canBypassEditRestrictions = canBypass;
     req._editorRole = resolveEditorRole({ privileged, isOwner });
-
-    req._updateFilter = canBypass
-      ? { _id: application._id }
-      : {
-          _id: application._id,
-          applicantId: requesterId,
-          status: { $in: EDITABLE_STATUSES },
-        };
 
     // نوع الجائزة والقطاع بيتحددوا هنا عشان multer يعرف يخزّن الملفات في المكان الصح
     if (req.is("multipart/form-data")) {

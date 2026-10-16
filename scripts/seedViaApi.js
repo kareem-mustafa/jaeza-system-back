@@ -1,14 +1,14 @@
-const DATA = require("./seedData");
-
-const BASE_URL = (process.env.BASE_URL || "http://localhost:3000").replace(
+const BASE_URL = (process.env.BASE_URL || "http://www.svu.edu.eg:8095").replace(
   /\/$/,
   "",
 );
 const TOKEN =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZhYjAxMTU0YjhhMjNiZWI3MTM5Yjc4NCIsInJvbGUiOiJhZG1pbiIsImVtYWlsIjoiYWRtaW5Ac3Z1LmVkdS5lZyIsImZ1bGxOYW1lIjoi2YXYs9ik2YjZhCDYp9mE2YbYuNin2YUiLCJwaG9uZU51bWJlciI6IjAxMjIyMjIyMjIxIiwiaXNBY3RpdmUiOnRydWUsImlzVmVyaWZpZWQiOnRydWUsImlhdCI6MTc5MTAzODk1NCwiZXhwIjoxNzkxNjQzNzU0fQ.GSC04hgmzURLYdRd9DNeeTXNr1AE8M7fwSE2sh_Qxy4";
+  process.env.TOKEN ||
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZhYjAxMTU0YjhhMjNiZWI3MTM5Yjc4NCIsInJvbGUiOiJhZG1pbiIsImVtYWlsIjoiYWRtaW5Ac3Z1LmVkdS5lZyIsImZ1bGxOYW1lIjoi2YXYs9ik2YjZhCDYp9mE2YbYuNin2YUiLCJwaG9uZU51bWJlciI6IjAxMjIyMjIyMjIxIiwic2NpZW50aWZpY0RlZ3JlZSI6Itin2LPYqtin2LAiLCJ1bml2ZXJzaXR5IjoiNmFjMjg2ZGUxOGQ2NjRhNDk1NzkwN2JkIiwiaXNBY3RpdmUiOnRydWUsImlzVmVyaWZpZWQiOnRydWUsImlhdCI6MTc5MjEwNTI1MCwiZXhwIjoxNzkyNzEwMDUwfQ.TdKReAznObxRF48Dq_2d1ad1uwAx7FirYX1pwnShTpc";
 const DRY_RUN = process.argv.includes("--dry-run");
 const DELAY_MS = 400; // مسافة بين الريكوستات عشان الـ writeLimiter
 const MAX_RETRIES = 5;
+const DATA = require("./seedData");
 
 // الـbackend بيضيف كلية "اخرى" وقسم "آخر" تلقائي، فالسكريبت مش بيضيفهم بنفسه.
 const OTHER_COLLEGE_TITLE = "اخرى";

@@ -12,35 +12,38 @@ const APPLICATION_MODELS = [
 ];
 
 /* بيرجّع أول طلب يلاقيه بالـid عبر الموديلات كلها (lean)، أو null لو مفيش */
+// الـids بتاعة الـObjectId فريدة عمليًا بين الكولكشنز، فالـ7 استعلامات
+// بتشتغل مع بعض في دور واحد وبنرجّع أول ناتج مش فاضي بترتيب الموديلات.
 const findApplicationById = async (applicationId, select = "") => {
   if (!applicationId) return null;
-  for (const Model of APPLICATION_MODELS) {
-    let query = Model.findById(applicationId);
-    if (select) query = query.select(select);
-    const app = await query.lean();
-    if (app) return app;
-  }
-  return null;
+  const apps = await Promise.all(
+    APPLICATION_MODELS.map((Model) => {
+      let query = Model.findById(applicationId);
+      if (select) query = query.select(select);
+      return query.lean();
+    }),
+  );
+  return apps.find(Boolean) || null;
 };
 
 /* كل الـids للطلبات اللي المحكّم ده مساند عليها (فى أي موديل) */
 const getApplicationIdsWhereJudgedBy = async (judgeId) => {
-  const ids = [];
-  for (const Model of APPLICATION_MODELS) {
-    const apps = await Model.find({ judgmentIds: judgeId })
-      .select("_id")
-      .lean();
-    ids.push(...apps.map((a) => a._id));
-  }
-  return ids;
+  const results = await Promise.all(
+    APPLICATION_MODELS.map((Model) =>
+      Model.find({ judgmentIds: judgeId })
+        .select("_id")
+        .lean(),
+    ),
+  );
+  return results.flat().map((a) => a._id);
 };
 
 /* هل فيه أي طلب بيحقق الفلتر ده (فى أي موديل)؟ */
 const anyApplicationExists = async (filter) => {
-  for (const Model of APPLICATION_MODELS) {
-    if (await Model.exists(filter)) return true;
-  }
-  return false;
+  const results = await Promise.all(
+    APPLICATION_MODELS.map((Model) => Model.exists(filter)),
+  );
+  return results.some(Boolean);
 };
 
 module.exports = {

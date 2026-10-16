@@ -5,7 +5,7 @@ const Attachment = require("../../../models/global/Attachment");
 const Award = require("../../../models/global/Award");
 const User = require("../../../models/global/User");
 const Author = require("../../../models/global/Author");
-const { sendNotificationToUser } = require("../../global/notifications");
+const { sendNotificationToUser, sendNotificationToUsers } = require("../../global/notifications");
 const {
   getRequestFiles,
   fileToUrl,
@@ -29,18 +29,16 @@ const {
 } = require("../../../utils/academicRefs");
 const {
   STATUS,
+  SUPERIORITY_STATUS_VALUES,
   AWARD_OPEN_STATUS,
-  AWARD_GRIEVANCE_STATUS,
   statusLabel,
   isEditableStatus,
-  isGrievance,
 } = require("../../../utils/applicationStatus");
 const {
   ENTRY_STATUS,
   ENTRY_STATUS_LABELS,
   getEffectiveStatus,
   getEffectiveRejectionReason,
-  hasAnyRejectedEntry,
 } = require("../../../utils/effectiveStatus");
 const { isInvalidPageRange } = require("../../../validators/superiority/generalApplicationValidators");
 const { upsertSuggestedGrades } = require("../../../utils/superiority/general/generalSectorGrades");
@@ -52,9 +50,7 @@ const PRIVILEGED_ROLES = ["admin", "supervisor"];
 const SERVER_MANAGED_ENTRY_FIELDS = [
   "_id",
   "status",
-  "statusAfterGrievance",
   "rejectionReason",
-  "rejectionReasonAfterGrievance",
   "attachments",
   "createdAt",
   "updatedAt",
@@ -114,26 +110,12 @@ const MSG = {
   CANNOT_CHANGE_UNSUBMITTED: "لا يمكن تغيير حالة طلب لم يتم تقديمه بعد",
   CANNOT_CHANGE_ENTRY_ON_DRAFT: "لا يمكن تغيير حالة بحث في طلب مسودة",
   CANNOT_ASSIGN_ON_DRAFT: "لا يمكن تعيين محكمين على طلب مسودة",
-  CANNOT_PENDING_AFTER_GRIEVANCE:
-    "لا يمكن إرجاع نتيجة بحث إلى معلّق بعد التظلم، اختر مقبول أو مرفوض",
   CANNOT_ASSIGN_APPLICANT: "لا يمكن تعيين المتقدم محكمًا على بحثه الخاص",
   CANNOT_EDIT_AFTER_REVIEW: "لا يمكن تعديل الطلب بعد بدء مراجعته",
 
   CANNOT_DELETE_DECIDED_ENTRY: "لا يمكن حذف بحث تم البت فيه",
   CANNOT_DELETE_LAST_ENTRY: "لا يمكن حذف آخر بحث في طلب مقدَّم",
   CANNOT_DELETE_ENTRY_AFTER_REVIEW: "لا يمكن حذف بحث بعد بدء مراجعة الطلب",
-  CANNOT_DELETE_DURING_GRIEVANCE:
-    "لا يمكن حذف أي بحث أثناء وجود تظلم على الطلب — يمكنك تعديل البيانات فقط",
-  CANNOT_DELETE_APPLICATION_DURING_GRIEVANCE:
-    "لا يمكن حذف طلب أثناء وجود تظلم عليه",
-
-  GRIEVANCE_PERIOD_NOT_OPEN:
-    "لا يمكن تقديم تظلم إلا في فترة تظلم الجائزة المفتوحة",
-  GRIEVANCE_ALREADY_SUBMITTED: "لقد قمت بتقديم تظلم على هذا الطلب من قبل",
-  GRIEVANCE_ON_DRAFT: "لا يمكن تقديم تظلم على طلب لم يتم تقديمه",
-  GRIEVANCE_REQUIRES_REJECTED_ENTRY:
-    "لا يمكن تقديم تظلم إلا إذا كان هناك بحث مرفوض في الطلب",
-  GRIEVANCE_SET_BY_STAFF: "تم تحويل الطلب إلى حالة تظلم بواسطة الإدارة",
 };
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
@@ -466,14 +448,13 @@ const saveSuggestedGrades = async (application) => {
 };
 
 const notifyAdmins = async (payload) => {
-  const admins = await User.find({ role: "admin", isActive: true }).select(
-    "_id",
-  );
-  await Promise.allSettled(
-    admins.map((admin) =>
-      sendNotificationToUser({ ...payload, userId: admin._id }),
-    ),
-  );
+  const admins = await User.find({ role: "admin", isActive: true })
+    .select("_id")
+    .lean();
+  await sendNotificationToUsers({
+    ...payload,
+    userIds: admins.map((admin) => admin._id),
+  });
 };
 
 const notifyAdminsOfNewApplication = async (application, award) => {
@@ -524,7 +505,6 @@ const notifyApplicantOfEntryStatus = async ({
   award,
   entry,
   newStatus,
-  isGrievanceResult,
 }) => {
   const entryTitle = entry.researchTitle || entry.journalTitle || "أحد الأبحاث";
   const awardTitle = award?.title || "";
@@ -532,10 +512,8 @@ const notifyApplicantOfEntryStatus = async ({
 
   await sendNotificationToUser({
     userId: application.applicantId,
-    title: isGrievanceResult ? "تحديث نتيجة تظلم" : "تحديث حالة بحث",
-    message: isGrievanceResult
-      ? `تم تحديث نتيجة "${entryTitle}" ضمن تظلمك على طلب الجائزة "${awardTitle}" إلى "${statusText}"`
-      : `تم تغيير حالة "${entryTitle}" ضمن طلبك على جائزة "${awardTitle}" إلى "${statusText}"`,
+    title: "تحديث حالة بحث",
+    message: `تم تغيير حالة "${entryTitle}" ضمن طلبك على جائزة "${awardTitle}" إلى "${statusText}"`,
     notificationType: "JOURNAL_ENTRY_STATUS_CHANGED",
     category: refId(award?.category),
     type: refId(award?.type),
@@ -590,14 +568,6 @@ const validatePendingApplicationData = (entries) => {
         hasText(entry.wosClassification.wosQuartile),
       );
     }
-    if (entry.scopusClassification?.active) {
-      requireAt(
-        entryPath(idx, "scopusClassification", "scopusQuartile"),
-        "تصنيف Scopus",
-        hasText(entry.scopusClassification.scopusQuartile),
-      );
-    }
-
     if (missing.length > 0) {
       errors.push(
         `البحث رقم ${idx + 1}: الحقول التالية ناقصة — ${missing.join("، ")}`,
@@ -1075,8 +1045,7 @@ const updateApplication = async (req, res, next) => {
       req.user.role === "judge" && isAssignedJudge(application, requesterId);
     const previousStatus = application.status;
 
-    const inGrievance = isGrievance(previousStatus);
-    const requestedStatus = inGrievance ? undefined : incomingStatus;
+    const requestedStatus = incomingStatus;
     const canEditAnyStatus = privileged || isReviewer;
     const isSubmission =
       previousStatus === STATUS.DRAFT && requestedStatus === STATUS.PENDING;
@@ -1126,10 +1095,6 @@ const updateApplication = async (req, res, next) => {
       ? prepareEntries(application, incomingEntries, filesByEntry)
       : null;
 
-    if (inGrievance && plan && plan.removedEntries.length > 0) {
-      return stop(403, MSG.CANNOT_DELETE_DURING_GRIEVANCE);
-    }
-
     if (
       plan &&
       !canEditAnyStatus &&
@@ -1177,7 +1142,7 @@ const updateApplication = async (req, res, next) => {
       return stop(400, MSG.INCOMPLETE_PENDING, authorsCheck);
     }
 
-    if (application.status === STATUS.PENDING || inGrievance) {
+    if (application.status === STATUS.PENDING) {
       const { errors, errorsByField } = validatePendingApplicationData(
         application.internationalResearchEvaluation,
       );
@@ -1249,10 +1214,6 @@ const deleteApplication = async (req, res, next) => {
     const application = await findApplicationOrFail(res, req.params.id);
     if (!application) return;
 
-    if (isGrievance(application.status)) {
-      return fail(res, 403, MSG.CANNOT_DELETE_APPLICATION_DURING_GRIEVANCE);
-    }
-
     const isOwner = isOwnerOf(application, getRequesterId(req));
     const privileged = isPrivileged(req.user.role);
     if (!isOwner && !privileged) {
@@ -1308,10 +1269,6 @@ const deleteResearchEntry = async (req, res, next) => {
       return fail(res, 403, MSG.FORBIDDEN_DELETE_ENTRY);
     }
 
-    if (isGrievance(application.status)) {
-      return fail(res, 403, MSG.CANNOT_DELETE_DURING_GRIEVANCE);
-    }
-
     const entry = application.internationalResearchEvaluation.id(
       req.params.research_id,
     );
@@ -1364,7 +1321,8 @@ const getApplication = async (req, res, next) => {
     const application = await Application.findById(req.params.id)
       .populate("awardId")
       .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS))
-      .populate(judgePopulate(JUDGE_PROFILE_FIELDS));
+      .populate(judgePopulate(JUDGE_PROFILE_FIELDS))
+      .populate(researchAuthorsPopulate());
 
     if (!application) return fail(res, 404, MSG.APPLICATION_NOT_FOUND);
     if (!canViewApplication(application, req.user)) {
@@ -1385,6 +1343,7 @@ const getAllApplications = async (req, res, next) => {
       .populate("awardId")
       .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS))
       .populate(judgePopulate(JUDGE_PROFILE_FIELDS))
+      .populate(researchAuthorsPopulate())
       .sort({ createdAt: -1 });
 
     return ok(res, await toApiApplications(applications, req.user));
@@ -1401,6 +1360,7 @@ const getJudgeApplications = async (req, res, next) => {
     })
       .populate("awardId")
       .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS))
+      .populate(researchAuthorsPopulate())
       .sort({ createdAt: -1 });
 
     return ok(res, await toApiApplications(applications, req.user));
@@ -1427,6 +1387,7 @@ const getApplicationByUserId = async (req, res, next) => {
     const applications = await Application.find(filter)
       .populate("awardId")
       .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS))
+      .populate(researchAuthorsPopulate())
       .sort({ createdAt: -1 });
 
     return ok(res, await toApiApplications(applications, req.user));
@@ -1479,20 +1440,16 @@ const assignJudgers = async (req, res, next) => {
     if (newlyAssigned.length > 0) {
       await safeNotify("assignJudgers", async () => {
         const award = await getAwardInfo(application.awardId);
-        await Promise.allSettled(
-          newlyAssigned.map((judgeId) =>
-            sendNotificationToUser({
-              userId: judgeId,
-              title: "تم تعيينك محكمًا",
-              message: `تم تعيينك محكمًا على طلب في جائزة "${award?.title || ""}"`,
-              notificationType: "JUDGES_ASSIGNED",
-              category: refId(award?.category),
-              type: refId(award?.type),
-              awardId: application.awardId,
-              link: `admin/applications/${application._id}?mode=view`,
-            }),
-          ),
-        );
+        await sendNotificationToUsers({
+          userIds: newlyAssigned,
+          title: "تم تعيينك محكمًا",
+          message: `تم تعيينك محكمًا على طلب في جائزة "${award?.title || ""}"`,
+          notificationType: "JUDGES_ASSIGNED",
+          category: refId(award?.category),
+          type: refId(award?.type),
+          awardId: application.awardId,
+          link: `admin/applications/${application._id}?mode=view`,
+        });
       });
     }
 
@@ -1536,20 +1493,8 @@ const updateResearchEntryStatus = async (req, res, next) => {
     const rejectionReason =
       newStatus === ENTRY_STATUS.REJECTED ? req.body.reason || null : null;
 
-    const writeToAfterGrievance =
-      isGrievance(application.status) || hasText(entry.statusAfterGrievance);
-
-    if (writeToAfterGrievance && newStatus === ENTRY_STATUS.PENDING) {
-      return fail(res, 400, MSG.CANNOT_PENDING_AFTER_GRIEVANCE);
-    }
-
-    if (writeToAfterGrievance) {
-      entry.statusAfterGrievance = newStatus;
-      entry.rejectionReasonAfterGrievance = rejectionReason;
-    } else {
-      entry.status = newStatus;
-      entry.rejectionReason = rejectionReason;
-    }
+    entry.status = newStatus;
+    entry.rejectionReason = rejectionReason;
     await application.save();
 
     // البحث المرفوض بيتستبعد من الدرجات المقترحة، فلازم نعيد الحساب بعد أي تغيير حالة
@@ -1563,7 +1508,6 @@ const updateResearchEntryStatus = async (req, res, next) => {
           award,
           entry,
           newStatus,
-          isGrievanceResult: writeToAfterGrievance,
         });
       });
     }
@@ -1582,7 +1526,7 @@ const updateApplicationStatus = async (req, res, next) => {
     const previousStatus = application.status;
     const newStatus = req.body.status;
 
-    if (!Object.values(STATUS).includes(newStatus)) {
+    if (!SUPERIORITY_STATUS_VALUES.includes(newStatus)) {
       return fail(res, 400, MSG.INVALID_STATUS);
     }
     if (newStatus === STATUS.DRAFT) {
@@ -1607,16 +1551,6 @@ const updateApplicationStatus = async (req, res, next) => {
       changedBy: getRequesterId(req),
     });
 
-    if (newStatus === STATUS.GRIEVANCE) {
-      application.statusBeforeGrievance = previousStatus;
-      application.grievanceReason = cleanReason || MSG.GRIEVANCE_SET_BY_STAFF;
-      application.grievanceAt = new Date();
-    } else if (previousStatus === STATUS.GRIEVANCE) {
-      application.statusBeforeGrievance = null;
-      application.grievanceReason = null;
-      application.grievanceAt = null;
-    }
-
     await application.save();
 
     await safeNotify("updateApplicationStatus", async () => {
@@ -1627,166 +1561,6 @@ const updateApplicationStatus = async (req, res, next) => {
     return sendApplication(res, application, { viewer: req.user });
   } catch (err) {
     return handleError(err, res, next);
-  }
-};
-
-const notifyGrievanceRecipients = async (
-  application,
-  award,
-  applicantName,
-  reason,
-) => {
-  const recipients = new Set();
-  for (const judgeId of application.judgmentIds || []) {
-    recipients.add(String(judgeId));
-  }
-
-  const admins = await User.find({
-    role: { $in: PRIVILEGED_ROLES },
-    isActive: true,
-  }).select("_id");
-  for (const admin of admins) recipients.add(String(admin._id));
-
-  const referenceSuffix = application.referenceCode
-    ? ` (رقم الطلب: ${application.referenceCode})`
-    : "";
-
-  await Promise.allSettled(
-    [...recipients].map((userId) =>
-      sendNotificationToUser({
-        userId,
-        title: "طلب تظلم جديد",
-        message: `قام ${applicantName} بتقديم تظلم على طلبه في جائزة "${award?.title || ""}"${referenceSuffix} — سبب التظلم: ${reason}`,
-        notificationType: "APPLICATION_GRIEVANCE_SUBMITTED",
-        category: refId(award?.category),
-        type: refId(award?.type),
-        awardId: application.awardId,
-        link: `admin/applications/${application._id}?mode=view`,
-      }),
-    ),
-  );
-};
-
-const toFailArgs = (error) => [error.status, error.message];
-
-const grievanceAccessError = (req, application) => {
-  if (
-    !isOwnerOf(application, getRequesterId(req)) &&
-    !isPrivileged(req.user.role)
-  ) {
-    return { status: 403, message: MSG.NOT_APPLICATION_OWNER };
-  }
-  if (application.status === STATUS.GRIEVANCE) {
-    return { status: 409, message: MSG.GRIEVANCE_ALREADY_SUBMITTED };
-  }
-  if (application.status === STATUS.DRAFT) {
-    return { status: 403, message: MSG.GRIEVANCE_ON_DRAFT };
-  }
-  return null;
-};
-
-const grievanceAwardError = (award) => {
-  if (!award) return { status: 404, message: MSG.AWARD_NOT_FOUND };
-  if (award.status !== AWARD_GRIEVANCE_STATUS) {
-    return { status: 400, message: MSG.GRIEVANCE_PERIOD_NOT_OPEN };
-  }
-  return null;
-};
-
-const enterGrievanceState = (application, reason, requesterId) => {
-  const previousStatus = application.status;
-  application.status = STATUS.GRIEVANCE;
-  application.statusBeforeGrievance = previousStatus;
-  application.grievanceReason = reason;
-  application.grievanceAt = new Date();
-  application.statusHistory.push({
-    from: previousStatus,
-    to: STATUS.GRIEVANCE,
-    changedBy: requesterId,
-  });
-};
-
-const completeGrievance = async (res, application, award, reason, viewer) => {
-  await application.save();
-
-  const applicantName = await getApplicantName(application.applicantId);
-  await safeNotify("submitGrievance", () =>
-    notifyGrievanceRecipients(application, award, applicantName, reason),
-  );
-
-  return sendApplication(res, application, {
-    message: "تم إرسال تظلمك بنجاح",
-    viewer,
-  });
-};
-
-const submitGrievance = async (req, res, next) => {
-  try {
-    if (!isValidId(req.params.id)) return fail(res, 400, MSG.INVALID_ID);
-
-    const application = await Application.findById(req.params.id);
-    if (!application) return fail(res, 404, MSG.APPLICATION_NOT_FOUND);
-
-    const accessError = grievanceAccessError(req, application);
-    if (accessError) return fail(res, ...toFailArgs(accessError));
-
-    const award = await Award.findById(application.awardId)
-      .select("title category type status")
-      .populate("type", "title")
-      .populate("category", "title");
-    const awardError = grievanceAwardError(award);
-    if (awardError) return fail(res, ...toFailArgs(awardError));
-
-    if (!hasAnyRejectedEntry(application.internationalResearchEvaluation)) {
-      return fail(res, 400, MSG.GRIEVANCE_REQUIRES_REJECTED_ENTRY);
-    }
-
-    const reason = String(req.body.reason).trim();
-    enterGrievanceState(application, reason, getRequesterId(req));
-
-    return completeGrievance(res, application, award, reason, req.user);
-  } catch (err) {
-    return handleError(err, res, next);
-  }
-};
-
-const listGrievanceApplications = async (req, res, next) => {
-  try {
-    const role = req.user.role;
-    const requesterId = getRequesterId(req);
-
-    const filter = { status: STATUS.GRIEVANCE };
-    if (role === "applicant") {
-      filter.applicantId = requesterId;
-    } else if (role === "judge") {
-      if (req.query.scope === "mine") {
-        filter.applicantId = requesterId;
-      } else {
-        filter.judgmentIds = requesterId;
-      }
-    } else if (!isPrivileged(role)) {
-      return fail(res, 403, MSG.FORBIDDEN_VIEW);
-    }
-
-    const applications = await Application.find(filter)
-      .populate("awardId")
-      .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS))
-      .populate(judgePopulate(JUDGE_PROFILE_FIELDS))
-      .sort({ grievanceAt: -1, createdAt: -1 });
-
-    const list = await toApiApplications(applications, req.user);
-
-    if (role === "applicant") {
-      for (const item of list) {
-        for (const entry of item.statusHistory || []) {
-          delete entry.changedBy;
-        }
-      }
-    }
-
-    return ok(res, list);
-  } catch (err) {
-    return next(err);
   }
 };
 
@@ -1802,6 +1576,4 @@ module.exports = {
   assignJudgers,
   updateResearchEntryStatus,
   updateApplicationStatus,
-  submitGrievance,
-  listGrievanceApplications,
 };

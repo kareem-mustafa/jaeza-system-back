@@ -23,8 +23,21 @@ const { ENTRY_STATUS_VALUES } = require("../../utils/effectiveStatus");
 /* كل حالات الطلب (محتفظ بيها لأن ملفات تانية ممكن تستوردها) */
 const APPLICATION_STATUSES = APPLICATION_STATUS_VALUES;
 
-/* الحالات اللي المتقدم يقدر يبعتها: مسودة أو تقديم فقط */
+/* الحالات اللي المتقدم يقدر يبعتها وقت الإنشاء: مسودة أو تقديم فقط */
 const APPLICANT_STATUSES = [STATUS.DRAFT, STATUS.PENDING];
+
+/*
+ * الحالات اللي المتقدم يقدر يبعتها وقت التعديل:
+ *  - draft / pending: حفظ مسودة أو تقديم.
+ *  - grievance_editing: إرسال الحالة الحالية أثناء تعديله بعد الاعتراض (بتتجاهل في الكنترولر).
+ *  - grievance: إشارة صريحة لإنهاء التعديل بعد الاعتراض (يرجع لحالة "قيد تظلم").
+ */
+const APPLICANT_UPDATE_STATUSES = [
+  STATUS.DRAFT,
+  STATUS.PENDING,
+  STATUS.GRIEVANCE_EDITING,
+  STATUS.GRIEVANCE,
+];
 
 /* الحالات اللي الإدارة/المحكّم يقدروا ينقلوا ليها الطلب */
 const REVIEW_STATUSES = CHANGEABLE_STATUSES;
@@ -239,7 +252,7 @@ const createApplicationSchema = z.object({
 
 /* تعديل طلب: الحالة والأبحاث، الاتنين اختياريين */
 const updateApplicationSchema = z.object({
-  status: applicationStatusEnum(APPLICANT_STATUSES).optional(),
+  status: applicationStatusEnum(APPLICANT_UPDATE_STATUSES).optional(),
   internationalResearchEvaluation: entriesArray(
     journalEntryUpdateSchema,
   ).optional(),
@@ -297,6 +310,7 @@ module.exports = {
   submitGrievanceSchema,
   APPLICATION_STATUSES,
   APPLICANT_STATUSES,
+  APPLICANT_UPDATE_STATUSES,
   ENTRY_STATUSES,
   MAX_ENTRIES,
   MAX_JUDGES,

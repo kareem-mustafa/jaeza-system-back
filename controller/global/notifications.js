@@ -88,6 +88,33 @@ const sendNotificationToUser = async ({
     (registration) => registration.fid,
   );
 
+  const { sent, failed } = await pushMulticast({
+    title,
+    message,
+    link,
+    notificationId: notification._id,
+    notificationType,
+    fids,
+  });
+
+  return {
+    notification,
+    push: {
+      sent,
+      failed,
+    },
+  };
+};
+
+/* بيبعت على FCM على أكتر من 500 توكن في الطلب الواحد (حد FCM) */
+const pushMulticast = async ({
+  title,
+  message,
+  link,
+  notificationId,
+  notificationType,
+  fids,
+}) => {
   let sent = 0;
   let failed = 0;
 
@@ -102,7 +129,7 @@ const sendNotificationToUser = async ({
       },
 
       data: {
-        notificationId: String(notification._id),
+        notificationId: String(notificationId),
         notificationType: notificationType || "",
         link: link || "",
       },
@@ -127,7 +154,7 @@ const sendNotificationToUser = async ({
         if (r.success) {
         } else {
           console.error(
-            `[sendNotificationToUser] token[${idx}] (${chunk[idx]}) -> FAILED`,
+            `[pushMulticast] token[${idx}] (${chunk[idx]}) -> FAILED`,
             r.error?.code,
             r.error?.message,
           );
@@ -141,13 +168,89 @@ const sendNotificationToUser = async ({
     }
   }
 
-  return {
-    notification,
-    push: {
-      sent,
-      failed,
-    },
-  };
+  return { sent, failed };
+};
+
+/*
+ * إشعار ناس كتير بنفس الرسالة بأقل عدد استعلامات ممكن:
+ * insertMany واحدة بدل Notification.create لكل واحد، وبحث FcmRegistration
+ * واحد بدل بحث لكل مستخدم. بيرجّع { notifications, push: { sent, failed } }.
+ */
+const sendNotificationToUsers = async ({
+  userIds,
+  title,
+  message,
+  notificationType,
+  category,
+  type,
+  awardId = null,
+  link = null,
+}) => {
+  const uniqueIds = [...new Set(userIds.map(String))];
+  if (uniqueIds.length === 0) {
+    return { notifications: [], push: { sent: 0, failed: 0 } };
+  }
+
+  // 1. إشعارات الداتابيز كلها في عملية واحدة
+  const notifications = await Notification.insertMany(
+    uniqueIds.map((userId) => ({
+      awardId,
+      userId,
+      category,
+      type,
+      title,
+      message,
+      notificationType,
+      seen: false,
+      link,
+    })),
+    { ordered: false },
+  );
+
+  // 2. كل الأجهزة المسجلة للمستخدمين دول في بحث واحد
+  const registrations = await FcmRegistration.find({
+    userId: { $in: uniqueIds },
+  })
+    .select("userId fid")
+    .lean();
+
+  if (registrations.length === 0) {
+    return { notifications, push: { sent: 0, failed: 0 } };
+  }
+
+  // 3. كل توكن بيبعت بالـnotificationId بتاع صاحبه (نداء واحد لكل مستخدم)
+  const notificationIdByUser = new Map(
+    notifications.map((n) => [String(n.userId), n._id]),
+  );
+
+  const fidsByUser = new Map();
+  for (const registration of registrations) {
+    const key = String(registration.userId);
+    if (!fidsByUser.has(key)) fidsByUser.set(key, []);
+    fidsByUser.get(key).push(registration.fid);
+  }
+
+  let sent = 0;
+  let failed = 0;
+
+  for (const [userId, fids] of fidsByUser) {
+    const notificationId = notificationIdByUser.get(userId);
+    if (!notificationId) continue;
+
+    const result = await pushMulticast({
+      title,
+      message,
+      link,
+      notificationId,
+      notificationType,
+      fids,
+    });
+
+    sent += result.sent;
+    failed += result.failed;
+  }
+
+  return { notifications, push: { sent, failed } };
 };
 
 const unregisterFcmToken = async (req, res, next) => {
@@ -381,6 +484,7 @@ const sendNotificationByAdmin = async (req, res, next) => {
 
 module.exports = {
   sendNotificationToUser,
+  sendNotificationToUsers,
   sendNotificationByAdmin,
   registerFcmToken,
   unregisterFcmToken,

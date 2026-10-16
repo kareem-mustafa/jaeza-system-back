@@ -468,7 +468,6 @@ const SUPERIORITY_ACTIONS = {
   [`${SUP}_*_researches_*_status_PATCH`]: mutation(
     `تحديث حالة بحث ضمن ${SUP_NOUN}`,
   ),
-  [`${SUP}_*_grievance_PATCH`]: mutation(`تظلّم على ${SUP_NOUN}`),
   [`${SUP}_*_status_PATCH`]: mutation(`تحديث حالة ${SUP_NOUN}`),
   [`${SUP}_*_evaluations_POST`]: mutation(`إضافة تقييم على ${SUP_NOUN}`),
   [`${SUP}_*_evaluations_*_PUT`]: mutation(`تعديل تقييم على ${SUP_NOUN}`),

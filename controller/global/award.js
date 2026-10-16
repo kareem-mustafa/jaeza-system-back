@@ -7,7 +7,7 @@ const Category = require("../../models/global/Category");
 const Prize = require("../../models/global/Prize");
 const User = require("../../models/global/User");
 const { anyApplicationExists } = require("../../utils/applicationModels");
-const { sendNotificationToUser } = require("./notifications");
+const { sendNotificationToUsers } = require("./notifications");
 const {
   AWARD_STATUS,
   AWARD_STATUS_LABELS,
@@ -30,6 +30,7 @@ const MSG = {
   CATEGORY_NOT_FOUND: "الفئة المحددة غير موجودة",
   CATEGORY_NOT_IN_TYPE: "الفئة المحددة لا تنتمي إلى النوع المحدد",
   AWARD_HAS_APPLICATIONS: "لا يمكن حذف جائزة لها طلبات تقديم",
+  GRIEVANCE_STATUS_SP_ONLY: "حالة \"قيد تظلم\" متاحة لجوائز النشر العلمي فقط",
   SERVER_ERROR: "حدث خطأ في الخادم",
 };
 
@@ -65,6 +66,13 @@ const hasInvalidDateRange = (startDate, endDate) =>
 /* populate للنوع والفئة (العنوان بس) */
 const populateRefs = (query) =>
   query.populate("category", "title").populate("type", "title");
+
+/* هل نوع الجائزة هو النشر العلمي؟ (حالة "قيد تظلم" مسموحة للنشر العلمي فقط) */
+const isScientificPublishingType = async (typeId) => {
+  if (!typeId) return false;
+  const prizeDoc = await Prize.findById(typeId).select("title");
+  return prizeDoc?.title === SCIENTIFIC_PUBLISHING_TITLE;
+};
 
 /* ================================================================== */
 /* فحص النوع والفئة                                                     */
@@ -125,23 +133,19 @@ const notifyAwardPublished = async (award) => {
 
     await Promise.allSettled([
       // المتقدمين: يروحوا لصفحة التقديم على الجائزة
-      ...applicants.map((user) =>
-        sendNotificationToUser({
-          ...base,
-          userId: user._id,
-          message: `تم إضافة جائزة جديدة "${award.title}"، يمكنك التقديم عليها الآن`,
-          link: link("applicant"),
-        }),
-      ),
+      sendNotificationToUsers({
+        ...base,
+        userIds: applicants.map((user) => user._id),
+        message: `تم إضافة جائزة جديدة "${award.title}"، يمكنك التقديم عليها الآن`,
+        link: link("applicant"),
+      }),
       // المحكّمين: لسه مش معيّنين، فبنعرّفهم بس إن جائزة اتفتحت
-      ...judges.map((user) =>
-        sendNotificationToUser({
-          ...base,
-          userId: user._id,
-          message: `تم فتح جائزة جديدة "${award.title}" للتقديم`,
-          link: link("judge"),
-        }),
-      ),
+      sendNotificationToUsers({
+        ...base,
+        userIds: judges.map((user) => user._id),
+        message: `تم فتح جائزة جديدة "${award.title}" للتقديم`,
+        link: link("judge"),
+      }),
     ]);
   } catch (error) {
     console.error("award: فشل إرسال إشعارات الجائزة", error.message);
@@ -169,6 +173,11 @@ const addAward = async (req, res) => {
     const result = await validateAwardTypeAndCategory({ type, category });
     if (result.error) {
       return fail(res, result.error.status, result.error.message);
+    }
+
+    // حالة "قيد تظلم" للنشر العلمي بس
+    if (status === AWARD_STATUS.GRIEVANCE && !result.isScientificPublishing) {
+      return fail(res, 400, MSG.GRIEVANCE_STATUS_SP_ONLY);
     }
 
     const award = await Award.create({
@@ -212,6 +221,16 @@ const updateAward = async (req, res) => {
     const result = await validateAwardTypeAndCategory({ type, category });
     if (result.error) {
       return fail(res, result.error.status, result.error.message);
+    }
+
+    // مينفعش نحوّل جائزة في "قيد تظلم" لنوع مش نشر علمي
+    const existing = await Award.findById(id).select("status");
+    if (!existing) return fail(res, 404, MSG.AWARD_NOT_FOUND);
+    if (
+      existing.status === AWARD_STATUS.GRIEVANCE &&
+      !result.isScientificPublishing
+    ) {
+      return fail(res, 400, MSG.GRIEVANCE_STATUS_SP_ONLY);
     }
 
     // لو النوع جائزة نشر علمي لازم الفئة القديمة تتمسح (undefined لوحدها مبتمسحش حاجة)
@@ -266,6 +285,14 @@ const updateAwardStatus = async (req, res) => {
         400,
         `الجائزة بالفعل في حالة "${AWARD_STATUS_LABELS[currentStatus]}"`,
       );
+    }
+
+    // حالة "قيد تظلم" للنشر العلمي بس
+    if (
+      newStatus === AWARD_STATUS.GRIEVANCE &&
+      !(await isScientificPublishingType(award.type))
+    ) {
+      return fail(res, 400, MSG.GRIEVANCE_STATUS_SP_ONLY);
     }
 
     award.statusHistory.push({

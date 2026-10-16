@@ -1,7 +1,3 @@
-// كنترولر تقييم/درجات طلب القطاع العام (جائزة التفوق - العلوم).
-//  - الدرجات المقترحة بتيجي من دالة الحساب (calculateGrades) على الطلب.
-//  - المحكّم المعيّن يقدّم تقييمه (درجات فرعية + حالة حكم)، والإجماليات بتتحسب في السيرفر.
-//  - finalAvgScore على الطلب = متوسط finalScore لكل التقييمات ما عدا "مستبدل".
 const mongoose = require("mongoose");
 const Application = require("../../../models/superiority/general/application");
 const Evaluation = require("../../../models/superiority/general/evaluation");

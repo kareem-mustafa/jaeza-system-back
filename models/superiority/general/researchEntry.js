@@ -1,4 +1,4 @@
-// عنصر بحث القطاع العام: نفس حقول journalEntry مع حالة الاعتماد والتظلم والمرفقات (بدون البيانات المالية).
+// عنصر بحث القطاع العام: نفس حقول journalEntry مع حالة الاعتماد والمرفقات (بدون البيانات المالية).
 const journalEntrySchema = require("../../../subschemas/journalEntry");
 
 // القطاع العام من غير أي حاجات مالية، فالفئات المالية (invoice/confirmation/declaration) مستبعدة.
@@ -8,7 +8,10 @@ const GENERAL_RESEARCH_FILE_CATEGORIES = [
   "other",
 ];
 
-const generalSectorResearchEntrySchema = journalEntrySchema.clone();
+// جائزة التفوق: الأبحاث العلمية WOS فقط — بنستبعد تصنيف Scopus من المخطط المشترك.
+const generalSectorResearchEntrySchema = journalEntrySchema
+  .clone()
+  .omit(["scopusClassification"]);
 
 generalSectorResearchEntrySchema.add({
   status: {
@@ -16,16 +19,7 @@ generalSectorResearchEntrySchema.add({
     enum: ["pending", "approved", "rejected"],
     default: "pending",
   },
-  statusAfterGrievance: {
-    type: String,
-    enum: ["approved", "rejected"],
-    default: null,
-  },
   rejectionReason: {
-    type: String,
-    default: null,
-  },
-  rejectionReasonAfterGrievance: {
     type: String,
     default: null,
   },
