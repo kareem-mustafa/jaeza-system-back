@@ -12,7 +12,7 @@ const {
   STATUS,
   SUPERIORITY_CHANGEABLE_STATUSES,
   MAX_GENERAL_RESEARCH_ENTRIES,
-  MAX_GENERAL_JUDGES,
+  MAX_GENERAL_JUDGES_AFTER_REPLACE,
 } = require("../../utils/applicationStatus");
 const { ENTRY_STATUS_VALUES } = require("../../utils/effectiveStatus");
 
@@ -332,8 +332,8 @@ const assignGeneralJudgersSchema = z.object({
     objectIdField("معرّف المحكّم"),
     {
       min: 0,
-      max: MAX_GENERAL_JUDGES,
-      maxMsg: `لا يمكن تعيين أكثر من ${MAX_GENERAL_JUDGES} محكّمين في المرة الواحدة`,
+      max: MAX_GENERAL_JUDGES_AFTER_REPLACE,
+      maxMsg: `لا يمكن تعيين أكثر من ${MAX_GENERAL_JUDGES_AFTER_REPLACE} محكّمين`,
     },
   ).refine(
     (ids) =>

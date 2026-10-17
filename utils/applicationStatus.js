@@ -74,6 +74,12 @@ const MAX_GENERAL_RESEARCH_ENTRIES = 6;
 /* أقصى عدد محكّمين لطلب القطاع العام */
 const MAX_GENERAL_JUDGES = 3;
 
+/*
+ * أقصى عدد محكّمين لطلب القطاع العام بعد استبدال أحدهم.
+ * الأصل 3، لكن لو الـ supervisor استبدل تقييم أحد المحكّمين بيتسمح بعدد أكبر (حد أمان أعلى).
+ */
+const MAX_GENERAL_JUDGES_AFTER_REPLACE = 6;
+
 /* ================================================================== */
 /* مجموعات الحالات                                                      */
 /* ================================================================== */
@@ -161,6 +167,7 @@ module.exports = {
   MAX_JUDGES,
   MAX_GENERAL_RESEARCH_ENTRIES,
   MAX_GENERAL_JUDGES,
+  MAX_GENERAL_JUDGES_AFTER_REPLACE,
   AWARD_OPEN_STATUS,
   AWARD_GRIEVANCE_STATUS,
   statusLabel,

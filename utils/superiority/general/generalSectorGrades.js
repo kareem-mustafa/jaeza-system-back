@@ -2,6 +2,11 @@
 // الأوزان هنا مطابقة لاستمارة تقييم نيل جائزة الجامعة للتفوق (في مجال العلوم).
 // أي تغيير في الأوزان يتم هنا فقط، والموديل والفاليديشن بيستوردوا منه.
 
+const {
+  getEffectiveStatus,
+  ENTRY_STATUS,
+} = require("../../effectiveStatus");
+
 const EVALUATION_LIMITS = {
   // أ) النشر العلمي الدولي (35)
   scipScore: { total: 35, citationsScore: 15, hindexScore: 20 },
@@ -70,10 +75,10 @@ const itemCount = (item) => {
   return Math.max(0, toNum(item.count));
 };
 
-// عنصر بحث بيتستبعد من الحساب بس لو اترفض (مع مراعاة نتيجة التظلم)؛
-// المعلّق والمعتمد بيتحسبوا عشان الدرجات المقترحة تعكس بيانات المتقدم فورًا.
-const researchStatus = (entry) => entry?.statusAfterGrievance ?? entry?.status;
-const isRejectedEntry = (entry) => researchStatus(entry) === "rejected";
+// عنصر بحث بيتحسب بس لو حالته الفعلية "مقبول"؛ المعلّق والمرفوض بيتستبعدوا
+// (بنستخدم getEffectiveStatus عشان نتيجة التظلم تاخد الأولوية، ولو الحالة الفعلية فاضية بترجع للحالة الأصلية).
+const isApprovedEntry = (entry) =>
+  getEffectiveStatus(entry) === ENTRY_STATUS.APPROVED;
 
 const calculateGrades = (application) => {
   const app = application || {};
@@ -129,9 +134,9 @@ const calculateGrades = (application) => {
     limit: EVALUATION_LIMITS.scipScore.total,
   });
 
-  /* ============ ب) التقييم العلمي للبحوث الدولية (كل الأبحاث ما عدا المرفوضة) ============ */
+  /* ============ ب) التقييم العلمي للبحوث الدولية (الأبحاث المقبولة فقط) ============ */
   const counted = (app.internationalResearchEvaluation || []).filter(
-    (entry) => !isRejectedEntry(entry),
+    isApprovedEntry,
   );
 
   // 1) Quartile في WOS فقط (زي الاستمارة): Q1=4; Q2=3; Q3=2; Q4=1
@@ -165,14 +170,14 @@ const calculateGrades = (application) => {
   );
   details.push({
     key: "internationalResearchEvaluationScore.quartileScore",
-    formula: "WOS quartile only: q1=4, q2=3, q3=2, q4=1, other=0 (excluding rejected)",
+    formula: "WOS quartile only: q1=4, q2=3, q3=2, q4=1, other=0 (approved researches only)",
     quantity: counted.length,
     score: quartileScore,
     limit: EVALUATION_LIMITS.internationalResearchEvaluationScore.quartileScore,
   });
   details.push({
     key: "internationalResearchEvaluationScore.researchRoleScore",
-    formula: "0.5 per first/corresponding author (excluding rejected)",
+    formula: "0.5 per first/corresponding author (approved researches only)",
     quantity: counted.length,
     score: researchRoleScore,
     limit:

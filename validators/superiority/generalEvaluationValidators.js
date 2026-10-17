@@ -1,10 +1,14 @@
 // Validators تقييم المحكّم لطلب القطاع العام (جائزة التفوق - العلوم).
-// المحكّم بيبعت الدرجات الفرعية (leaves) وحالة الحكم، والسيرفر بيحسب الإجماليات.
+// المحكّم بيبعت الدرجات الفرعية (leaves) بس، والسيرفر بيحسب الإجماليات.
+// حالة الحكم ما بتبقاش من المحكّم — الـ supervisor هو اللي بيقررها بعد ما يشوف التقييمات.
 const { z } = require("zod");
 const { numberField, enumOf } = require("../zodMessages");
 const { EVALUATION_LIMITS: L } = require("../../utils/superiority/general/generalSectorGrades");
 
-/* حالات حكم المحكّم (نفس enum الموديل) */
+/* الحالة اللي التقييم بيتسجّل بيها أول ما المحكّم يقدّمه (لحد ما الـ supervisor يبتدي) */
+const JUDGMENT_PENDING_STATUS = "قيد المراجعة";
+
+/* قرارات الـ supervisor على تقييم المحكّم (نفس enum الموديل من غير "قيد المراجعة") */
 const JUDGMENT_STATUSES = ["مقبول", "مرفوض", "مستبدل"];
 
 /* حقل درجة فرعية: رقم اختياري بين 0 والحد الأقصى المسموح */
@@ -83,15 +87,22 @@ const evaluationPayloadSchema = z.object({
   scientificActivity: scientificActivitySchema,
 });
 
+/* المحكّم ما بييبعتش حالة الحكم — بتتسجّل "قيد المراجعة" تلقائيًا لحد قرار الـ supervisor */
 const createGeneralEvaluationSchema = z.object({
   evaluation: evaluationPayloadSchema,
-  statusOfJudgment: enumOf(JUDGMENT_STATUSES, "حالة الحكم"),
 });
 
 const updateGeneralEvaluationSchema = createGeneralEvaluationSchema;
 
+/* قرار الـ supervisor على تقييم محكّم: قبول / رفض / استبدال */
+const updateJudgmentStatusSchema = z.object({
+  statusOfJudgment: enumOf(JUDGMENT_STATUSES, "حالة الحكم"),
+});
+
 module.exports = {
+  JUDGMENT_PENDING_STATUS,
   JUDGMENT_STATUSES,
   createGeneralEvaluationSchema,
   updateGeneralEvaluationSchema,
+  updateJudgmentStatusSchema,
 };

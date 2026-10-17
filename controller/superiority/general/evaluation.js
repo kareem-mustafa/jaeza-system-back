@@ -10,6 +10,9 @@ const {
   JUDGE_PROFILE_FIELDS,
   ACADEMIC_NESTED_POPULATE,
 } = require("../../../utils/academicRefs");
+const {
+  JUDGMENT_PENDING_STATUS,
+} = require("../../../validators/superiority/generalEvaluationValidators");
 
 /* populate للمحكّم على حقل التقييم المفرد (judgmentId) بدل judgmentIds بتاع الطلب */
 const EVALUATION_JUDGE_POPULATE = {
@@ -24,6 +27,10 @@ const EVALUATION_JUDGE_POPULATE = {
 
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
 const REPLACED_STATUS = "مستبدل";
+const REJECTED_STATUS = "مرفوض";
+
+/* الحالات اللي بتُستبعد من حساب متوسط الدرجات النهائي (المرفوض والمستبدل) */
+const EXCLUDED_JUDGMENT_STATUSES = [REJECTED_STATUS, REPLACED_STATUS];
 
 const MSG = {
   INVALID_ID: "صيغة الـ ID غير صحيحة",
@@ -32,6 +39,7 @@ const MSG = {
   NOT_ASSIGNED_JUDGE: "غير مسموح لك، لست من المحكمين المعينين على هذا الطلب",
   FORBIDDEN_VIEW: "غير مسموح لك بعرض تقييمات هذا الطلب",
   FORBIDDEN_EDIT: "غير مسموح لك بتعديل هذا التقييم",
+  EVALUATION_LOCKED: "لا يمكن تعديل التقييم بعد قرار المراجعة",
   ALREADY_EVALUATED: "لقد قمت بتقييم هذا الطلب من قبل",
   CANNOT_EVALUATE_DRAFT: "لا يمكن تقييم طلب لم يتم تقديمه بعد",
 };
@@ -43,6 +51,10 @@ const MSG = {
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 const getRequesterId = (req) => String(req.user._id || req.user.id);
 const isPrivileged = (role) => PRIVILEGED_ROLES.includes(role);
+
+/* هل التقييم ده بيتحسب في متوسط الدرجات؟ (المرفوض والمستبدل بس هما اللي بيتستبعدوا) */
+const isCountedEvaluation = (evaluation) =>
+  !EXCLUDED_JUDGMENT_STATUSES.includes(evaluation?.statusOfJudgment);
 
 const ok = (res, data, statusCode = 200, extra = {}) =>
   res.status(statusCode).json({ success: true, ...extra, data });
@@ -181,12 +193,10 @@ const buildEvaluation = (payload = {}) => {
 /* 4) تحديث ملخص الطلب (المتوسط + المحكّمون اللي سلّموا)                 */
 /* ================================================================== */
 
-/* بيعيد حساب finalAvgScore (بدون "مستبدل") و judgmentsBy من جدول التقييمات */
+/* بيعيد حساب finalAvgScore (بدون "مرفوض"/"مستبدل") و judgmentsBy من جدول التقييمات */
 const refreshApplicationScores = async (application) => {
   const evaluations = await Evaluation.find({ application: application._id });
-  const counted = evaluations.filter(
-    (e) => e.statusOfJudgment !== REPLACED_STATUS,
-  );
+  const counted = evaluations.filter(isCountedEvaluation);
 
   application.finalAvgScore = counted.length
     ? round2(
@@ -205,9 +215,7 @@ const refreshApplicationScores = async (application) => {
 
 /* ملخص جاهز للرد: المقترح + التقييمات + المتوسط */
 const buildSummary = (application, evaluations) => {
-  const counted = evaluations.filter(
-    (e) => e.statusOfJudgment !== REPLACED_STATUS,
-  );
+  const counted = evaluations.filter(isCountedEvaluation);
   const average = counted.length
     ? round2(
         counted.reduce((sum, e) => sum + toNum(e.evaluation?.finalScore), 0) /
@@ -297,7 +305,7 @@ const createEvaluation = async (req, res, next) => {
       judgmentId: requesterId,
       application: application._id,
       evaluation: buildEvaluation(req.body.evaluation),
-      statusOfJudgment: req.body.statusOfJudgment,
+      statusOfJudgment: JUDGMENT_PENDING_STATUS,
     });
     await evaluation.save();
 
@@ -331,8 +339,39 @@ const updateEvaluation = async (req, res, next) => {
     if (String(evaluation.judgmentId) !== getRequesterId(req)) {
       return fail(res, 403, MSG.FORBIDDEN_EDIT);
     }
+    if (evaluation.statusOfJudgment !== JUDGMENT_PENDING_STATUS) {
+      return fail(res, 403, MSG.EVALUATION_LOCKED);
+    }
 
     evaluation.evaluation = buildEvaluation(req.body.evaluation);
+    await evaluation.save();
+
+    const { evaluations } = await refreshApplicationScores(application);
+
+    return ok(res, {
+      evaluation,
+      summary: buildSummary(application, evaluations),
+    });
+  } catch (err) {
+    return handleError(err, res, next);
+  }
+};
+
+/* قرار الـ supervisor على تقييم محكّم: قبول / رفض / استبدال */
+const updateJudgmentStatus = async (req, res, next) => {
+  try {
+    if (!isValidId(req.params.evaluationId)) {
+      return fail(res, 400, MSG.INVALID_ID);
+    }
+    const application = await findApplicationOrFail(res, req.params.id);
+    if (!application) return;
+
+    const evaluation = await Evaluation.findOne({
+      _id: req.params.evaluationId,
+      application: application._id,
+    });
+    if (!evaluation) return fail(res, 404, MSG.EVALUATION_NOT_FOUND);
+
     evaluation.statusOfJudgment = req.body.statusOfJudgment;
     await evaluation.save();
 
@@ -455,6 +494,7 @@ module.exports = {
   getSuggestedGrades,
   createEvaluation,
   updateEvaluation,
+  updateJudgmentStatus,
   deleteEvaluation,
   getAllEvaluations,
   getMyEvaluation,

@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const Application = require("../../../models/superiority/general/application");
+const Evaluation = require("../../../models/superiority/general/evaluation");
 const Grades = require("../../../models/superiority/general/grades");
 const Attachment = require("../../../models/global/Attachment");
 const Award = require("../../../models/global/Award");
@@ -33,6 +34,7 @@ const {
   AWARD_OPEN_STATUS,
   statusLabel,
   isEditableStatus,
+  MAX_GENERAL_JUDGES,
 } = require("../../../utils/applicationStatus");
 const {
   ENTRY_STATUS,
@@ -45,6 +47,9 @@ const { upsertSuggestedGrades } = require("../../../utils/superiority/general/ge
 const Counter = require("../../../models/global/Counter");
 
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
+
+/* حالة التقييم اللي بتسمح بتعيين محكّم بديل (وبالتالي تجاوز حد الـ 3) */
+const REPLACED_JUDGMENT_STATUS = "مستبدل";
 
 // حقول البحث اللي السيرفر وحده يتحكم فيها (بتتشال لو جاية من الفرونت)
 const SERVER_MANAGED_ENTRY_FIELDS = [
@@ -111,6 +116,7 @@ const MSG = {
   CANNOT_CHANGE_ENTRY_ON_DRAFT: "لا يمكن تغيير حالة بحث في طلب مسودة",
   CANNOT_ASSIGN_ON_DRAFT: "لا يمكن تعيين محكمين على طلب مسودة",
   CANNOT_ASSIGN_APPLICANT: "لا يمكن تعيين المتقدم محكمًا على بحثه الخاص",
+  EXCEED_MAX_JUDGES_WITHOUT_REPLACEMENT: `لا يمكن تعيين أكثر من ${MAX_GENERAL_JUDGES} محكّمين إلا بعد استبدال أحدهم`,
   CANNOT_EDIT_AFTER_REVIEW: "لا يمكن تعديل الطلب بعد بدء مراجعته",
 
   CANNOT_DELETE_DECIDED_ENTRY: "لا يمكن حذف بحث تم البت فيه",
@@ -1418,6 +1424,17 @@ const assignJudgers = async (req, res, next) => {
       return fail(res, 400, MSG.CANNOT_ASSIGN_APPLICANT);
     }
 
+    /* التجاوز عن حد الـ 3 محكّمين مسموح فقط لو فيه تقييم محكّم اتعمل له "استبدال" */
+    if (uniqueJudgeIds.length > MAX_GENERAL_JUDGES) {
+      const hasReplacement = await Evaluation.exists({
+        application: application._id,
+        statusOfJudgment: REPLACED_JUDGMENT_STATUS,
+      });
+      if (!hasReplacement) {
+        return fail(res, 400, MSG.EXCEED_MAX_JUDGES_WITHOUT_REPLACEMENT);
+      }
+    }
+
     if (uniqueJudgeIds.length > 0) {
       const judges = await User.find({
         _id: { $in: uniqueJudgeIds },
@@ -1497,7 +1514,7 @@ const updateResearchEntryStatus = async (req, res, next) => {
     entry.rejectionReason = rejectionReason;
     await application.save();
 
-    // البحث المرفوض بيتستبعد من الدرجات المقترحة، فلازم نعيد الحساب بعد أي تغيير حالة
+    // البحث المقبول بس اللي بيدخل في الدرجات المقترحة، فلازم نعيد الحساب بعد أي تغيير حالة
     await saveSuggestedGrades(application);
 
     if (previousStatus !== newStatus) {

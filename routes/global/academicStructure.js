@@ -113,7 +113,7 @@ collegeRouter.delete(
 );
 
 collegeRouter.get("/", auth, getColleges);
-collegeRouter.get("/with-departments", auth, getCollegeDepartmentTree);
+collegeRouter.get("/with-departments", getCollegeDepartmentTree);
 collegeRouter.get(
   "/:collegeId/departments",
   auth,

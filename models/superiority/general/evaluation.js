@@ -42,7 +42,8 @@ const evaluationGeneralSectorSchema = new Schema(
     evaluation: evaluationSchema,
     statusOfJudgment: {
       type: String,
-      enum: ["مقبول", "مرفوض", "مستبدل"],
+      enum: ["قيد المراجعة", "مقبول", "مرفوض", "مستبدل"],
+      default: "قيد المراجعة",
     },
   },
   { timestamps: true },

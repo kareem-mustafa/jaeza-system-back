@@ -36,6 +36,7 @@ const {
   getSuggestedGrades,
   createEvaluation,
   updateEvaluation,
+  updateJudgmentStatus,
   deleteEvaluation,
   getAllEvaluations,
   getMyEvaluation,
@@ -44,6 +45,7 @@ const {
 const {
   createGeneralEvaluationSchema,
   updateGeneralEvaluationSchema,
+  updateJudgmentStatusSchema,
 } = require("../../../validators/superiority/generalEvaluationValidators");
 
 const router = express.Router();
@@ -187,6 +189,15 @@ router.put(
   parseFormDataBody,
   validate(updateGeneralEvaluationSchema),
   updateEvaluation,
+);
+router.patch(
+  "/:id/evaluations/:evaluationId/status",
+  auth,
+  allowRoles("admin", "supervisor"),
+  writeLimiter,
+  parseFormDataBody,
+  validate(updateJudgmentStatusSchema),
+  updateJudgmentStatus,
 );
 router.delete(
   "/:id/evaluations/:evaluationId",
