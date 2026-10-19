@@ -7,7 +7,7 @@ dns.setServers([
 require("dotenv").config();
 
 const mongoose = require("mongoose");
-const Prize = require("./models/global/Prize");
+const Prize = require("../models/global/Prize");
 
 const prizes = [
   "جائزة الجامعة التقديرية",

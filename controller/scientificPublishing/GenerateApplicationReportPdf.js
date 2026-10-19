@@ -1,7 +1,9 @@
 "use strict";
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
+const crypto = require("crypto");
 const puppeteer = require("puppeteer");
 const mongoose = require("mongoose");
 
@@ -22,11 +24,12 @@ const {
 } = require("../../utils/effectiveStatus");
 const { STATUS } = require("../../utils/applicationStatus");
 
-// ─────────────────────────────────────────────
-// Helpers: تنسيق القيم
-// ─────────────────────────────────────────────
+const OUTPUT_REL_DIR = "generated-files/scientificPublishing";
+const OUTPUT_DIR = path.join(__dirname, "../../", OUTPUT_REL_DIR);
 
-/* تهريب HTML (والقيمة الفاضية بتظهر "—") */
+// ───────── Helpers ─────────
+
+// القيمة الفاضية بتظهر "—"
 const escapeHtml = (value) => {
   if (value === null || value === undefined || value === "") return "—";
   return String(value)
@@ -36,16 +39,13 @@ const escapeHtml = (value) => {
     .replace(/"/g, "&quot;");
 };
 
-/* رقم/نص لازم يتعرض يسار-لليمين جوه النص العربي */
-const wrapLtrNumber = (value) =>
-  `<span class="ltr-num">${escapeHtml(value)}</span>`;
+const wrapLtrNumber = (value) => `<span class="ltr-num">${escapeHtml(value)}</span>`;
 
 const ARABIC_MONTHS = [
   "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
   "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
 ];
 
-/* تاريخ بالشكل العربي: 5 مارس 2026 */
 const formatArabicDate = (rawDate) => {
   if (!rawDate) return "—";
   const date = new Date(rawDate);
@@ -53,37 +53,63 @@ const formatArabicDate = (rawDate) => {
   return `${date.getDate()} ${ARABIC_MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 };
 
-// قراءة الـ logo مرة واحدة عند تحميل الـ module بدل كل request
-const readLogoBase64 = (() => {
-  const logoPath = path.join(__dirname, "../../utils/assets/logo.png");
+// بتتقرا مرة واحدة وقت تحميل الملف؛ لو مش موجودة بترجّع ""
+const readBase64 = (filePath) => {
   try {
-    if (fs.existsSync(logoPath)) {
-      const data = `data:image/png;base64,${fs.readFileSync(logoPath).toString("base64")}`;
-      return () => data;
-    }
+    return fs.readFileSync(filePath).toString("base64");
   } catch {
-    // الـ logo مش موجود أو مش قادر يتقرأ — نرجع string فاضي
+    return "";
   }
-  return () => "";
-})();
+};
 
-const LOGO_BASE64 = readLogoBase64();
+const LOGO_B64 = readBase64(path.join(__dirname, "../../utils/assets/logo.png"));
+const LOGO_BASE64 = LOGO_B64 ? `data:image/png;base64,${LOGO_B64}` : "";
 
-// ─────────────────────────────────────────────
-// Helpers: الصلاحيات
-// ─────────────────────────────────────────────
+// خط Cairo بيتحمّل من Google مرة واحدة ويتخزن في الذاكرة (من غير أي ملفات)،
+// وبعدها كل PDF بيستخدمه مضمّن في الـ HTML من غير انتظار شبكة. لو فشل بنحاول تاني بعد دقيقة.
+const FONT_CSS_URL = "https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&display=swap";
+const FONT_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+const FONT_RETRY_MS = 60000;
 
-/* id كنص سواء القيمة ObjectId أو object متعمله populate */
+let fontCssPromise = null;
+let fontFailedAt = 0;
+
+const fetchFontCss = async () => {
+  const opts = { headers: { "User-Agent": FONT_UA }, signal: AbortSignal.timeout(8000) };
+  const css = await (await fetch(FONT_CSS_URL, opts)).text();
+  const urls = [...new Set([...css.matchAll(/url\((https:[^)]+)\)/g)].map((m) => m[1]))];
+  if (!urls.length) throw new Error("لا توجد ملفات خط في رد Google Fonts");
+
+  const dataUris = new Map(
+    await Promise.all(
+      urls.map(async (u) => {
+        const buf = Buffer.from(await (await fetch(u, opts)).arrayBuffer());
+        return [u, `data:font/woff2;base64,${buf.toString("base64")}`];
+      }),
+    ),
+  );
+  return css.replace(/url\((https:[^)]+)\)/g, (_, u) => `url(${dataUris.get(u)})`);
+};
+
+// مبترجعش error أبدًا: لو فشل بترجّع "" والـ HTML بيرجع للـ link العادي
+const loadFontCss = async () => {
+  if (!fontCssPromise && Date.now() - fontFailedAt > FONT_RETRY_MS) {
+    fontCssPromise = fetchFontCss().catch((err) => {
+      console.warn(`⚠️ فشل تحميل خط Cairo: ${err.message}`);
+      fontCssPromise = null;
+      fontFailedAt = Date.now();
+      return "";
+    });
+  }
+  return fontCssPromise ? fontCssPromise : "";
+};
+
+loadFontCss();
+
 const idOf = (value) => String(value?._id || value || "");
 
-/*
- * مين يقدر يطلّع التقرير؟
- *  - المالك دايماً
- *  - المسودة محدش غيره (زي قواعد عرض الطلب)
- *  - admin / supervisor أي طلب مش مسودة
- *  - المحكّم المعيّن على الطلب
- * (الطلب هنا lean + populate، فـ applicantId ممكن يبقى object مش ObjectId)
- */
+// المالك دايمًا | المسودة للمالك بس | admin/supervisor أي طلب مش مسودة | المحكّم المعيّن
 const canAccessReport = (application, user) => {
   const userId = String(user._id || user.id);
 
@@ -94,15 +120,11 @@ const canAccessReport = (application, user) => {
   if (user.role === "judge") {
     return (application.judgmentIds || []).some((j) => idOf(j) === userId);
   }
-
   return false;
 };
 
-// ─────────────────────────────────────────────
-// Data fetching
-// ─────────────────────────────────────────────
+// ───────── جلب الداتا ─────────
 
-/* بيجيب الطلب بكل بياناته ويطلّع الأبحاث المقبولة واسم المتقدم والمحكّم */
 const fetchReportData = async (applicationId, judgeId) => {
   const application = await ScientificPublishingApplication.findById(applicationId)
     .populate({ path: "awardId", populate: [{ path: "type" }, { path: "category" }] })
@@ -131,11 +153,8 @@ const fetchReportData = async (applicationId, judgeId) => {
   return { application, applicantInfo, topPapers, acceptedPapers, applicantName, judgeName };
 };
 
-// ─────────────────────────────────────────────
-// HTML builders
-// ─────────────────────────────────────────────
+// ───────── الـ HTML ─────────
 
-/* كارت بحث واحد: بياناته وحالته (الفعلية) وسبب الرفض لو مرفوض */
 const buildPaperCardHTML = (p, index) => {
   const effectiveStatus = getEffectiveStatus(p);
   const rejectionReason = getEffectiveRejectionReason(p);
@@ -162,12 +181,8 @@ const buildPaperCardHTML = (p, index) => {
 
   const publishYear = p.publishDate ? new Date(p.publishDate).getFullYear() : null;
 
-  const authorNames = (p.researchAuthors || [])
-    .map(authorDisplayName)
-    .filter(Boolean);
-  const authorsHtml = authorNames.length
-    ? escapeHtml(authorNames.join(" ، "))
-    : "—";
+  const authorNames = (p.researchAuthors || []).map(authorDisplayName).filter(Boolean);
+  const authorsHtml = authorNames.length ? escapeHtml(authorNames.join(" ، ")) : "—";
 
   return `
   <div class="paper-card">
@@ -202,7 +217,7 @@ const buildPaperCardHTML = (p, index) => {
   </div>`;
 };
 
-/* صف مالي لبحث مقبول (الرقم هو رقم البحث الأصلي في الطلب) */
+// index = ترتيب البحث الأصلي في الطلب
 const buildFinancialRowHTML = (p, index) => {
   const pay = p.financialDetails?.payment || {};
   return `
@@ -216,7 +231,6 @@ const buildFinancialRowHTML = (p, index) => {
   </tr>`;
 };
 
-/* تنسيق الصفحة (CSS) */
 const REPORT_STYLES = `
   * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -349,7 +363,12 @@ const REPORT_STYLES = `
   }
 `;
 
-/* صفحة التقرير كاملة: الهيدر، بيانات المتقدم، الأبحاث، الشق المالي، التوقيع */
+// احتياطي لو تحميل الخط فشل (أبطأ لأن الصفحة بتستنى الشبكة)
+const REMOTE_FONT_LINKS = `
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />`;
+
 const buildReportHtml = ({
   application,
   applicantInfo,
@@ -358,14 +377,13 @@ const buildReportHtml = ({
   acceptedPapers,
   judgeName,
   currentDate,
+  fontCss,
 }) => `
 <!DOCTYPE html>
 <html dir="rtl" lang="ar">
 <head>
   <meta charset="UTF-8" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
+  ${fontCss ? `<style>${fontCss}</style>` : REMOTE_FONT_LINKS}
   <style>${REPORT_STYLES}</style>
 </head>
 <body>
@@ -470,62 +488,165 @@ const buildReportHtml = ({
 </body>
 </html>`;
 
-// ─────────────────────────────────────────────
-// PDF rendering
-// ─────────────────────────────────────────────
+// ───────── Puppeteer: متصفح واحد مشترك ─────────
 
-const PDF_OPTIONS = { format: "A4", printBackground: true, preferCSSPageSize: true };
+const CHROME_PATH = [
+  process.env.PUPPETEER_EXECUTABLE_PATH,
+  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+  "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+  "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+].filter(Boolean).find((p) => fs.existsSync(p)); // undefined = puppeteer يختار بنفسه
 
-/* بيحوّل الـ HTML لـ PDF ويحفظه. الـ page والـ browser بيتقفلوا في الـ finally */
-const renderPdf = async ({ html, outputDir, refCode }) => {
-  const standardFileName = `تقرير_الطلب_${refCode}.pdf`;
-  const standardPath = path.join(outputDir, standardFileName);
-
-  const browser = await puppeteer.launch({
-    headless: "new",
-    args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
-  });
-
-  let page;
-  try {
-    page = await browser.newPage();
-    page.setDefaultNavigationTimeout(60000);
-    page.setDefaultTimeout(60000);
-
-    await page.setContent(html, { waitUntil: "networkidle2", timeout: 60000 });
-    await page.evaluateHandle("document.fonts.ready");
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
+const launchBrowser = async () => {
+  const baseArgs = [
+    "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
+    "--disable-extensions", "--disable-background-networking", "--font-render-hinting=none",
+  ];
+  const headless = process.env.PUPPETEER_HEADLESS === "shell" ? "shell" : true;
+  const attempts = [
+    { headless, pipe: true, args: baseArgs },
+    { headless, pipe: false, args: [...baseArgs, "--no-zygote"] },
+  ];
+  let lastError;
+  for (const opts of attempts) {
     try {
-      await page.pdf({ path: standardPath, ...PDF_OPTIONS });
-      return { fileName: standardFileName, filePath: standardPath };
-    } catch (writeErr) {
-      if (writeErr.code !== "EBUSY" && writeErr.code !== "EPERM") throw writeErr;
-
-      // لو الملف مفتوح/مقفول: نحفظ باسم بديل
-      const fallbackFileName = `تقرير_الطلب_${refCode}_${Date.now()}.pdf`;
-      const fallbackPath = path.join(outputDir, fallbackFileName);
-      await page.pdf({ path: fallbackPath, ...PDF_OPTIONS });
-      return { fileName: fallbackFileName, filePath: fallbackPath };
+      return await puppeteer.launch({ ...opts, executablePath: CHROME_PATH, timeout: 60000 });
+    } catch (e) {
+      lastError = e;
+      console.warn(`⚠️ فشل تشغيل Chrome (pipe=${opts.pipe}): ${e.message}`);
     }
+  }
+  throw lastError;
+};
+
+let browserPromise = null;
+
+const getBrowser = async () => {
+  if (!browserPromise) {
+    browserPromise = launchBrowser().then(
+      (browser) => {
+        browser.once("disconnected", () => {
+          browserPromise = null;
+        });
+        return browser;
+      },
+      (err) => {
+        browserPromise = null;
+        throw err;
+      },
+    );
+  }
+  const browser = await browserPromise;
+  if (browser.connected) return browser;
+  browserPromise = null;
+  return getBrowser();
+};
+
+const closeBrowser = async () => {
+  const p = browserPromise;
+  browserPromise = null;
+  if (p) await (await p.catch(() => null))?.close().catch(() => {});
+};
+
+if (!process.__appReportPdfShutdownHooked) {
+  process.__appReportPdfShutdownHooked = true;
+  const onSignal = (code) => {
+    const forceExit = setTimeout(() => process.exit(code), 5000);
+    closeBrowser().finally(() => {
+      clearTimeout(forceExit);
+      process.exit(code);
+    });
+  };
+  process.once("SIGINT", () => onSignal(130));
+  process.once("SIGTERM", () => onSignal(143));
+}
+
+// تشغيل Chrome مقدمًا (عطّله بـ PDF_PREWARM=0)
+if (process.env.PDF_PREWARM !== "0") getBrowser().catch(() => {});
+
+const CONCURRENCY = Math.max(
+  1,
+  Number.parseInt(process.env.PDF_CONCURRENCY, 10) || Math.min(4, os.cpus().length),
+);
+const waiting = [];
+let running = 0;
+
+const withSlot = async (fn) => {
+  if (running >= CONCURRENCY) await new Promise((resolve) => waiting.push(resolve));
+  else running += 1;
+  try {
+    return await fn();
   } finally {
-    if (page) await page.close().catch(() => {});
-    await browser.close();
+    const next = waiting.shift();
+    if (next) next();
+    else running -= 1;
   }
 };
 
-// ─────────────────────────────────────────────
-// DB record
-// ─────────────────────────────────────────────
+const PDF_OPTIONS = { format: "A4", printBackground: true, preferCSSPageSize: true };
 
-/* مسح ملف محلي بهدوء (الـsafeUnlink بيعتني بأخطاء المسح وملفات مش موجودة) */
+const renderPdf = (html, waitForNetwork) =>
+  withSlot(async () => {
+    const browser = await getBrowser();
+    const page = await browser.newPage();
+    try {
+      // الخط واللوجو مضمّنين، فمفيش شبكة نستناها (إلا لو الخط مقدرناش نحمّله)
+      await page.setContent(html, {
+        waitUntil: waitForNetwork ? "networkidle2" : "load",
+        timeout: 60000,
+      });
+      await page.evaluate("document.fonts.ready");
+      return Buffer.from(await page.pdf(PDF_OPTIONS));
+    } finally {
+      await page.close().catch(() => {});
+    }
+  });
 
-/*
- * تسجيل التقرير في الداتابيز: سجل واحد "generated" لكل طلب.
- * لو فيه سجل قديم بيتحدّث، والمكرر والملفات القديمة بتتمسح بعد نجاح الحفظ.
- * التقرير الموقّع (fileType: upload) سجل مستقل ومبيتمسحش.
- */
-const upsertReportRecord = async ({ application, storedFileName, outputDir }) => {
+// كاش LRU: نفس الـ HTML = نفس الـ PDF (أي تغيير في البيانات أو التاريخ بيغيّر المفتاح)
+const CACHE_MAX = Math.max(0, Number.parseInt(process.env.PDF_CACHE_MAX, 10) || 50);
+const pdfCache = new Map();
+
+const renderPdfCached = (html, waitForNetwork) => {
+  if (!CACHE_MAX) return renderPdf(html, waitForNetwork);
+  const key = crypto.createHash("sha1").update(html).digest("hex");
+
+  const hit = pdfCache.get(key);
+  if (hit) {
+    pdfCache.delete(key);
+    pdfCache.set(key, hit);
+    return hit;
+  }
+
+  const pending = renderPdf(html, waitForNetwork).catch((err) => {
+    pdfCache.delete(key);
+    throw err;
+  });
+  pdfCache.set(key, pending);
+  if (pdfCache.size > CACHE_MAX) pdfCache.delete(pdfCache.keys().next().value);
+  return pending;
+};
+
+// ───────── الحفظ: ملف على الديسك + سجل Report ─────────
+
+const writePdfFile = async ({ buffer, refCode }) => {
+  await fs.promises.mkdir(OUTPUT_DIR, { recursive: true });
+  const write = async (fileName) => {
+    const filePath = path.join(OUTPUT_DIR, fileName);
+    await fs.promises.writeFile(filePath, buffer);
+    return { fileName, filePath };
+  };
+  try {
+    return await write(`تقرير_الطلب_${refCode}.pdf`);
+  } catch (err) {
+    // ملف مقفول (ويندوز): نحفظ باسم بديل
+    if (err.code !== "EBUSY" && err.code !== "EPERM") throw err;
+    return write(`تقرير_الطلب_${refCode}_${Date.now()}.pdf`);
+  }
+};
+
+// سجل "generated" واحد لكل طلب (المكرر والملفات القديمة بتتمسح). التقرير الموقّع (upload) مبيتلمسش.
+const upsertReportRecord = async ({ application, storedFileName }) => {
   const reportData = {
     awardId: application.awardId?._id || application.awardId,
     applicantId: application.applicantId?._id || application.applicantId,
@@ -541,9 +662,7 @@ const upsertReportRecord = async ({ application, storedFileName, outputDir }) =>
     fileType: { $ne: "upload" },
   }).sort({ createdAt: 1 });
 
-  if (!existingReports.length) {
-    return Report.create(reportData);
-  }
+  if (!existingReports.length) return Report.create(reportData);
 
   const [primary, ...duplicates] = existingReports;
   const previousFilename = primary.filename;
@@ -554,44 +673,52 @@ const upsertReportRecord = async ({ application, storedFileName, outputDir }) =>
     await Report.deleteMany({ _id: { $in: duplicates.map((d) => d._id) } });
   }
 
-  // حذف الملفات القديمة بعد نجاح الـ DB عشان ميبقاش record بيشاور على ملف اتمسح
-  if (previousFilename && previousFilename !== storedFileName) {
-    await safeUnlink(path.join(outputDir, path.basename(previousFilename)));
-  }
-  for (const duplicate of duplicates) {
-    await safeUnlink(path.join(outputDir, path.basename(duplicate.filename)));
-  }
+  // الحذف بعد نجاح الـ DB عشان ميبقاش record بيشاور على ملف اتمسح
+  const stale = [previousFilename, ...duplicates.map((d) => d.filename)].filter(
+    (f) => f && f !== storedFileName,
+  );
+  await Promise.all(stale.map((f) => safeUnlink(path.join(OUTPUT_DIR, path.basename(f)))));
 
   return primary;
 };
 
-// ─────────────────────────────────────────────
-// Controller
-// ─────────────────────────────────────────────
+const saveReportPdf = async ({ buffer, application, refCode }) => {
+  const standardPath = path.join(OUTPUT_DIR, `تقرير_الطلب_${refCode}.pdf`);
+  const existedBefore = fs.existsSync(standardPath);
 
-/*
- * توليد تقرير PDF للطلب وتنزيله:
- * فحص الـ id → جلب الطلب → فحص الصلاحية → بناء الـ HTML → PDF → تسجيل الـ record → إرسال الملف.
- */
+  const { fileName, filePath } = await writePdfFile({ buffer, refCode });
+
+  try {
+    await upsertReportRecord({ application, storedFileName: `${OUTPUT_REL_DIR}/${fileName}` });
+  } catch (err) {
+    // لو السجل فشل نمسح الملف الجديد (إلا لو كان بيستبدل ملف قديم سليم)
+    if (!(existedBefore && filePath === standardPath)) await safeUnlink(filePath);
+    throw err;
+  }
+};
+
+// الحفظ في الخلفية، فبنرتّبه لكل طلب عشان تحميلين سريعين ورا بعض ميعملوش سجلين
+const saveQueue = new Map();
+const enqueueSave = (key, task) => {
+  const next = (saveQueue.get(key) || Promise.resolve()).catch(() => {}).then(task);
+  saveQueue.set(key, next);
+  next
+    .finally(() => {
+      if (saveQueue.get(key) === next) saveQueue.delete(key);
+    })
+    .catch(() => {});
+  return next;
+};
+
+// ───────── Controller ─────────
+
 const generateApplicationReportPDF = async (req, res) => {
-  let tempFilePath = null;
-  let recordCreated = false;
-
   try {
     const { applicationId } = req.params;
     const { judgeId } = req.query;
 
-    if (!applicationId) {
-      return res.status(400).json({
-        success: false,
-        message: "معرّف الطلب (applicationId) مطلوب.",
-      });
-    }
     if (!mongoose.Types.ObjectId.isValid(applicationId)) {
-      return res.status(400).json({
-        success: false,
-        message: "صيغة الـ ID غير صحيحة",
-      });
+      return res.status(400).json({ success: false, message: "صيغة الـ ID غير صحيحة" });
     }
 
     const reportData = await fetchReportData(applicationId, judgeId);
@@ -610,8 +737,7 @@ const generateApplicationReportPDF = async (req, res) => {
     }
 
     const refCode = application.referenceCode || String(application._id);
-    const outputDir = path.join(__dirname, "../../generated-files/scientificPublishing");
-    if (!fs.existsSync(outputDir)) fs.mkdirSync(outputDir, { recursive: true });
+    const fontCss = await loadFontCss();
 
     const html = buildReportHtml({
       application,
@@ -621,64 +747,26 @@ const generateApplicationReportPDF = async (req, res) => {
       acceptedPapers,
       judgeName,
       currentDate: formatArabicDate(new Date()),
+      fontCss,
     });
 
-    const { fileName: outputName, filePath } = await renderPdf({ html, outputDir, refCode });
-    tempFilePath = filePath;
+    const buffer = await renderPdfCached(html, !fontCss);
 
-    // نتأكد إن الملف موجود قبل تسجيل الـ record
-    if (!fs.existsSync(filePath)) {
-      return res.status(500).json({
-        success: false,
-        message: "حدث خطأ أثناء إنشاء ملف التقرير",
-      });
-    }
-    const stat = fs.statSync(filePath);
+    // الحفظ (ديسك + DB) في الخلفية، المستخدم مش بيستناه
+    enqueueSave(String(application._id), () =>
+      saveReportPdf({ buffer, application, refCode }),
+    ).catch((err) => console.error("application generateApplicationReportPDF [save]:", err?.message));
 
-    const storedFileName = `generated-files/scientificPublishing/${outputName}`;
-    await upsertReportRecord({ application, storedFileName, outputDir });
-    recordCreated = true;
-
-    const downloadFileName = `application-${refCode}.pdf`;
-    const encodedFileName = encodeURIComponent(downloadFileName);
-
-    res.setHeader("Content-Type", "application/pdf");
-    res.setHeader("Content-Length", stat.size);
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename="report.pdf"; filename*=UTF-8''${encodedFileName}`,
-    );
-
-    const readStream = fs.createReadStream(filePath);
-
-    readStream.on("error", (streamErr) => {
-      console.error("خطأ أثناء قراءة ملف الـ PDF:", streamErr);
-      if (!res.headersSent) {
-        res.status(500).json({
-          success: false,
-          message: "حدث خطأ أثناء إرسال ملف التقرير",
-        });
-      } else {
-        res.end();
-      }
+    res.set({
+      "Content-Type": "application/pdf",
+      "Content-Length": buffer.length,
+      "Content-Disposition": `attachment; filename="report.pdf"; filename*=UTF-8''${encodeURIComponent(`application-${refCode}.pdf`)}`,
     });
-
-    // الملف محفوظ كتقرير رسمي (الـ record بيشاور عليه) — مش بيتحذف بعد الإرسال
-    readStream.pipe(res);
+    return res.send(buffer);
   } catch (error) {
-    console.error("خطأ في إنشاء تقرير الطلب:", error);
-
-    // لو فشل قبل تسجيل الـ record — الملف orphan ويتمسح
-    if (tempFilePath && !recordCreated) {
-      await safeUnlink(tempFilePath);
-    }
-
+    console.error("application generateApplicationReportPDF:", error?.message);
     if (!res.headersSent) {
-      return res.status(500).json({
-        success: false,
-        message: "حدث خطأ أثناء إنشاء التقرير",
-        error: error.message,
-      });
+      return res.status(500).json({ success: false, message: "حدث خطأ أثناء إنشاء التقرير" });
     }
     res.end();
   }

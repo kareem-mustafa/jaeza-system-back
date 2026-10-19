@@ -10,6 +10,32 @@ const {
 
 const RESEARCH_FILE_REGEX = /^add(\d+)_([A-Za-z]+)$/;
 
+/*
+ * صيغة المرفقات المباشرة من الفرونت:
+ *   internationalResearchEvaluation[{idx}][attachments][{اسم المرفق أو الملف}]
+ * الاسم حر (زي "2_scanned.pdf") — صورة أو ملف، ومفتاح المرفق هو نفسه.
+ */
+const ENTRY_ATTACHMENT_FIELD_REGEX = /^internationalResearchEvaluation\[(\d+)\]\[attachments\]\[([^\[\]]+)\]$/;
+
+/* مقاطع خطرة ممنوعة كأسماء مرفقات (حماية من prototype pollution) */
+const UNSAFE_KEY_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
+
+/*
+ * تنظيف اسم المرفق:
+ *  - خالي أو أطول من 255 → مرفوض
+ *  - مقاطع خطرة → مرفوض
+ *  - النقطة مستبدلة بـ "_" لأن Mongoose Map مبيقبلش مفاتيح فيها "."
+ *    ("2_scanned.pdf" → "2_scanned_pdf")
+ */
+const sanitizeAttachmentKey = (raw) => {
+  const key = String(raw || "").trim();
+  if (!key || key.length > 255) return null;
+  if (key.split(".").some((segment) => UNSAFE_KEY_SEGMENTS.has(segment))) {
+    return null;
+  }
+  return key.replace(/\./g, "_");
+};
+
 /* كائن نقدر ندخل جواه (مش Date ولا ObjectId) */
 const isTraversable = (value) =>
   !!value &&
@@ -17,17 +43,43 @@ const isTraversable = (value) =>
   !(value instanceof Date) &&
   !value._bsontype;
 
-/* تجميع ملفات الأبحاث: index البحث → (فئة → ملف). الفئات المالية مستبعدة. */
+/* تجميع ملفات الأبحاث: index البحث → (مفتاح مرفق → ملف).
+ * بيدعم صيغتين:
+ *   add{index}_{category} (نفس أسلوب النشر العلمي، الفئة من القائمة المسموحة)
+ *   internationalResearchEvaluation[{index}][attachments][{اسم حر}]
+ */
 const groupResearchFilesByIndex = (files = []) => {
   const grouped = new Map();
+
+  const put = (entryIndex, category, file) => {
+    if (!grouped.has(entryIndex)) grouped.set(entryIndex, new Map());
+    const map = grouped.get(entryIndex);
+
+    // تجنّب تعارض المفاتيح داخل نفس البحث (ملفين بنفس الاسم)
+    let key = category;
+    if (map.has(key)) {
+      let n = 1;
+      while (map.has(`${key}_${n}`)) n++;
+      key = `${key}_${n}`;
+    }
+    map.set(key, file);
+  };
+
   for (const file of files) {
+    const direct = ENTRY_ATTACHMENT_FIELD_REGEX.exec(file.fieldname);
+    if (direct) {
+      const key = sanitizeAttachmentKey(direct[2]);
+      if (!key) continue;
+      put(Number(direct[1]), key, file);
+      continue;
+    }
+
     const match = RESEARCH_FILE_REGEX.exec(file.fieldname);
     if (!match) continue;
     const entryIndex = Number(match[1]);
     const category = match[2];
     if (!GENERAL_RESEARCH_FILE_CATEGORIES.includes(category)) continue;
-    if (!grouped.has(entryIndex)) grouped.set(entryIndex, new Map());
-    grouped.get(entryIndex).set(category, file);
+    put(entryIndex, category, file);
   }
   return grouped;
 };
@@ -157,6 +209,7 @@ module.exports = {
   GENERAL_RESEARCH_FILE_CATEGORIES,
   groupResearchFilesByIndex,
   researchAttachmentsFromFiles,
+  sanitizeAttachmentKey,
   ITEM_FILE_FIELDS,
   collectItemFileRefs,
   collectEmbeddedFileUrls,

@@ -11,18 +11,10 @@ const { STATUS } = require("../../utils/applicationStatus");
 const {
   authorSchema,
   normalizeAffiliation,
-} = require("../../validators/authorValidators");
-
-/* ================================================================== */
-/* الرسائل والثوابت                                                     */
-/* ================================================================== */
+} = require("../../validators/catalogValidators");
 
 const MSG = {
-  DUPLICATE_NATIONAL_ID: "المؤلف ده (بنفس الرقم القومي) مضاف عندك قبل كده",
   NOT_FOUND: "المؤلف غير موجود",
-  INVALID_ID: "معرّف المؤلف غير صالح",
-  INVALID_DATA: "بيانات غير صالحة",
-  IN_USE: "لا يمكن حذف مؤلف مستخدم في طلب تقديم",
   SERVER_ERROR: "حدث خطأ في الخادم",
 };
 
@@ -40,35 +32,7 @@ const SEARCH_FIELDS_OTHER = ["nameAr", "nameEn", "email"];
 /* حقول مبتتحدّثش من الـ document القديم عند التعديل */
 const NON_EDITABLE_FIELDS = ["_id", "owner", "createdAt", "updatedAt", "__v"];
 
-/* ================================================================== */
-/* دوال مساعدة                                                          */
-/* ================================================================== */
-
-/* رد فشل بالشكل الموحّد */
-const fail = (res, status, message, extra = {}) =>
-  res.status(status).json({ success: false, message, ...extra });
-
-/*
- * الـ catch المركزي: تكرار الرقم القومي (11000) 409، أخطاء البيانات والـ ID 400،
- * والباقي 500 برسالة عامة (التفاصيل في الـ console بس).
- */
-const serverError = (res, error) => {
-  if (error?.code === 11000) return fail(res, 409, MSG.DUPLICATE_NATIONAL_ID);
-  if (error?.name === "ValidationError") {
-    const first = Object.values(error.errors || {})[0];
-    return fail(res, 400, first?.message || MSG.INVALID_DATA);
-  }
-  if (error?.name === "CastError") return fail(res, 400, MSG.INVALID_ID);
-
-  console.error("author:", error?.message);
-  return fail(res, 500, MSG.SERVER_ERROR);
-};
-
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/* ================================================================== */
-/* مؤلفات صاحب طلب تاني                                                 */
-/* ================================================================== */
 
 /*
  * هل المستخدم يقدر يشوف مؤلفات صاحب الطلب ده؟
@@ -99,10 +63,6 @@ const resolveOwner = async (user, requestedOwner) => {
   return { ownerId: ownId, isOtherOwner: false };
 };
 
-/* ================================================================== */
-/* إضافة وتعديل وحذف                                                    */
-/* ================================================================== */
-
 /* إضافة مؤلف لقايمة المستخدم الحالي */
 const createAuthor = async (req, res) => {
   try {
@@ -117,7 +77,21 @@ const createAuthor = async (req, res) => {
       data: author,
     });
   } catch (error) {
-    return serverError(res, error);
+    if (error?.code === 11000) {
+      return res
+        .status(409)
+        .json({ success: false, message: "المؤلف ده (بنفس الرقم القومي) مضاف عندك قبل كده" });
+    }
+    if (error?.name === "ValidationError") {
+      const first = Object.values(error.errors || {})[0];
+      return res
+        .status(400)
+        .json({ success: false, message: first?.message || "بيانات غير صالحة" });
+    }
+    console.error("authors createAuthor:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: MSG.SERVER_ERROR });
   }
 };
 
@@ -132,7 +106,11 @@ const updateAuthor = async (req, res) => {
       _id: req.params.id,
       owner: req.user._id,
     });
-    if (!author) return fail(res, 404, MSG.NOT_FOUND);
+    if (!author) {
+      return res
+        .status(404)
+        .json({ success: false, message: MSG.NOT_FOUND });
+    }
 
     const current = author.toObject();
     for (const key of NON_EDITABLE_FIELDS) delete current[key];
@@ -142,7 +120,11 @@ const updateAuthor = async (req, res) => {
 
     if (!result.success) {
       const formatted = formatZodError(result.error);
-      return fail(res, 400, buildSummaryMessage(formatted), formatted);
+      return res.status(400).json({
+        success: false,
+        message: buildSummaryMessage(formatted),
+        ...formatted,
+      });
     }
 
     // الحقول الاختيارية بتتحط صراحة عشان لو اتشالت (undefined) تتمسح من الـ document
@@ -164,7 +146,21 @@ const updateAuthor = async (req, res) => {
       data: author,
     });
   } catch (error) {
-    return serverError(res, error);
+    if (error?.code === 11000) {
+      return res
+        .status(409)
+        .json({ success: false, message: "المؤلف ده (بنفس الرقم القومي) مضاف عندك قبل كده" });
+    }
+    if (error?.name === "ValidationError") {
+      const first = Object.values(error.errors || {})[0];
+      return res
+        .status(400)
+        .json({ success: false, message: first?.message || "بيانات غير صالحة" });
+    }
+    console.error("authors updateAuthor:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: MSG.SERVER_ERROR });
   }
 };
 
@@ -175,12 +171,18 @@ const deleteAuthor = async (req, res) => {
       _id: req.params.id,
       owner: req.user._id,
     });
-    if (!author) return fail(res, 404, MSG.NOT_FOUND);
+    if (!author) {
+      return res
+        .status(404)
+        .json({ success: false, message: MSG.NOT_FOUND });
+    }
 
     const inUse = await Application.exists({
       "internationalResearchEvaluation.researchAuthors": author._id,
     });
-    if (inUse) return fail(res, 409, MSG.IN_USE);
+    if (inUse) {
+      return res.status(409).json({ success: false, message: "لا يمكن حذف مؤلف مستخدم في طلب تقديم" });
+    }
 
     await author.deleteOne();
 
@@ -190,13 +192,12 @@ const deleteAuthor = async (req, res) => {
       .status(200)
       .json({ success: true, message: "تم حذف المؤلف بنجاح" });
   } catch (error) {
-    return serverError(res, error);
+    console.error("authors deleteAuthor:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: MSG.SERVER_ERROR });
   }
 };
-
-/* ================================================================== */
-/* العرض                                                                */
-/* ================================================================== */
 
 /*
  * قايمة المؤلفين مع بحث وفلتر قنا وصفحات.
@@ -242,7 +243,10 @@ const getMyAuthors = async (req, res) => {
       },
     });
   } catch (error) {
-    return serverError(res, error);
+    console.error("authors getMyAuthors:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: MSG.SERVER_ERROR });
   }
 };
 
@@ -252,12 +256,19 @@ const getAuthor = async (req, res) => {
     const author = await Author.findOne({
       _id: req.params.id,
       owner: req.user._id,
-    });
-    if (!author) return fail(res, 404, MSG.NOT_FOUND);
+    }).lean();
+    if (!author) {
+      return res
+        .status(404)
+        .json({ success: false, message: MSG.NOT_FOUND });
+    }
 
     return res.status(200).json({ success: true, data: author });
   } catch (error) {
-    return serverError(res, error);
+    console.error("authors getAuthor:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: MSG.SERVER_ERROR });
   }
 };
 

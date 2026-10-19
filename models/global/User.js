@@ -73,6 +73,9 @@ const userSchema = new Schema(
 
 userSchema.index({ createdAt: -1 });
 userSchema.index({ role: 1, createdAt: -1 });
+userSchema.index({ university: 1 });
+userSchema.index({ college: 1 });
+userSchema.index({ department: 1 });
 
 userSchema.pre("save", async function () {
   if (this.isModified("password")) {

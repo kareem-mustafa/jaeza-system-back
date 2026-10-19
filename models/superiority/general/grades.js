@@ -1,9 +1,11 @@
 //تقييم التقديم على جائزة التفوق فى قطاعات العلوم العامة
-const { Schema, model, Types } = require("mongoose");
+const { Schema, model } = require("mongoose");
 const {
   EVALUATION_LIMITS: L,
   calculateGrades,
 } = require("../../../utils/superiority/general/generalSectorGrades");
+
+const DEBUG_GRADES = process.env.DEBUG_GRADES === "true";
 
 const evaluationSchema = new Schema(
   {
@@ -75,11 +77,10 @@ const evaluationSchema = new Schema(
 
 const gradesSchema = new Schema(
   {
-    _id: { type: Types.ObjectId, auto: true },
-    awardId: { type: Types.ObjectId, ref: "Award" },
-    applicantId: { type: Types.ObjectId, ref: "User" },
+    awardId: { type: Schema.Types.ObjectId, ref: "Award" },
+    applicantId: { type: Schema.Types.ObjectId, ref: "User" },
     application: {
-      type: Types.ObjectId,
+      type: Schema.Types.ObjectId,
       ref: "SuperiorityApplicationGeneralSector",
     },
     evaluation: evaluationSchema,
@@ -93,12 +94,37 @@ const gradesSchema = new Schema(
 gradesSchema.index({ application: 1 }, { unique: true });
 
 // بيُعاد الحساب من الطلب المرتبط كل مرة Grades يتعمل له save (دالة نقية في utils).
+// ملحوظة: الـ hook ده مبيشتغلش مع findOneAndUpdate / updateOne / upsert.
+// لإعادة الحساب في الحالات دي استخدم Grades.recalculate(applicationId).
 gradesSchema.pre("validate", async function () {
   await this.populate("application");
   if (!this.application) return;
-  const { evaluation, scoreDetails } = calculateGrades(this.application);
+
+  // نبعت plain object للدالة النقية بدل Mongoose document
+  // (عشان ما يحصلش مشاكل مع spread / Object.keys / getters).
+  const applicationData =
+    typeof this.application.toObject === "function"
+      ? this.application.toObject()
+      : this.application;
+
+  const { evaluation, scoreDetails } = calculateGrades(applicationData);
+
+  if (DEBUG_GRADES) {
+    console.log("[Grades] application:", String(applicationData._id));
+    console.log("[Grades] scipScore result:", JSON.stringify(evaluation?.scipScore));
+    console.log("[Grades] scipScore limits:", JSON.stringify(L.scipScore));
+  }
+
   this.evaluation = evaluation;
   this.scoreDetails = scoreDetails;
 });
+
+// إعادة حساب الدرجات لطلب معين (بيمر على save فيشغّل الـ hook).
+// لو مفيش مستند درجات للطلب ده بيتعمل واحد جديد.
+gradesSchema.statics.recalculate = async function (applicationId, extra = {}) {
+  let doc = await this.findOne({ application: applicationId });
+  if (!doc) doc = new this({ application: applicationId, ...extra });
+  return doc.save();
+};
 
 module.exports = model("SuperiorityGradesGeneralSector", gradesSchema);

@@ -6,7 +6,7 @@ dns.setServers([
 require("dotenv").config();
 
 const mongoose = require("mongoose");
-const User = require("./models/global/User");
+const User = require("../models/global/User");
 
 const MONGO_URL = process.env.MONGO_URL || "mongodb://mongodb:27017/jaeza-system";
 

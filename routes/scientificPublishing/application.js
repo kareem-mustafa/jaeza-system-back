@@ -1,6 +1,6 @@
 const express = require("express");
 const auth = require("../../middleware/auth");
-const { allowRoles } = require("../../middleware/roles");
+const { allowRoles } = require("../../middleware/auth");
 const validate = require("../../middleware/validate");
 const {
   generalLimiter,
@@ -41,7 +41,6 @@ router.use(generalLimiter);
 
 const allFiles = upload.any();
 
-/* -------------------------------- إنشاء طلب -------------------------------- */
 router.post(
   "/",
   auth,
@@ -54,7 +53,6 @@ router.post(
   createApplication,
 );
 
-/* -------------------------------- تعديل طلب -------------------------------- */
 router.put(
   "/:id",
   auth,
@@ -68,7 +66,6 @@ router.put(
   updateApplication,
 );
 
-/* -------------------------------- التظلم -------------------------------- */
 router.get(
   "/grievance/list",
   auth,
@@ -87,7 +84,6 @@ router.patch(
   submitGrievance,
 );
 
-/* -------------------------------- عرض الطلبات -------------------------------- */
 router.get(
   "/user/:userId",
   auth,
@@ -98,7 +94,6 @@ router.get("/all", auth, allowRoles("admin", "supervisor"), getAllApplications);
 router.get("/judge", auth, allowRoles("judge"), getJudgeApplications);
 router.get("/:id", auth, getApplication);
 
-/* -------------------------------- حذف طلب -------------------------------- */
 router.delete(
   "/:id",
   auth,
@@ -107,7 +102,6 @@ router.delete(
   deleteApplication,
 );
 
-/* -------------------------------- حذف بحث من طلب -------------------------------- */
 router.delete(
   "/:id/journals/:journal_id",
   auth,
@@ -116,7 +110,6 @@ router.delete(
   deleteJournalEntry,
 );
 
-/* -------------------------------- تعيين محكم -------------------------------- */
 router.patch(
   "/:id/judges",
   auth,
@@ -127,7 +120,6 @@ router.patch(
   assignJudgers,
 );
 
-/* -------------------------------- تغيير حالة بحث -------------------------------- */
 router.patch(
   "/:id/journals/:journal_id/status",
   auth,
@@ -138,7 +130,6 @@ router.patch(
   updateJournalEntryStatus,
 );
 
-/* -------------------------------- تغيير حالة الطلب -------------------------------- */
 router.patch(
   "/:id/status",
   auth,
@@ -149,7 +140,6 @@ router.patch(
   updateApplicationStatus,
 );
 
-/* -------------------------------- توليد تقرير PDF -------------------------------- */
 router.get(
   "/:applicationId/report",
   auth,

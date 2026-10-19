@@ -5,10 +5,6 @@
 
 const ActivityLog = require("../models/global/ActivityLog");
 
-/* ================================================================== */
-/* Config                                                               */
-/* ================================================================== */
-
 // أقصى عدد حقول بتظهر في نص الحدث (الباقي بيتلخّص "و3 حقول أخرى")
 const MAX_VISIBLE_FIELDS = 3;
 
@@ -34,10 +30,6 @@ const UNKNOWN_ACTOR = "غير معروف";
 const READ_METHODS = new Set(["GET", "HEAD"]);
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-/* ================================================================== */
-/* Messages                                                             */
-/* ================================================================== */
-
 const MESSAGES = {
   failureActionSuffix: " (فشل)",
   failureEventPrefix: "محاولة فاشلة: ",
@@ -57,10 +49,6 @@ const remainingFieldsLabel = (n) => {
   return `${n} حقلاً آخر`;
 };
 
-/* ================================================================== */
-/* Sensitive data                                                       */
-/* ================================================================== */
-
 // بنطبّع اسم الحقل (lowercase + شيل الرموز) وبعدين نطابق بـ pattern، عشان نمسك currentPassword / refreshToken / national_id ...
 const SENSITIVE_PATTERN =
   /password|passwd|secret|token|authorization|cookie|apikey|jwt|credential|privatekey|session|cvv|cardnumber|nationalid|phone|^nid|nid$|^otp|otp$|^ssn|ssn$|^iban|iban$/;
@@ -75,10 +63,6 @@ const isSensitiveKey = (key) => SENSITIVE_PATTERN.test(normalizeKey(key));
 
 // object من غير prototype (عشان مفاتيح زي constructor متعملش مشاكل)
 const dict = (obj) => Object.assign(Object.create(null), obj);
-
-/* ================================================================== */
-/* Field labels                                                         */
-/* ================================================================== */
 
 // الأسماء العربية للحقول اللي بتظهر في نص الحدث (أسماء بس، مش قيم)
 const FIELD_LABELS = dict({
@@ -137,10 +121,6 @@ const FIELD_LABELS = dict({
   judgmentIds: "المحكّمون",
 });
 
-/* ================================================================== */
-/* Small helpers                                                        */
-/* ================================================================== */
-
 const isPlainObject = (v) =>
   v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -174,10 +154,6 @@ const warnOnce = (message) => {
   warnedMessages.add(message);
   console.warn(`[activityLogger] ${message}`);
 };
-
-/* ================================================================== */
-/* Request helpers                                                      */
-/* ================================================================== */
 
 const toKey = (parts) => parts.filter(Boolean).join("_");
 
@@ -304,10 +280,6 @@ const getClientInfo = (req) => {
   };
 };
 
-/* ================================================================== */
-/* Action builders                                                      */
-/* ================================================================== */
-
 // view = قراءة (مش بتتسجل تلقائياً)، mutation = تعديل (بتتسجل)
 const view = (label, opts = {}) => ({ label, important: false, ...opts });
 const mutation = (label, opts = {}) => ({ label, important: true, ...opts });
@@ -355,10 +327,6 @@ const crudActions = ({ key, noun, plural, alias }) => {
 
   return actions;
 };
-
-/* ================================================================== */
-/* Actions map                                                          */
-/* ================================================================== */
 
 // المصادقة (audit: true = المحاولات الفاشلة بتتسجل كمان)
 const AUTH_ACTIONS = {
@@ -607,10 +575,6 @@ const ACTIONS = mergeActions(
   TEST_NOTIFICATION_ACTIONS,
 );
 
-/* ================================================================== */
-/* Core logic                                                           */
-/* ================================================================== */
-
 // بيجهّز بيانات السجل (الاسم والنص والأهمية) من تعريف الفعل
 const buildLogEntry = (actionKey, req, user) => {
   const def = ACTIONS[actionKey];
@@ -728,10 +692,6 @@ const buildRecord = (req, { user, actionKey, action, event, details }) => ({
   method: req.method,
   details: { ...details, ...getClientInfo(req) },
 });
-
-/* ================================================================== */
-/* Public API                                                           */
-/* ================================================================== */
 
 // نداء صريح من الكنترولر: بيتسجل دايمًا ويمنع الـ auto logger من تسجيله مرة تانية
 const logActivity = (

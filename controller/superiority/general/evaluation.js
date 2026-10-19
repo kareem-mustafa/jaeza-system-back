@@ -6,55 +6,28 @@ const {
   upsertSuggestedGrades,
   EVALUATION_LIMITS: L,
 } = require("../../../utils/superiority/general/generalSectorGrades");
-const {
-  JUDGE_PROFILE_FIELDS,
-  ACADEMIC_NESTED_POPULATE,
-} = require("../../../utils/academicRefs");
-const {
-  JUDGMENT_PENDING_STATUS,
-} = require("../../../validators/superiority/generalEvaluationValidators");
-
-/* populate للمحكّم على حقل التقييم المفرد (judgmentId) بدل judgmentIds بتاع الطلب */
-const EVALUATION_JUDGE_POPULATE = {
-  path: "judgmentId",
-  select: JUDGE_PROFILE_FIELDS,
-  populate: ACADEMIC_NESTED_POPULATE,
-};
-
-/* ================================================================== */
-/* 1) الثوابت والرسائل                                                  */
-/* ================================================================== */
+const { JUDGE_PROFILE_FIELDS, ACADEMIC_NESTED_POPULATE } = require("../../../utils/academicRefs");
+const { STATUS } = require("../../../utils/applicationStatus");
+const { JUDGMENT_PENDING_STATUS } = require("../../../validators/superiority/generalEvaluationValidators");
+// ───────── دوال عامة ─────────
 
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
-const REPLACED_STATUS = "مستبدل";
-const REJECTED_STATUS = "مرفوض";
-
-/* الحالات اللي بتُستبعد من حساب متوسط الدرجات النهائي (المرفوض والمستبدل) */
-const EXCLUDED_JUDGMENT_STATUSES = [REJECTED_STATUS, REPLACED_STATUS];
-
-const MSG = {
-  INVALID_ID: "صيغة الـ ID غير صحيحة",
-  APPLICATION_NOT_FOUND: "الطلب غير موجود",
-  EVALUATION_NOT_FOUND: "التقييم غير موجود",
-  NOT_ASSIGNED_JUDGE: "غير مسموح لك، لست من المحكمين المعينين على هذا الطلب",
-  FORBIDDEN_VIEW: "غير مسموح لك بعرض تقييمات هذا الطلب",
-  FORBIDDEN_EDIT: "غير مسموح لك بتعديل هذا التقييم",
-  EVALUATION_LOCKED: "لا يمكن تعديل التقييم بعد قرار المراجعة",
-  ALREADY_EVALUATED: "لقد قمت بتقييم هذا الطلب من قبل",
-  CANNOT_EVALUATE_DRAFT: "لا يمكن تقييم طلب لم يتم تقديمه بعد",
-};
-
-/* ================================================================== */
-/* 2) دوال مساعدة                                                       */
-/* ================================================================== */
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 const getRequesterId = (req) => String(req.user._id || req.user.id);
 const isPrivileged = (role) => PRIVILEGED_ROLES.includes(role);
 
-/* هل التقييم ده بيتحسب في متوسط الدرجات؟ (المرفوض والمستبدل بس هما اللي بيتستبعدوا) */
-const isCountedEvaluation = (evaluation) =>
-  !EXCLUDED_JUDGMENT_STATUSES.includes(evaluation?.statusOfJudgment);
+const toNum = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+};
+const round2 = (value) => Math.round(value * 100) / 100;
+
+const isAssignedJudge = (application, userId) =>
+  (application.judgmentIds || []).some((judge) => String(judge?._id || judge) === userId);
+
+const isOwnerOf = (application, userId) =>
+  String(application.applicantId?._id || application.applicantId) === userId;
 
 const ok = (res, data, statusCode = 200, extra = {}) =>
   res.status(statusCode).json({ success: true, ...extra, data });
@@ -62,40 +35,45 @@ const ok = (res, data, statusCode = 200, extra = {}) =>
 const fail = (res, statusCode, message, extra = {}) =>
   res.status(statusCode).json({ success: false, message, ...extra });
 
-const toNum = (value) => {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-};
-const round2 = (v) => Math.round(v * 100) / 100;
-const clamp = (value, max) => Math.min(Math.max(toNum(value), 0), max);
+// ───────── الثوابت ─────────
 
-/* هل المستخدم محكّم معيّن على الطلب؟ */
-const isAssignedJudge = (application, userId) =>
-  (application.judgmentIds || []).some(
-    (judge) => String(judge?._id || judge) === userId,
-  );
-
-/* هل المستخدم صاحب الطلب؟ */
-const isOwnerOf = (application, userId) =>
-  String(application.applicantId?._id || application.applicantId) === userId;
-
-/* هل المستخدم يقدر يشوف تقييمات/درجات الطلب؟ (إداري أو محكّم معيّن) */
-const canViewEvaluations = (application, user) => {
-  const userId = String(user._id || user.id);
-  return isPrivileged(user.role) || isAssignedJudge(application, userId);
+// populate للمحكّم على حقل التقييم المفرد (judgmentId) بدل judgmentIds بتاع الطلب
+const EVALUATION_JUDGE_POPULATE = {
+  path: "judgmentId",
+  select: JUDGE_PROFILE_FIELDS,
+  populate: ACADEMIC_NESTED_POPULATE,
 };
 
-/* الدرجات المقترحة: الإدارة + المحكّم المعيّن + صاحب الطلب نفسه */
-const canViewGrades = (application, user) => {
-  const userId = String(user._id || user.id);
-  return (
-    isPrivileged(user.role) ||
-    isOwnerOf(application, userId) ||
-    isAssignedJudge(application, userId)
-  );
+const REPLACED_STATUS = "مستبدل";
+const REJECTED_STATUS = "مرفوض";
+
+// الحالات اللي بتُستبعد من حساب متوسط الدرجات النهائي
+const EXCLUDED_JUDGMENT_STATUSES = [REJECTED_STATUS, REPLACED_STATUS];
+
+const ACTIVITY_KEYS = [
+  "awardsGrantsPatents",
+  "scientificBodyMembership",
+  "conferenceParticipation",
+  "thesisSupervision",
+  "publishedWorks",
+  "reviewActivities",
+  "fundedResearch",
+  "communityActivities",
+];
+
+const MSG = {
+  INVALID_ID: "صيغة الـ ID غير صحيحة",
+  APPLICATION_NOT_FOUND: "الطلب غير موجود",
+  NOT_ASSIGNED_JUDGE: "غير مسموح لك، لست من المحكمين المعينين على هذا الطلب",
+  EVALUATION_NOT_FOUND: "التقييم غير موجود",
+  FORBIDDEN_VIEW: "غير مسموح لك بعرض تقييمات هذا الطلب",
+  FORBIDDEN_EDIT: "غير مسموح لك بتعديل هذا التقييم",
+  EVALUATION_LOCKED: "لا يمكن تعديل التقييم بعد قرار المراجعة",
+  ALREADY_EVALUATED: "لقد قمت بتقييم هذا الطلب من قبل",
+  CANNOT_EVALUATE_DRAFT: "لا يمكن تقييم طلب لم يتم تقديمه بعد",
 };
 
-/* بيجيب الطلب، ولو فيه مشكلة بيرد بنفسه ويرجّع null */
+// بيجيب الطلب، ولو فيه مشكلة بيرد بنفسه ويرجّع null
 const findApplicationOrFail = async (res, id) => {
   if (!isValidId(id)) {
     fail(res, 400, MSG.INVALID_ID);
@@ -109,7 +87,7 @@ const findApplicationOrFail = async (res, id) => {
   return application;
 };
 
-/* أخطاء Mongoose → 400، والباقي لـ error middleware */
+// أخطاء Mongoose → 400، والباقي لـ error middleware
 const handleError = (err, res, next) => {
   if (err.name === "ValidationError" || err.name === "CastError") {
     const message =
@@ -121,11 +99,27 @@ const handleError = (err, res, next) => {
   return next(err);
 };
 
-/* ================================================================== */
-/* 3) حساب التقييم (الإجماليات بتتحسب هنا، مش من العميل)                 */
-/* ================================================================== */
+// ───────── الصلاحيات ─────────
 
-/* بيبني التقييم كامل (leaves مقصوصة على الحدود + الإجماليات) من مدخلات المحكّم */
+// الإدارة أو محكّم معيّن
+const canViewEvaluations = (application, user) => {
+  const userId = String(user._id || user.id);
+  return isPrivileged(user.role) || isAssignedJudge(application, userId);
+};
+
+// الدرجات المقترحة: الإدارة + المحكّم المعيّن + صاحب الطلب نفسه
+const canViewGrades = (application, user) => {
+  const userId = String(user._id || user.id);
+  return (
+    isPrivileged(user.role) || isOwnerOf(application, userId) || isAssignedJudge(application, userId)
+  );
+};
+
+// ───────── الحسابات ─────────
+
+const clamp = (value, max) => Math.min(Math.max(toNum(value), 0), max);
+
+// بيبني التقييم كامل (الدرجات مقصوصة على الحدود + الإجماليات) من مدخلات المحكّم
 const buildEvaluation = (payload = {}) => {
   const s = payload.scipScore || {};
   const hindexScore = clamp(s.hindexScore, L.scipScore.hindexScore);
@@ -137,37 +131,19 @@ const buildEvaluation = (payload = {}) => {
   };
 
   const i = payload.internationalResearchEvaluationScore || {};
-  const researchRoleScore = clamp(
-    i.researchRoleScore,
-    L.internationalResearchEvaluationScore.researchRoleScore,
-  );
-  const quartileScore = clamp(
-    i.quartileScore,
-    L.internationalResearchEvaluationScore.quartileScore,
-  );
+  const intlLimits = L.internationalResearchEvaluationScore;
+  const researchRoleScore = clamp(i.researchRoleScore, intlLimits.researchRoleScore);
+  const quartileScore = clamp(i.quartileScore, intlLimits.quartileScore);
   const internationalResearchEvaluationScore = {
     researchRoleScore,
     quartileScore,
-    total: clamp(
-      researchRoleScore + quartileScore,
-      L.internationalResearchEvaluationScore.total,
-    ),
+    total: clamp(researchRoleScore + quartileScore, intlLimits.total),
   };
 
   const a = payload.scientificActivity || {};
-  const activityKeys = [
-    "awardsGrantsPatents",
-    "scientificBodyMembership",
-    "conferenceParticipation",
-    "thesisSupervision",
-    "publishedWorks",
-    "reviewActivities",
-    "fundedResearch",
-    "communityActivities",
-  ];
   const scientificActivity = {};
   let activitySum = 0;
-  for (const key of activityKeys) {
+  for (const key of ACTIVITY_KEYS) {
     const value = clamp(a[key], L.scientificActivity[key]);
     scientificActivity[key] = value;
     activitySum += value;
@@ -175,54 +151,45 @@ const buildEvaluation = (payload = {}) => {
   scientificActivity.total = clamp(activitySum, L.scientificActivity.total);
 
   const finalScore = clamp(
-    scipScore.total +
-      internationalResearchEvaluationScore.total +
-      scientificActivity.total,
+    scipScore.total + internationalResearchEvaluationScore.total + scientificActivity.total,
     L.finalScore,
   );
 
-  return {
-    scipScore,
-    internationalResearchEvaluationScore,
-    scientificActivity,
-    finalScore,
-  };
+  return { scipScore, internationalResearchEvaluationScore, scientificActivity, finalScore };
 };
 
-/* ================================================================== */
-/* 4) تحديث ملخص الطلب (المتوسط + المحكّمون اللي سلّموا)                 */
-/* ================================================================== */
+// المرفوض والمستبدل بس هما اللي بيتستبعدوا من المتوسط
+const isCountedEvaluation = (evaluation) =>
+  !EXCLUDED_JUDGMENT_STATUSES.includes(evaluation?.statusOfJudgment);
 
-/* بيعيد حساب finalAvgScore (بدون "مرفوض"/"مستبدل") و judgmentsBy من جدول التقييمات */
-const refreshApplicationScores = async (application) => {
-  const evaluations = await Evaluation.find({ application: application._id });
-  const counted = evaluations.filter(isCountedEvaluation);
-
-  application.finalAvgScore = counted.length
-    ? round2(
-        counted.reduce((sum, e) => sum + toNum(e.evaluation?.finalScore), 0) /
-          counted.length,
-      )
-    : undefined;
-
-  application.judgmentsBy = [
-    ...new Set(evaluations.map((e) => String(e.judgmentId))),
-  ];
-
-  await application.save();
-  return { evaluations, counted };
-};
-
-/* ملخص جاهز للرد: المقترح + التقييمات + المتوسط */
-const buildSummary = (application, evaluations) => {
+// متوسط الدرجات النهائية للتقييمات المحسوبة (null لو مفيش)
+const averageOf = (evaluations) => {
   const counted = evaluations.filter(isCountedEvaluation);
   const average = counted.length
-    ? round2(
-        counted.reduce((sum, e) => sum + toNum(e.evaluation?.finalScore), 0) /
-          counted.length,
-      )
+    ? round2(counted.reduce((sum, e) => sum + toNum(e.evaluation?.finalScore), 0) / counted.length)
     : null;
+  return { counted, average };
+};
 
+// بيعيد حساب finalAvgScore و judgmentsBy من جدول التقييمات.
+// بنكتبهم بـ updateOne بدل application.save() عشان مفيش تحميل ولا فحص للطلب كله.
+const refreshApplicationScores = async (application) => {
+  const evaluations = await Evaluation.find({ application: application._id }).lean();
+  const { average } = averageOf(evaluations);
+  const judgmentsBy = [...new Set(evaluations.map((e) => String(e.judgmentId)))];
+
+  const update =
+    average === null
+      ? { $set: { judgmentsBy }, $unset: { finalAvgScore: 1 } }
+      : { $set: { judgmentsBy, finalAvgScore: average } };
+  await Application.updateOne({ _id: application._id }, update);
+
+  return evaluations;
+};
+
+// ملخص جاهز للرد: المقترح + المتوسط + العدّادات
+const buildSummary = (application, evaluations) => {
+  const { counted, average } = averageOf(evaluations);
   const { evaluation: suggested, scoreDetails } = calculateGrades(application);
 
   return {
@@ -233,30 +200,21 @@ const buildSummary = (application, evaluations) => {
   };
 };
 
-/* ================================================================== */
-/* 5) الدرجات المقترحة                                                  */
-/* ================================================================== */
+// ───────── الدرجات المقترحة ─────────
 
-/* بتعرض الدرجات المقترحة للطلب (محسوبة من البيانات) وبتحدّث مستند Grades */
+// بتعرض الدرجات المقترحة للطلب (محسوبة من البيانات) وبتحدّث مستند Grades
 const getSuggestedGrades = async (req, res, next) => {
   try {
     const application = await findApplicationOrFail(res, req.params.id);
     if (!application) return;
 
-    if (!canViewGrades(application, req.user)) {
-      return fail(res, 403, MSG.FORBIDDEN_VIEW);
-    }
+    if (!canViewGrades(application, req.user)) return fail(res, 403, MSG.FORBIDDEN_VIEW);
 
-    /* المتوسط النهائي (المحسوب من تقييمات المحكّمين) للإدارة فقط */
-    const showAverage = isPrivileged(req.user.role);
-
-    /* حساب واحد بس: بناخد الناتج من عملية الحفظ (upsert) نفسه */
+    // حساب واحد بس: بناخد الناتج من عملية الحفظ (upsert) نفسها
     let evaluation;
     let scoreDetails;
     try {
-      const saved = await upsertSuggestedGrades(application);
-      evaluation = saved.evaluation;
-      scoreDetails = saved.scoreDetails;
+      ({ evaluation, scoreDetails } = await upsertSuggestedGrades(application));
     } catch (err) {
       console.error("getSuggestedGrades: فشل حفظ Grades", err.message);
       ({ evaluation, scoreDetails } = calculateGrades(application));
@@ -268,18 +226,16 @@ const getSuggestedGrades = async (req, res, next) => {
       limits: L,
       status: application.status,
       referenceCode: application.referenceCode ?? null,
-      finalAvgScore: showAverage ? application.finalAvgScore ?? null : null,
+      // المتوسط النهائي للإدارة فقط
+      finalAvgScore: isPrivileged(req.user.role) ? application.finalAvgScore ?? null : null,
     });
   } catch (err) {
     return handleError(err, res, next);
   }
 };
 
-/* ================================================================== */
-/* 6) تقديم وتعديل وحذف التقييم                                          */
-/* ================================================================== */
+// ───────── تقييمات المحكّمين ─────────
 
-/* تقديم تقييم المحكّم على الطلب */
 const createEvaluation = async (req, res, next) => {
   try {
     const application = await findApplicationOrFail(res, req.params.id);
@@ -289,15 +245,13 @@ const createEvaluation = async (req, res, next) => {
     if (req.user.role !== "judge" || !isAssignedJudge(application, requesterId)) {
       return fail(res, 403, MSG.NOT_ASSIGNED_JUDGE);
     }
-    if (application.status === "draft") {
-      return fail(res, 400, MSG.CANNOT_EVALUATE_DRAFT);
-    }
+    if (application.status === STATUS.DRAFT) return fail(res, 400, MSG.CANNOT_EVALUATE_DRAFT);
 
-    const existing = await Evaluation.findOne({
+    const alreadyEvaluated = await Evaluation.exists({
       application: application._id,
       judgmentId: requesterId,
     });
-    if (existing) return fail(res, 409, MSG.ALREADY_EVALUATED);
+    if (alreadyEvaluated) return fail(res, 409, MSG.ALREADY_EVALUATED);
 
     const evaluation = new Evaluation({
       awardId: application.awardId,
@@ -307,26 +261,27 @@ const createEvaluation = async (req, res, next) => {
       evaluation: buildEvaluation(req.body.evaluation),
       statusOfJudgment: JUDGMENT_PENDING_STATUS,
     });
-    await evaluation.save();
 
-    const { evaluations } = await refreshApplicationScores(application);
+    try {
+      await evaluation.save();
+    } catch (err) {
+      // ضغطتين سريعتين ورا بعض (بيتفعّل لما نضيف unique index على application + judgmentId)
+      if (err?.code === 11000) return fail(res, 409, MSG.ALREADY_EVALUATED);
+      throw err;
+    }
 
-    return ok(
-      res,
-      { evaluation, summary: buildSummary(application, evaluations) },
-      201,
-    );
+    const evaluations = await refreshApplicationScores(application);
+    return ok(res, { evaluation, summary: buildSummary(application, evaluations) }, 201);
   } catch (err) {
     return handleError(err, res, next);
   }
 };
 
-/* تعديل تقييم (صاحب التقييم بس) */
+// تعديل تقييم (صاحب التقييم بس، وقبل قرار المراجعة)
 const updateEvaluation = async (req, res, next) => {
   try {
-    if (!isValidId(req.params.evaluationId)) {
-      return fail(res, 400, MSG.INVALID_ID);
-    }
+    if (!isValidId(req.params.evaluationId)) return fail(res, 400, MSG.INVALID_ID);
+
     const application = await findApplicationOrFail(res, req.params.id);
     if (!application) return;
 
@@ -346,52 +301,40 @@ const updateEvaluation = async (req, res, next) => {
     evaluation.evaluation = buildEvaluation(req.body.evaluation);
     await evaluation.save();
 
-    const { evaluations } = await refreshApplicationScores(application);
-
-    return ok(res, {
-      evaluation,
-      summary: buildSummary(application, evaluations),
-    });
+    const evaluations = await refreshApplicationScores(application);
+    return ok(res, { evaluation, summary: buildSummary(application, evaluations) });
   } catch (err) {
     return handleError(err, res, next);
   }
 };
 
-/* قرار الـ supervisor على تقييم محكّم: قبول / رفض / استبدال */
+// قرار الـ supervisor على تقييم محكّم: قبول / رفض / استبدال
 const updateJudgmentStatus = async (req, res, next) => {
   try {
-    if (!isValidId(req.params.evaluationId)) {
-      return fail(res, 400, MSG.INVALID_ID);
-    }
+    if (!isValidId(req.params.evaluationId)) return fail(res, 400, MSG.INVALID_ID);
+
     const application = await findApplicationOrFail(res, req.params.id);
     if (!application) return;
 
-    const evaluation = await Evaluation.findOne({
-      _id: req.params.evaluationId,
-      application: application._id,
-    });
+    const evaluation = await Evaluation.findOneAndUpdate(
+      { _id: req.params.evaluationId, application: application._id },
+      { $set: { statusOfJudgment: req.body.statusOfJudgment } },
+      { new: true, runValidators: true },
+    );
     if (!evaluation) return fail(res, 404, MSG.EVALUATION_NOT_FOUND);
 
-    evaluation.statusOfJudgment = req.body.statusOfJudgment;
-    await evaluation.save();
-
-    const { evaluations } = await refreshApplicationScores(application);
-
-    return ok(res, {
-      evaluation,
-      summary: buildSummary(application, evaluations),
-    });
+    const evaluations = await refreshApplicationScores(application);
+    return ok(res, { evaluation, summary: buildSummary(application, evaluations) });
   } catch (err) {
     return handleError(err, res, next);
   }
 };
 
-/* حذف تقييم (الإدارة بس، والصلاحية على مستوى الراوت) */
+// حذف تقييم (الإدارة بس، والصلاحية على مستوى الراوت)
 const deleteEvaluation = async (req, res, next) => {
   try {
-    if (!isValidId(req.params.evaluationId)) {
-      return fail(res, 400, MSG.INVALID_ID);
-    }
+    if (!isValidId(req.params.evaluationId)) return fail(res, 400, MSG.INVALID_ID);
+
     const application = await findApplicationOrFail(res, req.params.id);
     if (!application) return;
 
@@ -401,8 +344,7 @@ const deleteEvaluation = async (req, res, next) => {
     });
     if (!evaluation) return fail(res, 404, MSG.EVALUATION_NOT_FOUND);
 
-    const { evaluations } = await refreshApplicationScores(application);
-
+    const evaluations = await refreshApplicationScores(application);
     return ok(res, {
       summary: buildSummary(application, evaluations),
       message: "تم حذف التقييم بنجاح",
@@ -412,11 +354,9 @@ const deleteEvaluation = async (req, res, next) => {
   }
 };
 
-/* ================================================================== */
-/* 7) عرض التقييمات                                                      */
-/* ================================================================== */
+// ───────── عرض التقييمات ─────────
 
-/* كل تقييمات الطلب (الإدارة) */
+// كل تقييمات الطلب (الإدارة)
 const getAllEvaluations = async (req, res, next) => {
   try {
     const application = await findApplicationOrFail(res, req.params.id);
@@ -424,27 +364,27 @@ const getAllEvaluations = async (req, res, next) => {
 
     const evaluations = await Evaluation.find({ application: application._id })
       .populate(EVALUATION_JUDGE_POPULATE)
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
-    return ok(res, {
-      evaluations,
-      summary: buildSummary(application, evaluations),
-    });
+    return ok(res, { evaluations, summary: buildSummary(application, evaluations) });
   } catch (err) {
     return handleError(err, res, next);
   }
 };
 
-/* تقييم المحكّم الحالي على الطلب */
+// تقييم المحكّم الحالي على الطلب (من غير ما نحمّل الطلب كله)
 const getMyEvaluation = async (req, res, next) => {
   try {
-    const application = await findApplicationOrFail(res, req.params.id);
-    if (!application) return;
+    const { id } = req.params;
+    if (!isValidId(id)) return fail(res, 400, MSG.INVALID_ID);
 
-    const evaluation = await Evaluation.findOne({
-      application: application._id,
-      judgmentId: getRequesterId(req),
-    });
+    const [applicationExists, evaluation] = await Promise.all([
+      Application.exists({ _id: id }),
+      Evaluation.findOne({ application: id, judgmentId: getRequesterId(req) }).lean(),
+    ]);
+
+    if (!applicationExists) return fail(res, 404, MSG.APPLICATION_NOT_FOUND);
     if (!evaluation) return fail(res, 404, MSG.EVALUATION_NOT_FOUND);
 
     return ok(res, { evaluation });
@@ -462,33 +402,28 @@ const getEvaluationSummary = async (req, res, next) => {
     const application = await findApplicationOrFail(res, req.params.id);
     if (!application) return;
 
-    if (!canViewEvaluations(application, req.user)) {
-      return fail(res, 403, MSG.FORBIDDEN_VIEW);
-    }
+    if (!canViewEvaluations(application, req.user)) return fail(res, 403, MSG.FORBIDDEN_VIEW);
 
-    const evaluations = await Evaluation.find({ application: application._id })
-      .populate(EVALUATION_JUDGE_POPULATE)
-      .sort({ createdAt: -1 });
+    const query = Evaluation.find({ application: application._id }).sort({ createdAt: -1 });
+    const privileged = isPrivileged(req.user.role);
+
+    // الـ populate (بيانات المحكّمين) للإدارة بس؛ المحكّم محتاج بياناته هو بس
+    if (privileged) query.populate(EVALUATION_JUDGE_POPULATE);
+    const evaluations = await query.lean();
 
     const summary = buildSummary(application, evaluations);
+    if (privileged) return ok(res, { ...summary, evaluations });
 
-    if (isPrivileged(req.user.role)) {
-      return ok(res, { ...summary, evaluations });
-    }
+    // المحكّم بيشوف تقييمه هو بس + المقترح، ومفيش أي بيانات تخص باقي المحكّمين
+    const requesterId = getRequesterId(req);
+    const mine = evaluations.find((e) => String(e.judgmentId) === requesterId) || null;
+    if (mine) await Evaluation.populate(mine, EVALUATION_JUDGE_POPULATE);
 
-    /* المحكّم بيشوف تقييمه هو بس + المقترح، ومفيش أي بيانات تخص باقي المحكّمين */
-    const mine = evaluations.find(
-      (e) => String(e.judgmentId?._id || e.judgmentId) === getRequesterId(req),
-    );
-    return ok(res, { ...summary, finalAvgScore: null, mine: mine || null });
+    return ok(res, { ...summary, finalAvgScore: null, mine });
   } catch (err) {
     return handleError(err, res, next);
   }
 };
-
-/* ================================================================== */
-/* التصدير                                                              */
-/* ================================================================== */
 
 module.exports = {
   getSuggestedGrades,

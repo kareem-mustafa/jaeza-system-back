@@ -1,119 +1,79 @@
-$root = (Get-Location).Path
+$ErrorActionPreference = "Stop"
+$root = (Resolve-Path (git rev-parse --show-toplevel)).Path
+Set-Location $root
 
 Write-Host ""
 Write-Host "========================================" -ForegroundColor Cyan
-Write-Host " Linux Case-Sensitivity Checker" -ForegroundColor Cyan
+Write-Host " Linux Case-Sensitivity Checker (git-based)" -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host ""
 
-$files = Get-ChildItem -Path $root -Recurse -File -Filter *.js
+# Source of truth = what git will ship (tracked + new untracked, minus ignored/deleted)
+$paths = git -c core.quotepath=false ls-files --cached --others --exclude-standard |
+    Where-Object { Test-Path -LiteralPath $_ }
 
+# Ordinal set = case-SENSITIVE (a plain @{} hashtable is case-insensitive in PowerShell)
+$exact = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+$byLower = @{}
+foreach ($p in $paths) {
+    [void]$exact.Add($p)
+    $byLower[$p.ToLowerInvariant()] = $p
+}
+
+$requireRx = [regex]"require\s*\(\s*['""]([^'""]+)['""]\s*\)"
 $errors = 0
+$unresolved = @()
 
-foreach ($file in $files) {
+$jsFiles = $paths | Where-Object { $_ -like "*.js" -and $_ -notlike "node_modules/*" }
 
-    $content = Get-Content $file.FullName -Raw
+foreach ($rel in $jsFiles) {
+    $content = Get-Content -LiteralPath $rel -Raw -ErrorAction SilentlyContinue
+    if ([string]::IsNullOrEmpty($content)) { continue }
 
-    $matches = [regex]::Matches(
-        $content,
-        "require\s*\(\s*['""]([^'""]+)['""]\s*\)"
-    )
+    $dir = Join-Path $root ([System.IO.Path]::GetDirectoryName($rel))
 
-    foreach ($match in $matches) {
+    foreach ($m in $requireRx.Matches($content)) {
+        $spec = $m.Groups[1].Value
+        if (-not $spec.StartsWith(".")) { continue }
 
-        $importPath = $match.Groups[1].Value
+        $full = [System.IO.Path]::GetFullPath((Join-Path $dir $spec))
+        $target = $full.Substring($root.Length).TrimStart('\', '/') -replace '\\', '/'
+        $candidates = @($target, "$target.js", "$target.json", "$target/index.js")
 
-        if (-not $importPath.StartsWith(".")) {
-            continue
-        }
+        if ($candidates | Where-Object { $exact.Contains($_) }) { continue }
 
-        $fileDirectory = Split-Path $file.FullName
-        $parts = ($importPath -split "[/\\]")
-
-        $currentPath = $fileDirectory
-        $valid = $true
-        $actualPath = ""
-
-        foreach ($part in $parts) {
-
-            if ($part -eq "." -or $part -eq "") {
-                continue
-            }
-
-            if ($part -eq "..") {
-                $currentPath = Split-Path $currentPath
-                continue
-            }
-
-            $items = Get-ChildItem -Path $currentPath -Force -ErrorAction SilentlyContinue
-
-            $exact = $items | Where-Object {
-                $_.Name -ceq $part
-            }
-
-            $caseInsensitive = $items | Where-Object {
-                $_.Name -ieq $part
-            }
-
-            if ($exact) {
-
-                $currentPath = Join-Path $currentPath $exact.Name
-
-            }
-            elseif ($caseInsensitive) {
-
-                Write-Host "❌ CASE MISMATCH" -ForegroundColor Red
-                Write-Host "File: $($file.FullName)" -ForegroundColor Yellow
-                Write-Host "Require: $importPath" -ForegroundColor Yellow
-                Write-Host "Wrong:   $part" -ForegroundColor Red
-                Write-Host "Actual:  $($caseInsensitive.Name)" -ForegroundColor Green
+        $found = $false
+        foreach ($c in $candidates) {
+            $key = $c.ToLowerInvariant()
+            if ($byLower.ContainsKey($key)) {
+                Write-Host "[X] CASE MISMATCH" -ForegroundColor Red
+                Write-Host "File:    $rel" -ForegroundColor Yellow
+                Write-Host "Require: $spec" -ForegroundColor Yellow
+                Write-Host "Wrong:   $c" -ForegroundColor Red
+                Write-Host "In git:  $($byLower[$key])" -ForegroundColor Green
                 Write-Host ""
-
                 $errors++
-                $valid = $false
+                $found = $true
                 break
             }
-            else {
-
-                # Try .js
-                $jsFile = $items | Where-Object {
-                    $_.Name -ieq "$part.js"
-                }
-
-                if ($jsFile) {
-
-                    if ($jsFile.Name -cne "$part.js") {
-
-                        Write-Host "❌ CASE MISMATCH" -ForegroundColor Red
-                        Write-Host "File: $($file.FullName)" -ForegroundColor Yellow
-                        Write-Host "Require: $importPath" -ForegroundColor Yellow
-                        Write-Host "Wrong:   $part.js" -ForegroundColor Red
-                        Write-Host "Actual:  $($jsFile.Name)" -ForegroundColor Green
-                        Write-Host ""
-
-                        $errors++
-                        $valid = $false
-                    }
-
-                    $currentPath = Join-Path $currentPath $jsFile.Name
-                }
-                else {
-                    $valid = $false
-                    break
-                }
-            }
         }
+        if (-not $found) { $unresolved += "$rel -> $spec" }
     }
 }
 
-Write-Host "========================================" -ForegroundColor Cyan
+if ($unresolved.Count -gt 0) {
+    Write-Host "Unresolved (not a case issue; missing file or dynamic path):" -ForegroundColor DarkYellow
+    $unresolved | ForEach-Object { Write-Host "  $_" -ForegroundColor DarkYellow }
+    Write-Host ""
+}
 
+Write-Host "========================================" -ForegroundColor Cyan
 if ($errors -eq 0) {
-    Write-Host "✅ No case-sensitivity problems found!" -ForegroundColor Green
+    Write-Host "[OK] No case-sensitivity problems found." -ForegroundColor Green
+} else {
+    Write-Host "[X] Found $errors case-sensitivity problems." -ForegroundColor Red
+    Write-Host "Fix the require (not the file name) before pushing to Linux." -ForegroundColor Yellow
 }
-else {
-    Write-Host "❌ Found $errors case-sensitivity problems." -ForegroundColor Red
-    Write-Host "Fix them before pushing to Linux." -ForegroundColor Yellow
-}
-
 Write-Host "========================================" -ForegroundColor Cyan
+
+if ($errors -gt 0) { exit 1 }

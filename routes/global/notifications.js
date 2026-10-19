@@ -3,7 +3,7 @@ const express = require("express");
 const router = express.Router();
 
 const auth = require("../../middleware/auth");
-const { allowRoles } = require("../../middleware/roles");
+const { allowRoles } = require("../../middleware/auth");
 const { writeLimiter } = require("../../middleware/rateLimiter");
 
 const {

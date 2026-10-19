@@ -1,6 +1,6 @@
 const express = require("express");
 const auth = require("../../middleware/auth");
-const { allowRoles } = require("../../middleware/roles");
+const { allowRoles } = require("../../middleware/auth");
 const validate = require("../../middleware/validate");
 const {
   generalLimiter,
@@ -17,6 +17,8 @@ const {
   collegeIdParamsSchema,
   departmentIdParamsSchema,
   collegeParamSchema,
+  collegesQuerySchema,
+  departmentsQuerySchema,
 } = require("../../validators/academicStructureValidators");
 const {
   addUniversity,
@@ -112,7 +114,7 @@ collegeRouter.delete(
   deleteCollege,
 );
 
-collegeRouter.get("/", auth, getColleges);
+collegeRouter.get("/", auth, validate(collegesQuerySchema, "query"), getColleges);
 collegeRouter.get("/with-departments", getCollegeDepartmentTree);
 collegeRouter.get(
   "/:collegeId/departments",
@@ -158,7 +160,12 @@ departmentRouter.delete(
   deleteDepartment,
 );
 
-departmentRouter.get("/", auth, getDepartments);
+departmentRouter.get(
+  "/",
+  auth,
+  validate(departmentsQuerySchema, "query"),
+  getDepartments,
+);
 departmentRouter.get(
   "/:id",
   auth,

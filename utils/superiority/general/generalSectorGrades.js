@@ -2,11 +2,6 @@
 // الأوزان هنا مطابقة لاستمارة تقييم نيل جائزة الجامعة للتفوق (في مجال العلوم).
 // أي تغيير في الأوزان يتم هنا فقط، والموديل والفاليديشن بيستوردوا منه.
 
-const {
-  getEffectiveStatus,
-  ENTRY_STATUS,
-} = require("../../effectiveStatus");
-
 const EVALUATION_LIMITS = {
   // أ) النشر العلمي الدولي (35)
   scipScore: { total: 35, citationsScore: 15, hindexScore: 20 },
@@ -31,8 +26,6 @@ const EVALUATION_LIMITS = {
   finalScore: 100,
 };
 
-/* ---------- ثوابت الاستمارة ---------- */
-
 // درجة لكل H-index واحد (بحد أقصى 20) — موقع Scopus
 const HINDEX_POINTS = 1;
 // درجة لكل 50 استشهاد كاملة (بحد أقصى 15) — موقع Scopus
@@ -55,8 +48,6 @@ const PUBLISHED_WORK_POINTS = {
   review: 0.5, // بحث مرجعي Review
 };
 
-/* ---------- أدوات مساعدة ---------- */
-
 const toNum = (v) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
@@ -75,11 +66,6 @@ const itemCount = (item) => {
   return Math.max(0, toNum(item.count));
 };
 
-// عنصر بحث بيتحسب بس لو حالته الفعلية "مقبول"؛ المعلّق والمرفوض بيتستبعدوا
-// (بنستخدم getEffectiveStatus عشان نتيجة التظلم تاخد الأولوية، ولو الحالة الفعلية فاضية بترجع للحالة الأصلية).
-const isApprovedEntry = (entry) =>
-  getEffectiveStatus(entry) === ENTRY_STATUS.APPROVED;
-
 const calculateGrades = (application) => {
   const app = application || {};
   const activity = app.scientificActivity || {};
@@ -90,7 +76,6 @@ const calculateGrades = (application) => {
     scientificActivity: {},
   };
 
-  /* ============ أ) النشر العلمي الدولي ============ */
   // لازم سكرين شوت إثبات (Scopus) عشان hIndex/citations تتحسب.
   const publishing = app.internationalPublishing;
   const publishingHasProof = hasProof(publishing);
@@ -134,14 +119,11 @@ const calculateGrades = (application) => {
     limit: EVALUATION_LIMITS.scipScore.total,
   });
 
-  /* ============ ب) التقييم العلمي للبحوث الدولية (الأبحاث المقبولة فقط) ============ */
-  const counted = (app.internationalResearchEvaluation || []).filter(
-    isApprovedEntry,
-  );
+  const entries = app.internationalResearchEvaluation || [];
 
   // 1) Quartile في WOS فقط (زي الاستمارة): Q1=4; Q2=3; Q3=2; Q4=1
   const quartileScore = cap(
-    counted.reduce((sum, entry) => {
+    entries.reduce((sum, entry) => {
       const wos = entry.wosClassification;
       if (!wos?.active || !wos.wosQuartile) return sum;
       return sum + (QUARTILE_POINTS[wos.wosQuartile] ?? 0);
@@ -151,7 +133,7 @@ const calculateGrades = (application) => {
 
   // 2) دور الباحث: نصف درجة للباحث الأول / المراسل
   const researchRoleScore = cap(
-    counted.reduce(
+    entries.reduce(
       (sum, entry) =>
         sum +
         (RESEARCH_ROLES.includes(entry.journalRole) ? RESEARCH_ROLE_POINTS : 0),
@@ -170,15 +152,15 @@ const calculateGrades = (application) => {
   );
   details.push({
     key: "internationalResearchEvaluationScore.quartileScore",
-    formula: "WOS quartile only: q1=4, q2=3, q3=2, q4=1, other=0 (approved researches only)",
-    quantity: counted.length,
+    formula: "WOS quartile only: q1=4, q2=3, q3=2, q4=1, other=0",
+    quantity: entries.length,
     score: quartileScore,
     limit: EVALUATION_LIMITS.internationalResearchEvaluationScore.quartileScore,
   });
   details.push({
     key: "internationalResearchEvaluationScore.researchRoleScore",
-    formula: "0.5 per first/corresponding author (approved researches only)",
-    quantity: counted.length,
+    formula: "0.5 per first/corresponding author",
+    quantity: entries.length,
     score: researchRoleScore,
     limit:
       EVALUATION_LIMITS.internationalResearchEvaluationScore.researchRoleScore,
@@ -190,7 +172,6 @@ const calculateGrades = (application) => {
     limit: EVALUATION_LIMITS.internationalResearchEvaluationScore.total,
   });
 
-  /* ============ ج) النشاط العلمي ============ */
   const L = EVALUATION_LIMITS.scientificActivity;
   const sa = score.scientificActivity;
 
@@ -338,7 +319,6 @@ const calculateGrades = (application) => {
     limit: L.total,
   });
 
-  /* ============ الإجمالي ============ */
   score.finalScore = cap(
     score.scipScore.total +
       score.internationalResearchEvaluationScore.total +

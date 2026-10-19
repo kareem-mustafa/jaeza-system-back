@@ -1,6 +1,3 @@
-// Validators تقييم المحكّم لطلب القطاع العام (جائزة التفوق - العلوم).
-// المحكّم بيبعت الدرجات الفرعية (leaves) بس، والسيرفر بيحسب الإجماليات.
-// حالة الحكم ما بتبقاش من المحكّم — الـ supervisor هو اللي بيقررها بعد ما يشوف التقييمات.
 const { z } = require("zod");
 const { numberField, enumOf } = require("../zodMessages");
 const { EVALUATION_LIMITS: L } = require("../../utils/superiority/general/generalSectorGrades");

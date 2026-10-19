@@ -1,40 +1,56 @@
+// كنترولر أنواع الجوائز: إضافة وتعديل وحذف وعرض الأنواع (عنوان النوع فريد).
+
 const mongoose = require("mongoose");
 const { logActivity } = require("../../middleware/activityLogger");
 const Prize = require("../../models/global/Prize");
 const Award = require("../../models/global/Award");
 
-/* ------------------------------ addPrize ------------------------------ */
+const INVALID_ID = "معرف الجائزة غير صالح";
+const NOT_FOUND = "الجائزة غير موجودة";
+const SERVER_ERROR = "حدث خطأ في الخادم";
+
+const isValidId = (id) => mongoose.isValidObjectId(id);
+
+/* إضافة نوع جائزة */
 const addPrize = async (req, res) => {
   try {
     const { title } = req.body;
+
     const prize = await Prize.create({ title });
-    await logActivity(req, { action: "addPrize", details: prize });
+    logActivity(req, { action: "addPrize", details: prize });
+
     return res.status(201).json({
       success: true,
       message: "تم إضافة الجائزة بنجاح",
       data: prize,
     });
   } catch (error) {
-    if (error.code === 11000) {
-      return res.status(409).json({
-        success: false,
-        message: "هذه الجائزة مضافة بالفعل",
-      });
+    if (error?.code === 11000) {
+      return res.status(409).json({ success: false, message: "هذه الجائزة مضافة بالفعل" });
     }
-    return res.status(500).json({ success: false, message: error.message });
+    if (error?.name === "ValidationError") {
+      const first = Object.values(error.errors || {})[0];
+      return res
+        .status(400)
+        .json({ success: false, message: first?.message || "بيانات غير صالحة" });
+    }
+    console.error("prize addPrize:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 
-/* ------------------------------ updatePrize ------------------------------ */
+/* تعديل نوع جائزة */
 const updatePrize = async (req, res) => {
   try {
     const { id } = req.params;
     const { title } = req.body;
 
-    if (!mongoose.isValidObjectId(id)) {
+    if (!isValidId(id)) {
       return res
         .status(400)
-        .json({ success: false, message: "معرف الجائزة غير صالح" });
+        .json({ success: false, message: INVALID_ID });
     }
 
     const prize = await Prize.findByIdAndUpdate(
@@ -42,39 +58,45 @@ const updatePrize = async (req, res) => {
       { title },
       { returnDocument: "after", runValidators: true },
     );
-
     if (!prize) {
       return res
         .status(404)
-        .json({ success: false, message: "الجائزة غير موجودة" });
+        .json({ success: false, message: NOT_FOUND });
     }
 
-    await logActivity(req, { action: "updatePrize", details: prize });
+    logActivity(req, { action: "updatePrize", details: prize });
+
     return res.status(200).json({
       success: true,
       message: "تم تحديث الجائزة بنجاح",
       data: prize,
     });
   } catch (error) {
-    if (error.code === 11000) {
-      return res.status(409).json({
-        success: false,
-        message: "هذه الجائزة مضافة بالفعل",
-      });
+    if (error?.code === 11000) {
+      return res.status(409).json({ success: false, message: "هذه الجائزة مضافة بالفعل" });
     }
-    return res.status(500).json({ success: false, message: error.message });
+    if (error?.name === "ValidationError") {
+      const first = Object.values(error.errors || {})[0];
+      return res
+        .status(400)
+        .json({ success: false, message: first?.message || "بيانات غير صالحة" });
+    }
+    console.error("prize updatePrize:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 
-/* ------------------------------ deletePrize ------------------------------ */
+/* حذف نوع جائزة (ممنوع لو مستخدم في جوائز موجودة) */
 const deletePrize = async (req, res) => {
   try {
     const { id } = req.params;
 
-    if (!mongoose.isValidObjectId(id)) {
+    if (!isValidId(id)) {
       return res
         .status(400)
-        .json({ success: false, message: "معرف الجائزة غير صالح" });
+        .json({ success: false, message: INVALID_ID });
     }
 
     if (await Award.exists({ type: id })) {
@@ -85,82 +107,83 @@ const deletePrize = async (req, res) => {
     }
 
     const prize = await Prize.findByIdAndDelete(id);
-
     if (!prize) {
       return res
         .status(404)
-        .json({ success: false, message: "الجائزة غير موجودة" });
+        .json({ success: false, message: NOT_FOUND });
     }
 
-    await logActivity(req, { action: "deletePrize", details: prize });
+    logActivity(req, { action: "deletePrize", details: prize });
+
     return res
       .status(200)
       .json({ success: true, message: "تم حذف الجائزة بنجاح" });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    console.error("prize deletePrize:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 
-/* ------------------------------ getPrize ------------------------------ */
+/* كل الأنواع (الأحدث أولاً) */
 const getPrize = async (req, res) => {
   try {
-    const prizes = await Prize.find().sort({ createdAt: -1 });
-    return res.status(200).json({
-      success: true,
-      data: prizes,
-    });
+    const prizes = await Prize.find().sort({ createdAt: -1 }).lean();
+    return res.status(200).json({ success: true, data: prizes });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    console.error("prize getPrize:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 
-/* ------------------------------ getPrizeById ------------------------------ */
+/* نوع واحد */
 const getPrizeById = async (req, res) => {
   try {
     const { id } = req.params;
 
-    if (!mongoose.isValidObjectId(id)) {
+    if (!isValidId(id)) {
       return res
         .status(400)
-        .json({ success: false, message: "معرف الجائزة غير صالح" });
+        .json({ success: false, message: INVALID_ID });
     }
 
-    const prize = await Prize.findById(id);
-
+    const prize = await Prize.findById(id).lean();
     if (!prize) {
       return res
         .status(404)
-        .json({ success: false, message: "الجائزة غير موجودة" });
+        .json({ success: false, message: NOT_FOUND });
     }
 
-    return res.status(200).json({
-      success: true,
-      data: prize,
-    });
+    return res.status(200).json({ success: true, data: prize });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    console.error("prize getPrizeById:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 
-/* ------------------------------ getPrizeByTitle ------------------------------ */
+/* الأنواع حسب العنوان */
 const getPrizeByTitle = async (req, res) => {
   try {
     const { title } = req.params;
 
-    const prizes = await Prize.find({ title }).sort({ createdAt: -1 });
-
+    const prizes = await Prize.find({ title }).sort({ createdAt: -1 }).lean();
     if (!prizes.length) {
       return res
         .status(404)
-        .json({ success: false, message: "الجائزة غير موجودة" });
+        .json({ success: false, message: NOT_FOUND });
     }
 
-    return res.status(200).json({
-      success: true,
-      data: prizes,
-    });
+    return res.status(200).json({ success: true, data: prizes });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    console.error("prize getPrizeByTitle:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 

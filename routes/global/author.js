@@ -10,7 +10,7 @@ const {
   updateAuthorSchema,
   authorIdParamsSchema,
   listAuthorsQuerySchema,
-} = require("../../validators/authorValidators");
+} = require("../../validators/catalogValidators");
 const {
   createAuthor,
   getMyAuthors,

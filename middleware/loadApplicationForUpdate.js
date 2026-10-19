@@ -4,10 +4,6 @@ const Award = require("../models/global/Award");
 const { resolveAwardUploadMeta } = require("../utils/multer");
 const { canApplicantEdit } = require("../utils/applicationStatus");
 
-/* ================================================================== */
-/* الثوابت والرسائل                                                     */
-/* ================================================================== */
-
 /* الأدوار الإدارية */
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
 
@@ -30,10 +26,6 @@ const MESSAGES = {
     "لا يمكن تعديل الطلب حالياً — التعديل متاح للمسودة/المعلّق أثناء فتح الجائزة، وللطلب قيد التعديل بعد التظلم أثناء فترة تظلم الجائزة",
 };
 
-/* ================================================================== */
-/* دوال مساعدة                                                          */
-/* ================================================================== */
-
 /* رد فشل بنفس شكل الـ controller: { success: false, message } */
 const fail = (res, statusCode, message) =>
   res.status(statusCode).json({ success: false, message });
@@ -53,10 +45,6 @@ const resolveEditorRole = ({ privileged, isOwner }) => {
   if (privileged) return EDITOR_ROLES.PRIVILEGED;
   return isOwner ? EDITOR_ROLES.OWNER : EDITOR_ROLES.REVIEWER;
 };
-
-/* ================================================================== */
-/* الـ Middleware                                                       */
-/* ================================================================== */
 
 /*
  * factory بيبني الـmiddleware لموديل طلب معيّن (النشر العلمي / القطاع العام).

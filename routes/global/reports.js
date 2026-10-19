@@ -1,6 +1,6 @@
 const express = require("express");
 const auth = require("../../middleware/auth");
-const { allowRoles } = require("../../middleware/roles");
+const { allowRoles } = require("../../middleware/auth");
 const { writeLimiter } = require("../../middleware/rateLimiter");
 const { verifyUploadedFiles } = require("../../utils/multer");
 const parseFormDataBody = require("../../middleware/parseFormDataBody");

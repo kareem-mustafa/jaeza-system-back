@@ -14,10 +14,6 @@ const { activityLogger } = require("./middleware/activityLogger");
 
 const app = express();
 const server = http.createServer(app);
-
-// ورا الـproxy (nginx/cloudflare): من غير ده كل الطلبات بتيجي بـIP السيرفر
-// نفسه، والـrate limiter هيقبض على كل المستخدمين مع بعض في حظرة واحدة.
-// TRUST_PROXY = عدد الـhops (افتراضي 1) أو true/false.
 const trustProxyEnv = String(process.env.TRUST_PROXY ?? "1");
 let trustProxy = 1;
 if (trustProxyEnv === "true") trustProxy = true;
@@ -28,7 +24,8 @@ app.set("trust proxy", trustProxy);
 const { universityRouter, collegeRouter, departmentRouter } = require("./routes/global/academicStructure");
 
 const { startAwardScheduler } = require("./utils/cron-jobs/awardStatusScheduler");
-startAwardScheduler();
+// وضع القياس فقط: بيوقف الـcron عشان مايعملش كتابة في الداتابيز أثناء البنش
+if (process.env.DISABLE_CRON !== "true") startAwardScheduler();
 
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true }));
@@ -54,8 +51,6 @@ app.use("/api/reports", require("./routes/global/reports"));
 app.use("/api/scientific-publishing/applications", require("./routes/scientificPublishing/application"));
 app.use("/api/superiority/general/applications", require("./routes/superiority/general/application"));
 app.use("/api/notifications", require("./routes/global/notifications"));
-app.use("/api/test-notification", require("./routes/global/test-notification"));
-
 app.use("/api", (req, res) => {
   res.status(404).json({ success: false, message: "المسار غير موجود" });
 });
@@ -72,13 +67,16 @@ app.use((err, req, res, next) => {
       : multerError && err.code === "LIMIT_FILE_COUNT"
         ? "عدد الملفات أكبر من المسموح به"
         : status >= 500
-          ? "حدث خطأ غير متوقع"
+          ? "حدث خطأ في الخادم"
           : err.message || "خطأ غير متوقع";
 
   return res.status(status).json({ success: false, message });
 });
 mongoose
-  .connect(process.env.MONGO_URL)
+  .connect(process.env.MONGO_URL, {
+    // في الإنتاج الفهارس بتتبني يدوياً (منع البناء التلقائي عند الإقلاع)
+    autoIndex: process.env.NODE_ENV !== "production",
+  })
   .then(() => {
     console.log("Connected to MongoDB");
   })

@@ -92,7 +92,9 @@ applicationSchema.index({ awardId: 1, status: 1 });
 
 // قائمة التظلمات (الأحدث أولاً)
 applicationSchema.index({ status: 1, grievanceAt: -1 });
-
+applicationSchema.index({ createdAt: -1 });                       // قائمة الإدارة (فلتر + ترتيب)
+applicationSchema.index({ judgmentIds: 1, createdAt: -1 });       // طلبات المحكّم
+applicationSchema.index({ grievanceAt: -1, createdAt: -1 });      // قائمة التظلمات
 // الرقم المرجعي فريد بس لما يكون موجود (المسودات بتفضل null)
 applicationSchema.index(
   { referenceCode: 1 },

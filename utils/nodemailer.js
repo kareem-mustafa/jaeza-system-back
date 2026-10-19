@@ -35,8 +35,6 @@ const escapeHtml = (value) =>
 
 const normalizeEmail = (email) => String(email).toLowerCase().trim();
 
-/* ---------------------------------- Template ---------------------------------- */
-
 // body HTML جاهز (مقصود)، أما title وotp فبيتعملهم escape
 const emailTemplate = ({
   title,
@@ -161,8 +159,6 @@ const emailTemplate = ({
 `;
 };
 
-/* --------------------------------- Transport --------------------------------- */
-
 const transport = nodemailer.createTransport({
   service: "gmail",
   pool: true,
@@ -176,6 +172,8 @@ const transport = nodemailer.createTransport({
 });
 
 const deliver = async ({ to, subject, html, text }) => {
+  // وضع القياس فقط: بيوقف الإرسال الفعلي عشان البنش مايبعتش إيميلات حقيقية
+  if (process.env.DISABLE_EMAIL === "true") return;
   if (!process.env.EMAIL_ADMIN || !process.env.EMAIL_PASSWORD) {
     throw new Error("إعدادات البريد الإلكتروني غير مكتملة");
   }
@@ -187,8 +185,6 @@ const deliver = async ({ to, subject, html, text }) => {
     text,
   });
 };
-
-/* ----------------------------------- OTP ------------------------------------ */
 
 const generateOTP = () => crypto.randomInt(100000, 1000000).toString();
 

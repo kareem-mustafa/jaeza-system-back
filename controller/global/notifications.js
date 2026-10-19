@@ -6,15 +6,18 @@ const { messaging } = require("../../config/firebase-admin");
 // رابط الفرونت اللي بتفتح عليه الإشعار؛ قابل للتغيير في الـ.env
 const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:4200";
 
-const registerFcmToken = async (req, res, next) => {
+const UNAUTHORIZED = "يجب تسجيل الدخول أولاً";
+const SERVER_ERROR = "حدث خطأ في الخادم";
+
+/* تسجيل جهاز المستخدم لاستقبال إشعارات FCM */
+const registerFcmToken = async (req, res) => {
   try {
     const { fid } = req.body;
 
     if (!fid) {
-      return res.status(400).json({
-        success: false,
-        message: "FCM token is required",
-      });
+      return res
+        .status(400)
+        .json({ success: false, message: "معرّف الجهاز (FCM token) مطلوب" });
     }
 
     const userId = req.user._id;
@@ -30,19 +33,23 @@ const registerFcmToken = async (req, res, next) => {
         returnDocument: "after",
         upsert: true,
         setDefaultsOnInsert: true,
-      }
+      },
     );
 
     return res.status(200).json({
       success: true,
-      message: "FCM token registered successfully",
+      message: "تم تسجيل الجهاز للإشعارات بنجاح",
       data: registration,
     });
   } catch (error) {
-    next(error);
+    console.error("notifications registerFcmToken:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 
+/* إشعار مستخدم واحد: حفظ الإشعار في الداتابيز + بعته على كل أجهزته */
 const sendNotificationToUser = async ({
   userId,
   title,
@@ -53,7 +60,6 @@ const sendNotificationToUser = async ({
   awardId = null,
   link = null,
 }) => {
-  // 1. Save notification in MongoDB
   const notification = await Notification.create({
     awardId,
     userId,
@@ -66,27 +72,14 @@ const sendNotificationToUser = async ({
     link,
   });
 
+  const registrations = await FcmRegistration.find({ userId }).lean();
 
-  // 2. Get all devices for this user
-  const registrations = await FcmRegistration.find({
-    userId,
-  }).lean();
-
-
-  // User has no registered devices
+  // المستخدم مالوش أجهزة مسجّلة
   if (registrations.length === 0) {
-    return {
-      notification,
-      push: {
-        sent: 0,
-        failed: 0,
-      },
-    };
+    return { notification, push: { sent: 0, failed: 0 } };
   }
 
-  const fids = registrations.map(
-    (registration) => registration.fid,
-  );
+  const fids = registrations.map((registration) => registration.fid);
 
   const { sent, failed } = await pushMulticast({
     title,
@@ -97,13 +90,7 @@ const sendNotificationToUser = async ({
     fids,
   });
 
-  return {
-    notification,
-    push: {
-      sent,
-      failed,
-    },
-  };
+  return { notification, push: { sent, failed } };
 };
 
 /* بيبعت على FCM على أكتر من 500 توكن في الطلب الواحد (حد FCM) */
@@ -115,6 +102,9 @@ const pushMulticast = async ({
   notificationType,
   fids,
 }) => {
+  // وضع القياس فقط: بيوقف إرسال FCM عشان البنش مايبعتش إشعارات حقيقية
+  if (process.env.DISABLE_FCM === "true") return { sent: 0, failed: 0 };
+
   let sent = 0;
   let failed = 0;
 
@@ -143,29 +133,21 @@ const pushMulticast = async ({
       tokens: chunk,
     };
 
+    const response = await messaging.sendEachForMulticast(messagePayload);
 
-    try {
-      const response =
-        await messaging.sendEachForMulticast(messagePayload);
+    // نطبع تفاصيل كل رد لكل توكن على حدة
+    response.responses.forEach((r, idx) => {
+      if (!r.success) {
+        console.error(
+          `[pushMulticast] token[${idx}] (${chunk[idx]}) -> FAILED`,
+          r.error?.code,
+          r.error?.message,
+        );
+      }
+    });
 
-
-      // مهم جدًا: نطبع تفاصيل كل رد لكل توكن على حدة
-      response.responses.forEach((r, idx) => {
-        if (r.success) {
-        } else {
-          console.error(
-            `[pushMulticast] token[${idx}] (${chunk[idx]}) -> FAILED`,
-            r.error?.code,
-            r.error?.message,
-          );
-        }
-      });
-
-      sent += response.successCount;
-      failed += response.failureCount;
-    } catch (fcmErr) {
-      throw fcmErr;
-    }
+    sent += response.successCount;
+    failed += response.failureCount;
   }
 
   return { sent, failed };
@@ -230,6 +212,32 @@ const sendNotificationToUsers = async ({
     fidsByUser.get(key).push(registration.fid);
   }
 
+  // الإرسال على FCM بيتم في الخلفية لأن الرد مايعتمدش على نتيجة الإرسال،
+  // والكتابة في الداتابيز (فوق) خلصت بالفعل. فشل الإرسال بيتسجّل بس.
+  const push = pushByUser({
+    title,
+    message,
+    link,
+    notificationType,
+    fidsByUser,
+    notificationIdByUser,
+  }).catch((error) => {
+    console.error("notifications pushByUser (background):", error?.message);
+    return { sent: 0, failed: 0 };
+  });
+
+  return { notifications, push };
+};
+
+/* إرسال التوكنات لكل مستخدم على حدة (كل توكن بالفعل مجمّع جوّه fidsByUser) */
+const pushByUser = async ({
+  title,
+  message,
+  link,
+  notificationType,
+  fidsByUser,
+  notificationIdByUser,
+}) => {
   let sent = 0;
   let failed = 0;
 
@@ -250,18 +258,18 @@ const sendNotificationToUsers = async ({
     failed += result.failed;
   }
 
-  return { notifications, push: { sent, failed } };
+  return { sent, failed };
 };
 
-const unregisterFcmToken = async (req, res, next) => {
+/* إلغاء تسجيل جهاز المستخدم */
+const unregisterFcmToken = async (req, res) => {
   try {
     const { fid } = req.body;
 
     if (!fid) {
-      return res.status(400).json({
-        success: false,
-        message: "FCM token is required",
-      });
+      return res
+        .status(400)
+        .json({ success: false, message: "معرّف الجهاز (FCM token) مطلوب" });
     }
 
     const result = await FcmRegistration.deleteOne({
@@ -271,33 +279,33 @@ const unregisterFcmToken = async (req, res, next) => {
 
     return res.status(200).json({
       success: true,
-      message: "FCM token unregistered successfully",
+      message: "تم إلغاء تسجيل الجهاز بنجاح",
       deleted: result.deletedCount,
     });
   } catch (error) {
-    next(error);
+    console.error("notifications unregisterFcmToken:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
-/* =============================================================
-   In-App Notifications — قراءة + تعليم كمقروء
-   -------------------------------------------------------------
-   ملاحظات أمنية مهمة:
-   - كل الـqueries معتمدة على `req.user._id` من الـ auth middleware.
-     مافيش أي endpoint بياخد userId من الـbody/الـquery، فالمستخدم
-     مش بيقدر يعرض إشعارات حد تاني ولا يعدّلها.
-   - `markAsSeen` بيتأكد إن الإشعار نفسه تابع للمستخدم قبل التعديل.
-   - التواريخ: `createdAt: -1` (الأحدث أولاً).
-   ============================================================= */
+
+/*
+ * In-App Notifications — قراءة + تعليم كمقروء.
+ * ملاحظات أمنية: كل الـqueries معتمدة على req.user._id من الـauth middleware،
+ * وsendNotificationByAdmin بياخد userId من الـbody وبيتفحص قبل الاستخدام.
+ * markAsSeen بيتأكد إن الإشعار نفسه تابع للمستخدم قبل التعديل. التواريخ: createdAt -1.
+ */
 
 const getRequesterId = (req) => req.user && req.user._id;
 
-const listNotifications = async (req, res, next) => {
+const listNotifications = async (req, res) => {
   try {
     const userId = getRequesterId(req);
     if (!userId) {
       return res
         .status(401)
-        .json({ success: false, message: "You must be logged in" });
+        .json({ success: false, message: UNAUTHORIZED });
     }
 
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
@@ -306,7 +314,7 @@ const listNotifications = async (req, res, next) => {
       Math.max(1, parseInt(req.query.limit, 10) || 20),
     );
 
-    //  الفلتر ثابت على userId بتاع الـtoken — مافيش مدخل من المستخدم
+    // الفلتر ثابت على userId بتاع الـtoken — مافيش مدخل من المستخدم
     const filter = { userId };
 
     const [data, total] = await Promise.all([
@@ -326,17 +334,20 @@ const listNotifications = async (req, res, next) => {
       pages: Math.max(1, Math.ceil(total / limit)),
     });
   } catch (error) {
-    next(error);
+    console.error("notifications listNotifications:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 
-const getUnreadCount = async (req, res, next) => {
+const getUnreadCount = async (req, res) => {
   try {
     const userId = getRequesterId(req);
     if (!userId) {
       return res
         .status(401)
-        .json({ success: false, message: "You must be logged in" });
+        .json({ success: false, message: UNAUTHORIZED });
     }
 
     const count = await Notification.countDocuments({
@@ -346,17 +357,20 @@ const getUnreadCount = async (req, res, next) => {
 
     return res.status(200).json({ success: true, count });
   } catch (error) {
-    next(error);
+    console.error("notifications getUnreadCount:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 
-const markAsSeen = async (req, res, next) => {
+const markAsSeen = async (req, res) => {
   try {
     const userId = getRequesterId(req);
     if (!userId) {
       return res
         .status(401)
-        .json({ success: false, message: "You must be logged in" });
+        .json({ success: false, message: UNAUTHORIZED });
     }
 
     const { id } = req.params;
@@ -364,10 +378,10 @@ const markAsSeen = async (req, res, next) => {
     if (!mongoose.isValidObjectId(id)) {
       return res
         .status(400)
-        .json({ success: false, message: "Invalid notification id" });
+        .json({ success: false, message: "معرّف الإشعار غير صالح" });
     }
 
-    //  `userId` جوّه الفلتر: حتى لو حد عرف id إشعار حد تاني،
+    // `userId` جوّه الفلتر: حتى لو حد عرف id إشعار حد تاني،
     // الـupdate مش هيحصل ومش هيتبعتلوش بيانات.
     const notification = await Notification.findOneAndUpdate(
       { _id: id, userId },
@@ -378,22 +392,25 @@ const markAsSeen = async (req, res, next) => {
     if (!notification) {
       return res
         .status(404)
-        .json({ success: false, message: "Notification not found" });
+        .json({ success: false, message: "الإشعار غير موجود" });
     }
 
     return res.status(200).json({ success: true, data: notification });
   } catch (error) {
-    next(error);
+    console.error("notifications markAsSeen:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 
-const markAllAsSeen = async (req, res, next) => {
+const markAllAsSeen = async (req, res) => {
   try {
     const userId = getRequesterId(req);
     if (!userId) {
       return res
         .status(401)
-        .json({ success: false, message: "You must be logged in" });
+        .json({ success: false, message: UNAUTHORIZED });
     }
 
     const result = await Notification.updateMany(
@@ -403,22 +420,23 @@ const markAllAsSeen = async (req, res, next) => {
 
     return res.status(200).json({
       success: true,
-      message: "All notifications marked as seen",
+      message: "تم تعليم كل الإشعارات كمقروءة",
       modifiedCount: result.modifiedCount,
     });
   } catch (error) {
-    next(error);
+    console.error("notifications markAllAsSeen:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
-
-/* ------------------------------ إرسال إشعار من الأدمن ------------------------------ */
 
 /*
  * Express handler لـ POST /send-notification-to-user:
  * بياخد البيانات من الـbody، بيتأكد من صحتها، وبيمررها لـ sendNotificationToUser.
  * (sendNotificationToUser نفسها دالة مساعدة مش handler، فكانت الـroute بتبوظ بيه 500).
  */
-const sendNotificationByAdmin = async (req, res, next) => {
+const sendNotificationByAdmin = async (req, res) => {
   try {
     const {
       userId,
@@ -478,7 +496,16 @@ const sendNotificationByAdmin = async (req, res, next) => {
       },
     });
   } catch (error) {
-    next(error);
+    if (error?.name === "ValidationError") {
+      const first = Object.values(error.errors || {})[0];
+      return res
+        .status(400)
+        .json({ success: false, message: first?.message || "بيانات غير صالحة" });
+    }
+    console.error("notifications sendNotificationByAdmin:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 

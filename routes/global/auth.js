@@ -1,6 +1,6 @@
 const express = require("express");
 const auth = require("../../middleware/auth");
-const { allowRoles } = require("../../middleware/roles");
+const { allowRoles } = require("../../middleware/auth");
 const validate = require("../../middleware/validate");
 const {
   firstRegisterSchema,
@@ -13,6 +13,7 @@ const {
   createAdminSchema,
   createSupervisorSchema,
   updateUserSchema,
+  usersQuerySchema,
   sendForgotPasswordOTPSchema,
   verifyResetOTPSchema,
   resetPasswordSchema,
@@ -113,7 +114,7 @@ router.put(
 
 /* Admin / Staff */
 
-router.get("/users", staffOnly, getAllUsers);
+router.get("/users", staffOnly, validate(usersQuerySchema, "query"), getAllUsers);
 router.get("/stats", staffOnly, stats);
 router.delete("/users/:id", staffOnly, writeLimiter, deleteUser);
 

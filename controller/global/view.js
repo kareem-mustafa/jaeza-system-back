@@ -11,7 +11,8 @@ const {
   escapeRegExp,
 } = require("../../models/global/Report");
 
-/* ------------------------------ helpers ------------------------------ */
+const SERVER_ERROR = "حدث خطأ في الخادم";
+
 const getRequesterId = (req) => String(req.user._id || req.user.id);
 
 /**
@@ -29,7 +30,9 @@ const getRequesterId = (req) => String(req.user._id || req.user.id);
  *    الطلب بيخلص والـUI بيعرف إن القراءة فشلت)، ولو_headers لسه
  *    مبعوتة بنرجع 404 برسالة واضحة.
  */
-const streamFile = (res, diskPath) => {
+const fsp = fs.promises;
+
+const streamFile = async (res, diskPath) => {
   /**
    * ✅ نبعت `Content-Length` صراحةً.
    *
@@ -44,7 +47,7 @@ const streamFile = (res, diskPath) => {
    * يقرأ العدد ده، والـsocket بيتحرر على طول.
    */
   try {
-    const { size } = fs.statSync(diskPath);
+    const { size } = await fsp.stat(diskPath);
     if (!res.headersSent) res.setHeader("Content-Length", size);
   } catch {
     // لو الـstat فشل، هنكمل chunked عادي
@@ -78,8 +81,16 @@ const hasAccess = async (applicationId, user) => {
 
   if (role === "admin" || role === "supervisor") return true;
 
-  const application = await findApplicationById(applicationId);
-  if (!application) return false;
+  const application = await findApplicationById(applicationId, "applicantId judgmentIds");
+
+  // الطلب المرتبط مش موجود (سجل ناقص) → نرفض الوصول ونسجّل سطر واحد
+  if (!application) {
+    console.warn(
+      "view hasAccess: application not found",
+      "appId=" + String(applicationId),
+    );
+    return false;
+  }
 
   if (String(application.applicantId) === requesterId) return true;
   if (role === "judge") {
@@ -90,10 +101,13 @@ const hasAccess = async (applicationId, user) => {
   return false;
 };
 
-const buildAttachmentResult = (attachment) => {
+const buildAttachmentResult = async (attachment) => {
   const diskPath = urlToDiskPath(attachment.url);
-  if (!fs.existsSync(diskPath))
+  try {
+    await fsp.access(diskPath);
+  } catch {
     return { error: "الملف غير موجود على السيرفر", status: 404 };
+  }
   return {
     diskPath,
     mimeType: attachment.mimeType,
@@ -101,10 +115,13 @@ const buildAttachmentResult = (attachment) => {
   };
 };
 
-const buildReportResult = (report) => {
+const buildReportResult = async (report) => {
   const diskPath = reportDiskPath(report.filename);
-  if (!fs.existsSync(diskPath))
+  try {
+    await fsp.access(diskPath);
+  } catch {
     return { error: "ملف التقرير غير موجود على السيرفر", status: 404 };
+  }
   return {
     diskPath,
     mimeType: "application/pdf",
@@ -133,7 +150,7 @@ const resolveFile = async ({ id, url, filename }, user) => {
       const allowed = await hasAccess(attachment.applicationId, user);
       if (!allowed)
         return { error: "غير مسموح لك بالوصول لهذا الملف", status: 403 };
-      return buildAttachmentResult(attachment);
+      return await buildAttachmentResult(attachment);
     }
 
     const report = await Report.findById(id).lean();
@@ -141,7 +158,7 @@ const resolveFile = async ({ id, url, filename }, user) => {
       const allowed = await hasAccess(report.applicationId, user);
       if (!allowed)
         return { error: "غير مسموح لك بالوصول لهذا التقرير", status: 403 };
-      return buildReportResult(report);
+      return await buildReportResult(report);
     }
 
     return { error: "الملف غير موجود", status: 404 };
@@ -155,7 +172,7 @@ const resolveFile = async ({ id, url, filename }, user) => {
       const allowed = await hasAccess(attachment.applicationId, user);
       if (!allowed)
         return { error: "غير مسموح لك بالوصول لهذا الملف", status: 403 };
-      return buildAttachmentResult(attachment);
+      return await buildAttachmentResult(attachment);
     }
   }
 
@@ -170,8 +187,7 @@ const resolveFile = async ({ id, url, filename }, user) => {
   return { error: "الملف غير موجود", status: 404 };
 };
 
-/* ------------------------------ viewAttachment ------------------------------ */
-const viewAttachment = async (req, res, next) => {
+const viewAttachment = async (req, res) => {
   try {
     const result = await resolveFile(
       {
@@ -192,13 +208,19 @@ const viewAttachment = async (req, res, next) => {
       `inline; filename="${encodeURIComponent(result.fileName)}"`,
     );
     return streamFile(res, result.diskPath);
-  } catch (err) {
-    return next(err);
+  } catch (error) {
+    console.error(
+      "view viewAttachment:",
+      req.query.id || req.query.attachmentId || req.query.url,
+      error?.message,
+    );
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 
-/* ------------------------------ downloadAttachment ------------------------------ */
-const downloadAttachment = async (req, res, next) => {
+const downloadAttachment = async (req, res) => {
   try {
     const result = await resolveFile(
       {
@@ -219,13 +241,19 @@ const downloadAttachment = async (req, res, next) => {
       `attachment; filename="${encodeURIComponent(result.fileName)}"`,
     );
     return streamFile(res, result.diskPath);
-  } catch (err) {
-    return next(err);
+  } catch (error) {
+    console.error(
+      "view downloadAttachment:",
+      req.query.id || req.query.attachmentId || req.query.url,
+      error?.message,
+    );
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 
-/* ------------------------------ viewReport ------------------------------ */
-const viewReport = async (req, res, next) => {
+const viewReport = async (req, res) => {
   try {
     const result = await resolveFile(
       {
@@ -246,13 +274,19 @@ const viewReport = async (req, res, next) => {
       `inline; filename="${encodeURIComponent(result.fileName)}"`,
     );
     return streamFile(res, result.diskPath);
-  } catch (err) {
-    return next(err);
+  } catch (error) {
+    console.error(
+      "view viewReport:",
+      req.query.id || req.query.reportId || req.query.url || req.query.filename,
+      error?.message,
+    );
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 
-/* ------------------------------ downloadReport ------------------------------ */
-const downloadReport = async (req, res, next) => {
+const downloadReport = async (req, res) => {
   try {
     const result = await resolveFile(
       {
@@ -273,8 +307,15 @@ const downloadReport = async (req, res, next) => {
       `attachment; filename="${encodeURIComponent(result.fileName)}"`,
     );
     return streamFile(res, result.diskPath);
-  } catch (err) {
-    return next(err);
+  } catch (error) {
+    console.error(
+      "view downloadReport:",
+      req.query.id || req.query.reportId || req.query.url || req.query.filename,
+      error?.message,
+    );
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 

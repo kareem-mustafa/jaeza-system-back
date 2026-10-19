@@ -46,7 +46,9 @@ const syncAwardStatuses = async () => {
 
 const startAwardScheduler = () => {
   cron.schedule("0 */12 * * *", () => {
-    syncAwardStatuses().catch(() => {});
+    syncAwardStatuses().catch((error) =>
+      console.error("awardStatusScheduler syncAwardStatuses:", error?.message),
+    );
   });
 };
 

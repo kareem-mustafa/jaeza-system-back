@@ -8,21 +8,27 @@ const GENERAL_RESEARCH_FILE_CATEGORIES = [
   "other",
 ];
 
+/* أسماء المرفقات حرة (فئة معروفة أو اسم ملف/photo) — ممنوع فقط المقاطع الخطرة */
+const UNSAFE_ATTACHMENT_KEY_SEGMENTS = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
+
+const isValidAttachmentKey = (rawKey) => {
+  const key = String(rawKey).trim();
+  if (!key || key.length > 255) return false;
+  return !key
+    .split(".")
+    .some((segment) => UNSAFE_ATTACHMENT_KEY_SEGMENTS.has(segment));
+};
+
 // جائزة التفوق: الأبحاث العلمية WOS فقط — بنستبعد تصنيف Scopus من المخطط المشترك.
 const generalSectorResearchEntrySchema = journalEntrySchema
   .clone()
   .omit(["scopusClassification"]);
 
 generalSectorResearchEntrySchema.add({
-  status: {
-    type: String,
-    enum: ["pending", "approved", "rejected"],
-    default: "pending",
-  },
-  rejectionReason: {
-    type: String,
-    default: null,
-  },
   attachments: {
     type: Map,
     of: String,
@@ -31,11 +37,11 @@ generalSectorResearchEntrySchema.add({
       validator(map) {
         if (!map) return true;
         for (const key of map.keys()) {
-          if (!GENERAL_RESEARCH_FILE_CATEGORIES.includes(key)) return false;
+          if (!isValidAttachmentKey(key)) return false;
         }
         return true;
       },
-      message: "نوع المرفق غير صالح",
+      message: "اسم المرفق غير صالح",
     },
   },
 });
@@ -59,3 +65,4 @@ generalSectorResearchEntrySchema.pre("validate", function () {
 
 module.exports = generalSectorResearchEntrySchema;
 module.exports.GENERAL_RESEARCH_FILE_CATEGORIES = GENERAL_RESEARCH_FILE_CATEGORIES;
+module.exports.isValidAttachmentKey = isValidAttachmentKey;

@@ -57,8 +57,6 @@ const requiredError = (requiredMsg, typeMsg) => (issue) => {
     : requiredMsg;
 };
 
-const typeError = (message) => () => message;
-
 // رسالة لحقول الأرقام فقط: بتفرّق بين حروف في الرقم وبين طول غلط (من غير ما تعرض القيمة)
 const digitsError = (label, length, fallback) => (issue) => {
   const value = String(issue?.input ?? "");
@@ -253,17 +251,95 @@ const objectIdField = (label) =>
     })
     .toLowerCase();
 
+const QUARTILES = ["q1", "q2", "q3", "q4", "other"];
+const JOURNAL_ROLES = ["باحث اول", "باحث مراسل", "غير ذلك"];
+
+// أرقام صحيحة فقط (المقارنة بين أرقام الصفحات بمنطق خاص بدل الإكراه)
+const DIGITS_ONLY = /^\d+$/;
+
+const PAGE_RANGE_MESSAGE =
+  "رقم الصفحة الابتدائية يجب أن يكون أصغر من أو يساوي رقم الصفحة النهائية";
+
+// المقارنة بتتم بس لو القيمتين أرقام صريحة؛ لو فيهم حروف (زي e1234) بنتجاهل
+const isInvalidPageRange = (from, to) => {
+  const fromValue = String(from ?? "").trim();
+  const toValue = String(to ?? "").trim();
+  return (
+    DIGITS_ONLY.test(fromValue) &&
+    DIGITS_ONLY.test(toValue) &&
+    Number(fromValue) > Number(toValue)
+  );
+};
+
+// فحص نطاق الصفحات كـ superRefine، والخطأ بيظهر على pageCountTo
+const validatePageRange = (data, ctx) => {
+  if (isInvalidPageRange(data.pageCountFrom, data.pageCountTo)) {
+    ctx.addIssue({
+      code: "custom",
+      message: PAGE_RANGE_MESSAGE,
+      path: ["pageCountTo"],
+    });
+  }
+};
+
+// رابط http/https صالح؟
+const isHttpUrl = (value) => {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+// رابط اختياري (يقبل نص فاضي أو رابط كامل)
+const optionalUrl = (label) =>
+  z
+    .string({ error: `${label} يجب أن يكون نصاً` })
+    .trim()
+    .max(2048, { error: `${label} طويل جداً (الحد الأقصى 2048 حرفاً)` })
+    .refine((value) => value === "" || isHttpUrl(value), {
+      error: `${label} غير صالح، يجب أن يكون رابطاً كاملاً يبدأ بـ http:// أو https://`,
+    })
+    .optional();
+
+// تاريخ اختياري (النص الفاضي بيتعامل كأنه مش مبعوت)
+const optionalDate = (label) =>
+  z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.coerce
+      .date({ error: `${label} غير صالح، الصيغة المطلوبة YYYY-MM-DD` })
+      .optional(),
+  );
+
+// سبب اختياري بحد أقصى 1000 حرف
+const reasonSchema = textField("السبب", 1000).optional();
+
+// لو الحالة "rejected" يبقى السبب إجباري
+const withRejectionReason = (schema, message) =>
+  schema.refine(
+    (data) => data.status !== "rejected" || Boolean(data.reason?.trim?.()),
+    { message, path: ["reason"] },
+  );
+
+// حالة الطلب كـ enum
+const applicationStatusEnum = (values) => enumOf(values, "حالة الطلب", true);
+
+// تصنيف WOS أو Scopus (مفعّل أو لا + الربع)
+const classificationSchema = (quartileField, label) =>
+  z
+    .object({
+      active: boolField("قيمة 'نشط'").optional(),
+      [quartileField]: enumOf(QUARTILES, `تصنيف ${label}`).optional(),
+    })
+    .optional();
+
 module.exports = {
   OBJECT_ID_REGEX,
-  OBJECT_ID_LENGTH,
   CHARS,
   ITEMS,
   DIGITS,
-  countAr,
-  sentValue,
   digitsError,
-  requiredError,
-  typeError,
   nonEmptyString,
   textField,
   enumOf,
@@ -272,4 +348,15 @@ module.exports = {
   arrayField,
   dateField,
   objectIdField,
+  QUARTILES,
+  JOURNAL_ROLES,
+  PAGE_RANGE_MESSAGE,
+  isInvalidPageRange,
+  validatePageRange,
+  optionalUrl,
+  optionalDate,
+  reasonSchema,
+  withRejectionReason,
+  applicationStatusEnum,
+  classificationSchema,
 };

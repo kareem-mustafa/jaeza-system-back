@@ -1,9 +1,5 @@
 // حالة البحث "الفعلية": لو فيه نتيجة بعد التظلم بتتقدم على الحالة الأصلية. فيه نسخة JS ونسخة لـ MongoDB aggregation.
 
-/* ================================================================== */
-/* حالات البحث                                                          */
-/* ================================================================== */
-
 const ENTRY_STATUS = {
   PENDING: "pending",
   APPROVED: "approved",
@@ -18,10 +14,6 @@ const ENTRY_STATUS_LABELS = {
   [ENTRY_STATUS.APPROVED]: "مقبول",
   [ENTRY_STATUS.REJECTED]: "مرفوض",
 };
-
-/* ================================================================== */
-/* الحالة الفعلية (JS)                                                  */
-/* ================================================================== */
 
 const isNonEmptyString = (value) =>
   typeof value === "string" && value.trim() !== "";
@@ -62,10 +54,6 @@ const withEffectiveFields = (doc) => {
     effectiveRejectionReason: getEffectiveRejectionReason(doc),
   };
 };
-
-/* ================================================================== */
-/* الحالة الفعلية (MongoDB aggregation)                                 */
-/* ================================================================== */
 
 /* نفس منطق getEffectiveStatus لكن جوه aggregation */
 const EFFECTIVE_STATUS_EXPR = {

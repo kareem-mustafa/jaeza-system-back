@@ -1,6 +1,6 @@
 const express = require("express");
 const auth = require("../../middleware/auth");
-const { allowRoles } = require("../../middleware/roles");
+const { allowRoles } = require("../../middleware/auth");
 const validate = require("../../middleware/validate");
 const {
   generalLimiter,
@@ -9,7 +9,7 @@ const {
 const {
   addPrizeSchema,
   updatePrizeSchema,
-} = require("../../validators/prizeValidators");
+} = require("../../validators/catalogValidators");
 const {
   addPrize,
   updatePrize,

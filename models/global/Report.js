@@ -21,6 +21,10 @@ const reportSchema = new Schema(
 
 // تقرير مولَّد + تقرير موقّع بيتعايشوا جنب بعض لنفس الطلب
 reportSchema.index({ applicationId: 1 });
+reportSchema.index({ applicantId: 1 });
+reportSchema.index({ awardId: 1 });
+// البحث عن تقارير الطلب حسب نوعها (مولَّد / موقّع)
+reportSchema.index({ applicationId: 1, fileType: 1 });
 
 /* ------------------------------ helpers ------------------------------ */
 const normalizeReportPath = (filename) => String(filename).replace(/\\/g, "/");

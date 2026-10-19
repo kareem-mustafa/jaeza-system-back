@@ -13,12 +13,6 @@ const { safeUnlink } = require("../../utils/files");
 const { logActivity } = require("../../middleware/activityLogger");
 const { applicantPopulate } = require("../../utils/academicRefs");
 
-const RESEARCH_ENTRY_PATHS = [
-  "internationalResearchEvaluation._id",
-  "internationalResearchEvaluation.journals._id",
-  "councilApprovedResearch._id",
-];
-
 const APPLICANT_FIELDS =
   "fullName email NID scientificDegree university college department";
 
@@ -29,7 +23,8 @@ const reportPopulate = [
   { path: "awardId", select: "title status" },
 ];
 
-/* ------------------------------ helpers ------------------------------ */
+const SERVER_ERROR = "حدث خطأ في الخادم";
+
 const getRequesterId = (req) => String(req.user._id || req.user.id);
 
 const getScopeFilter = async (req) => {
@@ -72,7 +67,17 @@ const canAccessReport = async (report, user) => {
     report.applicationId,
     "applicantId judgmentIds",
   );
-  if (!app) return false;
+
+  // الطلب المرتبط بالتقرير مش موجود (السجل ناقص) → بنعتبر الوصول مرفوض
+  // ونسجّل سطر واحد للمساعدة في التتبع بدل ما نرمي خطأ.
+  if (!app) {
+    console.warn(
+      "reports canAccessReport: application not found",
+      "appId=" + String(report.applicationId),
+      "reportId=" + String(report._id),
+    );
+    return false;
+  }
 
   if (String(app.applicantId) === requesterId) return true;
 
@@ -93,11 +98,11 @@ const listReports = async (req, res, extra = {}) => {
   const filter = mergeFilters(scope, extra);
   const reports = await Report.find(filter)
     .populate(reportPopulate)
-    .sort({ createdAt: -1 });
+    .sort({ createdAt: -1 })
+    .lean();
   return res.status(200).json({ success: true, data: reports });
 };
 
-/* ------------------------------ getReportById ------------------------------ */
 const getReportById = async (req, res) => {
   try {
     const { id } = req.params;
@@ -107,12 +112,11 @@ const getReportById = async (req, res) => {
         .json({ success: false, message: "معرف التقرير غير صالح" });
     }
 
-    const report = await Report.findById(id).populate(reportPopulate);
-    if (!report) {
+    const report = await Report.findById(id).populate(reportPopulate).lean();
+    if (!report)
       return res
         .status(404)
         .json({ success: false, message: "التقرير غير موجود" });
-    }
 
     const allowed = await canAccessReport(report, req.user);
     if (!allowed) {
@@ -123,20 +127,24 @@ const getReportById = async (req, res) => {
 
     return res.status(200).json({ success: true, data: report });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    console.error("reports getReportById:", req.params.id, error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 
-/* ------------------------------ getAllReports ------------------------------ */
 const getAllReports = async (req, res) => {
   try {
     return await listReports(req, res);
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    console.error("reports getAllReports:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 
-/* ------------------------------ getReportsByJudge ------------------------------ */
 const getReportsByJudge = async (req, res) => {
   try {
     const { judgeId } = req.params;
@@ -153,11 +161,13 @@ const getReportsByJudge = async (req, res) => {
 
     return await listReports(req, res, extra);
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    console.error("reports getReportsByJudge:", req.params.judgeId, error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 
-/* ------------------------------ getReportsByUser ------------------------------ */
 const getReportsByUser = async (req, res) => {
   try {
     const { userId } = req.params;
@@ -169,11 +179,13 @@ const getReportsByUser = async (req, res) => {
 
     return await listReports(req, res, { applicantId: userId });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    console.error("reports getReportsByUser:", req.params.userId, error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 
-/* ------------------------------ getReportsByApplication ------------------------------ */
 const getReportsByApplication = async (req, res) => {
   try {
     const { applicationId } = req.params;
@@ -185,11 +197,13 @@ const getReportsByApplication = async (req, res) => {
 
     return await listReports(req, res, { applicationId });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    console.error("reports getReportsByApplication:", req.params.applicationId, error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 
-/* ------------------------------ getReportsByAward ------------------------------ */
 const getReportsByAward = async (req, res) => {
   try {
     const { awardId } = req.params;
@@ -201,11 +215,13 @@ const getReportsByAward = async (req, res) => {
 
     return await listReports(req, res, { awardId });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    console.error("reports getReportsByAward:", req.params.awardId, error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
 
-/* ------------------------------ deleteReportById ------------------------------ */
 const deleteReportById = async (req, res) => {
   try {
     const { id } = req.params;
@@ -216,11 +232,10 @@ const deleteReportById = async (req, res) => {
     }
 
     const report = await Report.findById(id);
-    if (!report) {
+    if (!report)
       return res
         .status(404)
         .json({ success: false, message: "التقرير غير موجود" });
-    }
 
     const allowed = await canAccessReport(report, req.user);
     if (!allowed) {
@@ -248,11 +263,12 @@ const deleteReportById = async (req, res) => {
       fileDeleted,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    console.error("reports deleteReportById:", req.params.id, error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: SERVER_ERROR });
   }
 };
-
-/* ------------------------------ رفع التقرير الموقّع ------------------------------ */
 
 // الملف بيتحط في مجلد التقارير باسم مؤقت، وبعد التحقق كله بيتنقل لاسمه النهائي
 const signedReportStorage = multer.diskStorage({
@@ -288,44 +304,38 @@ const prepareSignedReportUpload = async (req, res, next) => {
       applicationId,
       "applicantId judgmentIds awardId referenceCode",
     );
-    if (!application) {
+    if (!application)
       return res
         .status(404)
         .json({ success: false, message: "الطلب غير موجود" });
-    }
 
     const requesterId = getRequesterId(req);
     const isAssignedJudge = (application.judgmentIds || []).some(
       (id) => String(id) === requesterId,
     );
     if (req.user.role === "judge" && !isAssignedJudge) {
-      return res.status(403).json({
-        success: false,
-        message: "غير مسموح لك برفع تقرير لهذا الطلب",
-      });
+      return res
+        .status(403)
+        .json({ success: false, message: "غير مسموح لك برفع تقرير لهذا الطلب" });
     }
 
     if (!application.awardId) {
-      return res.status(400).json({
-        success: false,
-        message: "الطلب غير مرتبط بجائزة",
-      });
+      return res
+        .status(400)
+        .json({ success: false, message: "الطلب غير مرتبط بجائزة" });
     }
 
     const award = await Award.findById(application.awardId).select(
       "type category",
     );
-    if (!award) {
+    if (!award)
       return res
         .status(404)
         .json({ success: false, message: "الجائزة غير موجودة" });
-    }
-    if (!award.type) {
-      return res.status(400).json({
-        success: false,
-        message: "بيانات الجائزة غير مكتملة",
-      });
-    }
+    if (!award.type)
+      return res
+        .status(400)
+        .json({ success: false, message: "بيانات الجائزة غير مكتملة" });
 
     // النسخة الموقّعة متجيشه غير بعد توليد التقرير الأساسي
     const hasGeneratedReport = await Report.exists({
@@ -364,17 +374,14 @@ const uploadApplicationReport = async (req, res) => {
 
   try {
     const meta = req._signedReport;
-    if (!meta) {
-      return res.status(400).json({
-        success: false,
-        message: "بيانات رفع التقرير غير مكتملة",
-      });
-    }
+    if (!meta)
+      return res
+        .status(400)
+        .json({ success: false, message: "بيانات رفع التقرير غير مكتملة" });
     if (!file) {
-      return res.status(400).json({
-        success: false,
-        message: "ملف التقرير الموقّع مطلوب (الحقل: file)",
-      });
+      return res
+        .status(400)
+        .json({ success: false, message: "ملف التقرير الموقّع مطلوب (الحقل: file)" });
     }
 
     const finalPath = Report.reportDiskPath(meta.fileName);
@@ -444,11 +451,10 @@ const uploadApplicationReport = async (req, res) => {
     if (file?.path) {
       await safeUnlink(file.path);
     }
-    console.error("فشل رفع التقرير الموقّع:", error);
-    return res.status(500).json({
-      success: false,
-      message: "حدث خطأ أثناء رفع التقرير الموقّع",
-    });
+    console.error("reports uploadApplicationReport:", error?.message);
+    return res
+      .status(500)
+      .json({ success: false, message: "حدث خطأ أثناء رفع التقرير الموقّع" });
   }
 };
 

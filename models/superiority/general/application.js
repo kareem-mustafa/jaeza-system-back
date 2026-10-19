@@ -82,6 +82,9 @@ applicationGeneralSectorSchema.index(
   { referenceCode: 1 },
   { unique: true, partialFilterExpression: { referenceCode: { $type: "string" } } },
 );
+// application.js: قوائم الإدارة والمحكّم
+applicationGeneralSectorSchema.index({ createdAt: -1 });
+applicationGeneralSectorSchema.index({ judgmentIds: 1, createdAt: -1 });
 
 module.exports = model(
   "SuperiorityApplicationGeneralSector",

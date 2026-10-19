@@ -12,8 +12,6 @@ const PASSWORD_MIN = 6;
 const PASSWORD_MAX_BYTES = 72; // bcrypt بيتجاهل أي حاجة بعد 72 بايت
 const ROLES = ["applicant", "judge", "admin", "supervisor"];
 
-/* ------------------------------ Field schemas ------------------------------ */
-
 const emailSchema = nonEmptyString("البريد الإلكتروني")
   .toLowerCase()
   .email({
@@ -73,8 +71,6 @@ const scientificDegreeSchema = enumOf(SCIENTIFIC_DEGREES, "الدرجة العل
 
 const fullNameSchema = nonEmptyString("الاسم الكامل", { max: 150 });
 
-/* ------------------------ Shared field groups ------------------------------ */
-
 // بيانات الملف الشخصي الكاملة (التسجيل وإنشاء المتقدم/المحكّم)
 const requiredProfile = {
   fullName: fullNameSchema,
@@ -98,8 +94,6 @@ const optionalProfile = {
   department: departmentIdSchema.optional(),
 };
 
-/* -------------------------------- Registration ----------------------------- */
-
 const firstRegisterSchema = z.object({ email: emailSchema });
 
 const verifyEmailSchema = z.object({ userId: userIdSchema, otp: otpSchema });
@@ -109,8 +103,6 @@ const secondRegisterSchema = z.object({ userId: userIdSchema, ...requiredProfile
 const resendOTPSchema = z.object({ userId: userIdSchema });
 
 const loginSchema = z.object({ email: emailSchema, password: loginPasswordSchema });
-
-/* --------------------------- User management (admin) ----------------------- */
 
 const createApplicantSchema = z.object({ email: emailSchema, ...requiredProfile });
 
@@ -136,7 +128,20 @@ const updateUserSchema = z
   })
   .refine((data) => Object.keys(data).length > 0, "لم يتم إرسال أي بيانات للتعديل");
 
-/* ------------------------------ Password reset ----------------------------- */
+// فلاتر اختيارية لقائمة المستخدمين: ?page= &limit= (القيم غير الصالحة بتتجاهل).
+// الـpassthrough بيخلّي ?role= يوصل زي ما هو للكنترولر اللي بيتحقق منه (عشان نرجّع 400 بشكل الرد القديم).
+const usersQuerySchema = z
+  .object({
+    page: nonEmptyString("رقم الصفحة")
+      .regex(/^\d+$/, "رقم الصفحة غير صالح")
+      .optional()
+      .catch(undefined),
+    limit: nonEmptyString("عدد العناصر")
+      .regex(/^\d+$/, "عدد العناصر غير صالح")
+      .optional()
+      .catch(undefined),
+  })
+  .passthrough();
 
 const sendForgotPasswordOTPSchema = z.object({ email: emailSchema });
 
@@ -148,7 +153,6 @@ const resetPasswordSchema = z.object({
 });
 
 module.exports = {
-  SCIENTIFIC_DEGREES,
   firstRegisterSchema,
   verifyEmailSchema,
   secondRegisterSchema,
@@ -159,6 +163,7 @@ module.exports = {
   createAdminSchema,
   createSupervisorSchema,
   updateUserSchema,
+  usersQuerySchema,
   sendForgotPasswordOTPSchema,
   verifyResetOTPSchema,
   resetPasswordSchema,

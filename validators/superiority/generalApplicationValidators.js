@@ -1,4 +1,3 @@
-// Validators طلب القطاع العام (جائزة التفوق - العلوم). نفس أسلوب النشر العلمي، بدون بيانات مالية.
 const { z } = require("zod");
 const {
   enumOf,
@@ -7,6 +6,16 @@ const {
   numberField,
   arrayField,
   objectIdField,
+  QUARTILES,
+  JOURNAL_ROLES,
+  PAGE_RANGE_MESSAGE,
+  isInvalidPageRange,
+  validatePageRange,
+  optionalUrl,
+  optionalDate,
+  reasonSchema,
+  applicationStatusEnum,
+  classificationSchema,
 } = require("../zodMessages");
 const {
   STATUS,
@@ -14,94 +23,9 @@ const {
   MAX_GENERAL_RESEARCH_ENTRIES,
   MAX_GENERAL_JUDGES_AFTER_REPLACE,
 } = require("../../utils/applicationStatus");
-const { ENTRY_STATUS_VALUES } = require("../../utils/effectiveStatus");
-
-/* ================================================================== */
-/* الثوابت                                                              */
-/* ================================================================== */
 
 const APPLICANT_STATUSES = [STATUS.DRAFT, STATUS.PENDING];
 const REVIEW_STATUSES = SUPERIORITY_CHANGEABLE_STATUSES;
-
-const QUARTILES = ["q1", "q2", "q3", "q4", "other"];
-const JOURNAL_ROLES = ["باحث اول", "باحث مراسل", "غير ذلك"];
-
-const DIGITS_ONLY = /^\d+$/;
-const PAGE_RANGE_MESSAGE =
-  "رقم الصفحة الابتدائية يجب أن يكون أصغر من أو يساوي رقم الصفحة النهائية";
-
-/* ================================================================== */
-/* دوال مساعدة                                                          */
-/* ================================================================== */
-
-const isInvalidPageRange = (from, to) => {
-  const fromValue = String(from ?? "").trim();
-  const toValue = String(to ?? "").trim();
-  return (
-    DIGITS_ONLY.test(fromValue) &&
-    DIGITS_ONLY.test(toValue) &&
-    Number(fromValue) > Number(toValue)
-  );
-};
-
-const validatePageRange = (data, ctx) => {
-  if (isInvalidPageRange(data.pageCountFrom, data.pageCountTo)) {
-    ctx.addIssue({
-      code: "custom",
-      message: PAGE_RANGE_MESSAGE,
-      path: ["pageCountTo"],
-    });
-  }
-};
-
-const isHttpUrl = (value) => {
-  try {
-    const { protocol } = new URL(value);
-    return protocol === "http:" || protocol === "https:";
-  } catch {
-    return false;
-  }
-};
-
-const optionalUrl = (label) =>
-  z
-    .string({ error: `${label} يجب أن يكون نصاً` })
-    .trim()
-    .max(2048, { error: `${label} طويل جداً (الحد الأقصى 2048 حرفاً)` })
-    .refine((value) => value === "" || isHttpUrl(value), {
-      error: `${label} غير صالح، يجب أن يكون رابطاً كاملاً يبدأ بـ http:// أو https://`,
-    })
-    .optional();
-
-const optionalDate = (label) =>
-  z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.coerce
-      .date({ error: `${label} غير صالح، الصيغة المطلوبة YYYY-MM-DD` })
-      .optional(),
-  );
-
-const reasonSchema = textField("السبب", 1000).optional();
-
-const withRejectionReason = (schema, message) =>
-  schema.refine(
-    (data) => data.status !== "rejected" || Boolean(data.reason?.trim?.()),
-    { message, path: ["reason"] },
-  );
-
-const applicationStatusEnum = (values) => enumOf(values, "حالة الطلب", true);
-
-/* ================================================================== */
-/* عنصر البحث (أبحاث النشر الدولي) - بدون مالية                         */
-/* ================================================================== */
-
-const classificationSchema = (quartileField, label) =>
-  z
-    .object({
-      active: boolField("قيمة 'نشط'").optional(),
-      [quartileField]: enumOf(QUARTILES, `تصنيف ${label}`).optional(),
-    })
-    .optional();
 
 /*
  * الـ base بدون refinements على الكائن، لأن Zod 4 مبيسمحش بـ .extend()
@@ -156,10 +80,6 @@ const entriesArray = (entrySchema) =>
     max: MAX_GENERAL_RESEARCH_ENTRIES,
     maxMsg: `لا يمكن إضافة أكثر من ${MAX_GENERAL_RESEARCH_ENTRIES} أبحاث علمية في الطلب الواحد`,
   });
-
-/* ================================================================== */
-/* النشر الدولي + النشاط العلمي                                         */
-/* ================================================================== */
 
 const internationalPublishingSchema = z
   .object({
@@ -300,10 +220,6 @@ const scientificActivitySchema = z
   })
   .optional();
 
-/* ================================================================== */
-/* الـ schemas النهائية                                                 */
-/* ================================================================== */
-
 const createGeneralApplicationSchema = z.object({
   awardId: objectIdField("معرّف الجائزة"),
   status: applicationStatusEnum(APPLICANT_STATUSES).optional().default("draft"),
@@ -345,14 +261,6 @@ const assignGeneralJudgersSchema = z.object({
   ),
 });
 
-const updateResearchEntryStatusSchema = withRejectionReason(
-  z.object({
-    status: enumOf(ENTRY_STATUS_VALUES, "حالة البحث", true),
-    reason: reasonSchema,
-  }),
-  "سبب رفض البحث مطلوب",
-);
-
 const updateGeneralApplicationStatusSchema = z.object({
   status: applicationStatusEnum(REVIEW_STATUSES),
   reason: reasonSchema,
@@ -362,7 +270,6 @@ module.exports = {
   createGeneralApplicationSchema,
   updateGeneralApplicationSchema,
   assignGeneralJudgersSchema,
-  updateResearchEntryStatusSchema,
   updateGeneralApplicationStatusSchema,
   APPLICANT_STATUSES,
   REVIEW_STATUSES,

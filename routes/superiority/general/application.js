@@ -1,6 +1,6 @@
 const express = require("express");
 const auth = require("../../../middleware/auth");
-const { allowRoles } = require("../../../middleware/roles");
+const { allowRoles } = require("../../../middleware/auth");
 const validate = require("../../../middleware/validate");
 const {
   generalLimiter,
@@ -16,7 +16,6 @@ const {
   createGeneralApplicationSchema,
   updateGeneralApplicationSchema,
   assignGeneralJudgersSchema,
-  updateResearchEntryStatusSchema,
   updateGeneralApplicationStatusSchema,
 } = require("../../../validators/superiority/generalApplicationValidators");
 const {
@@ -29,7 +28,6 @@ const {
   getJudgeApplications,
   getApplicationByUserId,
   assignJudgers,
-  updateResearchEntryStatus,
   updateApplicationStatus,
 } = require("../../../controller/superiority/general/application");
 const {
@@ -47,16 +45,14 @@ const {
   updateGeneralEvaluationSchema,
   updateJudgmentStatusSchema,
 } = require("../../../validators/superiority/generalEvaluationValidators");
-
+const { judgeEvaluationPdf, supervisorEvaluationPdf } = require("../../../controller/superiority/general/generalEvaluationPdf");
 const router = express.Router();
 router.use(generalLimiter);
 
-/* نفس المنطق المشترك في النشر العلمي، بس على موديل القطاع العام */
 const loadApplicationForUpdate = makeLoadApplicationForUpdate(GeneralApplication);
 
 const allFiles = upload.any();
 
-/* -------------------------------- إنشاء طلب -------------------------------- */
 router.post(
   "/",
   auth,
@@ -69,7 +65,6 @@ router.post(
   createApplication,
 );
 
-/* -------------------------------- تعديل طلب -------------------------------- */
 router.put(
   "/:id",
   auth,
@@ -83,7 +78,6 @@ router.put(
   updateApplication,
 );
 
-/* -------------------------------- عرض الطلبات -------------------------------- */
 router.get(
   "/user/:userId",
   auth,
@@ -94,7 +88,6 @@ router.get("/all", auth, allowRoles("admin", "supervisor"), getAllApplications);
 router.get("/judge", auth, allowRoles("judge"), getJudgeApplications);
 router.get("/:id", auth, getApplication);
 
-/* -------------------------------- حذف طلب -------------------------------- */
 router.delete(
   "/:id",
   auth,
@@ -103,7 +96,6 @@ router.delete(
   deleteApplication,
 );
 
-/* -------------------------------- حذف بحث من طلب -------------------------------- */
 router.delete(
   "/:id/researches/:research_id",
   auth,
@@ -112,7 +104,6 @@ router.delete(
   deleteResearchEntry,
 );
 
-/* -------------------------------- تعيين محكمين -------------------------------- */
 router.patch(
   "/:id/judges",
   auth,
@@ -123,18 +114,6 @@ router.patch(
   assignJudgers,
 );
 
-/* -------------------------------- تغيير حالة بحث -------------------------------- */
-router.patch(
-  "/:id/researches/:research_id/status",
-  auth,
-  allowRoles("judge", "admin", "supervisor"),
-  writeLimiter,
-  parseFormDataBody,
-  validate(updateResearchEntryStatusSchema),
-  updateResearchEntryStatus,
-);
-
-/* -------------------------------- تغيير حالة الطلب -------------------------------- */
 router.patch(
   "/:id/status",
   auth,
@@ -145,7 +124,6 @@ router.patch(
   updateApplicationStatus,
 );
 
-/* -------------------------------- الدرجات المقترحة -------------------------------- */
 router.get(
   "/:id/grades",
   auth,
@@ -153,7 +131,6 @@ router.get(
   getSuggestedGrades,
 );
 
-/* -------------------------------- التقييمات -------------------------------- */
 router.get(
   "/:id/evaluations/summary",
   auth,
@@ -206,5 +183,12 @@ router.delete(
   writeLimiter,
   deleteEvaluation,
 );
-
+router.get(
+  "/:applicationId/judge-pdf",
+  auth, allowRoles("judge"), judgeEvaluationPdf
+);
+router.get(
+  "/:applicationId/supervisor-pdf",
+  auth, allowRoles("supervisor", "admin"), supervisorEvaluationPdf
+);
 module.exports = router;

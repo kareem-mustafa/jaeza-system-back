@@ -48,7 +48,7 @@ const evaluationGeneralSectorSchema = new Schema(
   },
   { timestamps: true },
 );
-
+evaluationGeneralSectorSchema.index({ application: 1, judgmentId: 1 }, { unique: true })
 module.exports = model(
   "SuperiorityEvaluationGeneralSector",
   evaluationGeneralSectorSchema,

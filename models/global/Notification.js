@@ -51,4 +51,8 @@ const notificationSchema = new Schema(
   },
 );
 
+/* فهارس القراءة: قايمة إشعارات المستخدم (الأحدث أولاً) وعدّ غير المقروء */
+notificationSchema.index({ userId: 1, createdAt: -1 });
+notificationSchema.index({ userId: 1, seen: 1 });
+
 module.exports = model("Notification", notificationSchema);
