@@ -23,6 +23,10 @@ const {
   mergeItemFiles,
 } = require("../../../utils/superiority/general/generalSectorFiles");
 const {
+  renameSuperiorityGeneralFiles,
+  renameApplicationFiles,
+} = require("../../../utils/superiority/general/fileNaming");
+const {
   applicantPopulate,
   judgePopulate,
   researchAuthorsPopulate,
@@ -36,11 +40,25 @@ const {
   AWARD_OPEN_STATUS,
   statusLabel,
   isEditableStatus,
-  MAX_GENERAL_JUDGES,
+  JUDGES_COUNT,
 } = require("../../../utils/applicationStatus");
 const { getEffectiveStatus } = require("../../../utils/effectiveStatus");
 const { isInvalidPageRange } = require("../../../validators/superiority/generalApplicationValidators");
 const { upsertSuggestedGrades } = require("../../../utils/superiority/general/generalSectorGrades");
+const { withFieldErrors, fromMongooseErrors } = require("../../../utils/fieldErrors");
+const {
+  SUPERIORITY_REQUIRED_TEXT_FIELDS: REQUIRED_TEXT_FIELDS,
+  SUPERIORITY_REQUIRED_ITEM_FILES: REQUIRED_ITEM_FILES,
+  HINTS: FORM_HINTS,
+  VALIDATION_MODES,
+  ADMINISTRATIVE_POSITIONS,
+  ADMINISTRATIVE_POSITION_PARENT,
+} = require("../../../config/formRules");
+const {
+  JUDGE_PROGRESS_STATUS,
+  JUDGE_PROGRESS_LABELS,
+} = require("../../../utils/superiority/general/judgeProgress");
+
 // ───────── 0) دوال عامة ─────────
 
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
@@ -49,7 +67,6 @@ const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 const getRequesterId = (req) => String(req.user._id || req.user.id);
 const isPrivileged = (role) => PRIVILEGED_ROLES.includes(role);
 
-// صاحب الطلب؟ (applicantId ممكن يكون ObjectId أو object متعمله populate)
 const isOwnerOf = (application, userId) =>
   String(application.applicantId?._id || application.applicantId) === userId;
 
@@ -60,17 +77,16 @@ const ok = (res, data, statusCode = 200, extra = {}) =>
   res.status(statusCode).json({ success: true, ...extra, data });
 
 const fail = (res, statusCode, message, extra = {}) =>
-  res.status(statusCode).json({ success: false, message, ...extra });
+  res.status(statusCode).json({ success: false, message, ...withFieldErrors(extra) });
 
-// بينفذ في الخلفية: الرد مبيستناش، والفشل بيتسجل بس
+// الرد مبيستناش، والفشل بيتسجل بس
 const runInBackground = (label, fn) => {
   Promise.resolve()
     .then(fn)
     .catch((err) => console.error(`${label}:`, err?.message));
 };
 
-// بيستنى كل الـ promises تخلص (نجحت أو فشلت) وبعدين يرمي أول خطأ.
-// ده بيمنع إن عملية تفضل شغالة وإحنا بنعمل rollback.
+// بيستنى كل الـ promises تخلص وبعدين يرمي أول خطأ (عشان الـ rollback ميتعارضش مع عملية شغالة)
 const settleAll = async (promises) => {
   const results = await Promise.allSettled(promises);
   const rejected = results.find((r) => r.status === "rejected");
@@ -80,10 +96,7 @@ const settleAll = async (promises) => {
 
 // ───────── 1) الثوابت والرسائل ─────────
 
-// حالة التقييم اللي بتسمح بتعيين محكّم بديل (وبالتالي تجاوز حد الـ 3)
-const REPLACED_JUDGMENT_STATUS = "مستبدل";
-
-// حقول البحث اللي السيرفر وحده يتحكم فيها (بتتشال لو جاية من الفرونت)
+// حقول البحث اللي السيرفر وحده يتحكم فيها
 const SERVER_MANAGED_ENTRY_FIELDS = [
   "_id",
   "status",
@@ -94,21 +107,7 @@ const SERVER_MANAGED_ENTRY_FIELDS = [
   "__v",
 ];
 
-const REQUIRED_TEXT_FIELDS = [
-  ["journalTitle", "عنوان المجلة"],
-  ["journalUrl", "رابط المجلة"],
-  ["isDrafted", "مسودة"],
-  ["journalRole", "دور الباحث"],
-  ["researchTitle", "عنوان البحث"],
-  ["researchUrl", "رابط البحث"],
-  ["publishDate", "تاريخ النشر"],
-  ["journal_ISSN", "رقم المجلة"],
-  ["pageCountFrom", "رقم الصفحة الابتدائية"],
-  ["pageCountTo", "رقم الصفحة النهائية"],
-  ["DOIFactor", "DOI"],
-];
-
-// الجذور المسموح تتحط عليها ملفات (pdf/image) المدمجة، والمقاطع المرفوضة (حماية من prototype pollution)
+// الجذور المسموح تتحط عليها ملفات pdf/image، والمقاطع المرفوضة (حماية من prototype pollution)
 const ITEM_FILE_ROOTS = new Set(["scientificActivity", "internationalPublishing"]);
 const UNSAFE_PATH_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -118,7 +117,7 @@ const MSG = {
   APPLICATION_NOT_FOUND: "الطلب غير موجود",
   INVALID_STATUS: "حالة الطلب غير صحيحة",
   INVALID_PAGE_RANGE: "رقم الصفحة الابتدائية يجب أن يكون أصغر من أو يساوي رقم الصفحة النهائية",
-  INVALID_JUDGES_LIST: "يجب إرسال قائمة المحكّمين (ويمكن أن تكون فارغة)",
+  INVALID_JUDGES_LIST: "يجب إرسال قائمة المحكّمين",
   INVALID_JUDGES: "بعض المحكّمين غير موجودين أو غير مفعّلين",
 
   ENTRY_NOT_FOUND: "البحث غير موجود",
@@ -141,17 +140,25 @@ const MSG = {
   CANNOT_CHANGE_UNSUBMITTED: "لا يمكن تغيير حالة طلب لم يتم تقديمه بعد",
   CANNOT_ASSIGN_ON_DRAFT: "لا يمكن تعيين محكمين على طلب مسودة",
   CANNOT_ASSIGN_APPLICANT: "لا يمكن تعيين المتقدم محكمًا على بحثه الخاص",
-  EXCEED_MAX_JUDGES_WITHOUT_REPLACEMENT: `لا يمكن تعيين أكثر من ${MAX_GENERAL_JUDGES} محكّمين إلا بعد استبدال أحدهم`,
+  JUDGES_COUNT_RANGE: `يجب تعيين محكّم واحد على الأقل وبحد أقصى ${JUDGES_COUNT} محكّمين`,
+  REPLACEMENT_REASON_REQUIRED: "سبب استبدال المحكّم مطلوب",
   CANNOT_EDIT_AFTER_REVIEW: "لا يمكن تعديل الطلب بعد بدء مراجعته",
 
   CANNOT_DELETE_LAST_ENTRY: "لا يمكن حذف آخر بحث في طلب مقدَّم",
   CANNOT_DELETE_ENTRY_AFTER_REVIEW: "لا يمكن حذف بحث بعد بدء مراجعة الطلب",
+
+  NOT_ASSIGNED_JUDGE: "غير مسموح لك، لست من المحكمين المعينين على هذا الطلب",
+  CANNOT_JUDGE_DRAFT: "لا يمكن تقييم طلب لم يتم تقديمه بعد",
+  JUDGING_ALREADY_STARTED: "بدأ التحكيم بالفعل.",
+  JUDGING_ALREADY_FINISHED: "تم إنهاء التحكيم بالفعل.",
+  JUDGING_NOT_STARTED: "يجب بدء التحكيم أولاً.",
+  JUDGING_EVALUATION_REQUIRED: "يجب حفظ التقييم قبل إنهاء التحكيم.",
 };
 
 // ───────── 2) دوال صغيرة عامة ─────────
 
 const hasText = (value) => Boolean(value && String(value).trim());
-// قيمة موجودة فعلًا: نص غير فاضي، أو boolean (حتى false)، أو رقم (حتى 0)
+// موجودة فعلًا: نص غير فاضي، أو boolean (حتى false)، أو رقم (حتى 0)
 const isFilled = (value) =>
   typeof value === "boolean" || typeof value === "number" || hasText(value);
 const refId = (ref) => (ref && typeof ref === "object" && ref._id ? ref._id : ref);
@@ -194,6 +201,21 @@ const getAttachmentsObj = (attachments) =>
       : { ...attachments }
     : {};
 
+const MIME_BY_EXT = {
+  pdf: "application/pdf",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
+const guessMimeType = (url) => {
+  const ext = String(url).split("?")[0].split(".").pop()?.toLowerCase();
+  return MIME_BY_EXT[ext] || "application/octet-stream";
+};
+
 // ───────── معالجة الأخطاء وجلب الطلب ─────────
 
 const mongooseErrorsByField = (err) => {
@@ -219,9 +241,7 @@ const handleError = (err, res, next) => {
   if (err.name === "ValidationError") {
     const errorsByField = mongooseErrorsByField(err);
     return fail(res, 400, summarizeFieldErrors(errorsByField), {
-      errors: Object.entries(errorsByField).map(([field, message]) =>
-        field === "root" ? message : `[${field}]: ${message}`,
-      ),
+      errors: fromMongooseErrors(errorsByField),
       errorsByField,
     });
   }
@@ -231,7 +251,7 @@ const handleError = (err, res, next) => {
   return next(err);
 };
 
-// بيجيب الطلب، ولو فيه مشكلة بيرد بنفسه ويرجّع null
+// لو فيه مشكلة بيرد بنفسه ويرجّع null
 const findApplicationOrFail = async (res, id) => {
   if (!isValidId(id)) {
     fail(res, 400, MSG.INVALID_ID);
@@ -257,10 +277,7 @@ const canViewApplication = (application, user) => {
   return false;
 };
 
-/*
- * المحكّم مينفعش يعرف باقي المحكمين المعيّنين معاه ولا تقييماتهم ولا المتوسط
- * النهائي (اللي بيتحسب منهم). فبنشيل بياناتهم من الرد ونسيب المحكّم الحالي بس.
- */
+// المحكّم ميشوفش باقي المحكمين ولا تقييماتهم ولا المتوسط النهائي
 const hidePeerJudgesForJudge = (data, user) => {
   if (!data || !user || user.role !== "judge") return data;
   const myId = String(user._id || user.id);
@@ -268,17 +285,21 @@ const hidePeerJudgesForJudge = (data, user) => {
 
   if (Array.isArray(data.judgmentIds)) data.judgmentIds = data.judgmentIds.filter(isMe);
   if (Array.isArray(data.judgmentsBy)) data.judgmentsBy = data.judgmentsBy.filter(isMe);
+  if (Array.isArray(data.judgeProgress)) {
+    data.judgeProgress = data.judgeProgress.filter((item) => isMe(item?.judgeId));
+  }
   delete data.finalAvgScore;
   return data;
 };
 
 // ───────── 4) الجائزة والرقم المرجعي ─────────
 
-// الجائزة (lean). withTitles بتجيب عناوين النوع والفئة (للرقم المرجعي بس)
+// withTitles: عناوين النوع والفئة (للرقم المرجعي بس)
+// .exec() ضروري: من غيره الـ Query بيتنفّذ مرتين (catch ثم await) ويرمي "Query was already executed"
 const getAward = (awardId, { withTitles = false } = {}) => {
   const query = Award.findById(awardId).select("status title category type");
   if (withTitles) query.populate("type", "title").populate("category", "title");
-  return query.lean();
+  return query.lean().exec();
 };
 
 const referenceArgs = (award) => ({
@@ -286,23 +307,37 @@ const referenceArgs = (award) => ({
   categoryTitle: award?.category?.title,
 });
 
-// الرقم المرجعي: بادئة لكل جائزة/فئة + عدّاد ذرّي منفصل لكل فئة (مثال: تفوق + علوم تطبيقية = SGA)
-const PRIZE_PREFIX = {
+// توحيد الكتابة (ى/ي، ة/ه، مسافات) عشان اختلاف الإملاء ميضيّعش البادئة
+const normalizeArabic = (value) =>
+  String(value || "")
+    .replace(/ى/g, "ي")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const normalizeKeys = (map) =>
+  Object.fromEntries(Object.entries(map).map(([key, value]) => [normalizeArabic(key), value]));
+
+// بادئة لكل جائزة/فئة + عدّاد ذرّي منفصل لكل فئة (مثال: تفوق + علوم تطبيقية = SGA)
+const PRIZE_PREFIX = normalizeKeys({
   "جائزة الجامعة التقديرية": "A",
   "جائزة الجامعة التشجيعية": "E",
   "جائزة الجامعة للتفوق": "S",
   "جائزة مساهمة تكليف النشر العلمى": "SP",
-};
-const SECTOR_PREFIX = {
+});
+const SECTOR_PREFIX = normalizeKeys({
   "العلوم والبحث العلمى التطبيقى": "GA",
   "العلوم الإنسانية والتربوية والتجارية": "HA",
-};
+});
 const buildReferencePrefix = (prizeTitle, categoryTitle) =>
-  `${PRIZE_PREFIX[prizeTitle] || "APP"}${SECTOR_PREFIX[categoryTitle] || ""}`;
+  `${PRIZE_PREFIX[normalizeArabic(prizeTitle)] || "APP"}${
+    SECTOR_PREFIX[normalizeArabic(categoryTitle)] || ""
+  }`;
 
 const nextReferenceCode = async ({ prizeTitle, categoryTitle }) => {
   const prefix = buildReferencePrefix(prizeTitle, categoryTitle);
-  const counterKey = [prizeTitle, categoryTitle].filter(Boolean).join(" - ") || prefix;
+  const counterKey =
+    [normalizeArabic(prizeTitle), normalizeArabic(categoryTitle)].filter(Boolean).join(" - ") ||
+    prefix;
   const counter = await Counter.findByIdAndUpdate(
     counterKey,
     { $inc: { seq: 1 } },
@@ -311,13 +346,53 @@ const nextReferenceCode = async ({ prizeTitle, categoryTitle }) => {
   return `${prefix}-${String(counter.seq).padStart(4, "0")}`;
 };
 
-// بيحط الرقم المرجعي في save خفيفة (بتفحص الحقل المتغيّر بس)
-const assignReferenceCode = async (application, award) => {
-  application.referenceCode = await nextReferenceCode(referenceArgs(award));
-  await application.save({ validateModifiedOnly: true });
+// بيعيد تسمية ملفات الطلب بالرقم المرجعي ويحدّث الروابط في المستند (من غير save)
+const renameApplicationFilesWithCode = async (application) => {
+  try {
+    const { application: updated, renamed } = await renameApplicationFiles({
+      application: application.toObject({ flattenMaps: true }),
+      applicationCode: application.referenceCode,
+      Attachment,
+      applicationId: application._id,
+    });
+    if (!renamed) return false;
+    for (const field of [
+      "internationalResearchEvaluation",
+      "scientificActivity",
+      "internationalPublishing",
+    ]) {
+      application.set(field, updated[field]);
+      application.markModified(field);
+    }
+    return true;
+  } catch (err) {
+    // فشل إعادة التسمية مش بيوقف حفظ الطلب
+    console.error("renameApplicationFiles failed:", err.message);
+    return false;
+  }
 };
 
-// ───────── 5) الملفات (على الـ disk، كلها في الخلفية) ─────────
+// رقم مرجعي (save أولًا عشان الرقم ميضيعش) ثم إعادة تسمية الملفات + save تانية
+const issueReferenceCode = async (application, award) => {
+  application.referenceCode = await nextReferenceCode(referenceArgs(award));
+  await application.save({ validateModifiedOnly: true });
+
+  const renamed = await renameApplicationFilesWithCode(application);
+  if (!renamed) return;
+
+  try {
+    await application.save({ validateModifiedOnly: true });
+  } catch (err) {
+    // الملفات اتغير اسمها على الـ disk لكن الروابط الجديدة متحفظتش
+    console.error(
+      `issueReferenceCode: فشل حفظ روابط الملفات بعد إعادة التسمية (${application._id}):`,
+      err.message,
+    );
+    throw err;
+  }
+};
+
+// ───────── 5) الملفات (على الـ disk، في الخلفية) ─────────
 
 const unlinkFilesLater = (urls) => {
   if (urls.length === 0) return;
@@ -339,10 +414,7 @@ const discardUnusedUploads = (uploadedFiles, usedUrls) =>
 const getAttachmentDocs = (applicationIds) =>
   Attachment.find({ applicationId: { $in: applicationIds } }).lean();
 
-/*
- * قائمة مرفقات الطلب الموحّدة: ملفات الأبحاث (kind: research) + ملفات عناصر
- * الأنشطة المدمجة صور/PDF (kind: item). كل ملف فيه isImage لسهولة الفلترة.
- */
+// قائمة المرفقات الموحّدة: ملفات الأبحاث (research) + ملفات العناصر (item)
 const buildAttachmentsList = (application, attachmentDocs) => {
   const entries = application.internationalResearchEvaluation || [];
   const entryIndexById = new Map(entries.map((entry, idx) => [String(entry._id), idx]));
@@ -357,22 +429,36 @@ const buildAttachmentsList = (application, attachmentDocs) => {
       kind: isResearch ? "research" : "item",
       category: att.category,
       url: att.url,
-      originalName: att.fileName,
+      fileName: att.fileName,
+      originalName: att.originalName || att.fileName,
+      label: att.label || null,
+      displayName: att.label || att.originalName || att.fileName,
       mimeType: att.mimeType,
       isImage: String(att.mimeType || "").startsWith("image/"),
       ...(att.createdAt ? { createdAt: att.createdAt } : {}),
     };
 
     if (isResearch) {
+      const entryId = String(att.journalEntryId);
       return {
         ...base,
         journalEntryId: att.journalEntryId,
-        entryIndex: entryIndexById.get(String(att.journalEntryId)) ?? 0,
-        researchTitle: entryTitleById.get(String(att.journalEntryId)) ?? null,
+        entryIndex: entryIndexById.get(entryId) ?? 0,
+        researchTitle: entryTitleById.get(entryId) ?? null,
       };
     }
     return { ...base, itemType: att.itemType ?? null, itemId: att.itemId ?? null };
   });
+};
+
+const withProgressLabels = (data) => {
+  if (Array.isArray(data.judgeProgress)) {
+    data.judgeProgress = data.judgeProgress.map((item) => ({
+      ...item,
+      statusLabel: JUDGE_PROGRESS_LABELS[item?.status] || null,
+    }));
+  }
+  return data;
 };
 
 // بيضيف الحالة الفعلية والمرفقات على object عادي
@@ -380,12 +466,13 @@ const shapeApplication = (data, attachmentDocs, viewer) => {
   for (const entry of data.internationalResearchEvaluation || []) {
     entry.attachments = getAttachmentsObj(entry.attachments);
   }
+  withProgressLabels(data);
   data.effectiveStatus = getEffectiveStatus(data);
   data.attachments = buildAttachmentsList(data, attachmentDocs);
   return hidePeerJudgesForJudge(data, viewer);
 };
 
-// populate المتقدم والمؤلفين في مرة واحدة. فشل المؤلفين القدام متسامح، المتقدم لأ.
+// فشل المؤلفين القدام متسامح، المتقدم لأ
 const populateRefs = async (application) => {
   const paths = [];
   if (!application.populated("applicantId")) {
@@ -405,7 +492,7 @@ const populateRefs = async (application) => {
   }
 };
 
-// طلب واحد (document) → JSON كامل. الـ populate والمرفقات بيشتغلوا مع بعض.
+// الـ populate والمرفقات بيشتغلوا مع بعض
 const toApiApplication = async (application, attachmentDocs, viewer) => {
   const [docs] = await Promise.all([
     attachmentDocs ?? getAttachmentDocs([application._id]),
@@ -414,7 +501,7 @@ const toApiApplication = async (application, attachmentDocs, viewer) => {
   return shapeApplication(application.toObject({ flattenMaps: true }), docs, viewer);
 };
 
-// قائمة طلبات (lean أو documents) بـ query واحدة للمرفقات
+// query واحدة للمرفقات لكل القائمة
 const toApiApplications = async (applications, viewer) => {
   if (applications.length === 0) return [];
 
@@ -426,7 +513,7 @@ const toApiApplications = async (applications, viewer) => {
     docsByApplication.get(key).push(doc);
   }
 
-  // GET متسامح: أي سجل مش قادر يتبني بيتخطى بسطر لوج بدل ما يرجّع 500
+  // GET متسامح: السجل اللي مينفعش يتبني بيتخطى بدل ما يرجّع 500
   const list = [];
   for (const app of applications) {
     try {
@@ -451,12 +538,13 @@ const sendApplication = async (
     data = await toApiApplication(application, undefined, viewer);
   } catch (err) {
     console.error("فشل تجهيز الاستجابة:", err.message);
-    data = hidePeerJudgesForJudge(application.toObject({ flattenMaps: true }), viewer);
+    data = withProgressLabels(
+      hidePeerJudgesForJudge(application.toObject({ flattenMaps: true }), viewer),
+    );
   }
   return ok(res, data, statusCode, message ? { message } : {});
 };
 
-// query موحّدة للقوائم (lean أسرع بكتير من الـ documents)
 const listApplications = (filter, { withJudges = false } = {}) => {
   const query = Application.find(filter)
     .populate("awardId")
@@ -465,9 +553,9 @@ const listApplications = (filter, { withJudges = false } = {}) => {
   return query.populate(researchAuthorsPopulate()).sort({ createdAt: -1 }).lean();
 };
 
-// ───────── 7) الإشعارات (بتتنفذ في الخلفية على نسخة خفيفة من الطلب) ─────────
+// ───────── 7) الإشعارات (في الخلفية على نسخة خفيفة من الطلب) ─────────
 
-// بنسجّل الحقول المطلوبة قبل أي populate، عشان الإشعار ميتأثرش بتوقيت الـ populate
+// بنسجّل الحقول قبل أي populate عشان الإشعار ميتأثرش بتوقيته
 const briefOf = (application) => ({
   _id: application._id,
   applicantId: refId(application.applicantId),
@@ -541,9 +629,55 @@ const saveSuggestedGrades = async (application) => {
 
 // ───────── 8) فحص البيانات ─────────
 
-const validatePendingApplicationData = (entries) => {
-  if (!entries || entries.length === 0) {
-    return { errors: ["يجب إضافة بحث واحد على الأقل"], errorsByField: {} };
+// draft: صيغة بس | submit: كل القواعد (VALIDATION_MODES في config/formRules.js)
+const validationModeFor = (status) => (status === STATUS.DRAFT ? "draft" : "submit");
+
+// نوع النشاط «مناصب إدارية» لازم يكون معاه منصب من القائمة المسموحة
+const validateAdministrativePositions = (scientificActivity) => {
+  const errors = [];
+  const errorsByField = {};
+  const activities = scientificActivity?.communityActivities;
+  if (!Array.isArray(activities)) return { errors, errorsByField };
+
+  activities.forEach((activity, idx) => {
+    const titles = Array.isArray(activity?.title) ? activity.title : [];
+    if (!titles.includes(ADMINISTRATIVE_POSITION_PARENT)) return;
+
+    const position = String(activity?.administrativePosition || "").trim();
+    if (position && ADMINISTRATIVE_POSITIONS.includes(position)) return;
+
+    const path = `scientificActivity.communityActivities.${idx}.administrativePosition`;
+    const message = "لازم تختار المنصب الإداري من القائمة";
+    errorsByField[path] = message;
+    errors.push({
+      code: "ADMINISTRATIVE_POSITION_REQUIRED",
+      field: path,
+      message,
+      hint: FORM_HINTS.administrativePosition,
+    });
+  });
+
+  return { errors, errorsByField };
+};
+
+const validatePendingApplicationData = (rawEntries, { mode = "submit" } = {}) => {
+  const entries = Array.isArray(rawEntries) ? rawEntries : [];
+  const { requireRequiredFields } = VALIDATION_MODES[mode] || VALIDATION_MODES.submit;
+
+  if (requireRequiredFields && entries.length === 0) {
+    const field = "internationalResearchEvaluation";
+    const message = "يجب إضافة بحث واحد على الأقل";
+    return {
+      errors: [
+        {
+          code: "AT_LEAST_ONE_ENTRY",
+          field,
+          message,
+          hint: "أضف بحثًا واحدًا على الأقل قبل تقديم الطلب.",
+        },
+      ],
+      errorsByField: { [field]: message },
+    };
   }
 
   const errors = [];
@@ -551,52 +685,205 @@ const validatePendingApplicationData = (entries) => {
 
   entries.forEach((entry, idx) => {
     const missing = [];
-    const requireAt = (path, label, valid, feminine = false) => {
+    const requireAt = (path, label, valid, feminine = false, hint) => {
       if (valid) return;
+      const message = `${label} ${feminine ? "مطلوبة" : "مطلوب"}`;
       missing.push(label);
       if (!errorsByField[path]) {
-        errorsByField[path] = `${label} ${feminine ? "مطلوبة" : "مطلوب"}`;
+        errorsByField[path] = message;
+        errors.push({
+          code: "FIELD_REQUIRED",
+          field: path,
+          message,
+          hint: hint || `أدخل ${label} ثم أعد المحاولة.`,
+        });
       }
     };
 
-    for (const [field, label, feminine] of REQUIRED_TEXT_FIELDS) {
-      requireAt(entryPath(idx, field), label, isFilled(entry[field]), feminine);
+    if (requireRequiredFields) {
+      for (const [field, label, feminine] of REQUIRED_TEXT_FIELDS) {
+        requireAt(
+          entryPath(idx, field),
+          label,
+          isFilled(entry[field]),
+          feminine,
+          FORM_HINTS[field],
+        );
+      }
     }
 
+    // فحص الصيغة في كل الأوضاع
     if (isInvalidPageRange(entry.pageCountFrom, entry.pageCountTo)) {
-      errorsByField[entryPath(idx, "pageCountTo")] = MSG.INVALID_PAGE_RANGE;
-      errors.push(`البحث رقم ${idx + 1}: ${MSG.INVALID_PAGE_RANGE}`);
+      const path = entryPath(idx, "pageCountTo");
+      errorsByField[path] = MSG.INVALID_PAGE_RANGE;
+      errors.push({
+        code: "INVALID_PAGE_RANGE",
+        field: path,
+        message: MSG.INVALID_PAGE_RANGE,
+        hint: "تأكد أن رقم الصفحة الابتدائية أصغر من أو يساوي رقم الصفحة النهائية.",
+      });
     }
 
-    requireAt(
-      entryPath(idx, "researchAuthors"),
-      "مؤلف واحد على الأقل",
-      Array.isArray(entry.researchAuthors) && entry.researchAuthors.length > 0,
-      true,
-    );
-    requireAt(
-      entryPath(idx, "impactFactor"),
-      "معامل التأثير",
-      entry.impactFactor !== null && entry.impactFactor !== undefined,
-    );
-
-    if (entry.wosClassification?.active) {
+    if (requireRequiredFields) {
       requireAt(
-        entryPath(idx, "wosClassification", "wosQuartile"),
-        "تصنيف WOS",
-        hasText(entry.wosClassification.wosQuartile),
+        entryPath(idx, "researchAuthors"),
+        "مؤلف واحد على الأقل",
+        Array.isArray(entry.researchAuthors) && entry.researchAuthors.length > 0,
+        true,
+        FORM_HINTS.researchAuthors,
       );
+      requireAt(
+        entryPath(idx, "impactFactor"),
+        "معامل التأثير",
+        entry.impactFactor !== null && entry.impactFactor !== undefined,
+        false,
+        FORM_HINTS.impactFactor,
+      );
+
+      if (entry.wosClassification?.active) {
+        requireAt(
+          entryPath(idx, "wosClassification", "wosQuartile"),
+          "تصنيف WOS",
+          hasText(entry.wosClassification.wosQuartile),
+          false,
+          FORM_HINTS.wosQuartile,
+        );
+      }
     }
 
     if (missing.length > 0) {
-      errors.push(`البحث رقم ${idx + 1}: الحقول التالية ناقصة — ${missing.join("، ")}`);
+      errors.push({
+        code: "ENTRY_INCOMPLETE",
+        field: `internationalResearchEvaluation.${idx}`,
+        message: `البحث رقم ${idx + 1}: الحقول التالية ناقصة — ${missing.join("، ")}`,
+        hint: "راجع الحقول المعلّمة بالأحمر في هذا البحث.",
+      });
     }
   });
 
   return { errors, errorsByField };
 };
 
-// كل المؤلفين لازم يكونوا من قائمة مؤلفين صاحب الطلب نفسه
+const ITEM_FILE_FIELDS = ["pdf", "image"];
+const hasItemFile = (item) => ITEM_FILE_FIELDS.some((field) => hasText(item?.[field]));
+
+const requiredFileMessage = (label) => `يرجى رفع ملف إثبات لبند «${label}».`;
+
+/*
+ * عند التقديم كل بند مفعّل وليه ملف إثبات لازم يكون معاه ملف (القائمة في config/formRules.js).
+ * المؤلفات العلمية: مفعّلة بوجود العنصر. النشر الدولي: مفعّل لو h-index أو الاقتباسات > 0.
+ * الأنشطة المجتمعية والأبحاث العلمية مالهمش إلزام.
+ */
+const validateRequiredActivityFiles = (scientificActivity, internationalPublishing) => {
+  const errors = [];
+  const errorsByField = {};
+  const root = { scientificActivity, internationalPublishing };
+
+  const add = (path, label) => {
+    const message = requiredFileMessage(label);
+    if (!errorsByField[path]) errorsByField[path] = message;
+    errors.push({
+      code: "FILE_REQUIRED",
+      field: path,
+      message,
+      hint: "ارفع ملف الإثبات (PDF أو JPG/PNG، بحد أقصى 100 ميجابايت).",
+    });
+  };
+
+  for (const [path, label] of REQUIRED_ITEM_FILES) {
+    const item = getByPath(root, path);
+    if (!item || item.active !== true || hasItemFile(item)) continue;
+    add(path, label);
+  }
+
+  const publishedWorks = Array.isArray(scientificActivity?.publishedWorks)
+    ? scientificActivity.publishedWorks
+    : [];
+  publishedWorks.forEach((work, idx) => {
+    if (!work || hasItemFile(work)) return;
+    add(`scientificActivity.publishedWorks.${idx}`, `مؤلف علمي رقم ${idx + 1}`);
+  });
+
+  const publishing = internationalPublishing || {};
+  const publishingEntered = Number(publishing.hIndex) > 0 || Number(publishing.citations) > 0;
+  if (publishingEntered && !hasItemFile(publishing)) {
+    add("internationalPublishing", "النشر العلمي الدولي");
+  }
+
+  return { errors, errorsByField };
+};
+
+const normalizeTitleList = (value) =>
+  (Array.isArray(value) ? value : value ? [value] : [])
+    .map((title) => String(title || "").trim())
+    .filter(Boolean);
+
+const communityEntriesFromLegacyPositions = (positions) =>
+  (Array.isArray(positions) ? positions : [])
+    .map((position) => {
+      const entry = {};
+      const titles = normalizeTitleList(position?.title);
+      if (titles.length > 0) entry.title = titles;
+      if (hasText(position?.pdf)) entry.pdf = String(position.pdf).trim();
+      return entry;
+    })
+    .filter((entry) => entry.title || entry.pdf);
+
+const appendCommunityEntries = (scientificActivity, entries) => {
+  if (entries.length === 0) return;
+  scientificActivity.communityActivities = [
+    ...(Array.isArray(scientificActivity.communityActivities)
+      ? scientificActivity.communityActivities
+      : []),
+    ...entries,
+  ];
+};
+
+// توافق مع الفرونت القديم: المناصب الإدارية بتتحوّل لأنشطة مجتمعية
+const absorbLegacyAdministrativePositions = (scientificActivity) => {
+  if (!scientificActivity || typeof scientificActivity !== "object") return;
+  appendCommunityEntries(
+    scientificActivity,
+    communityEntriesFromLegacyPositions(scientificActivity.administrativePositions),
+  );
+  delete scientificActivity.administrativePositions;
+};
+
+// نفس التحويل للمناصب المخزّنة في طلب قديم قبل الحفظ
+const absorbStoredAdministrativePositions = (application, scientificActivity) => {
+  if (!scientificActivity) return;
+  appendCommunityEntries(
+    scientificActivity,
+    communityEntriesFromLegacyPositions(application.scientificActivity?.administrativePositions),
+  );
+};
+
+const mergeValidationResults = (...results) => ({
+  errors: results.flatMap((result) => result.errors || []),
+  errorsByField: Object.assign({}, ...results.map((result) => result.errorsByField || {})),
+});
+
+const defaultJudgeProgress = (judgeId) => ({
+  judgeId,
+  status: JUDGE_PROGRESS_STATUS.NOT_STARTED,
+  startedAt: null,
+  finishedAt: null,
+});
+
+// بيحافظ على تقدّم المحكّمين الحاليين، ويضيف الجديد، ويشيل اللي اتشالوا
+const syncJudgeProgress = (application, judgeIds) => {
+  const previous = new Map(
+    (application.judgeProgress || []).map((item) => [
+      String(item.judgeId?._id || item.judgeId),
+      item,
+    ]),
+  );
+  application.judgeProgress = judgeIds.map(
+    (judgeId) => previous.get(String(judgeId)) || defaultJudgeProgress(judgeId),
+  );
+};
+
+// كل المؤلفين لازم يكونوا من قائمة مؤلفين صاحب الطلب
 const validateAuthorsBelongTo = async (entries, applicantId) => {
   const errors = [];
   const errorsByField = {};
@@ -618,19 +905,23 @@ const validateAuthorsBelongTo = async (entries, applicantId) => {
     ).map((doc) => String(doc._id)),
   );
 
-  const missing = [...referencedIds].filter((id) => !owned.has(id));
-  if (missing.length === 0) return { errors, errorsByField };
+  const missing = new Set([...referencedIds].filter((id) => !owned.has(id)));
+  if (missing.size === 0) return { errors, errorsByField };
 
   entries.forEach((entry, idx) => {
-    const badHere = (entry.researchAuthors || []).filter((authorId) =>
-      missing.includes(String(authorId || "").trim()),
+    const hasMissing = (entry.researchAuthors || []).some((authorId) =>
+      missing.has(String(authorId || "").trim()),
     );
-    if (badHere.length === 0) return;
+    if (!hasMissing) return;
 
-    errorsByField[entryPath(idx, "researchAuthors")] = MSG.AUTHORS_NOT_OWNED;
-    errors.push(
-      `البحث رقم ${idx + 1}: يوجد مؤلفون غير مضافين في قائمة المؤلفين الخاصة بك (${badHere.length} مؤلف)`,
-    );
+    const field = entryPath(idx, "researchAuthors");
+    errorsByField[field] = MSG.AUTHORS_NOT_OWNED;
+    errors.push({
+      code: "AUTHOR_NOT_OWNED",
+      field,
+      message: MSG.AUTHORS_NOT_OWNED,
+      hint: "أضف المؤلف إلى قائمتك أولًا، ثم اختره من القائمة.",
+    });
   });
 
   return { errors, errorsByField };
@@ -669,20 +960,19 @@ const applyItemFiles = (body, uploadedFiles) => {
   return usedUrls;
 };
 
-// بيظبّط مستندات Attachment الخاصة بعناصر الأنشطة. بيرجّع الروابط اللي لازم تتمسح من الـ disk.
-// isNew: طلب جديد، فمفيش مرفقات قديمة نقرأها.
+// بيظبّط مستندات Attachment لعناصر الأنشطة، ويرجّع الروابط اللي لازم تتمسح من الـ disk
 const syncItemAttachmentDocs = async (application, uploadedFiles, uploadedBy, { isNew = false } = {}) => {
-  const data = application.toObject({ flattenMaps: true });
-  const refs = collectItemFileRefs(data.scientificActivity, data.internationalPublishing).filter(
-    (ref) => ref.itemId,
-  );
+const data = application.toObject({ flattenMaps: true });
+  const refs = collectItemFileRefs(data.scientificActivity, data.internationalPublishing);
 
   const uploadedByUrl = new Map(uploadedFiles.map((file) => [fileToUrl(file), file]));
   const existing = isNew
     ? []
     : await Attachment.find({ applicationId: application._id, journalEntryId: null }).lean();
 
-  const keyOf = (ref) => `${ref.itemType}|${String(ref.itemId)}|${ref.category}`;
+  // لو العنصر لسه من غير _id بنستخدم الرابط كهوية بديلة
+  const keyOf = (ref) =>
+    `${ref.itemType}|${ref.itemId ? String(ref.itemId) : `url:${ref.url}`}|${ref.category}`;
   const existingByKey = new Map(existing.map((att) => [keyOf(att), att]));
   const expectedKeys = new Set(refs.map(keyOf));
   const urlsToUnlink = [];
@@ -691,8 +981,6 @@ const syncItemAttachmentDocs = async (application, uploadedFiles, uploadedBy, { 
   for (const ref of refs) {
     const file = uploadedByUrl.get(ref.url);
     if (!file) continue;
-
-    // لو الملف القديم اتبدّل بملف جديد، القديم لازم يتمسح من الـ disk
     const previous = existingByKey.get(keyOf(ref));
     if (previous && previous.url !== ref.url) urlsToUnlink.push(previous.url);
 
@@ -702,13 +990,15 @@ const syncItemAttachmentDocs = async (application, uploadedFiles, uploadedBy, { 
           applicationId: application._id,
           journalEntryId: null,
           itemType: ref.itemType,
-          itemId: ref.itemId,
           category: ref.category,
+          ...(ref.itemId ? { itemId: ref.itemId } : { url: ref.url }),
         },
         update: {
           $set: {
             url: ref.url,
-            fileName: file.originalname,
+            fileName: file.filename,
+            originalName: file.originalname,
+            label: file.attachmentLabel || null,
             mimeType: file.mimetype,
             uploadedBy,
             applicationId: application._id,
@@ -735,21 +1025,7 @@ const syncItemAttachmentDocs = async (application, uploadedFiles, uploadedBy, { 
 
 // ───────── 10) مرفقات الأبحاث وخطة التعديل ─────────
 
-const buildAttachmentDocs = (application, filesByEntry, uploadedBy) =>
-  application.internationalResearchEvaluation.flatMap((savedEntry, idx) =>
-    Array.from(filesByEntry.get(idx) || [], ([category, file]) => ({
-      url: fileToUrl(file),
-      fileName: file.originalname,
-      mimeType: file.mimetype,
-      category,
-      uploadedBy,
-      applicationId: application._id,
-      journalEntryId: savedEntry._id,
-    })),
-  );
-
-// نسخة احتياطية من الطلب والمرفقات قبل التعديل + دالة استرجاع.
-// لقطة المرفقات بتتجلب بالتوازي مع باقي الخطوات ومبتعطّلش حد.
+// نسخة احتياطية من الطلب والمرفقات قبل التعديل + دالة استرجاع
 const createRestorer = (application) => {
   const appSnapshot = application.toObject();
   const attachmentSnapshot = Attachment.find({ applicationId: application._id })
@@ -792,9 +1068,8 @@ const createRestorer = (application) => {
 
 /*
  * بيقارن الأبحاث الجديدة بالقديمة ويطلّع خطة:
- *  - بحث معاه _id موجود: يتربط بنظيره القديم
- *  - بحث من غير _id: يتربط بالقديم اللي في نفس الترتيب
- *  - بحث ملوش نظير: جديد (isNew) | بحث قديم ملوش نظير: محذوف (removedEntries)
+ *  - معاه _id موجود: يتربط بنظيره | من غير _id: يتربط بالقديم في نفس الترتيب
+ *  - ملوش نظير: جديد (isNew) | قديم ملوش نظير: محذوف (removedEntries)
  *  - filesToDelete: الملفات اللي لازم تتمسح من الـ disk
  */
 const prepareEntries = (application, incomingEntries, filesByEntry) => {
@@ -825,7 +1100,7 @@ const prepareEntries = (application, incomingEntries, filesByEntry) => {
     const oldAttachments = oldEntry ? getAttachmentsObj(oldEntry.attachments) : {};
     const finalAttachments = { ...oldAttachments };
 
-    // مفاتيح "remove": بيقبل المفتاح منسّف (بدون نقطة) أو الاسم الخام بالامتداد
+    // مفتاح "remove" بيتقبل منسّف (بدون نقطة) أو بالاسم الخام
     const removedKeys = new Set();
     for (const [rawKey, value] of Object.entries(entry.attachments || {})) {
       if (value !== "remove") continue;
@@ -835,8 +1110,7 @@ const prepareEntries = (application, incomingEntries, filesByEntry) => {
     }
     for (const key of removedKeys) delete finalAttachments[key];
 
-    const entryFiles = filesByEntry.get(idx);
-    Object.assign(finalAttachments, researchAttachmentsFromFiles(entryFiles));
+    Object.assign(finalAttachments, researchAttachmentsFromFiles(filesByEntry.get(idx)));
 
     const base = oldEntry ? omit(oldEntry.toObject(), ["attachments"]) : {};
 
@@ -845,7 +1119,6 @@ const prepareEntries = (application, incomingEntries, filesByEntry) => {
       doc: { ...base, ...omit(entry, SERVER_MANAGED_ENTRY_FIELDS) },
       finalAttachments,
       oldAttachments,
-      entryFiles,
       isNew: !oldEntry,
     };
   });
@@ -870,47 +1143,73 @@ const toEntryPayload = (entry) => ({
   attachments: entry.finalAttachments,
 });
 
-// بيظبّط مرفقات الأبحاث على الحالة الجديدة: كل العمليات في bulkWrite واحدة
-const syncAttachmentDocs = async (application, plan, uploadedBy) => {
+/*
+ * بيزامن Attachment collection مع entry.attachments (المصدر الأساسي):
+ *  - كل ملف ليه document (upsert)
+ *  - document فئته مبقتش موجودة بيتمسح، ومرفقات الأبحاث المحذوفة كمان
+ */
+const syncResearchAttachmentsFromEntries = async (
+  application,
+  uploadedFiles,
+  uploadedBy,
+  removedEntries = [],
+) => {
+  const filesByUrl = new Map(uploadedFiles.map((f) => [fileToUrl(f), f]));
   const operations = [];
   const staleFilters = [];
 
-  plan.entries.forEach(({ entryFiles }, idx) => {
-    const savedEntry = application.internationalResearchEvaluation[idx];
+  for (const entry of application.internationalResearchEvaluation) {
+    const attachments = getAttachmentsObj(entry.attachments);
 
-    for (const [category, file] of entryFiles || []) {
+    for (const [category, url] of Object.entries(attachments)) {
+      if (!url || url === "remove") continue;
+      const file = filesByUrl.get(url);
+
+      const update = {
+        $set: {
+          url,
+          uploadedBy,
+          applicationId: application._id,
+          journalEntryId: entry._id,
+          category,
+          ...(file
+            ? {
+                fileName: file.filename,
+                originalName: file.originalname,
+                label: file.attachmentLabel || null,
+                mimeType: file.mimetype,
+              }
+            : {}),
+        },
+      };
+      // ملف قديم مش مرفوع في الطلب ده: اسم ونوع افتراضيين عند الإنشاء بس
+      if (!file) {
+        const storedName = String(url).split("/").pop();
+        update.$setOnInsert = {
+          fileName: storedName,
+          originalName: storedName,
+          label: null,
+          mimeType: guessMimeType(url),
+        };
+      }
+
       operations.push({
         updateOne: {
-          filter: {
-            applicationId: application._id,
-            journalEntryId: savedEntry._id,
-            category,
-          },
-          update: {
-            $set: {
-              url: fileToUrl(file),
-              fileName: file.originalname,
-              mimeType: file.mimetype,
-              uploadedBy,
-              applicationId: application._id,
-              journalEntryId: savedEntry._id,
-              category,
-            },
-          },
+          filter: { applicationId: application._id, journalEntryId: entry._id, category },
+          update,
           upsert: true,
         },
       });
     }
 
-    // أي مرفق فئته مبقتش في المرفقات النهائية
     staleFilters.push({
-      journalEntryId: savedEntry._id,
-      category: { $nin: Object.keys(getAttachmentsObj(savedEntry.attachments)) },
+      journalEntryId: entry._id,
+      category: { $nin: Object.keys(attachments) },
     });
-  });
+  }
 
-  if (plan.removedEntries.length > 0) {
-    staleFilters.push({ journalEntryId: { $in: plan.removedEntries.map((e) => e._id) } });
+  if (removedEntries.length > 0) {
+    staleFilters.push({ journalEntryId: { $in: removedEntries.map((e) => e._id) } });
   }
   if (staleFilters.length > 0) {
     operations.push({
@@ -923,11 +1222,21 @@ const syncAttachmentDocs = async (application, plan, uploadedBy) => {
 
 // ───────── 11) إنشاء وتعديل وحذف الطلب ─────────
 
-const rollbackApplication = (applicationId) =>
-  Promise.allSettled([
+// لو الـ rollback نفسه فشل بنسجّل ده عشان يتنضّف يدويًا
+const rollbackApplication = async (applicationId) => {
+  const results = await Promise.allSettled([
     Application.deleteOne({ _id: applicationId }),
     Attachment.deleteMany({ applicationId }),
   ]);
+  results.forEach((result) => {
+    if (result.status === "rejected") {
+      console.error(
+        `rollbackApplication: فشل التنظيف (${applicationId}):`,
+        result.reason?.message,
+      );
+    }
+  });
+};
 
 const createApplication = async (req, res, next) => {
   const uploadedFiles = getRequestFiles(req);
@@ -950,11 +1259,17 @@ const createApplication = async (req, res, next) => {
       return stop(400, MSG.INVALID_STATUS);
     }
 
+    // الجائزة بتتجلب بالتوازي مع تجهيز الملفات (عناوين النوع والفئة للتقديم بس)
+    const awardPromise = getAward(awardId, { withTitles: isPending });
+    awardPromise.catch(() => {});
+
+    await renameSuperiorityGeneralFiles(uploadedFiles);
     const filesByEntry = groupResearchFilesByIndex(uploadedFiles);
     const itemUsedUrls = applyItemFiles(req.body, uploadedFiles);
 
-    // لازم نقرأهم بعد applyItemFiles: ممكن الدالة تنشئ العنصر لو كان مش موجود في الـ body
+    // لازم بعد applyItemFiles: ممكن تنشئ العنصر لو مش موجود في الـ body
     const { internationalPublishing, scientificActivity } = req.body;
+    absorbLegacyAdministrativePositions(scientificActivity);
 
     const entries = (
       Array.isArray(internationalResearchEvaluation) ? internationalResearchEvaluation : []
@@ -963,18 +1278,29 @@ const createApplication = async (req, res, next) => {
       attachments: researchAttachmentsFromFiles(filesByEntry.get(idx)),
     }));
 
-    // فحص المؤلفين شغال بالتوازي مع جلب الجائزة (وخطؤه بيطلع عند الـ await تحت)
+    // فحص المؤلفين بالتوازي (وخطؤه بيطلع عند الـ await تحت)
     const authorsPromise = validateAuthorsBelongTo(entries, applicantId);
     authorsPromise.catch(() => {});
 
-    // عناوين النوع والفئة محتاجينها للرقم المرجعي (التقديم) بس
-    const award = await getAward(awardId, { withTitles: isPending });
+    const award = await awardPromise;
     if (!award) return stop(404, MSG.AWARD_NOT_FOUND);
     if (award.status !== AWARD_OPEN_STATUS) return stop(400, MSG.AWARD_NOT_OPEN);
 
+    const validationChecks = [
+      validatePendingApplicationData(entries, { mode: validationModeFor(status) }),
+    ];
     if (isPending) {
-      const { errors, errorsByField } = validatePendingApplicationData(entries);
-      if (errors.length > 0) return stop(400, MSG.INCOMPLETE_PENDING, { errors, errorsByField });
+      validationChecks.push(
+        validateRequiredActivityFiles(scientificActivity, internationalPublishing),
+        validateAdministrativePositions(scientificActivity),
+      );
+    }
+    const validation = mergeValidationResults(...validationChecks);
+    if (validation.errors.length > 0) {
+      return stop(400, MSG.INCOMPLETE_PENDING, {
+        ...validation,
+        code: "INCOMPLETE_PENDING",
+      });
     }
 
     const authorsCheck = await authorsPromise;
@@ -997,17 +1323,15 @@ const createApplication = async (req, res, next) => {
     await application.save();
     persisted = true;
 
-    // مرفقات الأبحاث ومرفقات العناصر مستقلين عن بعض، فبيتحفظوا بالتوازي
-    const attachmentDocs = buildAttachmentDocs(application, filesByEntry, applicantId);
     await settleAll([
-      attachmentDocs.length > 0 ? Attachment.insertMany(attachmentDocs) : null,
+      syncResearchAttachmentsFromEntries(application, uploadedFiles, applicantId),
       uploadedFiles.length > 0
         ? syncItemAttachmentDocs(application, uploadedFiles, applicantId, { isNew: true })
         : null,
     ]);
 
-    // الرقم المرجعي بيتولّد بعد ما كل حاجة تنجح (عشان مفيش أرقام ضايعة)
-    if (isPending) await assignReferenceCode(application, award);
+    // الرقم المرجعي بعد ما كل حاجة تنجح (عشان مفيش أرقام ضايعة)
+    if (isPending) await issueReferenceCode(application, award);
 
     discardUnusedUploads(
       uploadedFiles,
@@ -1022,7 +1346,7 @@ const createApplication = async (req, res, next) => {
 
     return sendApplication(res, application, { statusCode: 201, viewer: req.user });
   } catch (err) {
-    // أي فشل بعد الحفظ: نمسح الطلب ومرفقاته كأنه محصلش
+    // أي فشل بعد الحفظ: نمسح الطلب ومرفقاته
     if (persisted) await rollbackApplication(application._id);
     discardUploadsLater(uploadedFiles);
     return handleError(err, res, next);
@@ -1038,6 +1362,9 @@ const updateApplication = async (req, res, next) => {
     return fail(res, statusCode, message, extra);
   };
 
+  // الـ middleware اللي قبلنا لازم يكون حمّل الطلب
+  if (!application) return stop(404, MSG.APPLICATION_NOT_FOUND);
+
   try {
     const { status: requestedStatus, internationalResearchEvaluation: incomingEntries } = req.body;
     const requesterId = getRequesterId(req);
@@ -1050,7 +1377,7 @@ const updateApplication = async (req, res, next) => {
     const isSubmission = previousStatus === STATUS.DRAFT && requestedStatus === STATUS.PENDING;
 
     // --- الصلاحيات ---
-    if (!isOwner && !privileged && !isReviewer) return stop(403, MSG.FORBIDDEN_EDIT);
+    if (!isOwner && !canEditAnyStatus) return stop(403, MSG.FORBIDDEN_EDIT);
 
     // المسودة والتقديم لصاحب الطلب فقط
     if (previousStatus === STATUS.DRAFT && !isOwner) return stop(403, MSG.FORBIDDEN_EDIT);
@@ -1067,16 +1394,34 @@ const updateApplication = async (req, res, next) => {
       return stop(400, MSG.CANNOT_CHANGE_STATUS_HERE);
     }
 
-    let award = null;
+    // الجائزة بتتجلب بالتوازي مع تجهيز الملفات (للتقديم بس)
+    let awardPromise = null;
     if (isSubmission) {
-      award = await getAward(application.awardId, { withTitles: true });
+      awardPromise = getAward(application.awardId, { withTitles: true });
+      awardPromise.catch(() => {});
+    }
+
+    // --- خطة التعديل ---
+    await renameSuperiorityGeneralFiles(uploadedFiles);
+    const filesByEntry = groupResearchFilesByIndex(uploadedFiles);
+    const itemUsedUrls = applyItemFiles(req.body, uploadedFiles);
+
+    let award = null;
+    if (awardPromise) {
+      award = await awardPromise;
       if (!award) return stop(404, MSG.AWARD_NOT_FOUND);
       if (award.status !== AWARD_OPEN_STATUS) return stop(400, MSG.AWARD_NOT_OPEN);
     }
 
-    // --- خطة التعديل ---
-    const filesByEntry = groupResearchFilesByIndex(uploadedFiles);
-    const itemUsedUrls = applyItemFiles(req.body, uploadedFiles);
+    const incomingAdministrativePositions = Array.isArray(
+      req.body.scientificActivity?.administrativePositions,
+    )
+      ? req.body.scientificActivity.administrativePositions
+      : [];
+    absorbLegacyAdministrativePositions(req.body.scientificActivity);
+    if (req.body.scientificActivity && incomingAdministrativePositions.length === 0) {
+      absorbStoredAdministrativePositions(application, req.body.scientificActivity);
+    }
     const hasEntries = Array.isArray(incomingEntries);
     const touchesItems =
       req.body.internationalPublishing !== undefined || req.body.scientificActivity !== undefined;
@@ -1102,22 +1447,38 @@ const updateApplication = async (req, res, next) => {
       });
     }
 
-    // --- فحوصات البيانات (المؤلفين بتتفحص لو الأبحاث اتغيّرت أو الطلب بيتقدّم) ---
+    // --- فحوصات البيانات ---
     if (hasEntries || isSubmission) {
       const authorsCheck = await validateAuthorsBelongTo(
         application.internationalResearchEvaluation,
         application.applicantId,
       );
       if (authorsCheck.errors.length > 0) {
-        return stop(400, MSG.INCOMPLETE_PENDING, authorsCheck);
+        return stop(400, MSG.INCOMPLETE_PENDING, { ...authorsCheck, code: "INCOMPLETE_PENDING" });
       }
     }
 
-    if (application.status === STATUS.PENDING) {
-      const { errors, errorsByField } = validatePendingApplicationData(
-        application.internationalResearchEvaluation,
+    const validationMode = validationModeFor(application.status);
+    const checks = [
+      validatePendingApplicationData(application.internationalResearchEvaluation, {
+        mode: validationMode,
+      }),
+    ];
+    if (validationMode === "submit" && (touchesItems || isSubmission)) {
+      checks.push(
+        validateRequiredActivityFiles(
+          application.scientificActivity,
+          application.internationalPublishing,
+        ),
+        validateAdministrativePositions(application.scientificActivity),
       );
-      if (errors.length > 0) return stop(400, MSG.INCOMPLETE_PENDING, { errors, errorsByField });
+    }
+    const validation = mergeValidationResults(...checks);
+    if (validation.errors.length > 0) {
+      return stop(400, MSG.INCOMPLETE_PENDING, {
+        ...validation,
+        code: "INCOMPLETE_PENDING",
+      });
     }
 
     await application.save();
@@ -1125,7 +1486,15 @@ const updateApplication = async (req, res, next) => {
     // --- المرفقات والرقم المرجعي (ولو فشلت نرجّع النسخة الاحتياطية) ---
     let itemUrlsToUnlink = [];
     try {
-      const researchSync = plan ? syncAttachmentDocs(application, plan, requesterId) : null;
+      const researchSync =
+        plan || isSubmission
+          ? syncResearchAttachmentsFromEntries(
+              application,
+              uploadedFiles,
+              requesterId,
+              plan?.removedEntries || [],
+            )
+          : null;
       const itemSync =
         touchesItems || uploadedFiles.length > 0
           ? syncItemAttachmentDocs(application, uploadedFiles, requesterId)
@@ -1135,7 +1504,7 @@ const updateApplication = async (req, res, next) => {
 
       if (application.status === STATUS.PENDING && !application.referenceCode) {
         award ??= await getAward(application.awardId, { withTitles: true });
-        await assignReferenceCode(application, award);
+        await issueReferenceCode(application, award);
       }
     } catch (attachErr) {
       if (restore) await restore();
@@ -1202,12 +1571,14 @@ const deleteApplication = async (req, res, next) => {
 
     await application.deleteOne();
 
-    // التنظيف بعد الحذف في الخلفية
     runInBackground("deleteApplication: فشل تنظيف المرفقات", () =>
       Attachment.deleteMany({ applicationId: application._id }),
     );
     runInBackground("deleteApplication: فشل تنظيف الدرجات", () =>
       Grades.deleteMany({ application: application._id }),
+    );
+    runInBackground("deleteApplication: فشل تنظيف التقييمات", () =>
+      Evaluation.deleteMany({ application: application._id }),
     );
     unlinkFilesLater([...urlsToDelete]);
 
@@ -1270,20 +1641,21 @@ const getApplication = async (req, res, next) => {
     const { id } = req.params;
     if (!isValidId(id)) return fail(res, 400, MSG.INVALID_ID);
 
-    // الطلب والمرفقات بالتوازي
+    // lean + الطلب والمرفقات بالتوازي (من غير بناء mongoose document)
     const [application, attachmentDocs] = await Promise.all([
       Application.findById(id)
         .populate("awardId")
         .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS))
         .populate(judgePopulate(JUDGE_PROFILE_FIELDS))
-        .populate(researchAuthorsPopulate()),
+        .populate(researchAuthorsPopulate())
+        .lean(),
       getAttachmentDocs([id]),
     ]);
 
     if (!application) return fail(res, 404, MSG.APPLICATION_NOT_FOUND);
     if (!canViewApplication(application, req.user)) return fail(res, 403, MSG.FORBIDDEN_VIEW);
 
-    return ok(res, await toApiApplication(application, attachmentDocs, req.user));
+    return ok(res, shapeApplication(application, attachmentDocs, req.user));
   } catch (err) {
     return handleError(err, res, next);
   }
@@ -1345,7 +1717,7 @@ const assignJudgers = async (req, res, next) => {
 
     if (application.status === STATUS.DRAFT) return fail(res, 400, MSG.CANNOT_ASSIGN_ON_DRAFT);
 
-    const { judgeIds } = req.body;
+    const { judgeIds, reason } = req.body;
     if (!Array.isArray(judgeIds)) return fail(res, 400, MSG.INVALID_JUDGES_LIST);
 
     const uniqueJudgeIds = [...new Set(judgeIds.map(String))];
@@ -1354,33 +1726,70 @@ const assignJudgers = async (req, res, next) => {
       return fail(res, 400, MSG.CANNOT_ASSIGN_APPLICANT);
     }
 
-    // التجاوز عن حد الـ 3 مسموح فقط لو فيه تقييم محكّم اتعمل له "استبدال".
-    // فحص الاستبدال وفحص المحكّمين مستقلين، فبيشتغلوا مع بعض.
-    const exceedsMax = uniqueJudgeIds.length > MAX_GENERAL_JUDGES;
-    const [hasReplacement, judges] = await Promise.all([
-      exceedsMax
-        ? Evaluation.exists({
-            application: application._id,
-            statusOfJudgment: REPLACED_JUDGMENT_STATUS,
-          })
-        : true,
-      uniqueJudgeIds.length > 0
-        ? User.find({ _id: { $in: uniqueJudgeIds }, role: "judge", isActive: true })
-            .select("_id")
-            .lean()
-        : [],
-    ]);
-
-    if (exceedsMax && !hasReplacement) {
-      return fail(res, 400, MSG.EXCEED_MAX_JUDGES_WITHOUT_REPLACEMENT);
+    // من محكّم واحد إلى JUDGES_COUNT محكّمين نشطين
+    if (uniqueJudgeIds.length < 1 || uniqueJudgeIds.length > JUDGES_COUNT) {
+      return fail(res, 400, MSG.JUDGES_COUNT_RANGE, {
+        errors: [
+          {
+            code: "JUDGES_COUNT_INVALID",
+            field: "judgeIds",
+            message: MSG.JUDGES_COUNT_RANGE,
+            hint: FORM_HINTS.judgeIds,
+          },
+        ],
+        errorsByField: { judgeIds: MSG.JUDGES_COUNT_RANGE },
+      });
     }
-    if (judges.length !== uniqueJudgeIds.length) return fail(res, 400, MSG.INVALID_JUDGES);
+
+    const judgesCount = await User.countDocuments({
+      _id: { $in: uniqueJudgeIds },
+      role: "judge",
+      isActive: true,
+    });
+    if (judgesCount !== uniqueJudgeIds.length) return fail(res, 400, MSG.INVALID_JUDGES);
 
     const previousJudges = new Set(application.judgmentIds.map(String));
     const newlyAssigned = uniqueJudgeIds.filter((id) => !previousJudges.has(id));
+    // أي محكّم كان معيّن ومبقاش في القائمة الجديدة (استبدال أو إزالة)
+    const replacedJudgeIds = [...previousJudges].filter((id) => !uniqueJudgeIds.includes(id));
+
+    if (replacedJudgeIds.length > 0 && !hasText(reason)) {
+      return fail(res, 400, MSG.REPLACEMENT_REASON_REQUIRED, {
+        errors: [
+          {
+            code: "REPLACEMENT_REASON_REQUIRED",
+            field: "reason",
+            message: MSG.REPLACEMENT_REASON_REQUIRED,
+            hint: FORM_HINTS.replacementReason,
+          },
+        ],
+        errorsByField: { reason: MSG.REPLACEMENT_REASON_REQUIRED },
+      });
+    }
 
     application.judgmentIds = uniqueJudgeIds;
+    if (replacedJudgeIds.length > 0) {
+      const replacedBy = getRequesterId(req);
+      const replacedAt = new Date();
+      const history = Array.isArray(application.replacedJudges)
+        ? application.replacedJudges
+        : [];
+      replacedJudgeIds.forEach((judgeId) => {
+        history.push({ judge: judgeId, replacedAt, replacedBy, reason: reason || null });
+      });
+      application.replacedJudges = history;
+
+      // تقييم المستبدَل يتحوّل لـ«مستبدل» عشان ميدخلش في المتوسط
+      await Evaluation.updateMany(
+        { application: application._id, judgmentId: { $in: replacedJudgeIds } },
+        { $set: { statusOfJudgment: "مستبدل" } },
+      );
+    }
+    syncJudgeProgress(application, uniqueJudgeIds);
     await application.save();
+
+    // تغيير المحكّمين ممكن يغيّر الدرجات المقترحة
+    await saveSuggestedGrades(application);
 
     if (newlyAssigned.length > 0) {
       const brief = briefOf(application);
@@ -1405,6 +1814,81 @@ const assignJudgers = async (req, res, next) => {
   }
 };
 
+const findJudgeProgress = (application, judgeId) =>
+  (application.judgeProgress || []).find(
+    (item) => String(item.judgeId?._id || item.judgeId) === judgeId,
+  );
+
+const ensureJudgeProgress = (application, judgeId) => {
+  const existing = findJudgeProgress(application, judgeId);
+  if (existing) return existing;
+
+  application.judgeProgress.push(defaultJudgeProgress(judgeId));
+  return application.judgeProgress[application.judgeProgress.length - 1];
+};
+
+const startJudging = async (req, res, next) => {
+  try {
+    const application = await findApplicationOrFail(res, req.params.id);
+    if (!application) return;
+
+    const judgeId = getRequesterId(req);
+    if (!isAssignedJudge(application, judgeId)) return fail(res, 403, MSG.NOT_ASSIGNED_JUDGE);
+    if (application.status === STATUS.DRAFT) return fail(res, 400, MSG.CANNOT_JUDGE_DRAFT);
+
+    const progress = ensureJudgeProgress(application, judgeId);
+    if (progress.status === JUDGE_PROGRESS_STATUS.FINISHED) {
+      return fail(res, 400, MSG.JUDGING_ALREADY_FINISHED);
+    }
+    if (progress.status === JUDGE_PROGRESS_STATUS.STARTED) {
+      return fail(res, 400, MSG.JUDGING_ALREADY_STARTED);
+    }
+
+    progress.status = JUDGE_PROGRESS_STATUS.STARTED;
+    progress.startedAt = new Date();
+    await application.save();
+
+    return sendApplication(res, application, { viewer: req.user });
+  } catch (err) {
+    return handleError(err, res, next);
+  }
+};
+
+const finishJudging = async (req, res, next) => {
+  try {
+    const application = await findApplicationOrFail(res, req.params.id);
+    if (!application) return;
+
+    const judgeId = getRequesterId(req);
+    if (!isAssignedJudge(application, judgeId)) return fail(res, 403, MSG.NOT_ASSIGNED_JUDGE);
+    if (application.status === STATUS.DRAFT) return fail(res, 400, MSG.CANNOT_JUDGE_DRAFT);
+
+    const progress = findJudgeProgress(application, judgeId);
+    if (!progress || progress.status === JUDGE_PROGRESS_STATUS.NOT_STARTED) {
+      return fail(res, 400, MSG.JUDGING_NOT_STARTED);
+    }
+    if (progress.status === JUDGE_PROGRESS_STATUS.FINISHED) {
+      return fail(res, 400, MSG.JUDGING_ALREADY_FINISHED);
+    }
+
+    const evaluation = await Evaluation.findOne({
+      application: application._id,
+      judgmentId: judgeId,
+    });
+    if (!evaluation) return fail(res, 400, MSG.JUDGING_EVALUATION_REQUIRED);
+
+    const now = new Date();
+    progress.status = JUDGE_PROGRESS_STATUS.FINISHED;
+    progress.finishedAt = now;
+    evaluation.lockedByJudgeAt = now;
+    await Promise.all([application.save(), evaluation.save()]);
+
+    return sendApplication(res, application, { viewer: req.user });
+  } catch (err) {
+    return handleError(err, res, next);
+  }
+};
+
 const updateApplicationStatus = async (req, res, next) => {
   try {
     const application = await findApplicationOrFail(res, req.params.id);
@@ -1412,6 +1896,10 @@ const updateApplicationStatus = async (req, res, next) => {
 
     const previousStatus = application.status;
     const newStatus = req.body.status;
+
+    if (req.user.role === "judge" && !isAssignedJudge(application, getRequesterId(req))) {
+      return fail(res, 403, MSG.NOT_ASSIGNED_JUDGE);
+    }
 
     if (!SUPERIORITY_STATUS_VALUES.includes(newStatus)) return fail(res, 400, MSG.INVALID_STATUS);
     if (newStatus === STATUS.DRAFT) return fail(res, 400, MSG.CANNOT_SET_DRAFT);
@@ -1451,5 +1939,7 @@ module.exports = {
   getJudgeApplications,
   getApplicationByUserId,
   assignJudgers,
+  startJudging,
+  finishJudging,
   updateApplicationStatus,
 };

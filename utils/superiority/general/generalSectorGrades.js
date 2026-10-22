@@ -2,29 +2,9 @@
 // الأوزان هنا مطابقة لاستمارة تقييم نيل جائزة الجامعة للتفوق (في مجال العلوم).
 // أي تغيير في الأوزان يتم هنا فقط، والموديل والفاليديشن بيستوردوا منه.
 
-const EVALUATION_LIMITS = {
-  // أ) النشر العلمي الدولي (35)
-  scipScore: { total: 35, citationsScore: 15, hindexScore: 20 },
-  // ب) التقييم العلمي للبحوث الدولية (30) — 6 أبحاث: 6×4 للـ Quartile + 6×1 للدور
-  internationalResearchEvaluationScore: {
-    total: 30,
-    researchRoleScore: 6,
-    quartileScore: 24,
-  },
-  // ج) النشاط العلمي (35)
-  scientificActivity: {
-    total: 35,
-    awardsGrantsPatents: 6,
-    scientificBodyMembership: 4,
-    conferenceParticipation: 4,
-    thesisSupervision: 4,
-    publishedWorks: 3,
-    reviewActivities: 3,
-    fundedResearch: 6,
-    communityActivities: 5,
-  },
-  finalScore: 100,
-};
+// أقصى الدرجات: المصدر في ملف مستقل عشان `config/formRules.js` (اللي بيتبعت
+// كـ metadata للفرونت) يقدر يقراها من غير ما يسحب موديلات Mongoose.
+const { EVALUATION_LIMITS } = require("./evaluationLimits");
 
 // درجة لكل H-index واحد (بحد أقصى 20) — موقع Scopus
 const HINDEX_POINTS = 1;
@@ -284,13 +264,12 @@ const calculateGrades = (application) => {
     limit: L.fundedResearch,
   });
 
-  // 8) الأنشطة المجتمعية: درجة لكل نشاط (لو العدد مش مبعوت = 1)
+  // 8) الأنشطة المجتمعية: درجة لكل نشاط له ملف تأكيد (بحد أقصى 5)
   sa.communityActivities = cap(
-    (activity.communityActivities || []).reduce((sum, item) => {
-      if (!hasProof(item)) return sum;
-      const count = item.count === undefined || item.count === null ? 1 : toNum(item.count);
-      return sum + Math.max(0, count);
-    }, 0),
+    (activity.communityActivities || []).reduce(
+      (sum, item) => sum + (hasProof(item) ? 1 : 0),
+      0,
+    ),
     L.communityActivities,
   );
   details.push({
@@ -354,4 +333,109 @@ const upsertSuggestedGrades = async (application) => {
   );
 };
 
-module.exports = { EVALUATION_LIMITS, calculateGrades, upsertSuggestedGrades };
+const SCORE_INFO = {
+  "scipScore.hindexScore": {
+    label: "درجة مؤشر هيرش (H-index)",
+    hint: `${HINDEX_POINTS} لكل مؤشر، بحد أقصى ${EVALUATION_LIMITS.scipScore.hindexScore}`,
+  },
+  "scipScore.citationsScore": {
+    label: "درجة الاقتباسات",
+    hint: `درجة لكل ${CITATIONS_PER_POINT} استشهاد كامل، بحد أقصى ${EVALUATION_LIMITS.scipScore.citationsScore}`,
+  },
+  "scipScore.total": {
+    label: "إجمالي النشر العلمي الدولي",
+    hint: `مجموع h-index والاقتباسات، بحد أقصى ${EVALUATION_LIMITS.scipScore.total}`,
+  },
+  "internationalResearchEvaluationScore.quartileScore": {
+    label: "درجة الربع (Quartile)",
+    hint: `تصنيف Web of Science: q1=${QUARTILE_POINTS.q1}، q2=${QUARTILE_POINTS.q2}، q3=${QUARTILE_POINTS.q3}، q4=${QUARTILE_POINTS.q4}، بحد أقصى ${EVALUATION_LIMITS.internationalResearchEvaluationScore.quartileScore}`,
+  },
+  "internationalResearchEvaluationScore.researchRoleScore": {
+    label: "درجة دور الباحث",
+    hint: `${RESEARCH_ROLE_POINTS} لكل باحث أول أو مراسل، بحد أقصى ${EVALUATION_LIMITS.internationalResearchEvaluationScore.researchRoleScore}`,
+  },
+  "internationalResearchEvaluationScore.total": {
+    label: "إجمالي التقييم العلمي للبحوث الدولية",
+    hint: `مجموع دور الباحث والربع، بحد أقصى ${EVALUATION_LIMITS.internationalResearchEvaluationScore.total}`,
+  },
+  "scientificActivity.awardsGrantsPatents": {
+    label: "الجوائز والمنح وبراءات الاختراع",
+    hint: `حسب النطاق (عالمي/إقليمي/محلي)، بحد أقصى ${EVALUATION_LIMITS.scientificActivity.awardsGrantsPatents}`,
+  },
+  "scientificActivity.scientificBodyMembership": {
+    label: "العضوية في الهيئات العلمية",
+    hint: `هيئات التحرير الدولية والمحلية والجمعيات المتخصصة، بحد أقصى ${EVALUATION_LIMITS.scientificActivity.scientificBodyMembership}`,
+  },
+  "scientificActivity.conferenceParticipation": {
+    label: "المشاركة في المؤتمرات",
+    hint: `مؤتمرات دولية ومحلية وتنظيم الجلسات، بحد أقصى ${EVALUATION_LIMITS.scientificActivity.conferenceParticipation}`,
+  },
+  "scientificActivity.thesisSupervision": {
+    label: "الإشراف على الرسائل",
+    hint: `درجة لكل ${THESES_PER_POINT} رسائل (درجة كاملة فقط)، بحد أقصى ${EVALUATION_LIMITS.scientificActivity.thesisSupervision}`,
+  },
+  "scientificActivity.publishedWorks": {
+    label: "المؤلفات العلمية",
+    hint: `حسب نوع المؤلف (دولي/محلي/فصل/مراجعة)، بحد أقصى ${EVALUATION_LIMITS.scientificActivity.publishedWorks}`,
+  },
+  "scientificActivity.reviewActivities": {
+    label: "أنشطة التحكيم والمراجعة",
+    hint: `مجلات دولية ورسائل وكتب، بحد أقصى ${EVALUATION_LIMITS.scientificActivity.reviewActivities}`,
+  },
+  "scientificActivity.fundedResearch": {
+    label: "الأبحاث الممولة",
+    hint: `باحث رئيسي ومشارك ومعامل ومراكز، بحد أقصى ${EVALUATION_LIMITS.scientificActivity.fundedResearch}`,
+  },
+  "scientificActivity.communityActivities": {
+    label: "الأنشطة المجتمعية",
+    hint: `درجة لكل نشاط، بحد أقصى ${EVALUATION_LIMITS.scientificActivity.communityActivities}`,
+  },
+  "scientificActivity.total": {
+    label: "إجمالي النشاط العلمي",
+    hint: `مجموع كل بنود النشاط العلمي، بحد أقصى ${EVALUATION_LIMITS.scientificActivity.total}`,
+  },
+  finalScore: {
+    label: "الدرجة النهائية",
+    hint: `مجموع كل الأقسام، بحد أقصى ${EVALUATION_LIMITS.finalScore}`,
+  },
+};
+
+const QUARTILE_KEYS = Object.keys(QUARTILE_POINTS);
+
+const buildQuartileBreakdown = (application) => {
+  const breakdown = {};
+  for (const key of QUARTILE_KEYS) breakdown[key] = 0;
+  for (const entry of application?.internationalResearchEvaluation || []) {
+    const wos = entry?.wosClassification;
+    if (!wos?.active || !wos.wosQuartile) continue;
+    const key = QUARTILE_KEYS.includes(wos.wosQuartile) ? wos.wosQuartile : "other";
+    breakdown[key] += 1;
+  }
+  return breakdown;
+};
+
+const decorateScoreDetails = (details, application) => {
+  if (!Array.isArray(details)) return details;
+  const quartileBreakdown = buildQuartileBreakdown(application);
+  return details.map((detail) => {
+    const info = SCORE_INFO[detail?.key] || {};
+    const decorated = {
+      ...detail,
+      label: info.label,
+      hint: info.hint,
+      max: detail?.limit,
+      suggested: detail?.score,
+    };
+    if (detail?.key === "internationalResearchEvaluationScore.quartileScore") {
+      decorated.breakdown = quartileBreakdown;
+    }
+    return decorated;
+  });
+};
+
+module.exports = {
+  EVALUATION_LIMITS,
+  calculateGrades,
+  upsertSuggestedGrades,
+  decorateScoreDetails,
+};

@@ -37,7 +37,7 @@ const titleRegex = (title) => ({
 
 /*
  * بيتأكد إن الجامعة والكلية والقسم موجودين وكل واحد تابع للي فوقه.
- * ممكن يتمرر currentUniversity / currentCollege لما حاجة منهم مش مبعوتة (تعديل).
+ * currentUniversity / currentCollege للتعديل لما حاجة منهم مش مبعوتة.
  * بيرجّع { error } أو { university, college, department } (الموجود منهم بس).
  */
 const resolveAcademicRefs = async ({
@@ -53,15 +53,23 @@ const resolveAcademicRefs = async ({
 
   if (!hasUniversity && !hasCollege && !hasDepartment) return {};
 
-  let universityDoc = null;
+  // الاستعلامات مستقلة فبتشتغل مع بعض، والفحوصات تحت بنفس ترتيب الأخطاء
+  const [universityDoc, collegeDoc, departmentDoc] = await Promise.all([
+    hasUniversity && isValidId(university)
+      ? University.findById(university).select("_id title").lean()
+      : null,
+    hasCollege && isValidId(college)
+      ? College.findById(college).select("_id title university").lean()
+      : null,
+    hasDepartment && isValidId(department)
+      ? Department.findById(department).select("_id title college").lean()
+      : null,
+  ]);
 
   if (hasUniversity) {
     if (!isValidId(university)) {
       return { error: { status: 400, message: "معرف الجامعة غير صالح" } };
     }
-    universityDoc = await University.findById(university)
-      .select("_id title")
-      .lean();
     if (!universityDoc) {
       return { error: { status: 404, message: UNIVERSITY_NOT_FOUND } };
     }
@@ -73,20 +81,13 @@ const resolveAcademicRefs = async ({
       ? String(currentUniversity)
       : null;
 
-  let collegeDoc = null;
-
   if (hasCollege) {
     if (!isValidId(college)) {
       return { error: { status: 400, message: "معرّف الكلية غير صالح" } };
     }
-    collegeDoc = await College.findById(college)
-      .select("_id title university")
-      .lean();
-
     if (!collegeDoc) {
       return { error: { status: 404, message: COLLEGE_NOT_FOUND } };
     }
-
     if (
       effectiveUniversityId &&
       String(collegeDoc.university) !== effectiveUniversityId
@@ -107,15 +108,9 @@ const resolveAcademicRefs = async ({
     if (!isValidId(department)) {
       return { error: { status: 400, message: "معرف القسم غير صالح" } };
     }
-
-    const departmentDoc = await Department.findById(department)
-      .select("_id title college")
-      .lean();
-
     if (!departmentDoc) {
       return { error: { status: 404, message: DEPARTMENT_NOT_FOUND } };
     }
-
     if (
       effectiveCollegeId &&
       String(departmentDoc.college) !== effectiveCollegeId
@@ -141,7 +136,7 @@ const isOtherDepartment = (title) => sameTitle(title, "آخر");
 const createDefaultDepartment = (collegeId) =>
   Department.create({ college: collegeId, title: "آخر" });
 
-/* كلية "اخرى" لجامعة (مع قسمها الافتراضي، ولو القسم فشل الكلية بتتمسح) */
+// كلية "اخرى" مع قسمها الافتراضي، ولو القسم فشل الكلية بتتمسح
 const createDefaultCollege = async (universityId) => {
   const college = await College.create({
     university: universityId,
@@ -158,7 +153,7 @@ const createDefaultCollege = async (universityId) => {
   return college;
 };
 
-/* إضافة جامعة (مع كليتها وقسمها الافتراضيين، ولو فشلوا الجامعة بتتمسح) */
+// لو الكلية أو القسم الافتراضي فشلوا الجامعة بتتمسح
 const addUniversity = async (req, res) => {
   try {
     const { title } = req.body;
@@ -212,23 +207,19 @@ const updateUniversity = async (req, res) => {
     const { id } = req.params;
     const { title } = req.body;
 
-    const current = await University.findById(id);
+    const [current, duplicate] = await Promise.all([
+      University.findById(id).lean(),
+      University.findOne({ title: titleRegex(title), _id: { $ne: id } }).lean(),
+    ]);
     if (!current) {
       return res
         .status(404)
         .json({ success: false, message: UNIVERSITY_NOT_FOUND });
     }
-
-    if (!sameTitle(current.title, title)) {
-      const duplicate = await University.findOne({
-        title: titleRegex(title),
-        _id: { $ne: id },
-      }).lean();
-      if (duplicate) {
-        return res
-          .status(409)
-          .json({ success: false, message: DUPLICATE_UNIVERSITY });
-      }
+    if (duplicate && !sameTitle(current.title, title)) {
+      return res
+        .status(409)
+        .json({ success: false, message: DUPLICATE_UNIVERSITY });
     }
 
     const university = await University.findByIdAndUpdate(
@@ -264,23 +255,24 @@ const updateUniversity = async (req, res) => {
 };
 
 /*
- * حذف جامعة. ممنوع لو فيها كليات أو أقسام حقيقية (غير الافتراضية) أو مرتبطة بمستخدمين.
- * الحذف بيبدأ بالأقسام ثم الكليات ثم الجامعة، عشان لو فشل في النص مفيش حاجة تبقى يتيمة.
+ * ممنوع حذف جامعة فيها كليات أو أقسام حقيقية (غير الافتراضية) أو مرتبطة بمستخدمين.
+ * الحذف أقسام ← كليات ← جامعة، عشان لو فشل في النص مفيش حاجة تبقى يتيمة.
  */
 const deleteUniversity = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const university = await University.findById(id).lean();
+    const [university, colleges, hasUsers] = await Promise.all([
+      University.findById(id).lean(),
+      College.find({ university: id }).select("_id title").lean(),
+      User.exists({ university: id }),
+    ]);
     if (!university) {
       return res
         .status(404)
         .json({ success: false, message: UNIVERSITY_NOT_FOUND });
     }
 
-    const colleges = await College.find({ university: id })
-      .select("_id title")
-      .lean();
     if (colleges.some((c) => !isOtherCollege(c.title))) {
       return res.status(409).json({
         success: false,
@@ -303,7 +295,7 @@ const deleteUniversity = async (req, res) => {
       }
     }
 
-    if (await User.exists({ university: id })) {
+    if (hasUsers) {
       return res.status(409).json({
         success: false,
         message: "لا يمكن حذف الجامعة لارتباطها بمستخدمين",
@@ -450,7 +442,7 @@ const getCollegeDepartmentTree = async (req, res) => {
   }
 };
 
-/* إضافة كلية لجامعة (مع قسمها الافتراضي، ولو فشل الكلية بتتمسح) */
+// لو القسم الافتراضي فشل الكلية بتتمسح
 const addCollege = async (req, res) => {
   try {
     const { university, title } = req.body;
@@ -513,14 +505,15 @@ const updateCollege = async (req, res) => {
     const { id } = req.params;
     const { university, title } = req.body;
 
-    const current = await College.findById(id);
+    const [current, resolved] = await Promise.all([
+      College.findById(id).lean(),
+      resolveAcademicRefs({ university }),
+    ]);
     if (!current) {
       return res
         .status(404)
         .json({ success: false, message: COLLEGE_NOT_FOUND });
     }
-
-    const resolved = await resolveAcademicRefs({ university });
     if (resolved.error) {
       return res
         .status(resolved.error.status)
@@ -577,30 +570,31 @@ const updateCollege = async (req, res) => {
 };
 
 /*
- * حذف كلية. ممنوع لو فيها أقسام حقيقية (غير الافتراضي) أو مرتبطة بمستخدمين.
+ * ممنوع حذف كلية فيها أقسام حقيقية (غير الافتراضي) أو مرتبطة بمستخدمين.
  * الأقسام بتتمسح قبل الكلية عشان مفيش حاجة تبقى يتيمة لو حصل خطأ.
  */
 const deleteCollege = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const college = await College.findById(id).lean();
+    const [college, departments, hasUsers] = await Promise.all([
+      College.findById(id).lean(),
+      Department.find({ college: id }).select("_id title").lean(),
+      User.exists({ college: id }),
+    ]);
     if (!college) {
       return res
         .status(404)
         .json({ success: false, message: COLLEGE_NOT_FOUND });
     }
 
-    const departments = await Department.find({ college: id })
-      .select("_id title")
-      .lean();
     if (departments.some((d) => !isOtherDepartment(d.title))) {
       return res
         .status(409)
         .json({ success: false, message: "لا يمكن حذف الكلية لوجود أقسام مسجلة بها" });
     }
 
-    if (await User.exists({ college: id })) {
+    if (hasUsers) {
       return res.status(409).json({
         success: false,
         message: "لا يمكن حذف الكلية لارتباطها بمستخدمين",
@@ -628,25 +622,20 @@ const deleteCollege = async (req, res) => {
 const getColleges = async (req, res) => {
   try {
     const { universityId } = req.query;
-    const filter = {};
+    const hasFilter = isProvided(universityId);
 
-    if (isProvided(universityId)) {
-      const university = await University.findById(universityId)
-        .select("_id")
-        .lean();
-      if (!university) {
-        return res
-          .status(404)
-          .json({ success: false, message: UNIVERSITY_NOT_FOUND });
-      }
-
-      filter.university = universityId;
+    const [university, colleges] = await Promise.all([
+      hasFilter ? University.exists({ _id: universityId }) : true,
+      College.find(hasFilter ? { university: universityId } : {})
+        .populate("university", "title")
+        .sort({ title: 1 })
+        .lean(),
+    ]);
+    if (!university) {
+      return res
+        .status(404)
+        .json({ success: false, message: UNIVERSITY_NOT_FOUND });
     }
-
-    const colleges = await College.find(filter)
-      .populate("university", "title")
-      .sort({ title: 1 })
-      .lean();
 
     return res.status(200).json({ success: true, data: colleges });
   } catch (error) {
@@ -733,14 +722,15 @@ const updateDepartment = async (req, res) => {
     const { id } = req.params;
     const { college, title } = req.body;
 
-    const current = await Department.findById(id);
+    const [current, resolved] = await Promise.all([
+      Department.findById(id).lean(),
+      resolveAcademicRefs({ college }),
+    ]);
     if (!current) {
       return res
         .status(404)
         .json({ success: false, message: DEPARTMENT_NOT_FOUND });
     }
-
-    const resolved = await resolveAcademicRefs({ college });
     if (resolved.error) {
       return res
         .status(resolved.error.status)
@@ -829,23 +819,20 @@ const deleteDepartment = async (req, res) => {
 const getDepartments = async (req, res) => {
   try {
     const { collegeId } = req.query;
-    const filter = {};
+    const hasFilter = isProvided(collegeId);
 
-    if (isProvided(collegeId)) {
-      const college = await College.findById(collegeId).select("_id").lean();
-      if (!college) {
-        return res
-          .status(404)
-          .json({ success: false, message: COLLEGE_NOT_FOUND });
-      }
-
-      filter.college = collegeId;
+    const [college, departments] = await Promise.all([
+      hasFilter ? College.exists({ _id: collegeId }) : true,
+      Department.find(hasFilter ? { college: collegeId } : {})
+        .populate("college", "title")
+        .sort({ title: 1 })
+        .lean(),
+    ]);
+    if (!college) {
+      return res
+        .status(404)
+        .json({ success: false, message: COLLEGE_NOT_FOUND });
     }
-
-    const departments = await Department.find(filter)
-      .populate("college", "title")
-      .sort({ title: 1 })
-      .lean();
 
     return res.status(200).json({ success: true, data: departments });
   } catch (error) {
@@ -882,16 +869,15 @@ const getDepartmentsByCollege = async (req, res) => {
   try {
     const { collegeId } = req.params;
 
-    const college = await College.findById(collegeId).select("_id").lean();
+    const [college, departments] = await Promise.all([
+      College.exists({ _id: collegeId }),
+      Department.find({ college: collegeId }).sort({ title: 1 }).lean(),
+    ]);
     if (!college) {
       return res
         .status(404)
         .json({ success: false, message: COLLEGE_NOT_FOUND });
     }
-
-    const departments = await Department.find({ college: collegeId })
-      .sort({ title: 1 })
-      .lean();
 
     return res.status(200).json({ success: true, data: departments });
   } catch (error) {

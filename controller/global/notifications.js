@@ -34,7 +34,7 @@ const registerFcmToken = async (req, res) => {
         upsert: true,
         setDefaultsOnInsert: true,
       },
-    );
+    ).lean();
 
     return res.status(200).json({
       success: true,
@@ -60,19 +60,20 @@ const sendNotificationToUser = async ({
   awardId = null,
   link = null,
 }) => {
-  const notification = await Notification.create({
-    awardId,
-    userId,
-    category,
-    type,
-    title,
-    message,
-    notificationType,
-    seen: false,
-    link,
-  });
-
-  const registrations = await FcmRegistration.find({ userId }).lean();
+  const [notification, registrations] = await Promise.all([
+    Notification.create({
+      awardId,
+      userId,
+      category,
+      type,
+      title,
+      message,
+      notificationType,
+      seen: false,
+      link,
+    }),
+    FcmRegistration.find({ userId }).select("fid").lean(),
+  ]);
 
   // المستخدم مالوش أجهزة مسجّلة
   if (registrations.length === 0) {
@@ -93,7 +94,7 @@ const sendNotificationToUser = async ({
   return { notification, push: { sent, failed } };
 };
 
-/* بيبعت على FCM على أكتر من 500 توكن في الطلب الواحد (حد FCM) */
+/* بيبعت على FCM بحد أقصى 500 توكن في الطلب الواحد (حد FCM)، والدفعات بتتبعت مع بعض */
 const pushMulticast = async ({
   title,
   message,
@@ -105,41 +106,42 @@ const pushMulticast = async ({
   // وضع القياس فقط: بيوقف إرسال FCM عشان البنش مايبعتش إشعارات حقيقية
   if (process.env.DISABLE_FCM === "true") return { sent: 0, failed: 0 };
 
+  const payload = {
+    notification: {
+      title,
+      body: message,
+    },
+    data: {
+      notificationId: String(notificationId),
+      notificationType: notificationType || "",
+      link: link || "",
+    },
+    webpush: {
+      fcmOptions: {
+        link: link ? `${FRONTEND_URL}/${link}` : FRONTEND_URL,
+      },
+    },
+  };
+
+  const chunks = [];
+  for (let i = 0; i < fids.length; i += 500) {
+    chunks.push(fids.slice(i, i + 500));
+  }
+
+  const responses = await Promise.all(
+    chunks.map((tokens) =>
+      messaging.sendEachForMulticast({ ...payload, tokens }),
+    ),
+  );
+
   let sent = 0;
   let failed = 0;
 
-  // FCM supports up to 500 FIDs per multicast request
-  for (let i = 0; i < fids.length; i += 500) {
-    const chunk = fids.slice(i, i + 500);
-
-    const messagePayload = {
-      notification: {
-        title,
-        body: message,
-      },
-
-      data: {
-        notificationId: String(notificationId),
-        notificationType: notificationType || "",
-        link: link || "",
-      },
-
-      webpush: {
-        fcmOptions: {
-          link: link ? `${FRONTEND_URL}/${link}` : FRONTEND_URL,
-        },
-      },
-
-      tokens: chunk,
-    };
-
-    const response = await messaging.sendEachForMulticast(messagePayload);
-
-    // نطبع تفاصيل كل رد لكل توكن على حدة
+  responses.forEach((response, chunkIndex) => {
     response.responses.forEach((r, idx) => {
       if (!r.success) {
         console.error(
-          `[pushMulticast] token[${idx}] (${chunk[idx]}) -> FAILED`,
+          `[pushMulticast] token (${chunks[chunkIndex][idx]}) -> FAILED`,
           r.error?.code,
           r.error?.message,
         );
@@ -148,15 +150,15 @@ const pushMulticast = async ({
 
     sent += response.successCount;
     failed += response.failureCount;
-  }
+  });
 
   return { sent, failed };
 };
 
 /*
  * إشعار ناس كتير بنفس الرسالة بأقل عدد استعلامات ممكن:
- * insertMany واحدة بدل Notification.create لكل واحد، وبحث FcmRegistration
- * واحد بدل بحث لكل مستخدم. بيرجّع { notifications, push: { sent, failed } }.
+ * insertMany واحدة بدل create لكل واحد، وبحث FcmRegistration واحد (مع الإدخال بالتوازي).
+ * بيرجّع { notifications, push: { sent, failed } }.
  */
 const sendNotificationToUsers = async ({
   userIds,
@@ -173,34 +175,31 @@ const sendNotificationToUsers = async ({
     return { notifications: [], push: { sent: 0, failed: 0 } };
   }
 
-  // 1. إشعارات الداتابيز كلها في عملية واحدة
-  const notifications = await Notification.insertMany(
-    uniqueIds.map((userId) => ({
-      awardId,
-      userId,
-      category,
-      type,
-      title,
-      message,
-      notificationType,
-      seen: false,
-      link,
-    })),
-    { ordered: false },
-  );
-
-  // 2. كل الأجهزة المسجلة للمستخدمين دول في بحث واحد
-  const registrations = await FcmRegistration.find({
-    userId: { $in: uniqueIds },
-  })
-    .select("userId fid")
-    .lean();
+  const [notifications, registrations] = await Promise.all([
+    Notification.insertMany(
+      uniqueIds.map((userId) => ({
+        awardId,
+        userId,
+        category,
+        type,
+        title,
+        message,
+        notificationType,
+        seen: false,
+        link,
+      })),
+      { ordered: false },
+    ),
+    FcmRegistration.find({ userId: { $in: uniqueIds } })
+      .select("userId fid")
+      .lean(),
+  ]);
 
   if (registrations.length === 0) {
     return { notifications, push: { sent: 0, failed: 0 } };
   }
 
-  // 3. كل توكن بيبعت بالـnotificationId بتاع صاحبه (نداء واحد لكل مستخدم)
+  // كل مستخدم بيتبعتله الإشعار بالـnotificationId بتاعه
   const notificationIdByUser = new Map(
     notifications.map((n) => [String(n.userId), n._id]),
   );
@@ -212,8 +211,7 @@ const sendNotificationToUsers = async ({
     fidsByUser.get(key).push(registration.fid);
   }
 
-  // الإرسال على FCM بيتم في الخلفية لأن الرد مايعتمدش على نتيجة الإرسال،
-  // والكتابة في الداتابيز (فوق) خلصت بالفعل. فشل الإرسال بيتسجّل بس.
+  // الإرسال على FCM في الخلفية لأن الرد مايعتمدش عليه، وفشله بيتسجّل بس
   const push = pushByUser({
     title,
     message,
@@ -229,7 +227,6 @@ const sendNotificationToUsers = async ({
   return { notifications, push };
 };
 
-/* إرسال التوكنات لكل مستخدم على حدة (كل توكن بالفعل مجمّع جوّه fidsByUser) */
 const pushByUser = async ({
   title,
   message,
@@ -291,10 +288,9 @@ const unregisterFcmToken = async (req, res) => {
 };
 
 /*
- * In-App Notifications — قراءة + تعليم كمقروء.
- * ملاحظات أمنية: كل الـqueries معتمدة على req.user._id من الـauth middleware،
- * وsendNotificationByAdmin بياخد userId من الـbody وبيتفحص قبل الاستخدام.
- * markAsSeen بيتأكد إن الإشعار نفسه تابع للمستخدم قبل التعديل. التواريخ: createdAt -1.
+ * إشعارات داخل التطبيق: قراءة + تعليم كمقروء.
+ * كل الاستعلامات معتمدة على req.user._id من الـauth middleware، وmarkAsSeen
+ * بيتأكد إن الإشعار تابع للمستخدم قبل التعديل.
  */
 
 const getRequesterId = (req) => req.user && req.user._id;
@@ -314,7 +310,7 @@ const listNotifications = async (req, res) => {
       Math.max(1, parseInt(req.query.limit, 10) || 20),
     );
 
-    // الفلتر ثابت على userId بتاع الـtoken — مافيش مدخل من المستخدم
+    // الفلتر ثابت على userId بتاع الـtoken، مافيش مدخل من المستخدم
     const filter = { userId };
 
     const [data, total] = await Promise.all([
@@ -381,8 +377,7 @@ const markAsSeen = async (req, res) => {
         .json({ success: false, message: "معرّف الإشعار غير صالح" });
     }
 
-    // `userId` جوّه الفلتر: حتى لو حد عرف id إشعار حد تاني،
-    // الـupdate مش هيحصل ومش هيتبعتلوش بيانات.
+    // userId جوّه الفلتر: حتى لو حد عرف id إشعار حد تاني مش هيتعدّل
     const notification = await Notification.findOneAndUpdate(
       { _id: id, userId },
       { seen: true },
@@ -431,11 +426,7 @@ const markAllAsSeen = async (req, res) => {
   }
 };
 
-/*
- * Express handler لـ POST /send-notification-to-user:
- * بياخد البيانات من الـbody، بيتأكد من صحتها، وبيمررها لـ sendNotificationToUser.
- * (sendNotificationToUser نفسها دالة مساعدة مش handler، فكانت الـroute بتبوظ بيه 500).
- */
+/* Handler لـ POST /send-notification-to-user، بيفحص البيانات وبيمررها لـ sendNotificationToUser */
 const sendNotificationByAdmin = async (req, res) => {
   try {
     const {

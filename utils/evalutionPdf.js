@@ -16,6 +16,7 @@ const { safeUnlink } = require("../utils/files");
 const { STATUS } = require("../utils/applicationStatus");
 
 const PROJECT_ROOT = path.join(__dirname, "../");
+const EMPTY = "—";
 
 // ───────── الإعدادات ─────────
 
@@ -27,14 +28,16 @@ const PRIZES = {
 
 const SECTORS = ["General", "Human"];
 
-const OUTPUT_DIRS = {
-  Appreciation_General: "generated-files/appreciation/general",
-  Appreciation_Human: "generated-files/appreciation/human",
-  Encouraging_General: "generated-files/encouraging/general",
-  Encouraging_Human: "generated-files/encouraging/human",
-  Superiority_General: "generated-files/superiority/general",
-  Superiority_Human: "generated-files/superiority/human",
-};
+// مثال: Appreciation_General -> generated-files/appreciation/general
+const layoutKey = (prizeKey, sector) => `${prizeKey}_${sector}`;
+const OUTPUT_DIRS = Object.fromEntries(
+  Object.values(PRIZES).flatMap(({ key }) =>
+    SECTORS.map((sector) => [
+      layoutKey(key, sector),
+      `generated-files/${key.toLowerCase()}/${sector.toLowerCase()}`,
+    ]),
+  ),
+);
 
 const JUDGE_SIGNATURE_TITLE = "توقيع المحكّم";
 const HEAD_SIGNATURE_TITLE = "توقيع رئيس اللجنة";
@@ -43,8 +46,25 @@ const CATEGORY_BY_SECTOR = {
   Human: "العلوم الإنسانية والتربوية والتجارية",
 };
 
+const REPLACED_STATUS = "مستبدل";
+const SUPERVISOR_ROLES = ["supervisor", "admin"];
+
+const MSG = {
+  ID_REQUIRED: "معرّف الطلب (applicationId) مطلوب.",
+  INVALID_ID: "صيغة الـ ID غير صحيحة",
+  NOT_FOUND: "الطلب غير موجود.",
+  FORBIDDEN: "غير مسموح لك بإنشاء تقرير لهذا الطلب",
+  UNSUPPORTED_PRIZE: "هذا النوع من الجوائز غير مدعوم في الاستمارة",
+  PRIZE_MISMATCH: "نوع الجائزة لا يطابق هذه الاستمارة",
+  EVALUATION_MODEL_MISSING: "موديل التقييم غير مسجل",
+  OUTPUT_DIR_MISSING: "مسار حفظ التقرير غير معرّف لهذه الجائزة/القطاع",
+  SERVER_ERROR: "حدث خطأ أثناء إنشاء التقرير",
+};
+
 const modelName = (prizeKey, kind, sector) => `${prizeKey}${kind}${sector}Sector`;
 const tryModel = (name) => mongoose.models[name] || null;
+
+// ───────── تخطيط الاستمارة ─────────
 
 // المفتاح = آخر جزء من مسار الدرجة
 const LABELS = {
@@ -67,8 +87,7 @@ const LABELS = {
   administrativePositions: "المناصب الإدارية",
   publishedWorks_reviewActivities_fundedResearch_bookTranslation:
     "المؤلفات والتحكيم والبحوث الممولة وترجمة الكتب",
-  publishedWorks_reviewActivities_thesisSupervision:
-    "المؤلفات والتحكيم والإشراف على الرسائل",
+  publishedWorks_reviewActivities_thesisSupervision: "المؤلفات والتحكيم والإشراف على الرسائل",
 };
 
 const sci = (...keys) => keys.map((k) => `scientificActivity.${k}`);
@@ -135,20 +154,25 @@ const ARABIC_LETTERS = ["أ", "ب", "ج", "د", "هـ", "و"];
 
 // ───────── عمود "ملاحظات" ─────────
 
-const get = (o, p) => p.split(".").reduce((v, k) => v?.[k], o);
-const cnt = (a, p) => get(a, p)?.count || 0;
-const act = (a, name) => a?.[name] ?? a?.academicActivities?.[name];
-const cntA = (a, name, sub) => act(a, name)?.[sub]?.count || 0;
+const getPath = (obj, dotted) => dotted.split(".").reduce((value, key) => value?.[key], obj);
+const countAt = (obj, dotted) => getPath(obj, dotted)?.count || 0;
+// النشاط ممكن يكون مباشرة على scientificActivity أو جوا academicActivities
+const activityOf = (a, name) => a?.[name] ?? a?.academicActivities?.[name];
+const activityCount = (a, name, sub) => activityOf(a, name)?.[sub]?.count || 0;
 
+// "label: n، label: n" للقيم الأكبر من صفر بس
 const joinPairs = (pairs) =>
-  pairs.filter(([, v]) => v > 0).map(([l, v]) => `${l}: ${v}`).join("، ");
+  pairs.filter(([, v]) => v > 0).map(([label, v]) => `${label}: ${v}`).join("، ");
+
 const scopeLine = (label, pairs) => {
-  const s = joinPairs(pairs);
-  return s ? `${label} — ${s}` : "";
+  const joined = joinPairs(pairs);
+  return joined ? `${label} — ${joined}` : "";
 };
+
+// عمود الملاحظات مبيبقاش فاضي أبدًا
 const orDash = (lines) => {
   const clean = lines.filter(Boolean);
-  return clean.length ? clean : ["—"];
+  return clean.length ? clean : [EMPTY];
 };
 
 const TIER_LABEL = {
@@ -159,65 +183,83 @@ const TIER_LABEL = {
   isWosDrafted: "Web of Science",
 };
 const SCOPE_LABEL = { international: "دولي", local: "محلي", chapter: "فصل في كتاب", review: "مراجعة" };
-const isFirstOrCorr = (r) => ["باحث اول", "باحث مراسل"].includes(r?.journalRole);
+const isFirstOrCorresponding = (research) =>
+  ["باحث اول", "باحث مراسل"].includes(research?.journalRole);
 
 const intlResearch = (app) => {
-  const v = app.internationalResearchEvaluation;
-  return Array.isArray(v) ? v : v?.journals || [];
+  const value = app.internationalResearchEvaluation;
+  return Array.isArray(value) ? value : value?.journals || [];
 };
-const researchLine = (r, extra) =>
-  `${r.researchTitle || "—"} — ${r.journalTitle || "—"}${extra ? ` (${extra})` : ""}`;
-const quartiles = (j) => {
+
+const researchLine = (research, extra) =>
+  `${research.researchTitle || EMPTY} — ${research.journalTitle || EMPTY}${extra ? ` (${extra})` : ""}`;
+
+const quartiles = (journal) => {
   const out = [];
-  if (j.wosClassification?.active && j.wosClassification.wosQuartile)
-    out.push(`WOS: ${j.wosClassification.wosQuartile.toUpperCase()}`);
-  if (j.scopusClassification?.active && j.scopusClassification.scopusQuartile)
-    out.push(`Scopus: ${j.scopusClassification.scopusQuartile.toUpperCase()}`);
+  if (journal.wosClassification?.active && journal.wosClassification.wosQuartile) {
+    out.push(`WOS: ${journal.wosClassification.wosQuartile.toUpperCase()}`);
+  }
+  if (journal.scopusClassification?.active && journal.scopusClassification.scopusQuartile) {
+    out.push(`Scopus: ${journal.scopusClassification.scopusQuartile.toUpperCase()}`);
+  }
   return out.join(" | ");
 };
 
 const publishedLines = (a) => {
-  const c = {};
-  (act(a, "publishedWorks") || []).forEach((x) => (c[x.scope] = (c[x.scope] || 0) + 1));
-  const s = joinPairs(Object.entries(SCOPE_LABEL).map(([k, l]) => [l, c[k] || 0]));
-  return s ? [`مؤلفات — ${s}`] : [];
+  const counts = {};
+  (activityOf(a, "publishedWorks") || []).forEach((work) => {
+    counts[work.scope] = (counts[work.scope] || 0) + 1;
+  });
+  const joined = joinPairs(Object.entries(SCOPE_LABEL).map(([key, label]) => [label, counts[key] || 0]));
+  return joined ? [`مؤلفات — ${joined}`] : [];
 };
+
 const reviewLines = (a) => {
-  const s = joinPairs([
-    ["مجلات", cntA(a, "reviewActivities", "isInternational")],
-    ["رسائل", cntA(a, "reviewActivities", "isThesis")],
-    ["كتب", cntA(a, "reviewActivities", "isBook")],
+  const joined = joinPairs([
+    ["مجلات", activityCount(a, "reviewActivities", "isInternational")],
+    ["رسائل", activityCount(a, "reviewActivities", "isThesis")],
+    ["كتب", activityCount(a, "reviewActivities", "isBook")],
   ]);
-  return s ? [`تحكيم — ${s}`] : [];
+  return joined ? [`تحكيم — ${joined}`] : [];
 };
+
 const fundedLines = (a) => {
-  const s = joinPairs([
-    ["باحث رئيسي", cnt(a, "fundedResearch.isMain")],
-    ["مشارك", cnt(a, "fundedResearch.isParticipant")],
-    ["مركز/معمل", cnt(a, "fundedResearch.isCenterOrLab")],
-    ["جامعة", cnt(a, "fundedResearch.isUni")],
+  const joined = joinPairs([
+    ["باحث رئيسي", countAt(a, "fundedResearch.isMain")],
+    ["مشارك", countAt(a, "fundedResearch.isParticipant")],
+    ["مركز/معمل", countAt(a, "fundedResearch.isCenterOrLab")],
+    ["جامعة", countAt(a, "fundedResearch.isUni")],
   ]);
-  return s ? [`بحوث ممولة — ${s}`] : [];
+  return joined ? [`بحوث ممولة — ${joined}`] : [];
 };
+
 const thesisLines = (a) => {
-  const n = cntA(a, "thesisSupervision", "isSupervised");
-  return n ? [`إشراف على ${n} رسالة`] : [];
+  const count = activityCount(a, "thesisSupervision", "isSupervised");
+  return count ? [`إشراف على ${count} رسالة`] : [];
 };
+
 const communityEntries = (app, a) =>
   a?.communityActivities?.length ? a.communityActivities : app.communityActivity || [];
-const communityLines = (app, a) =>
+
+// single = يعرض العناوين كلها كما هي (من غير استبعاد المناصب الإدارية أو عدّاد التكرار)
+const communityLines = (app, a, { single = false } = {}) =>
   communityEntries(app, a)
-    .map((x) => {
-      const titles = (Array.isArray(x?.title) ? x.title : []).filter((t) => t !== "مناصب إدارية");
+    .map((entry) => {
+      const allTitles = Array.isArray(entry?.title) ? entry.title : [];
+      const titles = single ? allTitles : allTitles.filter((t) => t !== "مناصب إدارية");
       if (!titles.length) return "";
-      const n = Number(x.count) || 1;
-      return titles.join("، ") + (n > 1 ? ` (×${n})` : "");
+      if (single) return titles.join("، ");
+      const count = Number(entry.count) || 1;
+      return titles.join("، ") + (count > 1 ? ` (×${count})` : "");
     })
     .filter(Boolean);
+
 const adminTitles = (app, a) => [
   ...(app.administrativePosition?.title || []),
-  ...(a?.administrativePositions || []).flatMap((x) => x?.title || []),
+  ...(a?.administrativePositions || []).flatMap((entry) => entry?.title || []),
 ];
+
+const communityNotes = ({ app, a, single }) => orDash(communityLines(app, a, { single }));
 
 const NOTES = {
   hindexScore: ({ app }) => [`H-index = ${app.internationalPublishing?.hIndex ?? 0}`],
@@ -226,7 +268,7 @@ const NOTES = {
     orDash((app.councilApprovedResearch || []).map((r) => researchLine(r, TIER_LABEL[r.tier]))),
   researchRoleScore: ({ app }) => {
     const list = intlResearch(app);
-    return [`باحث أول / مراسل في ${list.filter(isFirstOrCorr).length} من ${list.length} بحث`];
+    return [`باحث أول / مراسل في ${list.filter(isFirstOrCorresponding).length} من ${list.length} بحث`];
   },
   quartileScore: ({ app }) => orDash(intlResearch(app).map((j) => researchLine(j, quartiles(j)))),
   publicationTierScore: ({ app }) =>
@@ -234,32 +276,32 @@ const NOTES = {
   awardsGrantsPatents: ({ a }) =>
     orDash([
       scopeLine("عالمي", [
-        ["جوائز", cnt(a, "awardsGrantsPatents.isGlobal.award")],
-        ["منح", cnt(a, "awardsGrantsPatents.isGlobal.grants")],
-        ["براءات", cnt(a, "awardsGrantsPatents.isGlobal.patents")],
+        ["جوائز", countAt(a, "awardsGrantsPatents.isGlobal.award")],
+        ["منح", countAt(a, "awardsGrantsPatents.isGlobal.grants")],
+        ["براءات", countAt(a, "awardsGrantsPatents.isGlobal.patents")],
       ]),
       scopeLine("إقليمي", [
-        ["جوائز", cnt(a, "awardsGrantsPatents.isRegional.award")],
-        ["منح", cnt(a, "awardsGrantsPatents.isRegional.grants")],
+        ["جوائز", countAt(a, "awardsGrantsPatents.isRegional.award")],
+        ["منح", countAt(a, "awardsGrantsPatents.isRegional.grants")],
       ]),
-      scopeLine("محلي", [["جوائز", cnt(a, "awardsGrantsPatents.isLocal.award")]]),
+      scopeLine("محلي", [["جوائز", countAt(a, "awardsGrantsPatents.isLocal.award")]]),
     ]),
   scientificBodyMembership: ({ a }) =>
     orDash([
       joinPairs([
-        ["دولية", cnt(a, "scientificBodyMembership.isInternational")],
-        ["متخصصة", cnt(a, "scientificBodyMembership.isSpecial")],
-        ["محلية", cnt(a, "scientificBodyMembership.isLocal")],
+        ["دولية", countAt(a, "scientificBodyMembership.isInternational")],
+        ["متخصصة", countAt(a, "scientificBodyMembership.isSpecial")],
+        ["محلية", countAt(a, "scientificBodyMembership.isLocal")],
       ]),
     ]),
   conferenceParticipation: ({ a }) =>
     orDash([
       joinPairs([
-        ["مؤتمر دولي", cnt(a, "conferenceParticipation.isInternationalConference")],
-        ["مؤتمر محلي", cnt(a, "conferenceParticipation.isLocalConference")],
-        ["مشاركة/إدارة جلسات", cnt(a, "conferenceParticipation.isParticipatingConference")],
-        ["معرض فني دولي", cnt(a, "conferenceParticipation.isInternationalArtsExhibition")],
-        ["معرض فني محلي", cnt(a, "conferenceParticipation.isLocalArtsExhibition")],
+        ["مؤتمر دولي", countAt(a, "conferenceParticipation.isInternationalConference")],
+        ["مؤتمر محلي", countAt(a, "conferenceParticipation.isLocalConference")],
+        ["مشاركة/إدارة جلسات", countAt(a, "conferenceParticipation.isParticipatingConference")],
+        ["معرض فني دولي", countAt(a, "conferenceParticipation.isInternationalArtsExhibition")],
+        ["معرض فني محلي", countAt(a, "conferenceParticipation.isLocalArtsExhibition")],
       ]),
     ]),
   thesisSupervision: ({ a }) => orDash(thesisLines(a)),
@@ -268,26 +310,47 @@ const NOTES = {
   fundedResearch: ({ a }) => orDash(fundedLines(a)),
   academicActivities: ({ a }) => orDash([...thesisLines(a), ...publishedLines(a), ...reviewLines(a)]),
   publishedWorks_reviewActivities_fundedResearch_bookTranslation: ({ a }) => {
-    const tr = a?.academicActivities?.bookTranslation?.count || 0;
-    return orDash([...publishedLines(a), ...reviewLines(a), ...fundedLines(a), tr ? `ترجمة كتب: ${tr}` : ""]);
+    const translations = a?.academicActivities?.bookTranslation?.count || 0;
+    return orDash([
+      ...publishedLines(a),
+      ...reviewLines(a),
+      ...fundedLines(a),
+      translations ? `ترجمة كتب: ${translations}` : "",
+    ]);
   },
   publishedWorks_reviewActivities_thesisSupervision: ({ a }) =>
     orDash([...publishedLines(a), ...reviewLines(a), ...thesisLines(a)]),
-  communityActivities: ({ app, a }) => orDash(communityLines(app, a)),
-  communityActivitySub: ({ app, a }) => orDash(communityLines(app, a)),
-  communityActivitiesSub: ({ app, a }) => orDash(communityLines(app, a)),
+  communityActivities: communityNotes,
+  communityActivitySub: communityNotes,
+  communityActivitiesSub: communityNotes,
   administrativePositions: ({ app, a }) => orDash(adminTitles(app, a)),
 };
 
-const notesFor = (p, app) => {
-  const fn = NOTES[p.split(".").pop()];
-  return fn ? fn({ app, a: app.scientificActivity || {} }) : [];
+const notesFor = (dottedPath, app, single = false) => {
+  const buildNotes = NOTES[dottedPath.split(".").pop()];
+  return buildNotes ? buildNotes({ app, a: app.scientificActivity || {}, single }) : [];
 };
+
+// ───────── Helpers عامة ─────────
+
+const httpError = (status, message) => Object.assign(new Error(message), { status });
+const fail = (res, status, message) => res.status(status).json({ success: false, message });
+
+const round2 = (n) => Math.round(n * 100) / 100;
+const sid = (value) => String(value?._id ?? value?.id ?? value ?? "");
+const personName = (person) => person?.fullName || person?.name || "";
+
+const fileExists = (filePath) =>
+  fs.promises.access(filePath).then(
+    () => true,
+    () => false,
+  );
 
 // ───────── الـ HTML (اللوجو والخط مضمّنين base64، بدون شبكة) ─────────
 
+// بيعمل escape للنص، والقيمة الفاضية بتظهر "—"
 const escapeHtml = (value) => {
-  if (value === null || value === undefined || value === "") return "—";
+  if (value === null || value === undefined || value === "") return EMPTY;
   return String(value)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -295,10 +358,10 @@ const escapeHtml = (value) => {
     .replace(/"/g, "&quot;");
 };
 
-const formatNumber = (v) =>
-  v === null || v === undefined || Number.isNaN(v)
-    ? "—"
-    : Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 });
+const formatNumber = (value) =>
+  value === null || value === undefined || Number.isNaN(value)
+    ? EMPTY
+    : Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 const ARABIC_MONTHS = [
   "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
@@ -307,49 +370,59 @@ const ARABIC_MONTHS = [
 const formatArabicDate = (raw) => {
   const date = new Date(raw);
   return Number.isNaN(date.getTime())
-    ? "—"
+    ? EMPTY
     : `${date.getDate()} ${ARABIC_MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 };
 
-const readBase64 = (filePath) => {
+// اللوجو بيتقرا مرة واحدة وقت تحميل الملف؛ لو مش موجود بيرجع ""
+const loadLogoDataUri = () => {
   try {
-    return fs.readFileSync(filePath).toString("base64");
+    const logoPath = process.env.REPORT_LOGO_PATH || path.join(__dirname, "assets/logo.png");
+    return `data:image/png;base64,${fs.readFileSync(logoPath).toString("base64")}`;
   } catch {
     return "";
   }
 };
+const LOGO_DATA_URI = loadLogoDataUri();
 
-const LOGO_B64 = readBase64(process.env.REPORT_LOGO_PATH || path.join(__dirname, "assets/logo.png"));
-const LOGO_BASE64 = LOGO_B64 ? `data:image/png;base64,${LOGO_B64}` : "";
+// ───────── خط Cairo ─────────
+// بيتحمّل من Google مرة واحدة ويتخزن في الذاكرة مضمّن كـ base64، فكل PDF بعدها
+// بيستخدمه من غير انتظار شبكة. لو فشل التحميل بنحاول تاني بعد دقيقة.
 
-// خط Cairo بيتحمّل من Google مرة واحدة ويتخزن في الذاكرة (من غير أي ملفات)،
-// وبعدها كل PDF بيستخدمه مضمّن في الـ HTML من غير انتظار شبكة. لو فشل بنحاول تاني بعد دقيقة.
 const FONT_CSS_URL = "https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&display=swap";
 const FONT_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+const FONT_FETCH_TIMEOUT_MS = 8000;
 const FONT_RETRY_MS = 60000;
+const FONT_URL_PATTERN = /url\((https:[^)]+)\)/g;
 
 let fontCssPromise = null;
 let fontFailedAt = 0;
 
 const fetchFontCss = async () => {
-  const opts = { headers: { "User-Agent": FONT_UA }, signal: AbortSignal.timeout(8000) };
-  const css = await (await fetch(FONT_CSS_URL, opts)).text();
-  const urls = [...new Set([...css.matchAll(/url\((https:[^)]+)\)/g)].map((m) => m[1]))];
+  const options = { headers: { "User-Agent": FONT_UA }, signal: AbortSignal.timeout(FONT_FETCH_TIMEOUT_MS) };
+  const fetchOk = async (url) => {
+    const response = await fetch(url, options);
+    if (!response.ok) throw new Error(`HTTP ${response.status} من ${new URL(url).host}`);
+    return response;
+  };
+
+  const css = await (await fetchOk(FONT_CSS_URL)).text();
+  const urls = [...new Set([...css.matchAll(FONT_URL_PATTERN)].map((m) => m[1]))];
   if (!urls.length) throw new Error("لا توجد ملفات خط في رد Google Fonts");
 
   const dataUris = new Map(
     await Promise.all(
-      urls.map(async (u) => {
-        const buf = Buffer.from(await (await fetch(u, opts)).arrayBuffer());
-        return [u, `data:font/woff2;base64,${buf.toString("base64")}`];
+      urls.map(async (url) => {
+        const buffer = Buffer.from(await (await fetchOk(url)).arrayBuffer());
+        return [url, `data:font/woff2;base64,${buffer.toString("base64")}`];
       }),
     ),
   );
-  return css.replace(/url\((https:[^)]+)\)/g, (_, u) => `url(${dataUris.get(u)})`);
+  return css.replace(FONT_URL_PATTERN, (_, url) => `url(${dataUris.get(url)})`);
 };
 
-// مبترجعش error أبدًا: لو فشل بترجّع "" والـ HTML بيرجع للـ link العادي
+// مبترميش error أبدًا: لو فشل بترجع "" والـ HTML بيرجع للـ link العادي
 const loadFontCss = async () => {
   if (!fontCssPromise && Date.now() - fontFailedAt > FONT_RETRY_MS) {
     fontCssPromise = fetchFontCss().catch((err) => {
@@ -359,10 +432,10 @@ const loadFontCss = async () => {
       return "";
     });
   }
-  return fontCssPromise ? fontCssPromise : "";
+  return fontCssPromise ?? "";
 };
 
-loadFontCss();
+loadFontCss(); // تسخين مبكر
 
 // احتياطي لو تحميل الخط فشل (أبطأ لأن الصفحة بتستنى الشبكة)
 const REMOTE_FONT_LINKS = `
@@ -370,8 +443,9 @@ const REMOTE_FONT_LINKS = `
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />`;
 
-const docName = (n) => {
-  const name = (n || "").trim();
+// بيضيف "د/" قبل الاسم لو مفيهوش لقب
+const docName = (rawName) => {
+  const name = (rawName || "").trim();
   if (!name) return "";
   return /^(أ\.?\s?)?د[\s./]/.test(name) ? name : `د/ ${name}`;
 };
@@ -442,12 +516,12 @@ const REPORT_STYLES = `
   .sig-name { font-weight: 700; min-height: 18px; }
 `;
 
-const renderRow = (r) => `
-  <tr class="${r.isSection ? "section" : ""}">
-    <td>${escapeHtml(r.label)}</td>
-    <td class="score">${formatNumber(r.max)}</td>
-    <td class="score">${formatNumber(r.score)}</td>
-    <td class="notes">${(r.notes || []).map(escapeHtml).join("<br>")}</td>
+const renderRow = (row) => `
+  <tr class="${row.isSection ? "section" : ""}">
+    <td>${escapeHtml(row.label)}</td>
+    <td class="score">${formatNumber(row.max)}</td>
+    <td class="score">${formatNumber(row.score)}</td>
+    <td class="notes">${(row.notes || []).map(escapeHtml).join("<br>")}</td>
   </tr>`;
 
 const COLGROUP = `<colgroup><col class="c1" /><col class="c2" /><col class="c3" /><col class="c4" /></colgroup>`;
@@ -477,9 +551,11 @@ const buildReportHtml = (d) => `<!DOCTYPE html>
 <body>
   <div class="report-header">
     <div class="header-logo-row">
-      ${LOGO_BASE64
-        ? `<div class="university-logo"><img src="${LOGO_BASE64}" alt="شعار جامعة قنا" /></div>`
-        : `<div class="university-logo placeholder">الشعار</div>`}
+      ${
+        LOGO_DATA_URI
+          ? `<div class="university-logo"><img src="${LOGO_DATA_URI}" alt="شعار جامعة قنا" /></div>`
+          : `<div class="university-logo placeholder">الشعار</div>`
+      }
       <div class="logo-text">
         <h3 class="university-name">جامعة قنا</h3>
         <h4 class="department-name">إدارة الدراسات العليا والبحوث</h4>
@@ -535,46 +611,44 @@ const buildReportHtml = (d) => `<!DOCTYPE html>
 
 // ───────── الداتا ─────────
 
-const httpError = (status, message) => Object.assign(new Error(message), { status });
-const round2 = (n) => Math.round(n * 100) / 100;
-const sid = (v) => String(v?._id ?? v?.id ?? v ?? "");
-const personName = (p) => p?.fullName || p?.name || "";
-
 // متوسط كل القيم الرقمية (حتى المتداخلة) بين أكتر من تقييم
-const deepAverage = (objs) => {
-  const list = objs.filter(Boolean);
+const deepAverage = (objects) => {
+  const list = objects.filter(Boolean);
   if (!list.length) return undefined;
-  const out = {};
-  for (const k of new Set(list.flatMap((o) => Object.keys(o)))) {
-    const vals = list.map((o) => o[k]).filter((v) => v !== undefined && v !== null);
-    if (!vals.length) continue;
-    if (vals.every((v) => typeof v === "number")) {
-      out[k] = round2(vals.reduce((s, v) => s + v, 0) / vals.length);
-    } else if (vals.every((v) => v && typeof v === "object" && !Array.isArray(v))) {
-      out[k] = deepAverage(vals);
+
+  const result = {};
+  for (const key of new Set(list.flatMap((o) => Object.keys(o)))) {
+    const values = list.map((o) => o[key]).filter((v) => v !== undefined && v !== null);
+    if (!values.length) continue;
+
+    if (values.every((v) => typeof v === "number")) {
+      result[key] = round2(values.reduce((sum, v) => sum + v, 0) / values.length);
+    } else if (values.every((v) => v && typeof v === "object" && !Array.isArray(v))) {
+      result[key] = deepAverage(values);
     }
   }
-  return out;
+  return result;
 };
 
-const buildRows = ({ layout, evaluation, maxOf, app }) => {
-  const score = (p) => {
-    const v = evaluation ? get(evaluation, p) : null;
-    return typeof v === "number" ? v : null;
+const buildRows = ({ layout, evaluation, maxOf, app, single = false }) => {
+  const scoreAt = (dottedPath) => {
+    const value = evaluation ? getPath(evaluation, dottedPath) : null;
+    return typeof value === "number" ? value : null;
   };
-  return layout.flatMap((sec, i) => [
+
+  return layout.flatMap((section, index) => [
     {
       isSection: true,
-      label: `${ARABIC_LETTERS[i]}- ${sec.title}`,
-      score: score(sec.total),
-      max: maxOf(sec.total),
-      notes: notesFor(sec.total, app),
+      label: `${ARABIC_LETTERS[index]}- ${section.title}`,
+      score: scoreAt(section.total),
+      max: maxOf(section.total),
+      notes: notesFor(section.total, app, single),
     },
-    ...sec.rows.map((p) => ({
-      label: LABELS[p.split(".").pop()] || p,
-      score: score(p),
-      max: maxOf(p),
-      notes: notesFor(p, app),
+    ...section.rows.map((rowPath) => ({
+      label: LABELS[rowPath.split(".").pop()] || rowPath,
+      score: scoreAt(rowPath),
+      max: maxOf(rowPath),
+      notes: notesFor(rowPath, app, single),
     })),
   ]);
 };
@@ -585,16 +659,16 @@ const APPLICATION_POPULATE = {
   populate: [{ path: "type", select: "title" }, { path: "category", select: "title" }],
 };
 
-// الطلب والتقييمات بالتوازي لكل قطاع (القطاع الغلط بيرجّع null/[] بسرعة)
+// الطلب والتقييمات بالتوازي لكل قطاع (القطاع الغلط بيرجع null/[] بسرعة)
 const loadFromDb = async ({ applicationId, prizeKey }) => {
   const results = await Promise.all(
     SECTORS.map(async (sector) => {
-      const App = tryModel(modelName(prizeKey, "Application", sector));
-      if (!App) return null;
+      const Application = tryModel(modelName(prizeKey, "Application", sector));
+      if (!Application) return null;
       const Evaluation = tryModel(modelName(prizeKey, "Evaluation", sector));
 
       const [app, evals] = await Promise.all([
-        App.findById(applicationId)
+        Application.findById(applicationId)
           .populate(APPLICATION_POPULATE)
           .populate(applicantPopulate("fullName name NID college department"))
           .populate(judgePopulate("fullName name"))
@@ -611,60 +685,73 @@ const loadFromDb = async ({ applicationId, prizeKey }) => {
   );
 
   const found = results.find(Boolean);
-  if (!found) throw httpError(404, "الطلب غير موجود.");
-  if (!found.Evaluation) throw httpError(500, "موديل التقييم غير مسجل");
+  if (!found) throw httpError(404, MSG.NOT_FOUND);
+  if (!found.Evaluation) throw httpError(500, MSG.EVALUATION_MODEL_MISSING);
 
   const { app, sector, evals, Evaluation } = found;
-  const evalSchema = Evaluation.schema.path("evaluation").schema;
-  const maxOf = (p) => evalSchema.path(p)?.options?.max ?? null;
+  const evaluationSchema = Evaluation.schema.path("evaluation").schema;
+  const maxOf = (dottedPath) => evaluationSchema.path(dottedPath)?.options?.max ?? null;
   return { app, sector, evals, maxOf };
 };
 
-const safeSegment = (s) =>
-  String(s).replace(/[^\w\u0600-\u06FF-]+/g, "_").replace(/^_+|_+$/g, "");
+const safeSegment = (value) =>
+  String(value).replace(/[^\w\u0600-\u06FF-]+/g, "_").replace(/^_+|_+$/g, "");
+
+// بيحدد مين بيطلب التقرير: المشرف بيشوف المتوسط، والمحكّم بيشوف تقييمه هو بس
+const resolveViewer = ({ isSupervisor, user, userId, app, active }) => {
+  if (isSupervisor) {
+    return {
+      evaluation: deepAverage(active.map((e) => e.evaluation)),
+      judgesCount: active.length,
+      judgeName: "",
+      signatures: [{ name: personName(user), title: HEAD_SIGNATURE_TITLE }],
+    };
+  }
+
+  const mine = active.find((e) => sid(e.judgmentId) === userId);
+  const assigned = (app.judgmentIds || []).find((j) => sid(j) === userId);
+  if (!mine && !assigned) throw httpError(403, MSG.FORBIDDEN);
+
+  const judgeName = personName(mine?.judgmentId) || personName(assigned) || personName(user);
+  return {
+    evaluation: mine?.evaluation,
+    judgesCount: 1,
+    judgeName,
+    signatures: [{ name: judgeName, title: JUDGE_SIGNATURE_TITLE }],
+  };
+};
 
 const buildEvaluationHtml = async ({ applicationId, user, prizeKey }) => {
-  const role = user?.role;
   const userId = sid(user?._id || user?.id);
-  const isSupervisor = ["supervisor", "admin"].includes(role);
-  if (!isSupervisor && role !== "judge") throw httpError(403, "غير مسموح لك بإنشاء تقرير لهذا الطلب");
-  if (!mongoose.Types.ObjectId.isValid(applicationId)) throw httpError(400, "صيغة الـ ID غير صحيحة");
+  const isSupervisor = SUPERVISOR_ROLES.includes(user?.role);
+  if (!isSupervisor && user?.role !== "judge") throw httpError(403, MSG.FORBIDDEN);
+  if (!mongoose.Types.ObjectId.isValid(applicationId)) throw httpError(400, MSG.INVALID_ID);
+
+  // الخط مش معتمد على الداتا، فبنبدأ تحميله بالتوازي مع الـ queries
+  const fontCssPromise = loadFontCss();
 
   const { app, sector, evals, maxOf } = await loadFromDb({ applicationId, prizeKey });
 
-  if (app.status === STATUS.DRAFT) throw httpError(403, "غير مسموح لك بإنشاء تقرير لهذا الطلب");
+  if (app.status === STATUS.DRAFT) throw httpError(403, MSG.FORBIDDEN);
 
   const award = app.awardId || {};
   const prize = PRIZES[award.type?.title];
-  if (!prize) throw httpError(400, "هذا النوع من الجوائز غير مدعوم في الاستمارة");
-  if (prize.key !== prizeKey) throw httpError(400, "نوع الجائزة لا يطابق هذه الاستمارة");
+  if (!prize) throw httpError(400, MSG.UNSUPPORTED_PRIZE);
+  if (prize.key !== prizeKey) throw httpError(400, MSG.PRIZE_MISMATCH);
 
   // المحكّم "المستبدل" بيتشال من المتوسط
-  const active = evals.filter((e) => e.statusOfJudgment !== "مستبدل");
-
-  let evaluation;
-  let signatures;
-  let judgesCount;
-  let judgeName = "";
-
-  if (isSupervisor) {
-    evaluation = deepAverage(active.map((e) => e.evaluation));
-    judgesCount = active.length;
-    signatures = [{ name: personName(user), title: HEAD_SIGNATURE_TITLE }];
-  } else {
-    const mine = active.find((e) => sid(e.judgmentId) === userId);
-    const assigned = (app.judgmentIds || []).find((j) => sid(j) === userId);
-    if (!mine && !assigned) throw httpError(403, "غير مسموح لك بإنشاء تقرير لهذا الطلب");
-    evaluation = mine?.evaluation;
-    judgesCount = 1;
-    judgeName = personName(mine?.judgmentId) || personName(assigned) || personName(user);
-    signatures = [{ name: judgeName, title: JUDGE_SIGNATURE_TITLE }];
-  }
+  const active = evals.filter((e) => e.statusOfJudgment !== REPLACED_STATUS);
+  const { evaluation, judgesCount, judgeName, signatures } = resolveViewer({
+    isSupervisor,
+    user,
+    userId,
+    app,
+    active,
+  });
 
   const applicantInfo = app.applicantInfo || app.applicantId || {};
   const year = award.startDate ? new Date(award.startDate).getFullYear() : "";
-
-  const fontCss = await loadFontCss();
+  const fontCss = await fontCssPromise;
 
   const html = buildReportHtml({
     fontCss,
@@ -679,7 +766,13 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey }) => {
     referenceCode: app.referenceCode || "",
     isSupervisor,
     judgesCount,
-    rows: buildRows({ layout: LAYOUTS[`${prizeKey}_${sector}`], evaluation, maxOf, app }),
+    rows: buildRows({
+      layout: LAYOUTS[layoutKey(prizeKey, sector)],
+      evaluation,
+      maxOf,
+      app,
+      single: prizeKey === "Superiority" && sector === "General",
+    }),
     total: {
       score: typeof evaluation?.finalScore === "number" ? evaluation.finalScore : null,
       max: maxOf("finalScore") ?? 100,
@@ -687,6 +780,7 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey }) => {
     signatures,
   });
 
+  // slot = اسم الملف بدون الامتداد، وبيحدد السجل اللي هيتحدّث (واحد لكل مشرف/محكّم)
   const ref = safeSegment(app.referenceCode || app._id || applicationId);
   const kind = isSupervisor ? "supervisor" : "judge";
   const slot = isSupervisor
@@ -696,7 +790,7 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey }) => {
   return { html, waitForNetwork: !fontCss, filename: `${slot}.pdf`, meta: { app, sector, kind, slot } };
 };
 
-// ───────── Puppeteer ─────────
+// ───────── Puppeteer: متصفح واحد مشترك ─────────
 
 const CHROME_PATH = [
   process.env.PUPPETEER_EXECUTABLE_PATH,
@@ -704,25 +798,30 @@ const CHROME_PATH = [
   "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
   "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
   "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-].filter(Boolean).find((p) => fs.existsSync(p));
+]
+  .filter(Boolean)
+  .find((p) => fs.existsSync(p)); // undefined = puppeteer يختار بنفسه (بيتنفذ مرة واحدة وقت التحميل)
+
+const BASE_CHROME_ARGS = [
+  "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
+  "--disable-extensions", "--disable-background-networking", "--font-render-hinting=none",
+];
 
 const launchBrowser = async () => {
-  const baseArgs = [
-    "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
-    "--disable-extensions", "--disable-background-networking", "--font-render-hinting=none",
-  ];
   const headless = process.env.PUPPETEER_HEADLESS === "shell" ? "shell" : true;
+  // المحاولة التانية من غير pipe ومع --no-zygote للبيئات اللي بتفشل فيها الأولى
   const attempts = [
-    { headless, pipe: true, args: baseArgs },
-    { headless, pipe: false, args: [...baseArgs, "--no-zygote"] },
+    { headless, pipe: true, args: BASE_CHROME_ARGS },
+    { headless, pipe: false, args: [...BASE_CHROME_ARGS, "--no-zygote"] },
   ];
+
   let lastError;
-  for (const opts of attempts) {
+  for (const options of attempts) {
     try {
-      return await puppeteer.launch({ ...opts, executablePath: CHROME_PATH, timeout: 60000 });
-    } catch (e) {
-      lastError = e;
-      console.warn(`⚠️ فشل تشغيل Chrome (pipe=${opts.pipe}): ${e.message}`);
+      return await puppeteer.launch({ ...options, executablePath: CHROME_PATH, timeout: 60000 });
+    } catch (err) {
+      lastError = err;
+      console.warn(`⚠️ فشل تشغيل Chrome (pipe=${options.pipe}): ${err.message}`);
     }
   }
   throw lastError;
@@ -747,16 +846,19 @@ const getBrowser = async () => {
   }
   const browser = await browserPromise;
   if (browser.connected) return browser;
+
   browserPromise = null;
   return getBrowser();
 };
 
 const closeBrowser = async () => {
-  const p = browserPromise;
+  const pending = browserPromise;
   browserPromise = null;
-  if (p) await (await p.catch(() => null))?.close().catch(() => {});
+  const browser = await pending?.catch(() => null);
+  await browser?.close().catch(() => {});
 };
 
+// نقفل Chrome عند إيقاف السيرفر (الـ guard عشان الـ hot reload ميسجّلش الـ hooks مرتين)
 if (!process.__evaluationPdfShutdownHooked) {
   process.__evaluationPdfShutdownHooked = true;
   const onSignal = (code) => {
@@ -773,6 +875,8 @@ if (!process.__evaluationPdfShutdownHooked) {
 // تشغيل Chrome مقدمًا (عطّله بـ PDF_PREWARM=0)
 if (process.env.PDF_PREWARM !== "0") getBrowser().catch(() => {});
 
+// ───────── التحكم في التوازي ─────────
+
 const CONCURRENCY = Math.max(
   1,
   Number.parseInt(process.env.PDF_CONCURRENCY, 10) || Math.min(4, os.cpus().length),
@@ -780,69 +884,82 @@ const CONCURRENCY = Math.max(
 const waiting = [];
 let running = 0;
 
-const withSlot = async (fn) => {
+// بيحدّ عدد الصفحات المفتوحة في نفس الوقت، والباقي بيستنى في الطابور
+const withSlot = async (task) => {
   if (running >= CONCURRENCY) await new Promise((resolve) => waiting.push(resolve));
   else running += 1;
+
   try {
-    return await fn();
+    return await task();
   } finally {
+    // لو فيه حد مستني بنسلّمه الـ slot مباشرة من غير ما نقلّل العدّاد
     const next = waiting.shift();
     if (next) next();
     else running -= 1;
   }
 };
 
+// ───────── التحويل لـ PDF (صفحة واحدة) + الكاش ─────────
+
 const PAGE_W = 726;
 const PAGE_H = 1061;
 const MIN_ZOOM = 0.75;
 
-const countPages = (buf) => (buf.toString("latin1").match(/\/Type\s*\/Page(?!s)/g) || []).length;
+const countPages = (buffer) => (buffer.toString("latin1").match(/\/Type\s*\/Page(?!s)/g) || []).length;
+
+const pageToPdf = async (page, zoom) => {
+  await page.evaluate((z) => {
+    document.body.style.zoom = String(z);
+  }, zoom);
+  return Buffer.from(await page.pdf({ printBackground: true, preferCSSPageSize: true }));
+};
 
 // بيحاول يضغط الاستمارة في صفحة واحدة (زووم لحد MIN_ZOOM) وإلا بيسيبها صفحتين
+const fitToSinglePage = async (page) => {
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  if (height <= PAGE_H) return pageToPdf(page, 1);
+
+  const zoom = Math.floor((PAGE_H / height) * 0.98 * 100) / 100;
+  if (zoom < MIN_ZOOM) return pageToPdf(page, 1);
+
+  const fitted = await pageToPdf(page, zoom);
+  if (countPages(fitted) <= 1) return fitted;
+
+  const smallest = await pageToPdf(page, MIN_ZOOM);
+  return countPages(smallest) <= 1 ? smallest : pageToPdf(page, 1);
+};
+
+// waitForNetwork = true بس لما الخط مش مضمّن (بنحتاج نستنى تحميله من Google)
 const renderPdf = (html, waitForNetwork) =>
   withSlot(async () => {
     const browser = await getBrowser();
     const page = await browser.newPage();
     try {
       await page.setViewport({ width: PAGE_W, height: PAGE_H });
-      // الخط واللوجو مضمّنين، فمفيش شبكة نستناها (إلا لو الخط مقدرناش نحمّله)
       await page.setContent(html, {
         waitUntil: waitForNetwork ? "networkidle2" : "load",
         timeout: 60000,
       });
       await page.evaluate("document.fonts.ready");
-
-      const toPdf = async (zoom) => {
-        await page.evaluate((z) => { document.body.style.zoom = String(z); }, zoom);
-        return Buffer.from(await page.pdf({ printBackground: true, preferCSSPageSize: true }));
-      };
-
-      const height = await page.evaluate(() => document.documentElement.scrollHeight);
-      if (height <= PAGE_H) return await toPdf(1);
-
-      const zoom = Math.floor((PAGE_H / height) * 0.98 * 100) / 100;
-      if (zoom < MIN_ZOOM) return await toPdf(1);
-
-      const fitted = await toPdf(zoom);
-      if (countPages(fitted) <= 1) return fitted;
-
-      const smallest = await toPdf(MIN_ZOOM);
-      return countPages(smallest) <= 1 ? smallest : await toPdf(1);
+      return await fitToSinglePage(page); // await ضروري عشان الصفحة متتقفلش قبل ما نخلص
     } finally {
       await page.close().catch(() => {});
     }
   });
 
-// كاش LRU: نفس الـ HTML = نفس الـ PDF (أي تغيير في البيانات أو التاريخ بيغيّر المفتاح)
+// كاش LRU: نفس الـ HTML = نفس الـ PDF (أي تغيير في البيانات أو التاريخ بيغيّر المفتاح).
+// بنخزّن الـ promise نفسه، فالطلبات المتزامنة على نفس التقرير بتشارك عملية render واحدة.
 const CACHE_MAX = Math.max(0, Number.parseInt(process.env.PDF_CACHE_MAX, 10) || 50);
 const pdfCache = new Map();
 
 const renderPdfCached = (html, waitForNetwork) => {
   if (!CACHE_MAX) return renderPdf(html, waitForNetwork);
+
   const key = crypto.createHash("sha1").update(html).digest("hex");
 
   const hit = pdfCache.get(key);
   if (hit) {
+    // نحرّكه لآخر الـ Map عشان يبقى الأحدث استخدامًا
     pdfCache.delete(key);
     pdfCache.set(key, hit);
     return hit;
@@ -864,15 +981,17 @@ const createEvaluationPdfBuffer = async (params) => {
 
 // ───────── الحفظ: ملف على الديسك + سجل Report ─────────
 
-const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const writePdfFile = async ({ buffer, outputDir, slot }) => {
   await fs.promises.mkdir(outputDir, { recursive: true });
+
   const write = async (fileName) => {
     const filePath = path.join(outputDir, fileName);
     await fs.promises.writeFile(filePath, buffer);
     return { fileName, filePath };
   };
+
   try {
     return await write(`${slot}.pdf`);
   } catch (err) {
@@ -883,17 +1002,19 @@ const writePdfFile = async ({ buffer, outputDir, slot }) => {
 };
 
 // بيحدّث سجل الـ slot الموجود (ويمسح المكرر وملفاته القديمة) أو بينشئ جديد
-const upsertReportRecord = async ({ application, storedFileName, slot, outputDir }) => {
-  const reportData = {
+const upsertReportRecord = async ({ application, storedFileName, slot, outputDir, createdBy }) => {
+  const fields = {
     awardId: application.awardId?._id || application.awardId,
     applicantId: application.applicantId?._id || application.applicantId,
     applicationId: application._id,
+    createdBy: createdBy || null,
     type: application.awardId?.type?._id || application.awardId?.type,
     category: application.awardId?.category?._id || application.awardId?.category,
     fileType: "generated",
     filename: storedFileName,
   };
 
+  // الاسم الأساسي أو النسخة البديلة (_timestamp)
   const slotPattern = new RegExp(`(^|/)${escapeRegex(slot)}(_\\d+)?\\.pdf$`);
   const existing = await Report.find({
     applicationId: application._id,
@@ -901,31 +1022,32 @@ const upsertReportRecord = async ({ application, storedFileName, slot, outputDir
     filename: slotPattern,
   }).sort({ createdAt: 1 });
 
-  if (!existing.length) return Report.create(reportData);
+  if (!existing.length) return Report.create(fields);
 
   const [primary, ...duplicates] = existing;
   const previousFilename = primary.filename;
-  await primary.set(reportData).save();
 
+  await primary.set(fields).save();
   if (duplicates.length) {
     await Report.deleteMany({ _id: { $in: duplicates.map((d) => d._id) } });
   }
 
-  const stale = [previousFilename, ...duplicates.map((d) => d.filename)].filter(
-    (f) => f && f !== storedFileName,
+  // الحذف بعد نجاح الـ DB عشان ميبقاش record بيشاور على ملف اتمسح
+  const staleFiles = [previousFilename, ...duplicates.map((d) => d.filename)].filter(
+    (name) => name && name !== storedFileName,
   );
-  await Promise.all(stale.map((f) => safeUnlink(path.join(outputDir, path.basename(f)))));
+  await Promise.all(staleFiles.map((name) => safeUnlink(path.join(outputDir, path.basename(name)))));
 
   return primary;
 };
 
-const saveEvaluationPdf = async ({ buffer, meta, prizeKey }) => {
-  const relDir = OUTPUT_DIRS[`${prizeKey}_${meta.sector}`];
-  if (!relDir) throw httpError(500, "مسار حفظ التقرير غير معرّف لهذه الجائزة/القطاع");
+const saveEvaluationPdf = async ({ buffer, meta, prizeKey, createdBy }) => {
+  const relDir = OUTPUT_DIRS[layoutKey(prizeKey, meta.sector)];
+  if (!relDir) throw httpError(500, MSG.OUTPUT_DIR_MISSING);
 
   const outputDir = path.join(PROJECT_ROOT, relDir);
   const standardPath = path.join(outputDir, `${meta.slot}.pdf`);
-  const existedBefore = fs.existsSync(standardPath);
+  const existedBefore = await fileExists(standardPath);
 
   const { fileName, filePath } = await writePdfFile({ buffer, outputDir, slot: meta.slot });
 
@@ -935,6 +1057,7 @@ const saveEvaluationPdf = async ({ buffer, meta, prizeKey }) => {
       storedFileName: `${relDir}/${fileName}`,
       slot: meta.slot,
       outputDir,
+      createdBy,
     });
   } catch (err) {
     // لو السجل فشل نمسح الملف الجديد (إلا لو كان بيستبدل ملف قديم سليم)
@@ -950,9 +1073,7 @@ const saveEvaluationPdf = async ({ buffer, meta, prizeKey }) => {
 const generateEvaluationReportPDF = async (req, res, prizeKey) => {
   try {
     const { applicationId } = req.params;
-    if (!applicationId) {
-      return res.status(400).json({ success: false, message: "معرّف الطلب (applicationId) مطلوب." });
-    }
+    if (!applicationId) return fail(res, 400, MSG.ID_REQUIRED);
 
     const { buffer, filename, meta } = await createEvaluationPdfBuffer({
       applicationId,
@@ -960,7 +1081,7 @@ const generateEvaluationReportPDF = async (req, res, prizeKey) => {
       prizeKey,
     });
 
-    // الحفظ في الخلفية، المستخدم مش بيستناه
+    // الحفظ (ديسك + DB) في الخلفية والمستخدم مش بيستناه
     saveEvaluationPdf({ buffer, meta, prizeKey }).catch((err) =>
       console.error("فشل حفظ استمارة التقييم:", err?.message),
     );
@@ -971,12 +1092,10 @@ const generateEvaluationReportPDF = async (req, res, prizeKey) => {
       "Content-Disposition": `attachment; filename="report.pdf"; filename*=UTF-8''${encodeURIComponent(filename)}`,
     });
     return res.send(buffer);
-  } catch (error) {
-    if (error.status) {
-      return res.status(error.status).json({ success: false, message: error.message });
-    }
-    console.error("خطأ في إنشاء استمارة التقييم:", error?.message);
-    return res.status(500).json({ success: false, message: "حدث خطأ أثناء إنشاء التقرير" });
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    console.error("خطأ في إنشاء استمارة التقييم:", err?.message);
+    return fail(res, 500, MSG.SERVER_ERROR);
   }
 };
 

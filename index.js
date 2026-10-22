@@ -51,8 +51,30 @@ app.use("/api/reports", require("./routes/global/reports"));
 app.use("/api/scientific-publishing/applications", require("./routes/scientificPublishing/application"));
 app.use("/api/superiority/general/applications", require("./routes/superiority/general/application"));
 app.use("/api/notifications", require("./routes/global/notifications"));
+app.use("/api/config", require("./routes/global/config"));
+
+/*
+ * الرد الموحّد لكل الأخطاء العامة: { success, message, code, field, hint, errors }.
+ * الرسالة والهينت من مصدر القواعد (config/formRules.js) — نفس المصدر
+ * اللي الفرونت بيقرا منه عبر GET /api/config/form-rules.
+ */
+const { GLOBAL_ERRORS } = require("./config/formRules");
+
+const errorPayload = (code, overrideMessage) => {
+  const entry = GLOBAL_ERRORS[code] || GLOBAL_ERRORS.INTERNAL_ERROR;
+  const message = overrideMessage || entry.message;
+  return {
+    success: false,
+    message,
+    code,
+    field: "",
+    hint: entry.hint,
+    errors: [{ code, field: "", message, hint: entry.hint }],
+  };
+};
+
 app.use("/api", (req, res) => {
-  res.status(404).json({ success: false, message: "المسار غير موجود" });
+  res.status(404).json(errorPayload("NOT_FOUND"));
 });
 
 app.use((err, req, res, next) => {
@@ -61,16 +83,22 @@ app.use((err, req, res, next) => {
   const multerError = err instanceof multer.MulterError;
   const status =
     err.status || err.statusCode || (multerError ? 400 : 500);
+  const code =
+    status >= 500
+      ? "INTERNAL_ERROR"
+      : multerError && multerError.code === "LIMIT_FILE_SIZE"
+        ? "FILE_TOO_LARGE"
+        : err.code || "REQUEST_ERROR";
   const message =
-    multerError && err.code === "LIMIT_FILE_SIZE"
-      ? "حجم الملف أكبر من المسموح به (20MB كحد أقصى)"
-      : multerError && err.code === "LIMIT_FILE_COUNT"
+    multerError && multerError.code === "LIMIT_FILE_SIZE"
+      ? GLOBAL_ERRORS.FILE_TOO_LARGE.message
+      : multerError && multerError.code === "LIMIT_FILE_COUNT"
         ? "عدد الملفات أكبر من المسموح به"
         : status >= 500
-          ? "حدث خطأ في الخادم"
+          ? GLOBAL_ERRORS.INTERNAL_ERROR.message
           : err.message || "خطأ غير متوقع";
 
-  return res.status(status).json({ success: false, message });
+  return res.status(status).json(errorPayload(code, message));
 });
 mongoose
   .connect(process.env.MONGO_URL, {

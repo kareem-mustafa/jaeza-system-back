@@ -11,7 +11,6 @@ const SERVER_ERROR = "حدث خطأ في الخادم";
 
 const isValidId = (id) => mongoose.isValidObjectId(id);
 
-/* إضافة نوع جائزة */
 const addPrize = async (req, res) => {
   try {
     const { title } = req.body;
@@ -41,7 +40,6 @@ const addPrize = async (req, res) => {
   }
 };
 
-/* تعديل نوع جائزة */
 const updatePrize = async (req, res) => {
   try {
     const { id } = req.params;
@@ -126,7 +124,6 @@ const deletePrize = async (req, res) => {
   }
 };
 
-/* كل الأنواع (الأحدث أولاً) */
 const getPrize = async (req, res) => {
   try {
     const prizes = await Prize.find().sort({ createdAt: -1 }).lean();
@@ -139,7 +136,6 @@ const getPrize = async (req, res) => {
   }
 };
 
-/* نوع واحد */
 const getPrizeById = async (req, res) => {
   try {
     const { id } = req.params;
@@ -166,7 +162,6 @@ const getPrizeById = async (req, res) => {
   }
 };
 
-/* الأنواع حسب العنوان */
 const getPrizeByTitle = async (req, res) => {
   try {
     const { title } = req.params;

@@ -25,7 +25,7 @@ const FULL_ACCESS_ROLES = new Set(["admin", "supervisor"]);
 const OTHER_OWNER_FIELDS =
   "nameAr nameEn email job academicDegree belongsToQU university college department";
 
-/* الحقول اللي بيشتغل عليها البحث (الرقم القومي بس لصاحب المؤلفين نفسه) */
+/* حقول البحث (الرقم القومي بس لصاحب المؤلفين نفسه) */
 const SEARCH_FIELDS_OWN = ["nameAr", "nameEn", "email", "nationalId"];
 const SEARCH_FIELDS_OTHER = ["nameAr", "nameEn", "email"];
 
@@ -38,7 +38,6 @@ const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * هل المستخدم يقدر يشوف مؤلفات صاحب الطلب ده؟
  *  - admin / supervisor: أي حد
  *  - المحكّم: بس لو معيّن على طلب مقدَّم (مش مسودة) للشخص ده
- *  - غير كده: لأ
  */
 const canViewOwnerAuthors = async (user, ownerId) => {
   if (FULL_ACCESS_ROLES.has(user.role)) return true;
@@ -52,7 +51,7 @@ const canViewOwnerAuthors = async (user, ownerId) => {
   return Boolean(assigned);
 };
 
-/* مؤلفات مين هتتعرض؟ لو الطلب مش مسموح بيرجع لمؤلفات المستخدم نفسه من غير رسالة */
+/* لو عرض مؤلفات حد تاني مش مسموح بيرجع لمؤلفات المستخدم نفسه من غير رسالة */
 const resolveOwner = async (user, requestedOwner) => {
   const ownId = String(user._id);
   const requested = requestedOwner ? String(requestedOwner) : ownId;
@@ -63,7 +62,6 @@ const resolveOwner = async (user, requestedOwner) => {
   return { ownerId: ownId, isOtherOwner: false };
 };
 
-/* إضافة مؤلف لقايمة المستخدم الحالي */
 const createAuthor = async (req, res) => {
   try {
     const payload = normalizeAffiliation({ ...req.body });
@@ -97,8 +95,8 @@ const createAuthor = async (req, res) => {
 
 /*
  * تعديل مؤلف (بتاعك بس).
- * بيدمج البيانات الجديدة مع القديمة ويفحص النتيجة كلها بـ authorSchema،
- * عشان قواعد الانتماء لجامعة قنا تتطبق على الشكل النهائي.
+ * بيدمج البيانات الجديدة مع القديمة ويفحص الشكل النهائي بـ authorSchema،
+ * عشان قواعد الانتماء لجامعة قنا تتطبق.
  */
 const updateAuthor = async (req, res) => {
   try {
@@ -127,13 +125,13 @@ const updateAuthor = async (req, res) => {
       });
     }
 
-    // الحقول الاختيارية بتتحط صراحة عشان لو اتشالت (undefined) تتمسح من الـ document
-    author.set(result.data);
+    // الحقول الاختيارية الناقصة بتتحط undefined عشان تتمسح من الـ document
     author.set({
-      university: result.data.university,
-      college: result.data.college,
-      department: result.data.department,
-      nationalId: result.data.nationalId,
+      university: undefined,
+      college: undefined,
+      department: undefined,
+      nationalId: undefined,
+      ...result.data,
     });
 
     await author.save();
@@ -164,22 +162,22 @@ const updateAuthor = async (req, res) => {
   }
 };
 
-/* حذف مؤلف (بتاعك بس). ممنوع لو مستخدم في أي طلب، عشان الطلب متتكسرش بياناته */
+/* حذف مؤلف (بتاعك بس). ممنوع لو مستخدم في أي طلب */
 const deleteAuthor = async (req, res) => {
   try {
-    const author = await Author.findOne({
-      _id: req.params.id,
-      owner: req.user._id,
-    });
+    const { id } = req.params;
+
+    const [author, inUse] = await Promise.all([
+      Author.findOne({ _id: id, owner: req.user._id }),
+      Application.exists({
+        "internationalResearchEvaluation.researchAuthors": id,
+      }),
+    ]);
     if (!author) {
       return res
         .status(404)
         .json({ success: false, message: MSG.NOT_FOUND });
     }
-
-    const inUse = await Application.exists({
-      "internationalResearchEvaluation.researchAuthors": author._id,
-    });
     if (inUse) {
       return res.status(409).json({ success: false, message: "لا يمكن حذف مؤلف مستخدم في طلب تقديم" });
     }

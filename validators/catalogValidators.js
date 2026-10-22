@@ -240,6 +240,8 @@ const listAuthorsQuerySchema = z.object({
 });
 
 module.exports = {
+  PRIZE_TITLES,
+  CATEGORY_TITLES,
   addPrizeSchema,
   updatePrizeSchema,
   addCategorySchema,

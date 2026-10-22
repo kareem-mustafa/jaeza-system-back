@@ -11,6 +11,8 @@ const reportSchema = new Schema(
     awardId: { type: Types.ObjectId, ref: "Award" },
     applicantId: { type: Types.ObjectId, ref: "User" },
     applicationId: { type: Types.ObjectId, ref: "ScientificPublishingApplication" },
+    /* مين اللي أنشأ التقرير — بيستخدم في الصلاحيات (المحكّم يشوف تقريره هو بس) */
+    createdBy: { type: Types.ObjectId, ref: "User" },
     type: { type: Types.ObjectId, ref: "Prize", required: true },
     category: { type: Types.ObjectId, ref: "Category" },
     fileType: { type: String, enum: ["upload", "generated"] },

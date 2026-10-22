@@ -15,7 +15,7 @@ const isValidId = (id) => mongoose.isValidObjectId(id);
 
 /* نوع الجائزة لازم يكون موجود ومش جائزة النشر العلمي (اللي من غير فئات) */
 const validatePrizeForCategory = async (type) => {
-  const prize = await Prize.findById(type);
+  const prize = await Prize.findById(type).select("title").lean();
   if (!prize) {
     return { error: { status: 404, message: "الجائزة المحددة غير موجودة" } };
   }
@@ -29,19 +29,19 @@ const validatePrizeForCategory = async (type) => {
   return { prize };
 };
 
-/* إضافة فئة لنوع جائزة */
 const addCategory = async (req, res) => {
   try {
     const { title, type } = req.body;
 
-    const result = await validatePrizeForCategory(type);
+    const [result, duplicate] = await Promise.all([
+      validatePrizeForCategory(type),
+      Category.exists({ type, title }),
+    ]);
     if (result.error) {
       return res
         .status(result.error.status)
         .json({ success: false, message: result.error.message });
     }
-
-    const duplicate = await Category.exists({ type, title });
     if (duplicate) {
       return res
         .status(409)
@@ -85,18 +85,15 @@ const updateCategory = async (req, res) => {
         .json({ success: false, message: INVALID_ID });
     }
 
-    const result = await validatePrizeForCategory(type);
+    const [result, duplicate] = await Promise.all([
+      validatePrizeForCategory(type),
+      Category.exists({ type, title, _id: { $ne: id } }),
+    ]);
     if (result.error) {
       return res
         .status(result.error.status)
         .json({ success: false, message: result.error.message });
     }
-
-    const duplicate = await Category.exists({
-      type,
-      title,
-      _id: { $ne: id },
-    });
     if (duplicate) {
       return res
         .status(409)
@@ -176,7 +173,6 @@ const deleteCategory = async (req, res) => {
   }
 };
 
-/* كل الفئات (الأحدث أولاً) */
 const getCategory = async (req, res) => {
   try {
     const categories = await Category.find()
@@ -193,7 +189,6 @@ const getCategory = async (req, res) => {
   }
 };
 
-/* فئة واحدة */
 const getCategoryById = async (req, res) => {
   try {
     const { id } = req.params;

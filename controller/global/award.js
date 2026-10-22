@@ -32,7 +32,7 @@ const populateRefs = (query) =>
 
 const isScientificPublishingType = async (typeId) => {
   if (!typeId) return false;
-  const prizeDoc = await Prize.findById(typeId).select("title");
+  const prizeDoc = await Prize.findById(typeId).select("title").lean();
   return prizeDoc?.title === SCIENTIFIC_PUBLISHING_TITLE;
 };
 
@@ -42,7 +42,12 @@ const isScientificPublishingType = async (typeId) => {
  * بيرجّع { error } أو { isScientificPublishing, category }.
  */
 const validateAwardTypeAndCategory = async ({ type, category }) => {
-  const prizeDoc = await Prize.findById(type);
+  const [prizeDoc, categoryDoc] = await Promise.all([
+    Prize.findById(type).select("title").lean(),
+    category && isValidId(category)
+      ? Category.findById(category).select("type").lean()
+      : null,
+  ]);
   if (!prizeDoc) {
     return { error: { status: 404, message: "النوع المحدد غير موجود" } };
   }
@@ -52,7 +57,6 @@ const validateAwardTypeAndCategory = async ({ type, category }) => {
     return { isScientificPublishing, category: undefined };
   }
 
-  const categoryDoc = await Category.findById(category);
   if (!categoryDoc) {
     return { error: { status: 404, message: "الفئة المحددة غير موجودة" } };
   }
@@ -65,15 +69,14 @@ const validateAwardTypeAndCategory = async ({ type, category }) => {
 };
 
 /*
- * إشعار "جائزة جديدة متاحة" لكل المتقدمين والمحكّمين.
- * بيتبعت بس لما الجائزة تظهر فعلياً (مش مسودة).
+ * إشعار "جائزة جديدة متاحة" لكل المتقدمين والمحكّمين، وبيتبعت بس لما الجائزة تظهر (مش مسودة).
  * فشل الإشعارات مبيبوظش العملية الأساسية.
  */
 const notifyAwardPublished = async (award) => {
   try {
-    const [applicants, judges] = await Promise.all([
-      User.find({ role: "applicant" }, "_id"),
-      User.find({ role: "judge" }, "_id"),
+    const [applicantIds, judgeIds] = await Promise.all([
+      User.distinct("_id", { role: "applicant" }),
+      User.distinct("_id", { role: "judge" }),
     ]);
 
     const base = {
@@ -86,17 +89,16 @@ const notifyAwardPublished = async (award) => {
     const link = (role) => `${role}/select-award?prizeId=${award.type}`;
 
     await Promise.allSettled([
-      // المتقدمين: يروحوا لصفحة التقديم على الجائزة
       sendNotificationToUsers({
         ...base,
-        userIds: applicants.map((user) => user._id),
+        userIds: applicantIds,
         message: `تم إضافة جائزة جديدة "${award.title}"، يمكنك التقديم عليها الآن`,
         link: link("applicant"),
       }),
-      // المحكّمين: لسه مش معيّنين، فبنعرّفهم بس إن جائزة اتفتحت
+      // المحكّمين لسه مش معيّنين، فبنعرّفهم بس إن جائزة اتفتحت
       sendNotificationToUsers({
         ...base,
-        userIds: judges.map((user) => user._id),
+        userIds: judgeIds,
         message: `تم فتح جائزة جديدة "${award.title}" للتقديم`,
         link: link("judge"),
       }),
@@ -135,7 +137,6 @@ const addAward = async (req, res) => {
         .json({ success: false, message: result.error.message });
     }
 
-    // حالة "قيد تظلم" للنشر العلمي بس
     if (status === AWARD_STATUS.GRIEVANCE && !result.isScientificPublishing) {
       return res
         .status(400)
@@ -195,7 +196,10 @@ const updateAward = async (req, res) => {
         .json({ success: false, message: "تاريخ البداية لازم يكون قبل تاريخ النهاية" });
     }
 
-    const result = await validateAwardTypeAndCategory({ type, category });
+    const [result, existing] = await Promise.all([
+      validateAwardTypeAndCategory({ type, category }),
+      Award.findById(id).select("status").lean(),
+    ]);
     if (result.error) {
       return res
         .status(result.error.status)
@@ -203,7 +207,6 @@ const updateAward = async (req, res) => {
     }
 
     // مينفعش نحوّل جائزة في "قيد تظلم" لنوع مش نشر علمي
-    const existing = await Award.findById(id).select("status");
     if (!existing) {
       return res
         .status(404)
@@ -218,7 +221,7 @@ const updateAward = async (req, res) => {
         .json({ success: false, message: MSG.GRIEVANCE_STATUS_SP_ONLY });
     }
 
-    // لو النوع جائزة نشر علمي لازم الفئة القديمة تتمسح (undefined لوحدها مبتمسحش حاجة)
+    // لو النوع نشر علمي لازم الفئة القديمة تتمسح (undefined لوحدها مبتمسحش حاجة)
     const update = {
       $set: { type, title, description, startDate, endDate },
     };
@@ -294,7 +297,6 @@ const updateAwardStatus = async (req, res) => {
       });
     }
 
-    // حالة "قيد تظلم" للنشر العلمي بس
     if (
       newStatus === AWARD_STATUS.GRIEVANCE &&
       !(await isScientificPublishingType(award.type))
@@ -345,7 +347,7 @@ const updateAwardStatus = async (req, res) => {
   }
 };
 
-/* حذف جائزة (ممنوع لو عليها طلبات تقديم، عشان الطلبات متبقاش يتيمة) */
+/* حذف جائزة (ممنوع لو عليها طلبات تقديم) */
 const deleteAward = async (req, res) => {
   try {
     const { id } = req.params;
@@ -356,7 +358,7 @@ const deleteAward = async (req, res) => {
         .json({ success: false, message: MSG.INVALID_ID });
     }
 
-    // الفحص على كل موديلات الطلبات السبعة (مش النشر العلمي بس)
+    // الفحص على كل موديلات الطلبات (مش النشر العلمي بس)
     if (await anyApplicationExists({ awardId: id })) {
       return res
         .status(409)
@@ -470,12 +472,13 @@ const getAwardByTypeId = async (req, res) => {
   }
 };
 
+// estimatedDocumentCount بيقرا من metadata الكوليكشن فأسرع بكتير من countDocuments
 const stats = async (req, res) => {
   try {
     const [awardsCount, categoriesCount, prizesCount] = await Promise.all([
-      Award.countDocuments(),
-      Category.countDocuments(),
-      Prize.countDocuments(),
+      Award.estimatedDocumentCount(),
+      Category.estimatedDocumentCount(),
+      Prize.estimatedDocumentCount(),
     ]);
 
     return res.status(200).json({

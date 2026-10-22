@@ -13,8 +13,11 @@ const createLimiter = ({ windowMs, limit, message, code, ...options }) =>
       const ms = resetTime ? resetTime.getTime() - Date.now() : windowMs;
       const retryAfter = Math.max(1, Math.ceil(ms / 1000));
       res.status(429).json({
+        success: false,
         message: `${message}، حاول بعد ${retryAfter} ثانية`,
         code,
+        field: "",
+        hint: "",
         retryAfter,
       });
     },

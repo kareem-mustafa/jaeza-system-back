@@ -45,6 +45,7 @@ const evaluationGeneralSectorSchema = new Schema(
       enum: ["قيد المراجعة", "مقبول", "مرفوض", "مستبدل"],
       default: "قيد المراجعة",
     },
+    lockedByJudgeAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

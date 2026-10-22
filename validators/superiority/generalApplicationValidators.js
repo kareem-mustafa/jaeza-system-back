@@ -21,7 +21,7 @@ const {
   STATUS,
   SUPERIORITY_CHANGEABLE_STATUSES,
   MAX_GENERAL_RESEARCH_ENTRIES,
-  MAX_GENERAL_JUDGES_AFTER_REPLACE,
+  JUDGES_COUNT,
 } = require("../../utils/applicationStatus");
 
 const APPLICANT_STATUSES = [STATUS.DRAFT, STATUS.PENDING];
@@ -34,7 +34,6 @@ const REVIEW_STATUSES = SUPERIORITY_CHANGEABLE_STATUSES;
 const researchEntryBaseSchema = z.object({
   journalTitle: textField("عنوان المجلة", 500).optional(),
   journalUrl: optionalUrl("رابط المجلة"),
-  isDrafted: boolField("قيمة 'مسودة'").optional(),
   wosClassification: classificationSchema("wosQuartile", "WOS"),
   journalRole: enumOf(JOURNAL_ROLES, "دور الباحث").optional(),
   researchTitle: textField("عنوان البحث", 500).optional(),
@@ -179,16 +178,23 @@ const publicationEntrySchema = z.object({
 const communityActivityEntrySchema = z.object({
   _id: objectIdField("معرّف العنصر").optional(),
   title: arrayField("نوع النشاط", undefined, textField("عنوان النشاط", 255)).optional(),
-  count: numberField("العدد", undefined, { min: 0 }).optional(),
+  // المنصب الإداري: لازم يتحفظ هنا وإلا Zod هيشيله والكنترولر هيرفض كل «مناصب إدارية»
+  administrativePosition: textField("المنصب الإداري", 255).optional(),
+  count: numberField("العدد", undefined, {
+    min: 0,
+    minMsg: "العدد لا يمكن أن يكون سالباً",
+  }).optional(),
+  pdf: textField("ملف النشاط", 500).optional(),
 });
 
-const administrativePositionSchema = z.object({
+const legacyAdministrativePositionSchema = z.object({
   _id: objectIdField("معرّف العنصر").optional(),
   title: arrayField(
     "المنصب",
     undefined,
     textField("عنوان المنصب", 255),
   ).optional(),
+  pdf: textField("ملف المنصب", 500).optional(),
 });
 
 const scientificActivitySchema = z
@@ -214,7 +220,7 @@ const scientificActivitySchema = z
     administrativePositions: arrayField(
       "المناصب الإدارية",
       undefined,
-      administrativePositionSchema,
+      legacyAdministrativePositionSchema,
       { max: 100 },
     ).optional(),
   })
@@ -241,15 +247,17 @@ const updateGeneralApplicationSchema = z.object({
   ).optional(),
 });
 
+/* من محكّم واحد إلى JUDGES_COUNT محكّمين */
 const assignGeneralJudgersSchema = z.object({
   judgeIds: arrayField(
     "قائمة المحكّمين",
     "قائمة المحكّمين مطلوبة",
     objectIdField("معرّف المحكّم"),
     {
-      min: 0,
-      max: MAX_GENERAL_JUDGES_AFTER_REPLACE,
-      maxMsg: `لا يمكن تعيين أكثر من ${MAX_GENERAL_JUDGES_AFTER_REPLACE} محكّمين`,
+      min: 1,
+      max: JUDGES_COUNT,
+      minMsg: "يجب تعيين محكّم واحد على الأقل",
+      maxMsg: `لا يمكن تعيين أكثر من ${JUDGES_COUNT} محكّمين`,
     },
   ).refine(
     (ids) =>
@@ -259,6 +267,8 @@ const assignGeneralJudgersSchema = z.object({
         "قائمة المحكّمين تحتوي على معرّفات مكررة، تأكد من عدم اختيار نفس المحكّم أكثر من مرة",
     },
   ),
+  /* سبب الاستبدال/الإزالة — مطلوب بس لو فيه محكّم بيتشال فعلاً (بيتحقق منه في الكنترولر) */
+  reason: textField("سبب استبدال المحكّم", 500).optional(),
 });
 
 const updateGeneralApplicationStatusSchema = z.object({

@@ -26,7 +26,7 @@ const isValidAttachmentKey = (rawKey) => {
 // جائزة التفوق: الأبحاث العلمية WOS فقط — بنستبعد تصنيف Scopus من المخطط المشترك.
 const generalSectorResearchEntrySchema = journalEntrySchema
   .clone()
-  .omit(["scopusClassification"]);
+  .omit(["scopusClassification", "isDrafted"]);
 
 generalSectorResearchEntrySchema.add({
   attachments: {

@@ -25,21 +25,26 @@ const reportPopulate = [
 
 const SERVER_ERROR = "حدث خطأ في الخادم";
 
+const fail = (res, status, message) =>
+  res.status(status).json({ success: false, message });
+
 const getRequesterId = (req) => String(req.user._id || req.user.id);
 
 const getScopeFilter = async (req) => {
   const requesterId = getRequesterId(req);
-  const role = req.user.role;
+  const { role } = req.user;
 
   if (role === "admin" || role === "supervisor") return {};
   if (role === "applicant") return { applicantId: requesterId };
 
   if (role === "judge") {
+    // المحكّم يشوف تقارير الطلبات المسندة له + تقارير طلباته + اللي رفعها بنفسه
     const appIds = await getApplicationIdsWhereJudgedBy(requesterId);
     return {
       $or: [
         { applicationId: { $in: appIds } },
         { applicantId: requesterId },
+        { createdBy: requesterId },
       ],
     };
   }
@@ -59,17 +64,24 @@ const mergeFilters = (scope, extra) => {
 
 const canAccessReport = async (report, user) => {
   const requesterId = String(user._id || user.id);
-  const role = user.role;
+  const { role } = user;
 
   if (role === "admin" || role === "supervisor") return true;
+
+  if (
+    role === "judge" &&
+    report.createdBy &&
+    String(report.createdBy) === requesterId
+  ) {
+    return true;
+  }
 
   const app = await findApplicationById(
     report.applicationId,
     "applicantId judgmentIds",
   );
 
-  // الطلب المرتبط بالتقرير مش موجود (السجل ناقص) → بنعتبر الوصول مرفوض
-  // ونسجّل سطر واحد للمساعدة في التتبع بدل ما نرمي خطأ.
+  // الطلب المرتبط مش موجود (سجل ناقص) → الوصول مرفوض
   if (!app) {
     console.warn(
       "reports canAccessReport: application not found",
@@ -81,56 +93,76 @@ const canAccessReport = async (report, user) => {
 
   if (String(app.applicantId) === requesterId) return true;
 
-  if (role === "judge") {
-    return (app.judgmentIds || []).some((j) => String(j) === requesterId);
-  }
-
-  return false;
+  return (
+    role === "judge" &&
+    (app.judgmentIds || []).some((id) => String(id) === requesterId)
+  );
 };
 
 const listReports = async (req, res, extra = {}) => {
   const scope = await getScopeFilter(req);
   if (scope === null) {
-    return res
-      .status(403)
-      .json({ success: false, message: "غير مسموح لك بعرض التقارير" });
+    return fail(res, 403, "غير مسموح لك بعرض التقارير");
   }
+
   const filter = mergeFilters(scope, extra);
-  const reports = await Report.find(filter)
-    .populate(reportPopulate)
-    .sort({ createdAt: -1 })
-    .lean();
-  return res.status(200).json({ success: true, data: reports });
+  const buildQuery = () =>
+    Report.find(filter)
+      .populate(reportPopulate)
+      .sort({ createdAt: -1, _id: -1 });
+
+  const { page: pageParam, limit: limitParam } = req.query;
+
+  if (pageParam === undefined && limitParam === undefined) {
+    const data = await buildQuery().lean();
+    return res.status(200).json({
+      success: true,
+      data,
+      total: data.length,
+      page: 1,
+      pages: 1,
+      limit: data.length,
+    });
+  }
+
+  const page = pageParam ?? 1;
+  const limit = limitParam ?? 10;
+  const [data, total] = await Promise.all([
+    buildQuery()
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    Report.countDocuments(filter),
+  ]);
+
+  return res.status(200).json({
+    success: true,
+    data,
+    total,
+    page,
+    pages: Math.max(1, Math.ceil(total / limit)),
+    limit,
+  });
 };
 
 const getReportById = async (req, res) => {
   try {
     const { id } = req.params;
     if (!mongoose.isValidObjectId(id)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف التقرير غير صالح" });
+      return fail(res, 400, "معرف التقرير غير صالح");
     }
 
     const report = await Report.findById(id).populate(reportPopulate).lean();
-    if (!report)
-      return res
-        .status(404)
-        .json({ success: false, message: "التقرير غير موجود" });
+    if (!report) return fail(res, 404, "التقرير غير موجود");
 
-    const allowed = await canAccessReport(report, req.user);
-    if (!allowed) {
-      return res
-        .status(403)
-        .json({ success: false, message: "غير مسموح لك بعرض هذا التقرير" });
+    if (!(await canAccessReport(report, req.user))) {
+      return fail(res, 403, "غير مسموح لك بعرض هذا التقرير");
     }
 
     return res.status(200).json({ success: true, data: report });
   } catch (error) {
     console.error("reports getReportById:", req.params.id, error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: SERVER_ERROR });
+    return fail(res, 500, SERVER_ERROR);
   }
 };
 
@@ -139,9 +171,7 @@ const getAllReports = async (req, res) => {
     return await listReports(req, res);
   } catch (error) {
     console.error("reports getAllReports:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: SERVER_ERROR });
+    return fail(res, 500, SERVER_ERROR);
   }
 };
 
@@ -149,9 +179,7 @@ const getReportsByJudge = async (req, res) => {
   try {
     const { judgeId } = req.params;
     if (!mongoose.isValidObjectId(judgeId)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف المحكم غير صالح" });
+      return fail(res, 400, "معرف المحكم غير صالح");
     }
 
     const applicationIds = await getApplicationIdsWhereJudgedBy(judgeId);
@@ -162,9 +190,7 @@ const getReportsByJudge = async (req, res) => {
     return await listReports(req, res, extra);
   } catch (error) {
     console.error("reports getReportsByJudge:", req.params.judgeId, error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: SERVER_ERROR });
+    return fail(res, 500, SERVER_ERROR);
   }
 };
 
@@ -172,17 +198,13 @@ const getReportsByUser = async (req, res) => {
   try {
     const { userId } = req.params;
     if (!mongoose.isValidObjectId(userId)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف المستخدم غير صالح" });
+      return fail(res, 400, "معرف المستخدم غير صالح");
     }
 
     return await listReports(req, res, { applicantId: userId });
   } catch (error) {
     console.error("reports getReportsByUser:", req.params.userId, error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: SERVER_ERROR });
+    return fail(res, 500, SERVER_ERROR);
   }
 };
 
@@ -190,17 +212,13 @@ const getReportsByApplication = async (req, res) => {
   try {
     const { applicationId } = req.params;
     if (!mongoose.isValidObjectId(applicationId)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف الطلب غير صالح" });
+      return fail(res, 400, "معرف الطلب غير صالح");
     }
 
     return await listReports(req, res, { applicationId });
   } catch (error) {
     console.error("reports getReportsByApplication:", req.params.applicationId, error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: SERVER_ERROR });
+    return fail(res, 500, SERVER_ERROR);
   }
 };
 
@@ -208,17 +226,13 @@ const getReportsByAward = async (req, res) => {
   try {
     const { awardId } = req.params;
     if (!mongoose.isValidObjectId(awardId)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف الجائزة غير صالح" });
+      return fail(res, 400, "معرف الجائزة غير صالح");
     }
 
     return await listReports(req, res, { awardId });
   } catch (error) {
     console.error("reports getReportsByAward:", req.params.awardId, error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: SERVER_ERROR });
+    return fail(res, 500, SERVER_ERROR);
   }
 };
 
@@ -226,22 +240,14 @@ const deleteReportById = async (req, res) => {
   try {
     const { id } = req.params;
     if (!mongoose.isValidObjectId(id)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف التقرير غير صالح" });
+      return fail(res, 400, "معرف التقرير غير صالح");
     }
 
     const report = await Report.findById(id);
-    if (!report)
-      return res
-        .status(404)
-        .json({ success: false, message: "التقرير غير موجود" });
+    if (!report) return fail(res, 404, "التقرير غير موجود");
 
-    const allowed = await canAccessReport(report, req.user);
-    if (!allowed) {
-      return res
-        .status(403)
-        .json({ success: false, message: "غير مسموح لك بحذف هذا التقرير" });
+    if (!(await canAccessReport(report, req.user))) {
+      return fail(res, 403, "غير مسموح لك بحذف هذا التقرير");
     }
 
     const diskPath = report.filename
@@ -250,12 +256,13 @@ const deleteReportById = async (req, res) => {
 
     await report.deleteOne();
 
-    const fileDeleted = await safeUnlink(diskPath);
-
-    await logActivity(req, {
-      action: "deleteReport",
-      details: report.filename || id,
-    });
+    const [fileDeleted] = await Promise.all([
+      safeUnlink(diskPath),
+      logActivity(req, {
+        action: "deleteReport",
+        details: report.filename || id,
+      }),
+    ]);
 
     return res.status(200).json({
       success: true,
@@ -264,19 +271,17 @@ const deleteReportById = async (req, res) => {
     });
   } catch (error) {
     console.error("reports deleteReportById:", req.params.id, error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: SERVER_ERROR });
+    return fail(res, 500, SERVER_ERROR);
   }
 };
 
-// الملف بيتحط في مجلد التقارير باسم مؤقت، وبعد التحقق كله بيتنقل لاسمه النهائي
+// الملف بيتحفظ باسم مؤقت وبعد التحقق بيتنقل لاسمه النهائي
 const signedReportStorage = multer.diskStorage({
   destination: (req, file, cb) => {
     fs.promises
       .mkdir(Report.REPORT_DIR, { recursive: true })
       .then(() => cb(null, Report.REPORT_DIR))
-      .catch((err) => cb(err));
+      .catch(cb);
   },
   filename: (req, file, cb) =>
     cb(null, `tmp_${crypto.randomBytes(8).toString("hex")}.pdf`),
@@ -295,58 +300,41 @@ const prepareSignedReportUpload = async (req, res, next) => {
   try {
     const { applicationId } = req.params;
     if (!mongoose.isValidObjectId(applicationId)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف الطلب غير صالح" });
+      return fail(res, 400, "معرف الطلب غير صالح");
     }
 
     const application = await findApplicationById(
       applicationId,
       "applicantId judgmentIds awardId referenceCode",
     );
-    if (!application)
-      return res
-        .status(404)
-        .json({ success: false, message: "الطلب غير موجود" });
+    if (!application) return fail(res, 404, "الطلب غير موجود");
 
     const requesterId = getRequesterId(req);
     const isAssignedJudge = (application.judgmentIds || []).some(
       (id) => String(id) === requesterId,
     );
     if (req.user.role === "judge" && !isAssignedJudge) {
-      return res
-        .status(403)
-        .json({ success: false, message: "غير مسموح لك برفع تقرير لهذا الطلب" });
+      return fail(res, 403, "غير مسموح لك برفع تقرير لهذا الطلب");
     }
 
     if (!application.awardId) {
-      return res
-        .status(400)
-        .json({ success: false, message: "الطلب غير مرتبط بجائزة" });
+      return fail(res, 400, "الطلب غير مرتبط بجائزة");
     }
 
-    const award = await Award.findById(application.awardId).select(
-      "type category",
-    );
-    if (!award)
-      return res
-        .status(404)
-        .json({ success: false, message: "الجائزة غير موجودة" });
-    if (!award.type)
-      return res
-        .status(400)
-        .json({ success: false, message: "بيانات الجائزة غير مكتملة" });
+    const [award, hasGeneratedReport] = await Promise.all([
+      Award.findById(application.awardId).select("type category").lean(),
+      Report.exists({
+        applicationId: application._id,
+        fileType: { $ne: "upload" },
+      }),
+    ]);
 
-    // النسخة الموقّعة متجيشه غير بعد توليد التقرير الأساسي
-    const hasGeneratedReport = await Report.exists({
-      applicationId: application._id,
-      fileType: { $ne: "upload" },
-    });
+    if (!award) return fail(res, 404, "الجائزة غير موجودة");
+    if (!award.type) return fail(res, 400, "بيانات الجائزة غير مكتملة");
+
+    // النسخة الموقّعة لا تُرفع إلا بعد توليد التقرير الأساسي
     if (!hasGeneratedReport) {
-      return res.status(409).json({
-        success: false,
-        message: "يجب توليد التقرير قبل رفع النسخة الموقّعة",
-      });
+      return fail(res, 409, "يجب توليد التقرير قبل رفع النسخة الموقّعة");
     }
 
     const refCode =
@@ -374,65 +362,63 @@ const uploadApplicationReport = async (req, res) => {
 
   try {
     const meta = req._signedReport;
-    if (!meta)
-      return res
-        .status(400)
-        .json({ success: false, message: "بيانات رفع التقرير غير مكتملة" });
+    if (!meta) return fail(res, 400, "بيانات رفع التقرير غير مكتملة");
     if (!file) {
-      return res
-        .status(400)
-        .json({ success: false, message: "ملف التقرير الموقّع مطلوب (الحقل: file)" });
+      return fail(res, 400, "ملف التقرير الموقّع مطلوب (الحقل: file)");
     }
 
     const finalPath = Report.reportDiskPath(meta.fileName);
     const backupPath = `${finalPath}.previous`;
 
-    if (fs.existsSync(finalPath)) {
-      await fs.promises.rename(finalPath, backupPath);
-    }
+    const hadPrevious = await fs.promises.rename(finalPath, backupPath).then(
+      () => true,
+      (error) => {
+        if (error.code === "ENOENT") return false;
+        throw error;
+      },
+    );
+
     try {
       await fs.promises.rename(file.path, finalPath);
     } catch (renameError) {
-      if (fs.existsSync(backupPath)) {
+      if (hadPrevious) {
         await fs.promises.rename(backupPath, finalPath).catch(() => {});
       }
       throw renameError;
     }
-    await safeUnlink(backupPath);
+    if (hadPrevious) await safeUnlink(backupPath);
 
-    const uploadedReports = await Report.find({
+    const reportData = {
+      applicantId: meta.applicantId,
+      awardId: meta.awardId,
+      type: meta.type,
+      category: meta.category,
+      filename: meta.fileName,
+      createdBy: getRequesterId(req), // بيتستخدم في صلاحيات الوصول
+    };
+
+    const [record, ...duplicates] = await Report.find({
       applicationId: meta.applicationId,
       fileType: "upload",
     }).sort({ createdAt: 1 });
 
-    let record = uploadedReports[0];
+    let saved;
     if (record) {
-      record.set({
-        applicantId: meta.applicantId,
-        awardId: meta.awardId,
-        type: meta.type,
-        category: meta.category,
-        filename: meta.fileName,
-      });
-      await record.save();
+      record.set(reportData);
+      saved = await record.save();
 
-      const duplicates = uploadedReports.slice(1);
       if (duplicates.length) {
         await Report.deleteMany({
           _id: { $in: duplicates.map((d) => d._id) },
         });
-        for (const duplicate of duplicates) {
-          await safeUnlink(Report.reportDiskPath(duplicate.filename));
-        }
+        await Promise.all(
+          duplicates.map((d) => safeUnlink(Report.reportDiskPath(d.filename))),
+        );
       }
     } else {
-      record = await Report.create({
-        applicantId: meta.applicantId,
+      saved = await Report.create({
+        ...reportData,
         applicationId: meta.applicationId,
-        awardId: meta.awardId,
-        type: meta.type,
-        category: meta.category,
-        filename: meta.fileName,
         fileType: "upload",
       });
     }
@@ -445,16 +431,12 @@ const uploadApplicationReport = async (req, res) => {
     return res.status(201).json({
       success: true,
       message: "تم رفع التقرير الموقّع بنجاح",
-      data: record,
+      data: saved,
     });
   } catch (error) {
-    if (file?.path) {
-      await safeUnlink(file.path);
-    }
+    if (file?.path) await safeUnlink(file.path);
     console.error("reports uploadApplicationReport:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ أثناء رفع التقرير الموقّع" });
+    return fail(res, 500, "حدث خطأ أثناء رفع التقرير الموقّع");
   }
 };
 

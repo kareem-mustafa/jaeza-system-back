@@ -13,53 +13,22 @@ const {
 
 const SERVER_ERROR = "حدث خطأ في الخادم";
 
-const getRequesterId = (req) => String(req.user._id || req.user.id);
-
-/**
- * ✅ بثّ الملف للعميل **بمعالجة أخطاء**.
- *
- * ❌ ليه دي مهمة؟
- *    `fs.createReadStream(path).pipe(res)` لو حصل خطأ في القراءة
- *    (الملف اتمسح بعد ماHeaders اتبعت، خطأ I/O مؤقت، إلخ) الـstream
- *    بيطلّع 'error' من غير ما حد يسمعه. النتيجة:
- *      - الـstatus بيضل **200** (لأن الـheaders already اتبعت)
- *      - الـresponse **مش بيخلص** → الطلب يفضل Pending للأبد
- *      - من جهة الفرونت: الـspinner مش بيقف + مفيش حاجة بتظهر
- *
- * ✅ هنا من غيرها: لو Headers مبعوتة بنقفل الـresponse (على الأقل
- *    الطلب بيخلص والـUI بيعرف إن القراءة فشلت)، ولو_headers لسه
- *    مبعوتة بنرجع 404 برسالة واضحة.
- */
 const fsp = fs.promises;
 
-const streamFile = async (res, diskPath) => {
-  /**
-   * ✅ نبعت `Content-Length` صراحةً.
-   *
-   * من غيرها الـresponse بيروح `Transfer-Encoding: chunked`، والمتصفح
-   * لازم يستنى الـterminating chunk عشان يعتبر الرد "خلص". لو الرد
-   * اتقفل بـabort (طلب اتلغى، timeout في الفرونت، المستخدم قفل التبويب)
-   * من غير Terminator، كروم بيخلي الـsocket محجوز — والطلبات
-   * الجاية لنفس الـhost بتقعد Pending لحد ما الـkeep-alive يخلص.
-   * Firefox أبقى أرحم في السلوك ده.
-   *
-   * بـContent-Length والطول معروف، المتصفح بيعرف إن الرد خلص أول ما
-   * يقرأ العدد ده، والـsocket بيتحرر على طول.
-   */
-  try {
-    const { size } = await fsp.stat(diskPath);
-    if (!res.headersSent) res.setHeader("Content-Length", size);
-  } catch {
-    // لو الـstat فشل، هنكمل chunked عادي
-  }
+/*
+ * بيبث الملف للعميل مع معالجة أخطاء القراءة:
+ * - Content-Length بيتبعت صراحةً، فالمتصفح يعرف إن الرد خلص والـsocket يتحرر
+ *   حتى لو الطلب اتلغى (من غيرها بيروح chunked وكروم ممكن يفضل Pending).
+ * - لو القراءة فشلت بعد إرسال الـheaders بنقفل الرد، وقبلها بنرجع 404.
+ */
+const streamFile = (res, diskPath, size) => {
+  res.setHeader("Content-Length", size);
 
   const stream = fs.createReadStream(diskPath);
 
   stream.on("error", (err) => {
     console.error("[files] stream failed for", diskPath, "-", err.message);
     if (res.headersSent) {
-      // ⚠️ Mesopot headers بالفعل — نكتفي بإنهاء الـresponse
-      //    (مينفعش نغيّر الـstatus دلوقتي)
       res.end();
       return;
     }
@@ -69,21 +38,21 @@ const streamFile = async (res, diskPath) => {
     });
   });
 
-  // لو الـclient قفل الاتصال، نوقف القراءة بدل ما نكمّل
+  // لو العميل قفل الاتصال نوقف القراءة
   res.on("close", () => stream.destroy());
 
   return stream.pipe(res);
 };
 
 const hasAccess = async (applicationId, user) => {
-  const requesterId = getRequesterId({ user });
+  const requesterId = String(user._id || user.id);
   const role = user.role;
 
   if (role === "admin" || role === "supervisor") return true;
 
   const application = await findApplicationById(applicationId, "applicantId judgmentIds");
 
-  // الطلب المرتبط مش موجود (سجل ناقص) → نرفض الوصول ونسجّل سطر واحد
+  // الطلب المرتبط مش موجود (سجل ناقص) → الوصول مرفوض
   if (!application) {
     console.warn(
       "view hasAccess: application not found",
@@ -101,15 +70,18 @@ const hasAccess = async (applicationId, user) => {
   return false;
 };
 
+// stat بدل access عشان الحجم يتستخدم في Content-Length من غير استدعاء تاني
 const buildAttachmentResult = async (attachment) => {
   const diskPath = urlToDiskPath(attachment.url);
+  let size;
   try {
-    await fsp.access(diskPath);
+    ({ size } = await fsp.stat(diskPath));
   } catch {
     return { error: "الملف غير موجود على السيرفر", status: 404 };
   }
   return {
     diskPath,
+    size,
     mimeType: attachment.mimeType,
     fileName: attachment.fileName,
   };
@@ -117,13 +89,15 @@ const buildAttachmentResult = async (attachment) => {
 
 const buildReportResult = async (report) => {
   const diskPath = reportDiskPath(report.filename);
+  let size;
   try {
-    await fsp.access(diskPath);
+    ({ size } = await fsp.stat(diskPath));
   } catch {
     return { error: "ملف التقرير غير موجود على السيرفر", status: 404 };
   }
   return {
     diskPath,
+    size,
     mimeType: "application/pdf",
     fileName: path.basename(diskPath),
   };
@@ -145,7 +119,13 @@ const resolveFile = async ({ id, url, filename }, user) => {
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return { error: "صيغة الـ ID غير صحيحة", status: 400 };
     }
-    const attachment = await Attachment.findById(id).lean();
+
+    // الـID ممكن يكون مرفق أو تقرير، فبنبحث في الاتنين مع بعض
+    const [attachment, report] = await Promise.all([
+      Attachment.findById(id).lean(),
+      Report.findById(id).lean(),
+    ]);
+
     if (attachment) {
       const allowed = await hasAccess(attachment.applicationId, user);
       if (!allowed)
@@ -153,7 +133,6 @@ const resolveFile = async ({ id, url, filename }, user) => {
       return await buildAttachmentResult(attachment);
     }
 
-    const report = await Report.findById(id).lean();
     if (report) {
       const allowed = await hasAccess(report.applicationId, user);
       if (!allowed)
@@ -166,17 +145,18 @@ const resolveFile = async ({ id, url, filename }, user) => {
 
   if (!url && !filename) return { error: "رابط الملف مطلوب", status: 400 };
 
-  if (url) {
-    const attachment = await Attachment.findOne({ url }).lean();
-    if (attachment) {
-      const allowed = await hasAccess(attachment.applicationId, user);
-      if (!allowed)
-        return { error: "غير مسموح لك بالوصول لهذا الملف", status: 403 };
-      return await buildAttachmentResult(attachment);
-    }
+  const [attachment, report] = await Promise.all([
+    url ? Attachment.findOne({ url }).lean() : null,
+    findReportByPath(url || filename),
+  ]);
+
+  if (attachment) {
+    const allowed = await hasAccess(attachment.applicationId, user);
+    if (!allowed)
+      return { error: "غير مسموح لك بالوصول لهذا الملف", status: 403 };
+    return await buildAttachmentResult(attachment);
   }
 
-  const report = await findReportByPath(url || filename);
   if (report) {
     const allowed = await hasAccess(report.applicationId, user);
     if (!allowed)
@@ -207,7 +187,7 @@ const viewAttachment = async (req, res) => {
       "Content-Disposition",
       `inline; filename="${encodeURIComponent(result.fileName)}"`,
     );
-    return streamFile(res, result.diskPath);
+    return streamFile(res, result.diskPath, result.size);
   } catch (error) {
     console.error(
       "view viewAttachment:",
@@ -240,7 +220,7 @@ const downloadAttachment = async (req, res) => {
       "Content-Disposition",
       `attachment; filename="${encodeURIComponent(result.fileName)}"`,
     );
-    return streamFile(res, result.diskPath);
+    return streamFile(res, result.diskPath, result.size);
   } catch (error) {
     console.error(
       "view downloadAttachment:",
@@ -273,7 +253,7 @@ const viewReport = async (req, res) => {
       "Content-Disposition",
       `inline; filename="${encodeURIComponent(result.fileName)}"`,
     );
-    return streamFile(res, result.diskPath);
+    return streamFile(res, result.diskPath, result.size);
   } catch (error) {
     console.error(
       "view viewReport:",
@@ -306,7 +286,7 @@ const downloadReport = async (req, res) => {
       "Content-Disposition",
       `attachment; filename="${encodeURIComponent(result.fileName)}"`,
     );
-    return streamFile(res, result.diskPath);
+    return streamFile(res, result.diskPath, result.size);
   } catch (error) {
     console.error(
       "view downloadReport:",

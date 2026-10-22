@@ -27,11 +27,25 @@ const { STATUS } = require("../../utils/applicationStatus");
 const OUTPUT_REL_DIR = "generated-files/scientificPublishing";
 const OUTPUT_DIR = path.join(__dirname, "../../", OUTPUT_REL_DIR);
 
+const EMPTY = "—";
+const PRIVILEGED_ROLES = ["admin", "supervisor"];
+
+const MSG = {
+  INVALID_ID: "صيغة الـ ID غير صحيحة",
+  NOT_FOUND: "الطلب غير موجود.",
+  FORBIDDEN: "غير مسموح لك بإنشاء تقرير لهذا الطلب",
+  SERVER_ERROR: "حدث خطأ أثناء إنشاء التقرير",
+};
+
 // ───────── Helpers ─────────
 
-// القيمة الفاضية بتظهر "—"
+const fail = (res, statusCode, message) => res.status(statusCode).json({ success: false, message });
+
+const idOf = (value) => String(value?._id || value || "");
+
+// بيعمل escape للنص، والقيمة الفاضية بتظهر "—"
 const escapeHtml = (value) => {
-  if (value === null || value === undefined || value === "") return "—";
+  if (value === null || value === undefined || value === "") return EMPTY;
   return String(value)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -39,6 +53,7 @@ const escapeHtml = (value) => {
     .replace(/"/g, "&quot;");
 };
 
+// الأرقام والروابط لازم تفضل LTR جوه النص العربي
 const wrapLtrNumber = (value) => `<span class="ltr-num">${escapeHtml(value)}</span>`;
 
 const ARABIC_MONTHS = [
@@ -47,52 +62,67 @@ const ARABIC_MONTHS = [
 ];
 
 const formatArabicDate = (rawDate) => {
-  if (!rawDate) return "—";
+  if (!rawDate) return EMPTY;
   const date = new Date(rawDate);
-  if (isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) return EMPTY;
   return `${date.getDate()} ${ARABIC_MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 };
 
-// بتتقرا مرة واحدة وقت تحميل الملف؛ لو مش موجودة بترجّع ""
-const readBase64 = (filePath) => {
+const fileExists = (filePath) =>
+  fs.promises.access(filePath).then(
+    () => true,
+    () => false,
+  );
+
+// اللوجو بيتقرا مرة واحدة وقت تحميل الملف؛ لو مش موجود بيرجع ""
+const loadLogoDataUri = () => {
   try {
-    return fs.readFileSync(filePath).toString("base64");
+    const base64 = fs.readFileSync(path.join(__dirname, "../../utils/assets/logo.png")).toString("base64");
+    return `data:image/png;base64,${base64}`;
   } catch {
     return "";
   }
 };
+const LOGO_DATA_URI = loadLogoDataUri();
 
-const LOGO_B64 = readBase64(path.join(__dirname, "../../utils/assets/logo.png"));
-const LOGO_BASE64 = LOGO_B64 ? `data:image/png;base64,${LOGO_B64}` : "";
+// ───────── خط Cairo ─────────
+// بيتحمّل من Google مرة واحدة ويتخزن في الذاكرة مضمّن كـ base64، فكل PDF بعدها
+// بيستخدمه من غير انتظار شبكة. لو فشل التحميل بنحاول تاني بعد دقيقة.
 
-// خط Cairo بيتحمّل من Google مرة واحدة ويتخزن في الذاكرة (من غير أي ملفات)،
-// وبعدها كل PDF بيستخدمه مضمّن في الـ HTML من غير انتظار شبكة. لو فشل بنحاول تاني بعد دقيقة.
 const FONT_CSS_URL = "https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&display=swap";
 const FONT_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+const FONT_FETCH_TIMEOUT_MS = 8000;
 const FONT_RETRY_MS = 60000;
+const FONT_URL_PATTERN = /url\((https:[^)]+)\)/g;
 
 let fontCssPromise = null;
 let fontFailedAt = 0;
 
 const fetchFontCss = async () => {
-  const opts = { headers: { "User-Agent": FONT_UA }, signal: AbortSignal.timeout(8000) };
-  const css = await (await fetch(FONT_CSS_URL, opts)).text();
-  const urls = [...new Set([...css.matchAll(/url\((https:[^)]+)\)/g)].map((m) => m[1]))];
+  const options = { headers: { "User-Agent": FONT_UA }, signal: AbortSignal.timeout(FONT_FETCH_TIMEOUT_MS) };
+  const fetchOk = async (url) => {
+    const response = await fetch(url, options);
+    if (!response.ok) throw new Error(`HTTP ${response.status} من ${new URL(url).host}`);
+    return response;
+  };
+
+  const css = await (await fetchOk(FONT_CSS_URL)).text();
+  const urls = [...new Set([...css.matchAll(FONT_URL_PATTERN)].map((m) => m[1]))];
   if (!urls.length) throw new Error("لا توجد ملفات خط في رد Google Fonts");
 
   const dataUris = new Map(
     await Promise.all(
-      urls.map(async (u) => {
-        const buf = Buffer.from(await (await fetch(u, opts)).arrayBuffer());
-        return [u, `data:font/woff2;base64,${buf.toString("base64")}`];
+      urls.map(async (url) => {
+        const buffer = Buffer.from(await (await fetchOk(url)).arrayBuffer());
+        return [url, `data:font/woff2;base64,${buffer.toString("base64")}`];
       }),
     ),
   );
-  return css.replace(/url\((https:[^)]+)\)/g, (_, u) => `url(${dataUris.get(u)})`);
+  return css.replace(FONT_URL_PATTERN, (_, url) => `url(${dataUris.get(url)})`);
 };
 
-// مبترجعش error أبدًا: لو فشل بترجّع "" والـ HTML بيرجع للـ link العادي
+// مبترميش error أبدًا: لو فشل بترجع "" والـ HTML بيرجع للـ link العادي
 const loadFontCss = async () => {
   if (!fontCssPromise && Date.now() - fontFailedAt > FONT_RETRY_MS) {
     fontCssPromise = fetchFontCss().catch((err) => {
@@ -102,28 +132,30 @@ const loadFontCss = async () => {
       return "";
     });
   }
-  return fontCssPromise ? fontCssPromise : "";
+  return fontCssPromise ?? "";
 };
 
-loadFontCss();
+loadFontCss(); // تسخين مبكر
 
-const idOf = (value) => String(value?._id || value || "");
+// ───────── الصلاحيات ─────────
 
 // المالك دايمًا | المسودة للمالك بس | admin/supervisor أي طلب مش مسودة | المحكّم المعيّن
 const canAccessReport = (application, user) => {
-  const userId = String(user._id || user.id);
+  const userId = idOf(user);
 
   if (idOf(application.applicantId) === userId) return true;
   if (application.status === STATUS.DRAFT) return false;
-  if (["admin", "supervisor"].includes(user.role)) return true;
+  if (PRIVILEGED_ROLES.includes(user.role)) return true;
 
-  if (user.role === "judge") {
-    return (application.judgmentIds || []).some((j) => idOf(j) === userId);
-  }
-  return false;
+  return user.role === "judge" && (application.judgmentIds || []).some((j) => idOf(j) === userId);
 };
 
 // ───────── جلب الداتا ─────────
+
+const pickJudgeName = (judges = [], judgeId) => {
+  const judge = judgeId ? judges.find((j) => idOf(j) === String(judgeId)) : judges[0];
+  return judge?.fullName || judge?.name || EMPTY;
+};
 
 const fetchReportData = async (applicationId, judgeId) => {
   const application = await ScientificPublishingApplication.findById(applicationId)
@@ -136,53 +168,50 @@ const fetchReportData = async (applicationId, judgeId) => {
   if (!application) return null;
 
   const applicantInfo = application.applicantInfo || application.applicantId || {};
-  const topPapers = application.internationalResearchEvaluation || [];
-  const acceptedPapers = topPapers.filter(
-    (p) => getEffectiveStatus(p) === ENTRY_STATUS.APPROVED,
-  );
-  const applicantName = applicantInfo.fullName || applicantInfo.name || "—";
+  const papers = application.internationalResearchEvaluation || [];
 
-  let judgeName = "—";
-  if (Array.isArray(application.judgmentIds) && application.judgmentIds.length) {
-    const judge = judgeId
-      ? application.judgmentIds.find((j) => String(j._id) === String(judgeId))
-      : application.judgmentIds[0];
-    judgeName = judge?.fullName || judge?.name || "—";
-  }
-
-  return { application, applicantInfo, topPapers, acceptedPapers, applicantName, judgeName };
+  return {
+    application,
+    applicantInfo,
+    papers,
+    // نحتفظ بالترتيب الأصلي للبحث عشان يظهر صح في الجدول المالي
+    acceptedEntries: papers
+      .map((paper, index) => ({ paper, index }))
+      .filter(({ paper }) => getEffectiveStatus(paper) === ENTRY_STATUS.APPROVED),
+    applicantName: applicantInfo.fullName || applicantInfo.name || EMPTY,
+    judgeName: pickJudgeName(application.judgmentIds, judgeId),
+  };
 };
 
 // ───────── الـ HTML ─────────
 
-const buildPaperCardHTML = (p, index) => {
-  const effectiveStatus = getEffectiveStatus(p);
-  const rejectionReason = getEffectiveRejectionReason(p);
+const PAPER_STATUS_VIEW = {
+  [ENTRY_STATUS.APPROVED]: { text: "مقبول", className: "status-accepted" },
+  [ENTRY_STATUS.REJECTED]: { text: "مرفوض", className: "status-rejected" },
+};
+const PENDING_STATUS_VIEW = { text: "قيد المراجعة", className: "status-pending" };
 
-  const statusText =
-    effectiveStatus === ENTRY_STATUS.APPROVED
-      ? "مقبول"
-      : effectiveStatus === ENTRY_STATUS.REJECTED
-        ? "مرفوض"
-        : "قيد المراجعة";
+const detailRow = (label, value, { breakAll = false } = {}) =>
+  `<div${breakAll ? ' class="break-all"' : ""}><strong>${label}:</strong> ${wrapLtrNumber(value)}</div>`;
 
-  const statusClass =
-    effectiveStatus === ENTRY_STATUS.APPROVED
-      ? "status-accepted"
-      : effectiveStatus === ENTRY_STATUS.REJECTED
-        ? "status-rejected"
-        : "status-pending";
+const buildClassification = (paper) => {
+  const parts = [];
+  if (paper.wosClassification?.active) {
+    parts.push(`WOS Quartile: ${escapeHtml(paper.wosClassification.wosQuartile)}`);
+  }
+  if (paper.scopusClassification?.active) {
+    parts.push(`Scopus Quartile: ${escapeHtml(paper.scopusClassification.scopusQuartile)}`);
+  }
+  return parts.length ? `<span class="ltr-num">${parts.join(" | ")}</span>` : "غير مصنف";
+};
 
-  const classification = [];
-  if (p.wosClassification?.active)
-    classification.push(`WOS Quartile: ${escapeHtml(p.wosClassification.wosQuartile)}`);
-  if (p.scopusClassification?.active)
-    classification.push(`Scopus Quartile: ${escapeHtml(p.scopusClassification.scopusQuartile)}`);
+const buildPaperCardHTML = (paper, index) => {
+  const effectiveStatus = getEffectiveStatus(paper);
+  const { text: statusText, className: statusClass } = PAPER_STATUS_VIEW[effectiveStatus] ?? PENDING_STATUS_VIEW;
+  const rejectionReason = getEffectiveRejectionReason(paper);
 
-  const publishYear = p.publishDate ? new Date(p.publishDate).getFullYear() : null;
-
-  const authorNames = (p.researchAuthors || []).map(authorDisplayName).filter(Boolean);
-  const authorsHtml = authorNames.length ? escapeHtml(authorNames.join(" ، ")) : "—";
+  const publishYear = paper.publishDate ? new Date(paper.publishDate).getFullYear() : null;
+  const authors = (paper.researchAuthors || []).map(authorDisplayName).filter(Boolean).join(" ، ");
 
   return `
   <div class="paper-card">
@@ -194,20 +223,17 @@ const buildPaperCardHTML = (p, index) => {
       </div>
     </div>
     <div class="paper-details">
-      <div><strong>عنوان البحث:</strong> <span class="ltr-num">${escapeHtml(p.researchTitle)}</span></div>
-      <div><strong>المؤلفون:</strong> <span class="ltr-num">${authorsHtml}</span></div>
-      <div class="break-all"><strong>رابط البحث:</strong> <span class="ltr-num">${escapeHtml(p.researchUrl)}</span></div>
-      <div><strong>المجلة:</strong> <span class="ltr-num">${escapeHtml(p.journalTitle)}</span> ( IF: ${wrapLtrNumber(p.impactFactor)} )</div>
-      ${p.DOIFactor ? `<div class="break-all"><strong>DOI:</strong> <span class="ltr-num">${escapeHtml(p.DOIFactor)}</span></div>` : ""}
-      ${p.journalRole ? `<div><strong>دور الباحث:</strong> <span class="ltr-num">${escapeHtml(p.journalRole)}</span></div>` : ""}
+      ${detailRow("عنوان البحث", paper.researchTitle)}
+      ${detailRow("المؤلفون", authors)}
+      ${detailRow("رابط البحث", paper.researchUrl, { breakAll: true })}
+      <div><strong>المجلة:</strong> ${wrapLtrNumber(paper.journalTitle)} ( IF: ${wrapLtrNumber(paper.impactFactor)} )</div>
+      ${paper.DOIFactor ? detailRow("DOI", paper.DOIFactor, { breakAll: true }) : ""}
+      ${paper.journalRole ? detailRow("دور الباحث", paper.journalRole) : ""}
       <div>
         <strong>معلومات النشر:</strong>
-        سنة النشر: ${wrapLtrNumber(publishYear)} | صفحات: من ${wrapLtrNumber(p.pageCountFrom)} إلى ${wrapLtrNumber(p.pageCountTo)} | تاريخ النشر: ${escapeHtml(formatArabicDate(p.publishDate))}
+        سنة النشر: ${wrapLtrNumber(publishYear)} | صفحات: من ${wrapLtrNumber(paper.pageCountFrom)} إلى ${wrapLtrNumber(paper.pageCountTo)} | تاريخ النشر: ${escapeHtml(formatArabicDate(paper.publishDate))}
       </div>
-      <div>
-        <strong>التصنيف:</strong>
-        ${classification.length ? `<span class="ltr-num">${classification.join(" | ")}</span>` : "غير مصنف"}
-      </div>
+      <div><strong>التصنيف:</strong> ${buildClassification(paper)}</div>
       ${
         effectiveStatus === ENTRY_STATUS.REJECTED && rejectionReason
           ? `<div class="rejection-reason"><strong>سبب الرفض:</strong> ${escapeHtml(rejectionReason)}</div>`
@@ -217,17 +243,16 @@ const buildPaperCardHTML = (p, index) => {
   </div>`;
 };
 
-// index = ترتيب البحث الأصلي في الطلب
-const buildFinancialRowHTML = (p, index) => {
-  const pay = p.financialDetails?.payment || {};
+const buildFinancialRowHTML = (paper, index) => {
+  const payment = paper.financialDetails?.payment || {};
   return `
   <tr>
     <td class="col-idx">البحث (${index + 1})</td>
-    <td class="amount-number">${wrapLtrNumber(pay.valueNumber)}</td>
-    <td class="col-words">${escapeHtml(pay.valueWords)}</td>
-    <td class="currency">${escapeHtml(pay.currency)}</td>
-    <td class="col-id">${wrapLtrNumber(pay.receiptNumber)}</td>
-    <td class="col-date">${escapeHtml(formatArabicDate(pay.date))}</td>
+    <td class="amount-number">${wrapLtrNumber(payment.valueNumber)}</td>
+    <td class="col-words">${escapeHtml(payment.valueWords)}</td>
+    <td class="currency">${escapeHtml(payment.currency)}</td>
+    <td class="col-id">${wrapLtrNumber(payment.receiptNumber)}</td>
+    <td class="col-date">${escapeHtml(formatArabicDate(payment.date))}</td>
   </tr>`;
 };
 
@@ -369,29 +394,11 @@ const REMOTE_FONT_LINKS = `
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />`;
 
-const buildReportHtml = ({
-  application,
-  applicantInfo,
-  applicantName,
-  topPapers,
-  acceptedPapers,
-  judgeName,
-  currentDate,
-  fontCss,
-}) => `
-<!DOCTYPE html>
-<html dir="rtl" lang="ar">
-<head>
-  <meta charset="UTF-8" />
-  ${fontCss ? `<style>${fontCss}</style>` : REMOTE_FONT_LINKS}
-  <style>${REPORT_STYLES}</style>
-</head>
-<body>
-  <div class="report-sheet">
+const buildHeaderHtml = ({ application, currentDate }) => `
     <div class="report-header">
       <div class="header-logo-row">
         <div class="university-logo">
-          ${LOGO_BASE64 ? `<img src="${LOGO_BASE64}" alt="شعار جامعة قنا" />` : ""}
+          ${LOGO_DATA_URI ? `<img src="${LOGO_DATA_URI}" alt="شعار جامعة قنا" />` : ""}
         </div>
         <div class="logo-text">
           <h3 class="university-name">جامعة قنا</h3>
@@ -399,15 +406,12 @@ const buildReportHtml = ({
         </div>
       </div>
       <h2 class="report-title">تقرير التدقيق والتحكيم المالي والبحثي</h2>
-      ${application.awardId?.title
-        ? `<h4 class="report-date">دورة الجائزة: ${escapeHtml(application.awardId.title)}</h4>`
-        : ""}
-      ${application.referenceCode
-        ? `<h4 class="report-date">رقم الطلب: ${wrapLtrNumber(application.referenceCode)}</h4>`
-        : ""}
+      ${application.awardId?.title ? `<h4 class="report-date">دورة الجائزة: ${escapeHtml(application.awardId.title)}</h4>` : ""}
+      ${application.referenceCode ? `<h4 class="report-date">رقم الطلب: ${wrapLtrNumber(application.referenceCode)}</h4>` : ""}
       <h4 class="report-date">التاريخ: ${escapeHtml(currentDate)}</h4>
-    </div>
+    </div>`;
 
+const buildApplicantSectionHtml = ({ applicantInfo, applicantName }) => `
     <div class="report-section">
       <h3 class="section-heading">أولاً: بيانات المتقدم للجائزة</h3>
       <table class="report-table">
@@ -422,7 +426,7 @@ const buildReportHtml = ({
             <td class="label-cell">الجامعة:</td>
             <td class="value-cell">${escapeHtml(academicTitle(applicantInfo.university))}</td>
             <td class="label-cell">الدرجة العلمية:</td>
-            <td class="value-cell">${escapeHtml(applicantInfo.scientificDegree ?? "—")}</td>
+            <td class="value-cell">${escapeHtml(applicantInfo.scientificDegree)}</td>
           </tr>
           <tr>
             <td class="label-cell">الكلية المقيد بها:</td>
@@ -432,16 +436,28 @@ const buildReportHtml = ({
           </tr>
         </tbody>
       </table>
-    </div>
+    </div>`;
 
+const buildPapersSectionHtml = (papers) => `
     <div class="report-section">
       <h3 class="section-heading">ثانياً: أبحاث المتقدم المعتمدة وحالة قبولها</h3>
-      ${topPapers.length
-        ? topPapers.map((p, i) => buildPaperCardHTML(p, i)).join("")
-        : `<div class="no-papers">لا توجد أبحاث مسجلة لهذا الطلب.</div>`}
-    </div>
+      ${
+        papers.length
+          ? papers.map(buildPaperCardHTML).join("")
+          : `<div class="no-papers">لا توجد أبحاث مسجلة لهذا الطلب.</div>`
+      }
+    </div>`;
 
-    <div class="last-block">
+const FINANCIAL_COLUMNS = [
+  { title: "البحث", width: "8%" },
+  { title: "المبلغ بالأرقام", width: "15%" },
+  { title: "المبلغ بالحروف", width: "28%" },
+  { title: "العملة", width: "10%" },
+  { title: "رقم الفاتورة", width: "20%" },
+  { title: "تاريخ السداد", width: "18%" },
+];
+
+const buildFinancialSectionHtml = ({ applicantInfo, applicantName, acceptedEntries }) => `
       <div class="report-section">
         <h3 class="section-heading">ثالثاً: تفاصيل ومبالغ السداد المطلوب صرفها</h3>
         <div class="beneficiary-box">
@@ -450,39 +466,45 @@ const buildReportHtml = ({
         </div>
         <table class="report-table financial-table">
           <colgroup>
-            <col style="width:8%"  />
-            <col style="width:15%" />
-            <col style="width:28%" />
-            <col style="width:10%" />
-            <col style="width:20%" />
-            <col style="width:18%" />
+            ${FINANCIAL_COLUMNS.map(({ width }) => `<col style="width:${width}" />`).join("")}
           </colgroup>
           <thead>
-            <tr>
-              <th>البحث</th>
-              <th>المبلغ بالأرقام</th>
-              <th>المبلغ بالحروف</th>
-              <th>العملة</th>
-              <th>رقم الفاتورة</th>
-              <th>تاريخ السداد</th>
-            </tr>
+            <tr>${FINANCIAL_COLUMNS.map(({ title }) => `<th>${title}</th>`).join("")}</tr>
           </thead>
           <tbody>
-            ${acceptedPapers.length
-              ? acceptedPapers
-                  .map((p) => buildFinancialRowHTML(p, topPapers.indexOf(p)))
-                  .join("")
-              : `<tr><td colspan="6" class="no-papers">لا توجد أبحاث مقبولة للصرف المالي.</td></tr>`}
+            ${
+              acceptedEntries.length
+                ? acceptedEntries.map(({ paper, index }) => buildFinancialRowHTML(paper, index)).join("")
+                : `<tr><td colspan="${FINANCIAL_COLUMNS.length}" class="no-papers">لا توجد أبحاث مقبولة للصرف المالي.</td></tr>`
+            }
           </tbody>
         </table>
-      </div>
+      </div>`;
 
+const buildFooterHtml = (judgeName) => `
       <div class="report-footer">
         <div class="signature-box">
           <p class="signature-label">توقيع المحكّم</p>
           <p class="signature-name">${escapeHtml(judgeName)}</p>
         </div>
-      </div>
+      </div>`;
+
+const buildReportHtml = ({ fontCss, currentDate, ...data }) => `
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+  <meta charset="UTF-8" />
+  ${fontCss ? `<style>${fontCss}</style>` : REMOTE_FONT_LINKS}
+  <style>${REPORT_STYLES}</style>
+</head>
+<body>
+  <div class="report-sheet">
+    ${buildHeaderHtml({ application: data.application, currentDate })}
+    ${buildApplicantSectionHtml(data)}
+    ${buildPapersSectionHtml(data.papers)}
+    <div class="last-block">
+      ${buildFinancialSectionHtml(data)}
+      ${buildFooterHtml(data.judgeName)}
     </div>
   </div>
 </body>
@@ -496,25 +518,30 @@ const CHROME_PATH = [
   "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
   "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
   "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-].filter(Boolean).find((p) => fs.existsSync(p)); // undefined = puppeteer يختار بنفسه
+]
+  .filter(Boolean)
+  .find((p) => fs.existsSync(p)); // undefined = puppeteer يختار بنفسه (بيتنفذ مرة واحدة وقت التحميل)
+
+const BASE_CHROME_ARGS = [
+  "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
+  "--disable-extensions", "--disable-background-networking", "--font-render-hinting=none",
+];
 
 const launchBrowser = async () => {
-  const baseArgs = [
-    "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
-    "--disable-extensions", "--disable-background-networking", "--font-render-hinting=none",
-  ];
   const headless = process.env.PUPPETEER_HEADLESS === "shell" ? "shell" : true;
+  // المحاولة التانية من غير pipe ومع --no-zygote للبيئات اللي بتفشل فيها الأولى
   const attempts = [
-    { headless, pipe: true, args: baseArgs },
-    { headless, pipe: false, args: [...baseArgs, "--no-zygote"] },
+    { headless, pipe: true, args: BASE_CHROME_ARGS },
+    { headless, pipe: false, args: [...BASE_CHROME_ARGS, "--no-zygote"] },
   ];
+
   let lastError;
-  for (const opts of attempts) {
+  for (const options of attempts) {
     try {
-      return await puppeteer.launch({ ...opts, executablePath: CHROME_PATH, timeout: 60000 });
-    } catch (e) {
-      lastError = e;
-      console.warn(`⚠️ فشل تشغيل Chrome (pipe=${opts.pipe}): ${e.message}`);
+      return await puppeteer.launch({ ...options, executablePath: CHROME_PATH, timeout: 60000 });
+    } catch (err) {
+      lastError = err;
+      console.warn(`⚠️ فشل تشغيل Chrome (pipe=${options.pipe}): ${err.message}`);
     }
   }
   throw lastError;
@@ -539,16 +566,19 @@ const getBrowser = async () => {
   }
   const browser = await browserPromise;
   if (browser.connected) return browser;
+
   browserPromise = null;
   return getBrowser();
 };
 
 const closeBrowser = async () => {
-  const p = browserPromise;
+  const pending = browserPromise;
   browserPromise = null;
-  if (p) await (await p.catch(() => null))?.close().catch(() => {});
+  const browser = await pending?.catch(() => null);
+  await browser?.close().catch(() => {});
 };
 
+// نقفل Chrome عند إيقاف السيرفر (الـ guard عشان الـ hot reload ميسجّلش الـ hooks مرتين)
 if (!process.__appReportPdfShutdownHooked) {
   process.__appReportPdfShutdownHooked = true;
   const onSignal = (code) => {
@@ -565,6 +595,8 @@ if (!process.__appReportPdfShutdownHooked) {
 // تشغيل Chrome مقدمًا (عطّله بـ PDF_PREWARM=0)
 if (process.env.PDF_PREWARM !== "0") getBrowser().catch(() => {});
 
+// ───────── التحكم في التوازي ─────────
+
 const CONCURRENCY = Math.max(
   1,
   Number.parseInt(process.env.PDF_CONCURRENCY, 10) || Math.min(4, os.cpus().length),
@@ -572,26 +604,31 @@ const CONCURRENCY = Math.max(
 const waiting = [];
 let running = 0;
 
-const withSlot = async (fn) => {
+// بيحدّ عدد الصفحات المفتوحة في نفس الوقت، والباقي بيستنى في الطابور
+const withSlot = async (task) => {
   if (running >= CONCURRENCY) await new Promise((resolve) => waiting.push(resolve));
   else running += 1;
+
   try {
-    return await fn();
+    return await task();
   } finally {
+    // لو فيه حد مستني بنسلّمه الـ slot مباشرة من غير ما نقلّل العدّاد
     const next = waiting.shift();
     if (next) next();
     else running -= 1;
   }
 };
 
+// ───────── التحويل لـ PDF + الكاش ─────────
+
 const PDF_OPTIONS = { format: "A4", printBackground: true, preferCSSPageSize: true };
 
+// waitForNetwork = true بس لما الخط مش مضمّن (بنحتاج نستنى تحميله من Google)
 const renderPdf = (html, waitForNetwork) =>
   withSlot(async () => {
     const browser = await getBrowser();
     const page = await browser.newPage();
     try {
-      // الخط واللوجو مضمّنين، فمفيش شبكة نستناها (إلا لو الخط مقدرناش نحمّله)
       await page.setContent(html, {
         waitUntil: waitForNetwork ? "networkidle2" : "load",
         timeout: 60000,
@@ -603,16 +640,19 @@ const renderPdf = (html, waitForNetwork) =>
     }
   });
 
-// كاش LRU: نفس الـ HTML = نفس الـ PDF (أي تغيير في البيانات أو التاريخ بيغيّر المفتاح)
+// كاش LRU: نفس الـ HTML = نفس الـ PDF (أي تغيير في البيانات أو التاريخ بيغيّر المفتاح).
+// بنخزّن الـ promise نفسه، فالطلبات المتزامنة على نفس التقرير بتشارك عملية render واحدة.
 const CACHE_MAX = Math.max(0, Number.parseInt(process.env.PDF_CACHE_MAX, 10) || 50);
 const pdfCache = new Map();
 
 const renderPdfCached = (html, waitForNetwork) => {
   if (!CACHE_MAX) return renderPdf(html, waitForNetwork);
+
   const key = crypto.createHash("sha1").update(html).digest("hex");
 
   const hit = pdfCache.get(key);
   if (hit) {
+    // نحرّكه لآخر الـ Map عشان يبقى الأحدث استخدامًا
     pdfCache.delete(key);
     pdfCache.set(key, hit);
     return hit;
@@ -629,15 +669,19 @@ const renderPdfCached = (html, waitForNetwork) => {
 
 // ───────── الحفظ: ملف على الديسك + سجل Report ─────────
 
+const standardFileName = (refCode) => `تقرير_الطلب_${refCode}.pdf`;
+
 const writePdfFile = async ({ buffer, refCode }) => {
   await fs.promises.mkdir(OUTPUT_DIR, { recursive: true });
+
   const write = async (fileName) => {
     const filePath = path.join(OUTPUT_DIR, fileName);
     await fs.promises.writeFile(filePath, buffer);
     return { fileName, filePath };
   };
+
   try {
-    return await write(`تقرير_الطلب_${refCode}.pdf`);
+    return await write(standardFileName(refCode));
   } catch (err) {
     // ملف مقفول (ويندوز): نحفظ باسم بديل
     if (err.code !== "EBUSY" && err.code !== "EPERM") throw err;
@@ -645,9 +689,10 @@ const writePdfFile = async ({ buffer, refCode }) => {
   }
 };
 
-// سجل "generated" واحد لكل طلب (المكرر والملفات القديمة بتتمسح). التقرير الموقّع (upload) مبيتلمسش.
+// سجل "generated" واحد لكل طلب (المكرر والملفات القديمة بتتمسح).
+// التقرير الموقّع (fileType: "upload") مبيتلمسش.
 const upsertReportRecord = async ({ application, storedFileName }) => {
-  const reportData = {
+  const fields = {
     awardId: application.awardId?._id || application.awardId,
     applicantId: application.applicantId?._id || application.applicantId,
     applicationId: application._id,
@@ -657,34 +702,33 @@ const upsertReportRecord = async ({ application, storedFileName }) => {
     filename: storedFileName,
   };
 
-  const existingReports = await Report.find({
+  const existing = await Report.find({
     applicationId: application._id,
     fileType: { $ne: "upload" },
   }).sort({ createdAt: 1 });
 
-  if (!existingReports.length) return Report.create(reportData);
+  if (!existing.length) return Report.create(fields);
 
-  const [primary, ...duplicates] = existingReports;
+  const [primary, ...duplicates] = existing;
   const previousFilename = primary.filename;
 
-  await primary.set(reportData).save();
-
+  await primary.set(fields).save();
   if (duplicates.length) {
     await Report.deleteMany({ _id: { $in: duplicates.map((d) => d._id) } });
   }
 
   // الحذف بعد نجاح الـ DB عشان ميبقاش record بيشاور على ملف اتمسح
-  const stale = [previousFilename, ...duplicates.map((d) => d.filename)].filter(
-    (f) => f && f !== storedFileName,
+  const staleFiles = [previousFilename, ...duplicates.map((d) => d.filename)].filter(
+    (name) => name && name !== storedFileName,
   );
-  await Promise.all(stale.map((f) => safeUnlink(path.join(OUTPUT_DIR, path.basename(f)))));
+  await Promise.all(staleFiles.map((name) => safeUnlink(path.join(OUTPUT_DIR, path.basename(name)))));
 
   return primary;
 };
 
 const saveReportPdf = async ({ buffer, application, refCode }) => {
-  const standardPath = path.join(OUTPUT_DIR, `تقرير_الطلب_${refCode}.pdf`);
-  const existedBefore = fs.existsSync(standardPath);
+  const standardPath = path.join(OUTPUT_DIR, standardFileName(refCode));
+  const existedBefore = await fileExists(standardPath);
 
   const { fileName, filePath } = await writePdfFile({ buffer, refCode });
 
@@ -697,10 +741,11 @@ const saveReportPdf = async ({ buffer, application, refCode }) => {
   }
 };
 
-// الحفظ في الخلفية، فبنرتّبه لكل طلب عشان تحميلين سريعين ورا بعض ميعملوش سجلين
+// الحفظ بيتم في الخلفية، فبنرتّبه لكل طلب عشان تحميلين سريعين ورا بعض ميعملوش سجلين
 const saveQueue = new Map();
+
 const enqueueSave = (key, task) => {
-  const next = (saveQueue.get(key) || Promise.resolve()).catch(() => {}).then(task);
+  const next = (saveQueue.get(key) ?? Promise.resolve()).catch(() => {}).then(task);
   saveQueue.set(key, next);
   next
     .finally(() => {
@@ -715,47 +760,27 @@ const enqueueSave = (key, task) => {
 const generateApplicationReportPDF = async (req, res) => {
   try {
     const { applicationId } = req.params;
-    const { judgeId } = req.query;
 
-    if (!mongoose.Types.ObjectId.isValid(applicationId)) {
-      return res.status(400).json({ success: false, message: "صيغة الـ ID غير صحيحة" });
-    }
+    if (!mongoose.Types.ObjectId.isValid(applicationId)) return fail(res, 400, MSG.INVALID_ID);
 
-    const reportData = await fetchReportData(applicationId, judgeId);
-    if (!reportData) {
-      return res.status(404).json({ success: false, message: "الطلب غير موجود." });
-    }
+    // الخط مش معتمد على الداتا، فبنحمّله بالتوازي مع الـ query
+    const [reportData, fontCss] = await Promise.all([
+      fetchReportData(applicationId, req.query.judgeId),
+      loadFontCss(),
+    ]);
+    if (!reportData) return fail(res, 404, MSG.NOT_FOUND);
 
-    const { application, applicantInfo, topPapers, acceptedPapers, applicantName, judgeName } =
-      reportData;
-
-    if (!canAccessReport(application, req.user)) {
-      return res.status(403).json({
-        success: false,
-        message: "غير مسموح لك بإنشاء تقرير لهذا الطلب",
-      });
-    }
+    const { application } = reportData;
+    if (!canAccessReport(application, req.user)) return fail(res, 403, MSG.FORBIDDEN);
 
     const refCode = application.referenceCode || String(application._id);
-    const fontCss = await loadFontCss();
-
-    const html = buildReportHtml({
-      application,
-      applicantInfo,
-      applicantName,
-      topPapers,
-      acceptedPapers,
-      judgeName,
-      currentDate: formatArabicDate(new Date()),
-      fontCss,
-    });
-
+    const html = buildReportHtml({ ...reportData, currentDate: formatArabicDate(new Date()), fontCss });
     const buffer = await renderPdfCached(html, !fontCss);
 
-    // الحفظ (ديسك + DB) في الخلفية، المستخدم مش بيستناه
-    enqueueSave(String(application._id), () =>
-      saveReportPdf({ buffer, application, refCode }),
-    ).catch((err) => console.error("application generateApplicationReportPDF [save]:", err?.message));
+    // الحفظ (ديسك + DB) في الخلفية والمستخدم مش بيستناه
+    enqueueSave(String(application._id), () => saveReportPdf({ buffer, application, refCode })).catch(
+      (err) => console.error("generateApplicationReportPDF [save]:", err?.message),
+    );
 
     res.set({
       "Content-Type": "application/pdf",
@@ -763,12 +788,10 @@ const generateApplicationReportPDF = async (req, res) => {
       "Content-Disposition": `attachment; filename="report.pdf"; filename*=UTF-8''${encodeURIComponent(`application-${refCode}.pdf`)}`,
     });
     return res.send(buffer);
-  } catch (error) {
-    console.error("application generateApplicationReportPDF:", error?.message);
-    if (!res.headersSent) {
-      return res.status(500).json({ success: false, message: "حدث خطأ أثناء إنشاء التقرير" });
-    }
-    res.end();
+  } catch (err) {
+    console.error("generateApplicationReportPDF:", err?.message);
+    if (res.headersSent) return res.end();
+    return fail(res, 500, MSG.SERVER_ERROR);
   }
 };
 

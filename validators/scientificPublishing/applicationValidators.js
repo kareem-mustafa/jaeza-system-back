@@ -26,6 +26,7 @@ const {
   MAX_JUDGES,
 } = require("../../utils/applicationStatus");
 const { ENTRY_STATUS_VALUES } = require("../../utils/effectiveStatus");
+const { CURRENCIES, PAYMENT_METHODS, judgesCountMessage } = require("../../config/formRules");
 
 /* كل حالات الطلب (محتفظ بيها لأن ملفات تانية ممكن تستوردها) */
 const APPLICATION_STATUSES = APPLICATION_STATUS_VALUES;
@@ -50,9 +51,6 @@ const APPLICANT_UPDATE_STATUSES = [
 const REVIEW_STATUSES = CHANGEABLE_STATUSES;
 
 const ENTRY_STATUSES = ENTRY_STATUS_VALUES;
-
-const CURRENCIES = ["USD", "EUR", "CHF", "GBP", "JPY", "EGP", "SAR"];
-const PAYMENT_METHODS = ["نقدي", "تحويل من حساب", "فيزا"];
 
 /* بيانات الدفع. اختيارية هنا، والإلزام بيحصل في الـ controller عند التقديم */
 const paymentSchema = z
@@ -157,16 +155,17 @@ const updateApplicationSchema = z.object({
   ).optional(),
 });
 
-/* تعيين محكّمين: قائمة (ممكن فاضية) من غير تكرار */
+/* تعيين محكّمين: لازم يبقوا محكّم واحد بالظبط (النشر العلمي) من غير تكرار */
 const assignJudgersSchema = z.object({
   judgeIds: arrayField(
     "قائمة المحكّمين",
     "قائمة المحكّمين مطلوبة",
     objectIdField("معرّف المحكّم"),
     {
-      min: 0,
+      min: MAX_JUDGES,
       max: MAX_JUDGES,
-      maxMsg: `لا يمكن تعيين أكثر من ${MAX_JUDGES} محكّماً في المرة الواحدة`,
+      minMsg: judgesCountMessage(MAX_JUDGES),
+      maxMsg: judgesCountMessage(MAX_JUDGES),
     },
   ).refine(
     (ids) =>

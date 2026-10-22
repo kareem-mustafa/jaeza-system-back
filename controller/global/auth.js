@@ -184,9 +184,9 @@ const clearOtps = (userId, type) =>
   );
 
 const findValidOtp = async (userId, otp, type) => {
-  const record = await Otp.findOne({ userId, type, consumed: false }).sort({
-    createdAt: -1,
-  });
+  const record = await Otp.findOne({ userId, type, consumed: false })
+    .sort({ createdAt: -1 })
+    .lean();
   if (!record) return { error: { status: 400, message: "رمز التحقق غير صحيح" } };
   if (Date.now() > record.expiresAt.getTime()) {
     return {
@@ -309,7 +309,11 @@ const SecondRegister = async (req, res) => {
   try {
     const { userId, university, college, department } = req.body;
 
-    const found = await findUser(userId);
+    // المستخدم والمراجع الأكاديمية مستقلين فبيتجابوا مع بعض، والفحوصات بنفس الترتيب
+    const [found, resolved] = await Promise.all([
+      findUser(userId),
+      resolveAcademic({ university, college, department }),
+    ]);
     if (found.error) {
       return res
         .status(found.error.status)
@@ -327,8 +331,6 @@ const SecondRegister = async (req, res) => {
         .status(409)
         .json({ success: false, message: "اكتمل التسجيل لهذا الحساب بالفعل" });
     }
-
-    const resolved = await resolveAcademic({ university, college, department });
     if (resolved.error) {
       return res
         .status(resolved.error.status)
@@ -807,14 +809,16 @@ const sendForgotPasswordOTP = async (req, res) => {
 const verifyResetOTP = async (req, res) => {
   try {
     const { userId, otp } = req.body;
-    const valid = await findValidOtp(userId, otp, OTP_TYPES.PASSWORD_RESET);
+
+    const [valid, found] = await Promise.all([
+      findValidOtp(userId, otp, OTP_TYPES.PASSWORD_RESET),
+      findUser(userId),
+    ]);
     if (valid.error) {
       return res
         .status(valid.error.status)
         .json({ success: false, message: valid.error.message });
     }
-
-    const found = await findUser(userId);
     if (found.error) {
       return res
         .status(found.error.status)
@@ -874,19 +878,21 @@ const resetpassword = async (req, res) => {
         .json({ success: false, message: "رمز التحقق غير صالح" });
     }
 
-    const record = await Otp.findOneAndDelete({
-      _id: decoded.otpRecordId,
-      userId: decoded.id,
-      type: OTP_TYPES.PASSWORD_RESET,
-    });
+    // حذف سجل الـ OTP هو اللي بيخلّي الرمز يتستخدم مرة واحدة
+    const [record, found] = await Promise.all([
+      Otp.findOneAndDelete({
+        _id: decoded.otpRecordId,
+        userId: decoded.id,
+        type: OTP_TYPES.PASSWORD_RESET,
+      }),
+      findUser(decoded.id),
+    ]);
     if (!record) {
       return res.status(400).json({
         success: false,
         message: "تم استخدام هذا الرمز من قبل، أعد الخطوات من الأول",
       });
     }
-
-    const found = await findUser(decoded.id);
     if (found.error) {
       return res
         .status(found.error.status)

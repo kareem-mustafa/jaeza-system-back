@@ -7,9 +7,9 @@ const {
   digitsError,
 } = require("./zodMessages");
 const { SCIENTIFIC_DEGREES } = require("../utils/academicDegrees");
+const { PASSWORD_MIN, PASSWORD_MAX_BYTES } = require("../utils/passwordPolicy");
+const { PATTERNS } = require("../config/formRules");
 
-const PASSWORD_MIN = 6;
-const PASSWORD_MAX_BYTES = 72; // bcrypt بيتجاهل أي حاجة بعد 72 بايت
 const ROLES = ["applicant", "judge", "admin", "supervisor"];
 
 const emailSchema = nonEmptyString("البريد الإلكتروني")
@@ -19,7 +19,7 @@ const emailSchema = nonEmptyString("البريد الإلكتروني")
     abort: true,
   })
   .regex(
-    /^[^\s@]+@([a-z0-9-]+\.)*(svu|svnu)\.edu\.eg$/i,
+    new RegExp(PATTERNS.universityEmail.source, "i"),
     "يجب استخدام البريد الجامعي الذي ينتهي بـ svu.edu.eg أو svnu.edu.eg",
   );
 
@@ -46,21 +46,30 @@ const loginPasswordSchema = nonEmptyString("كلمة المرور", {
   max: PASSWORD_MAX_BYTES,
 });
 
-const phoneSchema = nonEmptyString("رقم الهاتف").regex(/^01[0125][0-9]{8}$/, {
-  error: digitsError(
-    "رقم الهاتف",
-    11,
-    "رقم الهاتف غير صالح، يجب أن يبدأ بـ 010 أو 011 أو 012 أو 015 (مثال: 01012345678)",
-  ),
-});
+const phoneSchema = nonEmptyString("رقم الهاتف").regex(
+  new RegExp(PATTERNS.phone.source),
+  {
+    error: digitsError(
+      "رقم الهاتف",
+      11,
+      "رقم الهاتف غير صالح، يجب أن يبدأ بـ 010 أو 011 أو 012 أو 015 (مثال: 01012345678)",
+    ),
+  },
+);
 
-const nidSchema = nonEmptyString("الرقم القومي").regex(/^\d{14}$/, {
-  error: digitsError("الرقم القومي", 14),
-});
+const nidSchema = nonEmptyString("الرقم القومي").regex(
+  new RegExp(PATTERNS.nid.source),
+  {
+    error: digitsError("الرقم القومي", 14),
+  },
+);
 
-const otpSchema = nonEmptyString("رمز التحقق").regex(/^\d{6}$/, {
-  error: digitsError("رمز التحقق", 6),
-});
+const otpSchema = nonEmptyString("رمز التحقق").regex(
+  new RegExp(PATTERNS.otp.source),
+  {
+    error: digitsError("رمز التحقق", 6),
+  },
+);
 
 const userIdSchema = objectIdField("معرّف المستخدم");
 const universityIdSchema = objectIdField("معرّف الجامعة");

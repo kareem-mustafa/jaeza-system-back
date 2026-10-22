@@ -7,6 +7,10 @@ const {
   STATUS,
   MAX_GENERAL_RESEARCH_ENTRIES,
 } = require("../../../utils/applicationStatus");
+const {
+  JUDGE_PROGRESS_STATUS,
+  JUDGE_PROGRESS_STATUS_VALUES,
+} = require("../../../utils/superiority/general/judgeProgress");
 
 /* ================================================================== */
 /* سجل تغيّر الحالات                                                    */
@@ -23,6 +27,32 @@ const statusHistorySchema = new Schema(
   { _id: false },
 );
 
+/* تقدّم كل محكّم: لم يبدأ / بدأ / أنهى */
+const judgeProgressSchema = new Schema(
+  {
+    judgeId: { type: Types.ObjectId, ref: "User", required: true },
+    status: {
+      type: String,
+      enum: JUDGE_PROGRESS_STATUS_VALUES,
+      default: JUDGE_PROGRESS_STATUS.NOT_STARTED,
+    },
+    startedAt: { type: Date, default: null },
+    finishedAt: { type: Date, default: null },
+  },
+  { _id: false },
+);
+
+/* كل محكّم اتستبدل: مين، امتى، مين استبدله، وليه */
+const replacedJudgeSchema = new Schema(
+  {
+    judge: { type: Types.ObjectId, ref: "User", required: true },
+    replacedAt: { type: Date, default: Date.now },
+    replacedBy: { type: Types.ObjectId, ref: "User" },
+    reason: { type: String, default: null },
+  },
+  { _id: false },
+);
+
 const applicationGeneralSectorSchema = new Schema(
   {
     _id: { type: Types.ObjectId, auto: true },
@@ -32,8 +62,12 @@ const applicationGeneralSectorSchema = new Schema(
 
     awardId: { type: Types.ObjectId, ref: "Award" },
     applicantId: { type: Types.ObjectId, ref: "User" },
+    // المحكّمين النشطين بالظبط (JUDGES_COUNT)
     judgmentIds: [{ type: Types.ObjectId, ref: "User" }],
+    // سجل المحكّمين اللي اتستبدلوا (الطلب يقدر يسجّل أكتر من 3 محكّمين إجمالاً)
+    replacedJudges: { type: [replacedJudgeSchema], default: [] },
     judgmentsBy: [{ type: Types.ObjectId, ref: "User" }],
+    judgeProgress: { type: [judgeProgressSchema], default: [] },
 
     // الحالة الحالية وسببها وسجل التغييرات
     status: {

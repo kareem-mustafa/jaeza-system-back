@@ -36,7 +36,12 @@ const attachmentSchema = new mongoose.Schema(
     },
     itemId: { type: mongoose.Schema.Types.ObjectId },
     url: { type: String, required: true },
+    /* الاسم اللي الملف اتخزن بيه على السيرفر */
     fileName: { type: String, required: true },
+    /* الاسم الأصلي اللي المستخدم رفعه (قبل إعادة التسمية) */
+    originalName: { type: String },
+    /* اسم عربي واضح للبند/المرفق للعرض */
+    label: { type: String },
     mimeType: { type: String, required: true },
     category: {
       type: String,

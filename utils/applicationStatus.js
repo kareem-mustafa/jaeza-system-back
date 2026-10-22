@@ -53,20 +53,25 @@ const SUPERIORITY_STATUS_VALUES = [
 /* أقصى عدد أبحاث في الطلب الواحد (الموديل والـ validators بيستوردوه من هنا) */
 const MAX_ENTRIES = 3;
 
-/* أقصى عدد محكّمين يتعيّنوا على الطلب في المرة الواحدة */
-const MAX_JUDGES = 1;
+/*
+ * العدد المطلوب بالظبط من المحكّمين لكل نوع طلب:
+ *  - النشر العلمي: محكّم واحد ثابت.
+ *  - التفوق العام: 3 محكّمين نشطين (والاستبدال مسموح).
+ *
+ * مصدر الحقيقة الوحيد: الباك هو اللي بيحدد الرقم، والفرونت بيقراه من
+ * /api/config/form-rules.
+ */
+const SCIENTIFIC_PUBLISHING_JUDGES_COUNT = 1;
+const JUDGES_COUNT = 3;
+
+/* عدد المحكّمين المطلوب في طلب النشر العلمي */
+const MAX_JUDGES = SCIENTIFIC_PUBLISHING_JUDGES_COUNT;
 
 /* أقصى عدد أبحاث في طلب القطاع العام (جائزة التفوق - العلوم) */
 const MAX_GENERAL_RESEARCH_ENTRIES = 6;
 
-/* أقصى عدد محكّمين لطلب القطاع العام */
-const MAX_GENERAL_JUDGES = 3;
-
-/*
- * أقصى عدد محكّمين لطلب القطاع العام بعد استبدال أحدهم.
- * الأصل 3، لكن لو الـ supervisor استبدل تقييم أحد المحكّمين بيتسمح بعدد أكبر (حد أمان أعلى).
- */
-const MAX_GENERAL_JUDGES_AFTER_REPLACE = 6;
+/* أقصى عدد محكّمين لطلب القطاع العام (التفوق) — نفس العدد المطلوب */
+const MAX_GENERAL_JUDGES = JUDGES_COUNT;
 
 /*
  * الحالات اللي صاحب الطلب يقدر يعدّل محتواها وهو فيها:
@@ -140,10 +145,11 @@ module.exports = {
   CHANGEABLE_STATUSES,
   SUPERIORITY_CHANGEABLE_STATUSES,
   MAX_ENTRIES,
+  JUDGES_COUNT,
+  SCIENTIFIC_PUBLISHING_JUDGES_COUNT,
   MAX_JUDGES,
   MAX_GENERAL_RESEARCH_ENTRIES,
   MAX_GENERAL_JUDGES,
-  MAX_GENERAL_JUDGES_AFTER_REPLACE,
   AWARD_OPEN_STATUS,
   AWARD_GRIEVANCE_STATUS,
   statusLabel,

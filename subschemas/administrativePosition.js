@@ -1,20 +1,13 @@
 //المناصب الادارية
 const { Schema } = require("mongoose");
+const { ADMINISTRATIVE_POSITIONS } = require("../utils/communityActivities");
 
 const administrativePositionSchema = new Schema({
   _id: { type: Schema.Types.ObjectId, auto: true },
   title: [
     {
       type: String,
-      enum: [
-        "رئيس جامعة",
-        "نائب رئيس جامعة",
-        "مناصب مرموقة خارج الجامعة",
-        "عميد كلية",
-        "وكيل كلية",
-        "رئيس قسم",
-        "مدير برنامج أكاديمي",
-      ],
+      enum: ADMINISTRATIVE_POSITIONS,
     },
   ],
   pdf: { type: String },

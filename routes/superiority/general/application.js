@@ -28,6 +28,8 @@ const {
   getJudgeApplications,
   getApplicationByUserId,
   assignJudgers,
+  startJudging,
+  finishJudging,
   updateApplicationStatus,
 } = require("../../../controller/superiority/general/application");
 const {
@@ -115,6 +117,22 @@ router.patch(
 );
 
 router.patch(
+  "/:id/judges/me/start",
+  auth,
+  allowRoles("judge"),
+  writeLimiter,
+  startJudging,
+);
+
+router.patch(
+  "/:id/judges/me/finish",
+  auth,
+  allowRoles("judge"),
+  writeLimiter,
+  finishJudging,
+);
+
+router.patch(
   "/:id/status",
   auth,
   allowRoles("admin", "judge", "supervisor"),
@@ -134,7 +152,7 @@ router.get(
 router.get(
   "/:id/evaluations/summary",
   auth,
-  allowRoles("admin", "supervisor", "judge"),
+  allowRoles("supervisor", "judge"),
   getEvaluationSummary,
 );
 router.get(
@@ -146,7 +164,7 @@ router.get(
 router.get(
   "/:id/evaluations",
   auth,
-  allowRoles("admin", "supervisor"),
+  allowRoles("supervisor"),
   getAllEvaluations,
 );
 router.post(
@@ -170,7 +188,7 @@ router.put(
 router.patch(
   "/:id/evaluations/:evaluationId/status",
   auth,
-  allowRoles("admin", "supervisor"),
+  allowRoles("supervisor"),
   writeLimiter,
   parseFormDataBody,
   validate(updateJudgmentStatusSchema),
@@ -179,7 +197,7 @@ router.patch(
 router.delete(
   "/:id/evaluations/:evaluationId",
   auth,
-  allowRoles("admin", "supervisor"),
+  allowRoles("supervisor"),
   writeLimiter,
   deleteEvaluation,
 );
@@ -189,6 +207,6 @@ router.get(
 );
 router.get(
   "/:applicationId/supervisor-pdf",
-  auth, allowRoles("supervisor", "admin"), supervisorEvaluationPdf
+  auth, allowRoles("supervisor"), supervisorEvaluationPdf
 );
 module.exports = router;
