@@ -1,4 +1,4 @@
-﻿const mongoose = require("mongoose");
+const mongoose = require("mongoose");
 const Application = require("../../../models/superiority/human/application");
 const Evaluation = require("../../../models/superiority/human/evaluation");
 const {
@@ -368,7 +368,6 @@ const buildEvaluation = ({ councilApprovedResearchScore = 0, internationalResear
   };
 
   // القسم ج
-  const part2Max = L.part2Total.total;
   const activity = {};
 
   let part1Sum = 0;
@@ -384,13 +383,13 @@ const buildEvaluation = ({ councilApprovedResearchScore = 0, internationalResear
 
   let block6Sum = 0;
   for (const key of BLOCK6_KEYS) {
-    const itemMax = L[key]?.total ?? part2Max; // الجودة والمناصب والطلابية: بدون حد فردي
+    const itemMax = L[key]?.total ?? L.part2Total.total; // الجودة والمناصب والطلابية: بدون حد فردي
     activity[key] = clamp(scientificActivity[key], itemMax);
     block6Sum += activity[key];
   }
   activity.universityActivities = 0; // TODO: من غير درجة
 
-  const scientificActivityTotal = clamp(part1Sum + Math.min(block6Sum, part2Max), L.scientificActivityTotal.total);
+  const scientificActivityTotal = clamp(part1Sum + Math.min(block6Sum, L.part2Total.total), L.scientificActivityTotal.total);
   const finalScore = clamp(sectionA + international.total + scientificActivityTotal, L.finalScore);
 
   return {
