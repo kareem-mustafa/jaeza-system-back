@@ -36,15 +36,15 @@ test('قاعدة تعيين المحكّمين: النشر العلمي محكّ
   assert.ok(judgeIds.hint.includes('محكّم واحد'), 'الهينت لازم يذكر "محكّم واحد"');
 });
 
-test('قاعدة تعيين المحكّمين: التفوق العام 3 نشطين + استبدال مسموح', () => {
+test('قاعدة تعيين المحكّمين: التفوق العام من 1 إلى 3 نشطين + استبدال مسموح', () => {
   const form = getFormRules().forms.judgeAssignment;
   assert.equal(form.activeJudgesCount, 3);
   assert.equal(form.replacementAllowed, true);
 
   const { judgeIds } = form.fields;
-  assert.equal(judgeIds.minItems, 3);
+  assert.equal(judgeIds.minItems, 1);
   assert.equal(judgeIds.maxItems, 3);
-  assert.ok(judgeIds.messages.exactCount.includes('3'), 'رسالة العدد لازم تذكر الرقم 3');
+  assert.ok(judgeIds.messages.range.includes('3'), 'رسالة النطاق لازم تذكر الرقم 3');
 });
 
 test('سبب الاستبدال: حقل موجود برسالة وهينت', () => {

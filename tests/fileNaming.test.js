@@ -111,31 +111,31 @@ describe('labelForField', () => {
 // ---------------------------------------------------------------------------
 
 describe('resolveUniquePath', () => {
-  test('بيرجّع المسار نفسه لو متاح', (t) => {
+  test('بيرجّع المسار نفسه لو متاح', async (t) => {
     const dir = makeTempDir(t);
-    const p = resolveUniquePath(dir, 'اسم', '.pdf');
+    const p = await resolveUniquePath(dir, 'اسم', '.pdf');
 
     assert.equal(path.basename(p), 'اسم.pdf');
     assert.ok(!fs.existsSync(p), 'المسار المرجَّع لازم يكون فاضي');
   });
 
-  test('بيضيف لاحقة قصيرة لو الاسم مأخوذ', (t) => {
+  test('بيضيف لاحقة قصيرة لو الاسم مأخوذ', async (t) => {
     const dir = makeTempDir(t);
     writeFile(dir, 'اسم.pdf');
 
-    const p = resolveUniquePath(dir, 'اسم', '.pdf');
+    const p = await resolveUniquePath(dir, 'اسم', '.pdf');
 
     assert.equal(path.basename(p), 'اسم_1.pdf');
     assert.ok(!fs.existsSync(p), 'المسار المرجَّع لازم يكون فاضي');
   });
 
   // جديد: بيفترض إن اللاحقة بتزيد (_1 ثم _2). لو التنفيذ بيعمل حاجة تانية عدّل القيمة المتوقعة.
-  test('بيكمّل العدّ لو الاسم و _1 مأخوذين', (t) => {
+  test('بيكمّل العدّ لو الاسم و _1 مأخوذين', async (t) => {
     const dir = makeTempDir(t);
     writeFile(dir, 'اسم.pdf');
     writeFile(dir, 'اسم_1.pdf');
 
-    const p = resolveUniquePath(dir, 'اسم', '.pdf');
+    const p = await resolveUniquePath(dir, 'اسم', '.pdf');
 
     assert.equal(path.basename(p), 'اسم_2.pdf');
   });
@@ -149,11 +149,11 @@ describe('renameStoredFile', () => {
   const OPTIONS = { label: 'ملف المجلة', applicationCode: 'SPA-0001' };
   const EXPECTED_BASE = 'الملف الخاص بـ ملف المجلة للطلب رقم SPA-0001';
 
-  test('بتعمل rename على الـdisk وبترجّع الاسم العربي', (t) => {
+  test('بتعمل rename على الـdisk وبترجّع الاسم العربي', async (t) => {
     const dir = makeUploadsSandbox(t);
     const original = writeFile(dir, 'original.pdf', 'test');
 
-    const result = renameStoredFile(original, OPTIONS);
+    const result = await renameStoredFile(original, OPTIONS);
 
     assert.ok(result, 'لازم ترجّع نتيجة');
     assert.equal(result.fileName, `${EXPECTED_BASE}.pdf`);
@@ -163,20 +163,20 @@ describe('renameStoredFile', () => {
     assert.ok(result.url.startsWith('/uploads/'), `الرابط لازم يبدأ بـ /uploads/: ${result.url}`);
   });
 
-  test('الملف بيفضل في نفس المجلد (rename مش نقل)', (t) => {
+  test('الملف بيفضل في نفس المجلد (rename مش نقل)', async (t) => {
     const dir = makeUploadsSandbox(t);
     const original = writeFile(dir, 'original.pdf');
 
-    const result = renameStoredFile(original, OPTIONS);
+    const result = await renameStoredFile(original, OPTIONS);
 
     assert.equal(path.dirname(path.resolve(result.path)), dir);
   });
 
-  test('الرابط معمول له encoding مرة واحدة بس ويفتح الاسم العربي', (t) => {
+  test('الرابط معمول له encoding مرة واحدة بس ويفتح الاسم العربي', async (t) => {
     const dir = makeUploadsSandbox(t);
     const original = writeFile(dir, 'original.pdf');
 
-    const { url, fileName } = renameStoredFile(original, OPTIONS);
+    const { url, fileName } = await renameStoredFile(original, OPTIONS);
 
     assert.doesNotMatch(url, /\s/, 'الرابط فيه مسافات من غير encoding');
     assert.ok(!url.includes('%25'), 'الرابط معمول له encoding مرتين');
@@ -191,12 +191,12 @@ describe('renameStoredFile', () => {
     );
   });
 
-  test('لو فيه تعارض بيتضاف لاحقة قصيرة بس', (t) => {
+  test('لو فيه تعارض بيتضاف لاحقة قصيرة بس', async (t) => {
     const dir = makeUploadsSandbox(t);
     const firstPath = writeFile(dir, `${EXPECTED_BASE}.pdf`, 'a');
     const second = writeFile(dir, 'second.pdf', 'b');
 
-    const result = renameStoredFile(second, OPTIONS);
+    const result = await renameStoredFile(second, OPTIONS);
 
     assert.ok(result, 'لازم ترجّع نتيجة');
     assert.equal(result.fileName, `${EXPECTED_BASE}_1.pdf`);
