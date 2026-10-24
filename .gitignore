@@ -141,3 +141,9 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
+
+server_err.txt
+server_out.txt
+
+generated-files/
+uploads/

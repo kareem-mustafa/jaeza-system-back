@@ -85,6 +85,21 @@ const LABELS = {
   communityActivitySub: "الأنشطة المجتمعية",
   communityActivitiesSub: "الأنشطة المجتمعية",
   administrativePositions: "المناصب الإدارية",
+  combinedGroupScore: "المجموعة المجمعة (المؤلفات + التحكيم + الترجمة + المشروعات)",
+  publicationsScore: "المؤلفات العلمية",
+  reviewActivitiesScore: "أنشطة التحكيم",
+  translationWorksScore: "تحقيق وترجمة كتب",
+  fundedResearchScore: "المشروعات البحثية الممولة",
+  fundedResearchProjects: "المشروعات البحثية الممولة",
+  studyPrograms: "إعداد وتنفيذ البرامج الدراسية",
+  nationalProjects: "المشاريع القومية",
+  caravansConsultations: "القوافل / الاستشارات / الخدمات",
+  communityPrograms: "برامج ذات مردود مجتمعي",
+  charitableAssociations: "الجمعيات الخيرية / المنظمات المدنية",
+  publicServiceWorks: "أعمال الخدمة العامة",
+  qualityActivities: "أعمال الجودة",
+  universityActivities: "الأنشطة الجامعية",
+  studentCommunityActivities: "الأنشطة الطلابية والمجتمعية",
   publishedWorks_reviewActivities_fundedResearch_bookTranslation:
     "المؤلفات والتحكيم والبحوث الممولة وترجمة الكتب",
   publishedWorks_reviewActivities_thesisSupervision: "المؤلفات والتحكيم والإشراف على الرسائل",
@@ -95,6 +110,15 @@ const ACTIVITY_8 = [
   "awardsGrantsPatents", "scientificBodyMembership", "conferenceParticipation",
   "thesisSupervision", "publishedWorks", "reviewActivities", "fundedResearch",
   "communityActivities",
+];
+
+const ACTIVITY_HUMAN = [
+  "awardsGrantsPatents", "scientificBodyMembership", "conferenceParticipation",
+  "thesisSupervision", "combinedGroupScore", "fundedResearchProjects",
+  "studyPrograms", "nationalProjects", "caravansConsultations",
+  "communityPrograms", "charitableAssociations", "publicServiceWorks",
+  "qualityActivities", "universityActivities", "studentCommunityActivities",
+  "administrativePositions",
 ];
 
 const SCIP = {
@@ -112,6 +136,21 @@ const intl = (lastRow) => ({
   ],
 });
 const activity = (rows) => ({ title: "النشاط العلمي", total: "scientificActivity.total", rows });
+const activityHuman = (rows) => ({ title: "النشاط العلمي", total: "scientificActivityTotal", rows });
+
+const HUMAN_BLOCKS = [
+  { key: "block1", label: "الجوائز والمنح وبراءات الاختراع", max: 5, parts: ["awardsGrantsPatents"] },
+  { key: "block2", label: "الانضمام لهيئات النشر الدولية او عضوية الجمعيات العلمية الدولية المتخصصة", max: 5, parts: ["scientificBodyMembership"] },
+  { key: "block3", label: "المشاركة في المؤتمرات الدولية او ورش العمل - المشاركة في المعارض الفنية", max: 5, parts: ["conferenceParticipation"] },
+  { key: "block4", label: "الاشراف علي الرسائل العلمية", max: 5, parts: ["thesisSupervision"] },
+  { key: "block5", label: "مؤلفات علمية - التحكيم - المشروعات البحثية الممولة - تحقيق وترجمة كتب", max: 5, parts: ["combinedGroupScore"] },
+  { key: "block6", label: "الانشطة الادارية والمجتمعية (برامج دراسية، مشاريع قومية، قوافل، جمعيات خيرية، اعمال انسانية، جودة، مناصب ادارية)", max: 15,
+    parts: ["studyPrograms", "nationalProjects", "caravansConsultations", "communityPrograms", "charitableAssociations", "publicServiceWorks", "qualityActivities", "studentCommunityActivities", "administrativePositions"] },
+];
+const BLOCK6_UNSCORED_NOTES = [
+  "عضوية لجان علمية بالجامعة او خارجها: — (من غير درجة)",
+  "المشاركة في الانشطة الجامعية المختلفة: — (من غير درجة)",
+];
 
 const LAYOUTS = {
   Appreciation_General: [
@@ -147,7 +186,7 @@ const LAYOUTS = {
       "publishedWorks_reviewActivities_thesisSupervision", "fundedResearch", "communityActivities")),
   ],
   Superiority_General: [SCIP, intl("quartileScore"), activity(sci(...ACTIVITY_8))],
-  Superiority_Human: [COUNCIL, intl("publicationTierScore"), activity(sci(...ACTIVITY_8))],
+  Superiority_Human: [COUNCIL, intl("publicationTierScore"), activityHuman(sci(...ACTIVITY_HUMAN))],
 };
 
 const ARABIC_LETTERS = ["أ", "ب", "ج", "د", "هـ", "و"];
@@ -324,6 +363,15 @@ const NOTES = {
   communityActivitySub: communityNotes,
   communityActivitiesSub: communityNotes,
   administrativePositions: ({ app, a }) => orDash(adminTitles(app, a)),
+  combinedGroupScore: ({ a }) =>
+    orDash([
+      ...publishedLines(a),
+      ...reviewLines(a),
+      ...fundedLines(a),
+      (a?.academicActivities?.bookTranslation?.count || 0)
+        ? `ترجمة كتب: ${a.academicActivities.bookTranslation.count}`
+        : "",
+    ]),
 };
 
 const notesFor = (dottedPath, app, single = false) => {
@@ -561,7 +609,7 @@ const buildReportHtml = (d) => `<!DOCTYPE html>
         <h4 class="department-name">إدارة الدراسات العليا والبحوث</h4>
       </div>
     </div>
-    <h2 class="report-title">استمارة تقييم لنيل جائزة الجامعة ${escapeHtml(d.prizeShort)}</h2>
+    <h2 class="report-title">${escapeHtml(d.reportTitle || `استمارة تقييم لنيل جائزة الجامعة ${d.prizeShort}`)}</h2>
     <h4 class="report-sub">في مجال العلوم: ${escapeHtml(d.categoryTitle)}</h4>
     <h4 class="report-sub">دورة الجائزة: ${escapeHtml(d.cycleName)}</h4>
     <h4 class="report-date">التاريخ: ${escapeHtml(d.today)}</h4>
@@ -630,8 +678,9 @@ const deepAverage = (objects) => {
   return result;
 };
 
-const buildRows = ({ layout, evaluation, maxOf, app, single = false }) => {
+const buildRows = ({ layout, evaluation, maxOf, app, single = false, noScoreItems = [] }) => {
   const scoreAt = (dottedPath) => {
+    if (noScoreItems.includes(dottedPath)) return null;
     const value = evaluation ? getPath(evaluation, dottedPath) : null;
     return typeof value === "number" ? value : null;
   };
@@ -651,6 +700,52 @@ const buildRows = ({ layout, evaluation, maxOf, app, single = false }) => {
       notes: notesFor(rowPath, app, single),
     })),
   ]);
+};
+
+const buildHumanRows = ({ evaluation, app }) => {
+  const sa = evaluation?.scientificActivity || {};
+  const num = (v) => (typeof v === "number" ? v : 0);
+  const a = app.scientificActivity || {};
+  const intlList = intlResearch(app);
+  const intlEval = evaluation?.internationalResearchEvaluationScore;
+  const numOrNull = (v) => (typeof v === "number" ? v : null);
+
+  const rows = [
+    { isSection: true, label: "أ- النشر العلمي", score: numOrNull(evaluation?.councilApprovedResearchScore), max: 40,
+      notes: notesFor("councilApprovedResearchScore", app) },
+    { isSection: true, label: "ب- التقييم العلمي للبحوث الدولية (البحوث المنشورة اخر 5 سنوات)", score: numOrNull(intlEval?.total), max: 20, notes: [] },
+    { label: "ابحاث منشورة في مجلات دولية او محلية او اقليمية متخصصة اخر 5 سنوات", score: numOrNull(intlEval?.publicationTierScore), max: 16,
+      notes: notesFor("publicationTierScore", app) },
+    { label: "نصف درجة اذا كان اسم الباحث الاول ونصف درجة اذا كان باحث مراسل", score: numOrNull(intlEval?.researchRoleScore), max: 4,
+      notes: [`باحث أول / مراسل في ${intlList.filter(isFirstOrCorresponding).length} من ${intlList.length} بحث`] },
+    { isSection: true, label: "ج- الانشطة الادارية والانشطة العلمية و المجتمعية", score: null, max: 40, notes: [] },
+  ];
+
+  let blockSum = 0;
+  HUMAN_BLOCKS.forEach((block, i) => {
+    const raw = block.parts.reduce((s, k) => s + num(sa[k]), 0);
+    const score = evaluation ? Math.min(raw, block.max) : null;
+    if (evaluation && typeof score === "number") blockSum += score;
+    const notes = block.parts.flatMap((k) => {
+      const fn = NOTES[k];
+      return fn ? fn({ app, a, single: false }).filter((n) => n !== EMPTY) : [];
+    });
+    let blockNotes;
+    if (block.key === "block6") {
+      blockNotes = orDash([...communityNotes({ app, a, single: false }), ...adminTitles(app, a)]);
+      blockNotes = [...blockNotes, ...BLOCK6_UNSCORED_NOTES];
+    } else {
+      blockNotes = notes.length ? notes : [EMPTY];
+    }
+    rows.push({
+      label: `${i + 1}. ${block.label}`,
+      score,
+      max: block.max,
+      notes: blockNotes,
+    });
+  });
+  rows[4].score = evaluation ? Math.min(blockSum, 40) : null;
+  return rows;
 };
 
 const APPLICATION_POPULATE = {
@@ -753,10 +848,26 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey }) => {
   const year = award.startDate ? new Date(award.startDate).getFullYear() : "";
   const fontCss = await fontCssPromise;
 
+  const isHumanSuperiority = sector === "Human" && prizeKey === "Superiority";
+  const rows = isHumanSuperiority
+    ? buildHumanRows({ evaluation, app })
+    : buildRows({
+        layout: LAYOUTS[layoutKey(prizeKey, sector)],
+        evaluation,
+        maxOf,
+        app,
+        single: prizeKey === "Superiority" && sector === "General",
+        noScoreItems: sector === "Human" ? ["scientificActivity.universityActivities"] : [],
+      });
+  const totalScore = isHumanSuperiority
+    ? (rows[0]?.score || 0) + (rows[1]?.score || 0) + (rows[4]?.score || 0)
+    : (typeof evaluation?.finalScore === "number" ? evaluation.finalScore : null);
+
   const html = buildReportHtml({
     fontCss,
     prizeShort: prize.short,
-    categoryTitle: award.category?.title || CATEGORY_BY_SECTOR[sector],
+    reportTitle: sector === "Human" && prizeKey === "Superiority" ? "استمارة تقييم لنيل جائزة الجامعة للتفوق لعام ( )" : undefined,
+    categoryTitle: sector === "Human" ? CATEGORY_BY_SECTOR[sector] : (award.category?.title || CATEGORY_BY_SECTOR[sector]),
     cycleName: award.title?.trim() || [award.type?.title, year].filter(Boolean).join(" — "),
     today: formatArabicDate(new Date()),
     applicantName: personName(applicantInfo),
@@ -766,15 +877,9 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey }) => {
     referenceCode: app.referenceCode || "",
     isSupervisor,
     judgesCount,
-    rows: buildRows({
-      layout: LAYOUTS[layoutKey(prizeKey, sector)],
-      evaluation,
-      maxOf,
-      app,
-      single: prizeKey === "Superiority" && sector === "General",
-    }),
+    rows,
     total: {
-      score: typeof evaluation?.finalScore === "number" ? evaluation.finalScore : null,
+      score: totalScore,
       max: maxOf("finalScore") ?? 100,
     },
     signatures,
@@ -1103,6 +1208,8 @@ module.exports = {
   generateEvaluationReportPDF,
   createEvaluationPdfBuffer,
   buildEvaluationHtml,
+  buildReportHtml,
+  buildHumanRows,
   saveEvaluationPdf,
   PRIZES,
   OUTPUT_DIRS,

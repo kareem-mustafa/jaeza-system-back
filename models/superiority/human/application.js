@@ -9,6 +9,7 @@ const applicationHumanSectorSchema = new Schema(
     referenceCode: { type: String, default: null },
     awardId: { type: Types.ObjectId, ref: "Award" },
     applicantId: { type: Types.ObjectId, ref: "User" },
+    preciseSpecialization: { type: String, default: null },
     judgmentIds: [{ type: Types.ObjectId, ref: "User" }],
     judgmentsBy: [{ type: Types.ObjectId, ref: "User" }],
     status: {
@@ -33,6 +34,8 @@ const applicationHumanSectorSchema = new Schema(
 );
 
 // الرقم المرجعي فريد بس لما يكون موجود (المسودات بتفضل null)
+// ⚠️ partialFilterExpression: { referenceCode: { $type: "string" } }
+// يمنع index من تطبيق uniqueness على null values (المسودات).
 applicationHumanSectorSchema.index(
   { referenceCode: 1 },
   { unique: true, partialFilterExpression: { referenceCode: { $type: "string" } } },
