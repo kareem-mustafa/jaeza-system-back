@@ -31,7 +31,7 @@ const {
 // -------------------------------------------------------------------------
 // Publication Tier Score
 // -------------------------------------------------------------------------
-const daysAgo = (d) => new Date(Date.now() - d * 24 * 3600 * 1000).toISOString();
+const daysAgo = (d) => new Date(Date.now() - d * 86400000);
 const recent = daysAgo(30);
 const old = daysAgo(365 * 6);
 
@@ -332,14 +332,14 @@ describe('calculateAdminPositionsScore', () => {
     assert.equal(calculateAdminPositionsScore(ap), 12);
   });
 
-  test('positions summing above 15 still capped inside block 6', () => {
+  test('positions summing above 10 still capped inside block 6 (V2 cap 10)', () => {
     // President x2 = 10, dean = 4, dept head = 3 => 17 points from positions
-    // Block 6 cap 15 will truncate combined block (quality + admin + ...) to 15
+    // Block 6 cap 10 (V2) truncates combined block to 10; awards 2 => 12 total
     const { calculateSectionCScore } = require('../utils/superiority/human/humanCScoring');
     const communityActivities = [{ title: ['مدير وحدة الجودة بالكلية'], count: 1 }];
     const positions = [{ title: ['رئيس جامعة'] }, { title: ['رئيس جامعة'] }, { title: ['عميد كلية'] }, { title: ['رئيس قسم'] }];
     const sa = { awardsGrantsPatents: { isGlobal: { award: { count: 1 } } } };
-    assert.equal(calculateSectionCScore(sa, communityActivities, positions), 17); // 2 (awards) + 15 (block capped)
+    assert.equal(calculateSectionCScore(sa, communityActivities, positions), 12); // 2 (awards) + 10 (block capped V2)
   });
 
   // Both paths (calculateSectionCScore and controller calculateHumanScores+buildEvaluation) agree
@@ -356,32 +356,32 @@ describe('calculateAdminPositionsScore', () => {
     assert.equal(controllerResult.scientificActivityTotal, direct);
   });
 
-  test('both paths agree: president (5) + dean (4) + dept head (3) = 12 points', () => {
-    const { calculateHumanScores, buildEvaluation } = require('../controller/superiority/human/evaluation');
-    const app = {
-      scientificActivity: {
-        communityActivities: [{ title: ['عضو بأحد المعايير'], count: 1 }],
-        administrativePositions: [{ title: ['رئيس جامعة'] }, { title: ['عميد كلية'] }, { title: ['رئيس قسم'] }],
-      },
-    };
-    const direct = require('../utils/superiority/human/humanCScoring').calculateSectionCScore(app.scientificActivity, app.scientificActivity.communityActivities, app.scientificActivity.administrativePositions);
-    const controllerResult = buildEvaluation({ ...calculateHumanScores(app) });
-    assert.equal(controllerResult.scientificActivityTotal, direct);
-  });
+  test('V2 block 6: positions + quality capped at 10', () => {
+  const { calculateHumanScores, buildEvaluation } = require('../controller/superiority/human/evaluation');
+  const app = {
+    scientificActivity: {
+      communityActivities: [{ title: ['مدير وحدة الجودة بالكلية'], count: 1 }],
+      administrativePositions: [{ title: ['رئيس جامعة'] }, { title: ['عميد كلية'] }, { title: ['رئيس قسم'] }],
+    },
+  };
+  const r = buildEvaluation({ ...calculateHumanScores(app) });
+  // جودة 3 + مناصب 12 = 15 خام → مقصوص عند 10
+  assert.equal(r.scientificActivityTotal, 10); // V2 block6 cap 10
+});
 
-  test('both paths agree: positions above 15 capped inside block 6', () => {
-    const { calculateHumanScores, buildEvaluation } = require('../controller/superiority/human/evaluation');
-    const app = {
-      scientificActivity: {
-        awardsGrantsPatents: { isGlobal: { award: { count: 1 } } },
-        communityActivities: [{ title: ['مدير وحدة الجودة بالكلية'], count: 1 }],
-        administrativePositions: [{ title: ['رئيس جامعة'] }, { title: ['رئيس جامعة'] }, { title: ['عميد كلية'] }, { title: ['رئيس قسم'] }],
-      },
-    };
-    const direct = require('../utils/superiority/human/humanCScoring').calculateSectionCScore(app.scientificActivity, app.scientificActivity.communityActivities, app.scientificActivity.administrativePositions);
-    const controllerResult = buildEvaluation({ ...calculateHumanScores(app) });
-    assert.equal(controllerResult.scientificActivityTotal, direct);
-  });
+test('V2 total: part 1 not clipped by block 6 cap', () => {
+  const { calculateHumanScores, buildEvaluation } = require('../controller/superiority/human/evaluation');
+  const app = {
+    scientificActivity: {
+      awardsGrantsPatents: { isGlobal: { award: { count: 1 } } },
+      communityActivities: [{ title: ['مدير وحدة الجودة بالكلية'], count: 1 }],
+      administrativePositions: [{ title: ['رئيس جامعة'] }, { title: ['رئيس جامعة'] }, { title: ['عميد كلية'] }],
+    },
+  };
+  const r = buildEvaluation({ ...calculateHumanScores(app) });
+  // جوائز 2 + بلوك 6 (جودة 3 + مناصب 14 = 17 → 10) = 12
+  assert.equal(r.scientificActivityTotal, 12);
+});
 });
 
 // ---------------------------------------------------------------------------
@@ -544,13 +544,13 @@ describe('calculateSectionCScore', () => {
     assert.equal(calculateSectionCScore(null), 0);
   });
 
-  test('cap at 40', () => {
+  test('cap at 45', () => {
     const sa = {
       awardsGrantsPatents: { isGlobal: { award: { count: 100 } } },
       scientificBodyMembership: { isInternational: { count: 10 } },
       conferenceParticipation: { isInternationalConference: { count: 10 } },
       thesisSupervision: { isSupervised: { count: 20 } },
-      publishedWorks: [{ scope: 'international' }, { scope: 'international' }, { scope: 'international' }],
+      publishedWorks: [{ scope: 'international' }, { scope: 'international' }, { scope: 'international' }, { scope: 'international' }],
     };
     const communityActivities = [
       { title: ['مدير وحدة الجودة بالكلية'], count: 1 },
@@ -569,7 +569,7 @@ describe('calculateSectionCScore', () => {
       { title: ['عميد كلية'] },
       { title: ['رئيس قسم'] },
     ];
-    assert.equal(calculateSectionCScore(sa, communityActivities, administrativePositions), 40);
+    assert.equal(calculateSectionCScore(sa, communityActivities, administrativePositions), 45);
   });
 
   test('block 6 capped at 15', () => {
@@ -584,8 +584,8 @@ describe('calculateSectionCScore', () => {
       { title: ['رئيس جامعة'] },
       { title: ['رئيس جامعة'] },
     ];
-    // block raw = 30 + 15 = 45 -> capped to 15; awards 2 -> total 17
-    assert.equal(calculateSectionCScore(sa, communityActivities, administrativePositions), 17);
+    // block raw = 30 + 15 = 45 -> capped to 10 (V2); awards 2 -> total 12
+    assert.equal(calculateSectionCScore(sa, communityActivities, administrativePositions), 12);
   });
 
   test('university activities carry no score', () => {

@@ -14,6 +14,7 @@ const Report = require("../models/global/Report");
 const { applicantPopulate, judgePopulate, academicTitle } = require("../utils/academicRefs");
 const { safeUnlink } = require("../utils/files");
 const { STATUS } = require("../utils/applicationStatus");
+const { calculatePublicationTierScore, calculateResearchRoleScore } = require("../utils/superiority/human/humanCScoring");
 
 const PROJECT_ROOT = path.join(__dirname, "../");
 const EMPTY = "—";
@@ -138,13 +139,15 @@ const intl = (lastRow) => ({
 const activity = (rows) => ({ title: "النشاط العلمي", total: "scientificActivity.total", rows });
 const activityHuman = (rows) => ({ title: "النشاط العلمي", total: "scientificActivityTotal", rows });
 
+const HUMAN_LIMITS_V2 = require("../utils/superiority/human/evaluationLimits").HUMAN_LIMITS_V2;
+
 const HUMAN_BLOCKS = [
-  { key: "block1", label: "الجوائز والمنح وبراءات الاختراع", max: 5, parts: ["awardsGrantsPatents"] },
-  { key: "block2", label: "الانضمام لهيئات النشر الدولية او عضوية الجمعيات العلمية الدولية المتخصصة", max: 5, parts: ["scientificBodyMembership"] },
-  { key: "block3", label: "المشاركة في المؤتمرات الدولية او ورش العمل - المشاركة في المعارض الفنية", max: 5, parts: ["conferenceParticipation"] },
-  { key: "block4", label: "الاشراف علي الرسائل العلمية", max: 5, parts: ["thesisSupervision"] },
-  { key: "block5", label: "مؤلفات علمية - التحكيم - المشروعات البحثية الممولة - تحقيق وترجمة كتب", max: 5, parts: ["combinedGroupScore"] },
-  { key: "block6", label: "الانشطة الادارية والمجتمعية (برامج دراسية، مشاريع قومية، قوافل، جمعيات خيرية، اعمال انسانية، جودة، مناصب ادارية)", max: 15,
+  { key: "block1", label: "الجوائز والمنح وبراءات الاختراع", max: HUMAN_LIMITS_V2.awardsGrantsPatents.total || HUMAN_LIMITS_V2.awardsGrantsPatents, parts: ["awardsGrantsPatents"] },
+  { key: "block2", label: "الانضمام لهيئات النشر الدولية او عضوية الجمعيات العلمية الدولية المتخصصة", max: HUMAN_LIMITS_V2.scientificBodyMembership.total || HUMAN_LIMITS_V2.scientificBodyMembership, parts: ["scientificBodyMembership"] },
+  { key: "block3", label: "المشاركة في المؤتمرات الدولية او ورش العمل والمشاركة في المعارض الفنية", max: HUMAN_LIMITS_V2.conferenceParticipation.total || HUMAN_LIMITS_V2.conferenceParticipation, parts: ["conferenceParticipation"] },
+  { key: "block4", label: "الإشراف على الرسائل العلمية", max: HUMAN_LIMITS_V2.thesisSupervision.total || HUMAN_LIMITS_V2.thesisSupervision, parts: ["thesisSupervision"] },
+  { key: "block5", label: "مؤلفات علمية منشورة في دور نشر دولية، والتحكيم الخارجي للرسائل والكتب، والمشاركة في المشروعات البحثية الممولة، وتحقيق وترجمة الكتب", max: HUMAN_LIMITS_V2.combinedGroupScore.total || HUMAN_LIMITS_V2.combinedGroupScore, parts: ["combinedGroupScore"] },
+  { key: "block6", label: "المشاركة في إعداد وتنفيذ البرامج الدراسية والمشروعات القومية، والقوافل والاستشارات والخدمات المجتمعية والثقافية، وأنشطة الجودة والمناصب الإدارية", max: HUMAN_LIMITS_V2.block6.total || HUMAN_LIMITS_V2.block6,
     parts: ["studyPrograms", "nationalProjects", "caravansConsultations", "communityPrograms", "charitableAssociations", "publicServiceWorks", "qualityActivities", "studentCommunityActivities", "administrativePositions"] },
 ];
 const BLOCK6_UNSCORED_NOTES = [
@@ -374,6 +377,119 @@ const NOTES = {
     ]),
 };
 
+const summarizeCouncilResearch = (entries) => {
+  const list = Array.isArray(entries) ? entries : [];
+  if (!list.length) return [];
+
+  const n = list.length;
+  const indexed = list.filter((entry) => entry && (entry.tier === "isScopusDrafted" || entry.tier === "isWosDrafted")).length;
+  const fromOneToThree = list.filter((entry) => entry && entry.tier === "isFromOneToThree").length;
+  const fromFourToSeven = list.filter((entry) => entry && entry.tier === "isFromFourToSeven").length;
+  const specialized = list.filter((entry) => entry && entry.tier === "isGlobalOrInternational").length;
+
+  const parts = [];
+  if (indexed > 0) parts.push(`دولية مفهرسة: ${indexed}`);
+  if (fromOneToThree > 0) parts.push(`مجلس أعلى 1-3: ${fromOneToThree}`);
+  if (fromFourToSeven > 0) parts.push(`مجلس أعلى 4-7: ${fromFourToSeven}`);
+  if (specialized > 0) parts.push(`إقليمية/دولية متخصصة: ${specialized}`);
+
+  return parts.length
+    ? [`عدد الأبحاث: ${n} — ${parts.join("، ")}`]
+    : [`عدد الأبحاث: ${n}`];
+};
+
+const summarizeIntlResearch = (app) => {
+  const list = intlResearch(app);
+  const total = list.length;
+  const recent = list.filter((entry) =>
+    calculatePublicationTierScore([entry]) > 0 || calculateResearchRoleScore([entry]) > 0
+  );
+  const n = recent.length;
+
+  const indexed = recent.filter((entry) => entry && (entry.tier === "isScopusDrafted" || entry.tier === "isWosDrafted")).length;
+  const fromOneToThree = recent.filter((entry) => entry && entry.tier === "isFromOneToThree").length;
+  const fromFourToSeven = recent.filter((entry) => entry && entry.tier === "isFromFourToSeven").length;
+
+  const parts = [];
+  if (indexed > 0) parts.push(`دولية مفهرسة: ${indexed}`);
+  if (fromOneToThree > 0) parts.push(`مجلس 1-3: ${fromOneToThree}`);
+  if (fromFourToSeven > 0) parts.push(`مجلس 4-7: ${fromFourToSeven}`);
+
+  const lines = [];
+  if (n > 0) {
+    lines.push(parts.length ? `عدد الأبحاث: ${n} — ${parts.join("، ")}` : `عدد الأبحاث: ${n}`);
+  }
+  const oldCount = total - n;
+  if (oldCount > 0) {
+    lines.push(`مستبعد لقدمه (أكثر من 5 سنين): ${oldCount}`);
+  }
+  return lines.length ? lines : [];
+};
+
+const summarizeBlock6 = (app, a) => {
+  const countsByTitle = new Map();
+  for (const entry of communityEntries(app, a)) {
+    const titles = Array.isArray(entry?.title) ? entry.title : [entry?.title].filter(Boolean);
+    const count = Number(entry?.count);
+    const safeCount = Number.isFinite(count) && count > 0 ? count : 1;
+    for (const title of titles) {
+      if (title) countsByTitle.set(title, (countsByTitle.get(title) || 0) + safeCount);
+    }
+  }
+
+  const typeLabels = [
+    ["المشاركة في إعداد وتنفيذ البرامج الدراسية", "برامج دراسية"],
+    ["المشاريع القومية", "مشاريع قومية"],
+    ["القوافل", "قوافل"],
+    ["استشارات وخدمات مجتمعية", "استشارات"],
+    ["برامج ذات مردود مجتمعي", "برامج ذات مردود مجتمعي"],
+    ["الاشتراك في جمعيات خيرية ومنظمات المجتمع المدني", "جمعيات خيرية"],
+    ["مشاركة في أعمال إنسانية", "أعمال إنسانية"],
+    ["مشاركة في أعمال إنشائية", "أعمال إنسانية"],
+    ["أعمال الجودة", "جودة"],
+    ["المشاركة في أعمال الجودة", "جودة"],
+    ["مدير وحدة الجودة بالكلية", "جودة"],
+    ["رئيس معيار", "جودة"],
+    ["عضو بأحد المعايير", "جودة"],
+    ["أنشطة طلابية ومجتمعية", "أنشطة طلابية"],
+  ];
+
+  const typeCounts = new Map();
+  for (const [title, label] of typeLabels) {
+    const count = countsByTitle.get(title);
+    if (count > 0) {
+      typeCounts.set(label, (typeCounts.get(label) || 0) + count);
+    }
+  }
+
+  const lines = [];
+  const summaryParts = [...typeCounts.entries()].map(([label, count]) => `${label}: ${count}`);
+  if (summaryParts.length) {
+    lines.push(summaryParts.join("، "));
+  }
+
+  const adminCounts = new Map();
+  for (const title of adminTitles(app, a).filter(Boolean)) {
+    adminCounts.set(title, (adminCounts.get(title) || 0) + 1);
+  }
+  if (adminCounts.size) {
+    const adminParts = [...adminCounts.entries()].map(([title, count]) =>
+      count > 1 ? `${title} (×${count})` : title
+    );
+    lines.push(`مناصب: ${adminParts.join("، ")}`);
+  }
+
+  const unscored = [];
+  if (countsByTitle.has("الأنشطة الجامعية")) {
+    unscored.push("الأنشطة الجامعية (بدون درجة)");
+  }
+  if (countsByTitle.has("عضوية لجان علمية بالجامعة أو خارجها")) {
+    unscored.push("عضوية لجان علمية بالجامعة أو خارجها (بدون درجة)");
+  }
+  lines.push(...unscored);
+
+  return lines.length ? lines : [EMPTY];
+};
 const notesFor = (dottedPath, app, single = false) => {
   const buildNotes = NOTES[dottedPath.split(".").pop()];
   return buildNotes ? buildNotes({ app, a: app.scientificActivity || {}, single }) : [];
@@ -705,46 +821,54 @@ const buildRows = ({ layout, evaluation, maxOf, app, single = false, noScoreItem
 const buildHumanRows = ({ evaluation, app }) => {
   const sa = evaluation?.scientificActivity || {};
   const num = (v) => (typeof v === "number" ? v : 0);
-  const a = app.scientificActivity || {};
-  const intlList = intlResearch(app);
-  const intlEval = evaluation?.internationalResearchEvaluationScore;
   const numOrNull = (v) => (typeof v === "number" ? v : null);
+  const a = app.scientificActivity || {};
+  const intlEval = evaluation?.internationalResearchEvaluationScore;
 
-  const rows = [
-    { isSection: true, label: "أ- النشر العلمي", score: numOrNull(evaluation?.councilApprovedResearchScore), max: 40,
-      notes: notesFor("councilApprovedResearchScore", app) },
-    { isSection: true, label: "ب- التقييم العلمي للبحوث الدولية (البحوث المنشورة اخر 5 سنوات)", score: numOrNull(intlEval?.total), max: 20, notes: [] },
-    { label: "ابحاث منشورة في مجلات دولية او محلية او اقليمية متخصصة اخر 5 سنوات", score: numOrNull(intlEval?.publicationTierScore), max: 16,
-      notes: notesFor("publicationTierScore", app) },
-    { label: "نصف درجة اذا كان اسم الباحث الاول ونصف درجة اذا كان باحث مراسل", score: numOrNull(intlEval?.researchRoleScore), max: 4,
-      notes: [`باحث أول / مراسل في ${intlList.filter(isFirstOrCorresponding).length} من ${intlList.length} بحث`] },
-    { isSection: true, label: "ج- الانشطة الادارية والانشطة العلمية و المجتمعية", score: null, max: 40, notes: [] },
-  ];
+  // أ: النشر العلمي = مجلس (20) + دولية (35)، مقصوص عند 55
+  const councilScore = numOrNull(evaluation?.councilApprovedResearchScore);
+  const intlScore = numOrNull(intlEval?.total);
+  const sectionA = evaluation ? Math.min((councilScore || 0) + (intlScore || 0), 55) : null;
 
+  // ب: بنود 1-6 (كل بند مقصوص عند max بتاعه)
   let blockSum = 0;
-  HUMAN_BLOCKS.forEach((block, i) => {
+  const blockRows = HUMAN_BLOCKS.map((block, i) => {
     const raw = block.parts.reduce((s, k) => s + num(sa[k]), 0);
     const score = evaluation ? Math.min(raw, block.max) : null;
-    if (evaluation && typeof score === "number") blockSum += score;
-    const notes = block.parts.flatMap((k) => {
-      const fn = NOTES[k];
-      return fn ? fn({ app, a, single: false }).filter((n) => n !== EMPTY) : [];
-    });
-    let blockNotes;
+    if (typeof score === "number") blockSum += score;
+
+    let notes;
     if (block.key === "block6") {
-      blockNotes = orDash([...communityNotes({ app, a, single: false }), ...adminTitles(app, a)]);
-      blockNotes = [...blockNotes, ...BLOCK6_UNSCORED_NOTES];
+      notes = summarizeBlock6(app, a);
     } else {
-      blockNotes = notes.length ? notes : [EMPTY];
+      const collected = block.parts.flatMap((k) => {
+        const fn = NOTES[k];
+        return fn ? fn({ app, a, single: false }).filter((n) => n !== EMPTY) : [];
+      });
+      notes = collected.length ? collected : [EMPTY];
     }
-    rows.push({
-      label: `${i + 1}. ${block.label}`,
-      score,
-      max: block.max,
-      notes: blockNotes,
-    });
+    return { label: `${i + 1}. ${block.label}`, score, max: block.max, notes };
   });
-  rows[4].score = evaluation ? Math.min(blockSum, 40) : null;
+  const sectionB = evaluation ? Math.min(blockSum, 45) : null;
+
+  return [
+    { isSection: true, label: "أ- النشر العلمي (55)", score: sectionA, max: 55, notes: [] },
+    {
+      label: "1. أبحاث منشورة في مجلات مقيمة من المجلس الأعلى للجامعات (اخر 5 سنوات)",
+      score: councilScore, max: 20,
+      notes: (app.councilApprovedResearch || []).map((e) => `${e.researchTitle || ""} — ${e.journalTitle || ""} (${e.isSpecialized === true ? "متخصصة" : (e.isSpecialized === false ? "غير متخصصة" : "")}, تقييم المجلس: ${e.councilRatingBand || ""})`).filter(Boolean) || [EMPTY],
+    },
+    {
+      label: "2. أبحاث منشورة في مجلات دولية (اخر 5 سنوات)",
+      score: intlScore, max: 35,
+      notes: (app.internationalResearchEvaluation || []).map((e) => `${e.researchTitle || ""} — ${e.journalTitle || ""} (الربع: ${e.quartile || ""}, الدور: ${e.researcherRole || ""}, ${e.isSpecialized === true ? "متخصصة" : (e.isSpecialized === false ? "غير متخصصة" : "")})`).filter(Boolean) || [EMPTY],
+    },
+    { isSection: true, label: "ب- الأنشطة العلمية والأنشطة الإدارية والمجتمعية (45)", score: sectionB, max: 45, notes: [] },
+    ...blockRows,
+  ];
+
+  const total = (sectionA !== null && sectionB !== null) ? Math.min(sectionA + sectionB, 100) : null;
+  rows.push({ isSection: true, label: "الإجمالي (أ + ب)", score: total, max: 100, notes: [`المجموع = ${(sectionA || 0)} + ${(sectionB || 0)} = ${(total || 0)}`] });
   return rows;
 };
 
@@ -859,10 +983,14 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey }) => {
         single: prizeKey === "Superiority" && sector === "General",
         noScoreItems: sector === "Human" ? ["scientificActivity.universityActivities"] : [],
       });
-  const totalScore = isHumanSuperiority
-    ? (rows[0]?.score || 0) + (rows[1]?.score || 0) + (rows[4]?.score || 0)
+    const totalScore = isHumanSuperiority
+    ? Math.min(
+        (rows.find((r) => r.isSection && r.label.startsWith("أ-"))?.score ?? 0) +
+          (rows.find((r) => r.isSection && r.label.startsWith("ب-"))?.score ?? 0),
+        100
+      )
     : (typeof evaluation?.finalScore === "number" ? evaluation.finalScore : null);
-
+    
   const html = buildReportHtml({
     fontCss,
     prizeShort: prize.short,

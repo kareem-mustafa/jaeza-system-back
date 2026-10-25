@@ -23,6 +23,8 @@ const {
   SCIENTIFIC_PUBLISHING_JUDGES_COUNT,
 } = require("../utils/applicationStatus");
 const { QUARTILES, JOURNAL_ROLES } = require("../validators/zodMessages");
+const COUNCIL_RATING_BANDS = ["7", "5-6", "3-4", "1-2"];
+const RESEARCHER_ROLES = ["وحيد", "مراسل", "مشارك"];
 const { SCIENTIFIC_DEGREES } = require("../utils/academicDegrees");
 const { PASSWORD_MIN, PASSWORD_MAX_BYTES } = require("../utils/passwordPolicy");
 const { PRIZE_TITLES, CATEGORY_TITLES } = require("../validators/catalogValidators");
@@ -281,6 +283,10 @@ const LABELS = {
   referenceCode: "الرقم المرجعي",
   journalStatus: "حالة البحث",
   journalRejectionReason: "سبب رفض البحث",
+  isSpecialized: "متخصصة",
+  councilRatingBand: "تقييم المجلس الأعلى",
+  quartile: "الربع (Quartile)",
+  researcherRole: "دور الباحث",
 
   /* ── تقييم التفوق ── */
   hindexScore: "درجة h-index",
@@ -314,13 +320,17 @@ const HINTS = {
   journalRole: oneOfHint("اختر", "دورك في البحث", JOURNAL_ROLES),
   researchTitle: `اكتب عنوان البحث كاملًا كما هو منشور (حتى ${LIMITS.longTitle} حرف).`,
   researchUrl: urlHint("البحث"),
-  researchAuthors: `أضف مؤلفًا واحدًا على الأقل، ولا تكرر المؤلف نفسه (حتى ${LIMITS.authorsPerResearch} مؤلفًا).`,
+  researchAuthors: `أضف مؤلفًا واحدًا على الأقل إن كان دورك «مراسل» أو «مشارك»، أو اترك القائمة فارغة إن كنت «وحيد» (حتى ${LIMITS.authorsPerResearch} مؤلفًا).`,
   publishDate: DATE_HINT,
   journal_ISSN: `أدخل رقم ISSN كما هو مكتوب على المجلة (حتى ${LIMITS.issn} حرف).`,
   pageCountFrom: `أدخل رقم الصفحة الابتدائية بالأرقام الإنجليزية (حتى ${LIMITS.pageNumber} خانة).`,
   pageCountTo: "أدخل رقم الصفحة النهائية بالأرقام الإنجليزية، على ألا يقل عن رقم الصفحة الابتدائية.",
   DOIFactor: `أدخل معرّف DOI كاملًا (حتى ${LIMITS.doi} حرفًا).`,
   impactFactor: "أدخل معامل التأثير كرقم غير سالب (مثال: 2.5).",
+  isSpecialized: "حدد إذا كانت المجلة متخصصة (نعم) أو عامة (لا).",
+  councilRatingBand: oneOfHint("اختر", "تقييم المجلس الأعلى", ["7", "5-6", "3-4", "1-2"]),
+  quartile: oneOfHint("اختر", "الربع (Quartile)", ["q1", "q2", "q3", "q4"]),
+  researcherRole: oneOfHint("اختر", "دورك في البحث", ["وحيد", "مراسل", "مشارك"]),
   wosQuartile: oneOfHint("اختر", "ربع WOS", QUARTILES),
   scopusQuartile: oneOfHint("اختر", "ربع Scopus", QUARTILES),
   valueNumber: "أدخل قيمة الدفع كرقم غير سالب.",
@@ -575,12 +585,29 @@ const researchEntryFields = ({
     type: "array",
     label: LABELS.researchAuthors,
     maxItems: LIMITS.authorsPerResearch,
-    minItemsOnSubmit: 1,
+    minItemsOnSubmit: 0,
     rule: "unique",
     hint: HINTS.researchAuthors,
   },
   [researchPath("publishDate")]: {
     ...dateField(LABELS.publishDate),
+    requiredOnSubmit: true,
+  },
+  [researchPath("isSpecialized")]: {
+    type: "boolean",
+    label: LABELS.isSpecialized,
+    requiredOnSubmit: true,
+  },
+  [researchPath("councilRatingBand")]: {
+    ...enumField(LABELS.councilRatingBand, COUNCIL_RATING_BANDS, HINTS.councilRatingBand),
+    requiredOnSubmit: true,
+  },
+  [researchPath("quartile")]: {
+    ...enumField(LABELS.quartile, ["q1", "q2", "q3", "q4"], HINTS.quartile),
+    requiredOnSubmit: true,
+  },
+  [researchPath("researcherRole")]: {
+    ...enumField(LABELS.researcherRole, ["وحيد", "مراسل", "مشارك"], HINTS.researcherRole),
     requiredOnSubmit: true,
   },
   [researchPath("journal_ISSN")]: {

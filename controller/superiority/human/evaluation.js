@@ -1,19 +1,37 @@
-const mongoose = require("mongoose");
+﻿const mongoose = require("mongoose");
 const Application = require("../../../models/superiority/human/application");
 const Evaluation = require("../../../models/superiority/human/evaluation");
 const {
   calculateGrades,
   upsertSuggestedGrades,
   decorateScoreDetails,
-  EVALUATION_LIMITS: L,
-} = require("../../../utils/superiority/human/generalSectorGrades");
+  HUMAN_LIMITS_V2: H,
+} = require("../../../utils/superiority/human/humanSectorGrades");
 const { JUDGE_PROFILE_FIELDS, ACADEMIC_NESTED_POPULATE } = require("../../../utils/academicRefs");
 const { STATUS } = require("../../../utils/applicationStatus");
 const { JUDGMENT_PENDING_STATUS } = require("../../../validators/superiority/humanEvaluationValidators");
 const { JUDGE_PROGRESS_STATUS } = require("../../../utils/superiority/human/judgeProgress");
-const { calculateAwardsScore, calculateThesisScore, calculateBodyMembershipScore, calculateConferenceScore, calculateCombinedGroupScore, calculateQualityScore, calculateAdminPositionsScore, calculateCaravansConsultationsScore, calculateCommunityProgramsScore, calculateCharitableAssociationsScore, calculatePublicServiceWorksScore, calculateNationalProjectsScore, calculateStudyProgramsScore, calculatePromotionCommitteeScore, calculateSectionCScore, calculateUniversityActivitiesScore, calculateStudentCommunityActivitiesScore, calculatePublicationTierScore, calculateResearchRoleScore, calculateCouncilResearchScore } = require("../../../utils/superiority/human/humanCScoring");
+const {
+  calculateCouncilResearchScoreV2,
+  calculateInternationalResearchScoreV2,
+  calculateAwardsScoreV2,
+  calculateThesisScoreV2,
+  calculateBodyMembershipScoreV2,
+  calculateConferenceScoreV2,
+  calculateCombinedGroupBreakdownV2,
+  calculateStudentCommunityActivitiesScoreV2,
+  calculatePromotionCommitteeScore,
+  calculateQualityScore,
+  calculateAdminPositionsScore,
+  calculateCaravansConsultationsScore,
+  calculateCommunityProgramsScore,
+  calculateCharitableAssociationsScore,
+  calculatePublicServiceWorksScore,
+  calculateNationalProjectsScore,
+  calculateStudyProgramsScore,
+} = require("../../../utils/superiority/human/humanCScoring");
 
-// ───────── utilities ─────────
+// ───────── الثوابت ─────────
 
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
 
@@ -22,6 +40,7 @@ const REJECTED_STATUS = "مرفوض";
 // التقييمات دي بتتستبعد من المتوسط وعدّاد المحكّمين
 const EXCLUDED_JUDGMENT_STATUSES = [REJECTED_STATUS, REPLACED_STATUS];
 
+// قسم ب (الأنشطة): بنود 1-5 لكل بند سقفه 7
 const PART1_KEYS = [
   "awardsGrantsPatents",
   "scientificBodyMembership",
@@ -29,12 +48,14 @@ const PART1_KEYS = [
   "thesisSupervision",
   "combinedGroupScore",
 ];
+// مكونات بلوك 5: بتتخزن للعرض بس وما بتدخلش في المجموع
 const BLOCK5_COMPONENT_KEYS = [
   "publicationsScore",
   "reviewActivitiesScore",
   "translationWorksScore",
   "fundedResearchScore",
 ];
+// بلوك 6 (الأنشطة الإدارية والمجتمعية): المجموع كله مقصوص عند 10
 const BLOCK6_KEYS = [
   "studyPrograms",
   "nationalProjects",
@@ -51,60 +72,197 @@ const BLOCK6_KEYS = [
 const SUMMARY_FIELDS = "judgmentId statusOfJudgment evaluation.finalScore";
 
 // populate المحكّم على حقل judgmentId في التقييم
-const EVALUATION_JUDGE_POPULATE = { path: "judgmentId", select: "name email role" };
+const EVALUATION_JUDGE_POPULATE = {
+  path: "judgmentId",
+  select: JUDGE_PROFILE_FIELDS,
+  populate: ACADEMIC_NESTED_POPULATE,
+};
 
 const MSG = {
-  INVALID_ID: "معرف غير صالح",
+  INVALID_ID: "صيغة الـ ID غير صحيحة",
+  INVALID_DATA: "بيانات غير صالحة",
   APPLICATION_NOT_FOUND: "الطلب غير موجود",
+  NOT_ASSIGNED_JUDGE: "غير مسموح لك، لست من المحكمين المعينين على هذا الطلب",
   EVALUATION_NOT_FOUND: "التقييم غير موجود",
-  FORBIDDEN_VIEW: "ليس لديك صلاحية عرض هذا التقييم",
-  FORBIDDEN_EDIT: "ليس لديك صلاحية تعديل هذا التقييم",
-  NOT_ASSIGNED_JUDGE: "أنت لست محكّمًا معيّنًا على هذا الطلب",
-  EVALUATION_LOCKED: "التقييم مُقفل حاليًا",
-  ALREADY_EVALUATED: "لقد قيّمت بالفعل هذا الطلب",
-  CANNOT_EVALUATE_DRAFT: "لا يمكن تقييم الطلب وهو في مرحلة المسودة",
+  FORBIDDEN_VIEW: "غير مسموح لك بعرض تقييمات هذا الطلب",
+  FORBIDDEN_EDIT: "غير مسموح لك بتعديل هذا التقييم",
+  EVALUATION_LOCKED: "لا يمكن تعديل التقييم بعد اعتماده أو بعد اكتمال تقييم الطلب.",
+  ALREADY_EVALUATED: "لقد قمت بتقييم هذا الطلب من قبل",
+  CANNOT_EVALUATE_DRAFT: "لا يمكن تقييم طلب لم يتم تقديمه بعد",
   EVALUATION_DELETED: "تم حذف التقييم بنجاح",
 };
 
-const toNum = (v) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : 0;
-};
-const round2 = (v) => Math.round(v * 100) / 100;
-const clamp = (v, max) => Math.min(max, Math.max(toNum(v), 0));
-
-// ───────── التحكم في الوصول ─────────
+// ───────── دوال مساعدة ─────────
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 const userIdOf = (user) => String(user._id || user.id);
 const idOf = (ref) => String(ref?._id || ref);
-
 const isPrivileged = (role) => PRIVILEGED_ROLES.includes(role);
-const fail = (res, statusCode, message, code) => res.status(statusCode).json({ success: false, message, code });
+
+const toNum = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+};
+const round2 = (value) => Math.round(value * 100) / 100;
+const clamp = (value, max) => Math.min(Math.max(toNum(value), 0), max);
+
 const ok = (res, data, statusCode = 200) => res.status(statusCode).json({ success: true, data });
 
+const fail = (res, statusCode, message, code) =>
+  res.status(statusCode).json({ success: false, message, ...(code && { code }) });
+
+const failLocked = (res) => fail(res, 403, MSG.EVALUATION_LOCKED, "EVALUATION_LOCKED");
+
+// أخطاء Mongoose → 400، والباقي يروح لـ error middleware
+const handleError = (err, res, next) => {
+  if (err.name === "CastError") return fail(res, 400, MSG.INVALID_ID);
+  if (err.name === "ValidationError") {
+    return fail(res, 400, Object.values(err.errors || {})[0]?.message || MSG.INVALID_DATA);
+  }
+  return next(err);
+};
+
+// بيغلّف الـ handler بـ try/catch موحّد
 const withErrorHandling = (handler) => async (req, res, next) => {
   try {
-    await handler(req, res, next);
+    await handler(req, res);
   } catch (err) {
-    console.error(`[${handler.name}] ${err.message}`, err.stack);
-    if (!res.headersSent) {
-      return fail(res, 500, "خطأ داخلي في الخادم", "INTERNAL_ERROR");
-    }
-    next(err);
+    handleError(err, res, next);
   }
+};
+
+// بيجيب الطلب، ولو فيه مشكلة بيرد بنفسه ويرجّع null (مهم: مش نتيجة fail نفسها)
+const findApplicationOrFail = async (res, id) => {
+  if (!isValidId(id)) {
+    fail(res, 400, MSG.INVALID_ID);
+    return null;
+  }
+  const application = await Application.findById(id);
+  if (!application) fail(res, 404, MSG.APPLICATION_NOT_FOUND);
+  return application;
+};
+
+// ───────── الصلاحيات ─────────
+
+const isAssignedJudge = (application, userId) =>
+  (application.judgmentIds || []).some((judge) => idOf(judge) === userId);
+
+const isOwnerOf = (application, userId) => idOf(application.applicantId) === userId;
+
+const hasJudgeFinished = (application, judgeId) =>
+  (application.judgeProgress || []).some(
+    (item) => idOf(item.judgeId) === judgeId && item.status === JUDGE_PROGRESS_STATUS.FINISHED,
+  );
+
+// الإدارة أو محكّم معيّن (صاحب الطلب ما بيشوفش تقييمات المحكّمين)
+const canViewEvaluations = (application, user) =>
+  isPrivileged(user.role) || isAssignedJudge(application, userIdOf(user));
+
+// الإدارة أو محكّم معيّن أو صاحب الطلب
+const canViewGrades = (application, user) =>
+  canViewEvaluations(application, user) || isOwnerOf(application, userIdOf(user));
+
+// ───────── الحسابات ─────────
+
+// بيحسب كل الدرجات server-side من بيانات الطلب (قيم الـ client بتتتجاهل).
+// الاستمارة الجديدة: أ = أبحاث المجلس (20) + الأبحاث الدولية (35)، ب = الأنشطة (45).
+const calculateHumanScores = (application, now) => {
+  if (!application) return {};
+  const sa = application.scientificActivity || {};
+  const communityActivities = sa.communityActivities || [];
+  const scores = {};
+
+  // ب - بنود 1-5 (السقف الفردي 7)
+  scores.awardsGrantsPatents = calculateAwardsScoreV2(sa.awardsGrantsPatents, H);
+  scores.scientificBodyMembership = calculateBodyMembershipScoreV2(sa.scientificBodyMembership);
+  scores.conferenceParticipation = calculateConferenceScoreV2(sa.conferenceParticipation, H);
+  scores.thesisSupervision = calculateThesisScoreV2(sa.thesisSupervision?.isSupervised?.count, H);
+
+  // بند 5: مؤلفات + تحكيم + ترجمة + مشروعات ممولة + لجان ترقيات (مقصوص عند 7)
+  const combined = calculateCombinedGroupBreakdownV2(sa);
+  const promotionScore = calculatePromotionCommitteeScore(communityActivities);
+  scores.combinedGroupScore = clamp(combined.raw + promotionScore, H.combinedGroupScore.total);
+  scores.publicationsScore = combined.publicationsScore;
+  scores.reviewActivitiesScore = combined.reviewActivitiesScore;
+  scores.translationWorksScore = combined.translationWorksScore;
+  scores.fundedResearchScore = combined.fundedResearchScore;
+
+  // ب - بند 6 (كل بند بسقفه، والمجموع بيتقص عند 10 في buildEvaluation)
+  scores.studyPrograms = calculateStudyProgramsScore(communityActivities);
+  scores.nationalProjects = calculateNationalProjectsScore(communityActivities);
+  scores.caravansConsultations = calculateCaravansConsultationsScore(communityActivities);
+  scores.communityPrograms = calculateCommunityProgramsScore(communityActivities);
+  scores.charitableAssociations = calculateCharitableAssociationsScore(communityActivities);
+  scores.publicServiceWorks = calculatePublicServiceWorksScore(communityActivities);
+  scores.qualityActivities = calculateQualityScore(communityActivities); // مدير 3 / رئيس معيار 2 / عضو 1
+  scores.administrativePositions = calculateAdminPositionsScore(sa.administrativePositions); // 5 / 4 / 3
+  scores.studentCommunityActivities = calculateStudentCommunityActivitiesScoreV2(communityActivities, H);
+  scores.universityActivities = 0; // الورقة مفيهاش درجة ليها
+
+  return {
+    councilApprovedResearchScore: calculateCouncilResearchScoreV2(application.councilApprovedResearch, now),
+    internationalResearchEvaluationScore: {
+      total: calculateInternationalResearchScoreV2(application.internationalResearchEvaluation, now),
+    },
+    scientificActivity: scores,
+  };
+};
+
+// بيبني تقييم كامل (الدرجات مقصوصة على الحدود + الإجماليات)
+const buildEvaluation = ({
+  councilApprovedResearchScore = 0,
+  internationalResearchEvaluationScore = {},
+  scientificActivity = {},
+} = {}) => {
+  // أ: أبحاث المجلس (20) + الأبحاث الدولية (35) = 55
+  const council = clamp(councilApprovedResearchScore, H.councilResearch.total);
+  const international = {
+    total: clamp(internationalResearchEvaluationScore.total, H.internationalResearch.total),
+  };
+
+  // ب: بنود 1-5 (7 لكل بند) + بلوك 6 (المجموع مقصوص عند 10) = 45
+  const activity = {};
+
+  let part1Sum = 0;
+  for (const key of PART1_KEYS) {
+    activity[key] = clamp(scientificActivity[key], H[key].total);
+    part1Sum += activity[key];
+  }
+
+  for (const key of BLOCK5_COMPONENT_KEYS) {
+    activity[key] = clamp(scientificActivity[key], Infinity);
+  }
+
+  let block6Sum = 0;
+  for (const key of BLOCK6_KEYS) {
+    activity[key] = clamp(scientificActivity[key], H[key].total);
+    block6Sum += activity[key];
+  }
+  activity.universityActivities = 0;
+
+  const scientificActivityTotal = clamp(part1Sum + Math.min(block6Sum, H.block6.total), H.sectionB.total);
+  const finalScore = clamp(council + international.total + scientificActivityTotal, H.finalScore);
+
+  return {
+    councilApprovedResearchScore: council,
+    internationalResearchEvaluationScore: international,
+    scientificActivity: activity,
+    scientificActivityTotal, // مجموع قسم ب (الأنشطة)، الاسم محفوظ للتوافق مع الـ PDF
+    finalScore,
+  };
 };
 
 const isCountedEvaluation = (evaluation) => !EXCLUDED_JUDGMENT_STATUSES.includes(evaluation?.statusOfJudgment);
 
+// متوسط الدرجات النهائية للتقييمات المحسوبة (null لو مفيش)
 const averageOf = (evaluations) => {
   const counted = evaluations.filter(isCountedEvaluation);
   const total = counted.reduce((sum, e) => sum + toNum(e.evaluation?.finalScore), 0);
   return { counted, average: counted.length ? round2(total / counted.length) : null };
 };
 
-const failLocked = (res) => fail(res, 403, MSG.EVALUATION_LOCKED, "EVALUATION_LOCKED");
-
+// بيعيد حساب finalAvgScore و judgmentsBy (المحكّمين النشطين بس).
+// بنكتب بـ updateOne بدل application.save() عشان نتجنب تحميل وفحص الطلب كله.
 const refreshApplicationScores = async (application) => {
   const evaluations = await Evaluation.find({ application: application._id }).select(SUMMARY_FIELDS).lean();
   const { counted, average } = averageOf(evaluations);
@@ -120,12 +278,13 @@ const refreshApplicationScores = async (application) => {
   return evaluations;
 };
 
+// ملخص جاهز للرد: المقترح + المتوسط + العدّادات
 const buildSummary = (application, evaluations) => {
   const { counted, average } = averageOf(evaluations);
-  const { evaluation } = buildEvaluation({ ...calculateHumanScores(application) });
+  const { evaluation, scoreDetails } = calculateGrades(application);
 
   return {
-    suggested: { evaluation, scoreDetails: [] },
+    suggested: { evaluation, scoreDetails: decorateScoreDetails(scoreDetails, application) },
     finalAvgScore: average,
     evaluationsCount: counted.length,
     countedEvaluations: counted.length,
@@ -133,277 +292,10 @@ const buildSummary = (application, evaluations) => {
   };
 };
 
-const findApplicationOrFail = async (res, id) => {
-  if (!isValidId(id)) return fail(res, 400, MSG.INVALID_ID);
-  const application = await Application.findById(id);
-  if (!application) return fail(res, 404, MSG.APPLICATION_NOT_FOUND);
-  return application;
-};
+// ───────── الدرجات المقترحة ─────────
 
-const isOwnerOf = (application, userId) => idOf(application.applicantId) === userId;
-const isAssignedJudge = (application, userId) => application.judges?.some((j) => idOf(j.judge) === userId);
-const hasJudgeFinished = (application, judgeId) => application.evaluations?.some((e) => idOf(e.judge) === judgeId && e.statusOfJudgment === "مقبول");
-
-const canViewEvaluations = (application, user) => {
-  if (isPrivileged(user.role)) return true;
-  if (isOwnerOf(application, userIdOf(user))) return true;
-  if (isAssignedJudge(application, userIdOf(user))) return true;
-  return false;
-};
-
-const canViewGrades = (application, user) => {
-  if (isPrivileged(user.role)) return true;
-  if (isOwnerOf(application, userIdOf(user))) return true;
-  return false;
-};
-
-// ───────── الدرجات ─────────
-
-const calculateHumanScores = (application) => {
-  if (!application) return {};
-  const sa = application.scientificActivity || {};
-  const scores = {};
-
-  // 1. الجوائز والمنح وبراءات الاختراع: عالمي=2، إقليمي=1، محلي=0.5، cap عند 5
-  const agp = sa.awardsGrantsPatents || {};
-  const global = agp.isGlobal || {};
-  const regional = agp.isRegional || {};
-  const local = agp.isLocal || {};
-  let awardsRaw = 0;
-  awardsRaw += (Number(global.award?.count) || 0) * 2;
-  awardsRaw += (Number(global.grants?.count) || 0) * 2;
-  awardsRaw += (Number(global.patents?.count) || 0) * 2;
-  awardsRaw += (Number(regional.award?.count) || 0) * 1;
-  awardsRaw += (Number(regional.grants?.count) || 0) * 1;
-  awardsRaw += (Number(local.award?.count) || 0) * 0.5;
-  scores.awardsGrantsPatents = Math.min(Math.max(awardsRaw, 0), 5);
-
-  // 2. الإشراف على الرسائل: 1 نقطة لكل رسالتين، cap عند 5
-  const thesisCount = Number(sa.thesisSupervision?.isSupervised?.count) || 0;
-  scores.thesisSupervision = Math.min(Math.floor(thesisCount / 2), 5);
-
-  // 3. مجموعة المؤلفات+التحكيم+الترجمة+المشروعات: cap عند 5
-  const scopeWeights = { international: 2, local: 1, chapter: 0.5, review: 0.5 };
-  const publicationsScore = (sa.publishedWorks || []).reduce((sum, w) => sum + (scopeWeights[w.scope] || 0), 0);
-  const review = sa.reviewActivities || {};
-  const reviewScore = (Number(review.isInternational?.count) || 0) * 1 + (Number(review.isThesis?.count) || 0) * 0.5 + (Number(review.isBook?.count) || 0) * 0.5;
-  const translationCount = Number(sa.academicActivities?.bookTranslation?.count) || 0;
-  const translationScore = translationCount > 0 ? 3 : 0; // 3 نقاط إجماليًا
-  const funded = sa.fundedResearch || {};
-  const fundedScore = (Number(funded.isMain?.count) || 0) * 2 + (Number(funded.isParticipant?.count) || 0) * 1;
-  const promotionCount = (sa.communityActivities || []).reduce((sum, e) => {
-  const titles = Array.isArray(e.title) ? e.title : [e.title];
-  const c = Number(e.count) || 1;
-  return sum + (titles.includes('عضوية لجان ترقيات') ? c : 0);
-}, 0);
-  const combinedRaw = publicationsScore + reviewScore + translationScore + fundedScore + promotionCount * 1;
-  scores.combinedGroupScore = Math.min(Math.max(combinedRaw, 0), 5);
-  scores.publicationsScore = publicationsScore;
-  scores.reviewActivitiesScore = reviewScore;
-  scores.translationWorksScore = translationScore;
-  scores.fundedResearchScore = fundedScore;
-
-  // 4. الانضمام لهيئات النشر: عالمي=1، خاص=1، محلي=0.5، cap عند 5
-  const body = sa.scientificBodyMembership || {};
-  const bodyScore = (Number(body.isInternational?.count) || 0) * 1 + (Number(body.isSpecial?.count) || 0) * 1 + (Number(body.isLocal?.count) || 0) * 0.5;
-  scores.scientificBodyMembership = Math.min(Math.max(bodyScore, 0), 5);
-
-  // 5. المؤتمرات: عالمي=1، محلي=0.5، تنظيم/تنظيم الجلسات=0.5، معرض=0.5، cap عند 5
-  const conf = sa.conferenceParticipation || {};
-  const confScore = (Number(conf.isInternationalConference?.count) || 0) * 1 + (Number(conf.isLocalConference?.count) || 0) * 0.5 + (Number(conf.isParticipatingConference?.count) || 0) * 0.5 + (Number(conf.isInternationalArtsExhibition?.count) || 0) * 0.5 + (Number(conf.isLocalArtsExhibition?.count) || 0) * 0.5;
-  scores.conferenceParticipation = Math.min(Math.max(confScore, 0), 5);
-
-  // 6. الجودة: مدير وحدة=3، رئيس معيار=2، عضو=1 (لا cap مستقل؛ جزء من cap 15 لبلوك 6)
-  const communityActivities = sa.communityActivities || [];
-  let qualityScore = 0;
-  for (const entry of communityActivities) {
-    const titles = Array.isArray(entry.title) ? entry.title : [entry.title];
-    const count = Number(entry.count) || 1;
-    for (const title of titles) {
-      if (title === 'مدير وحدة الجودة بالكلية') qualityScore += 3 * count;
-      else if (title === 'رئيس معيار') qualityScore += 2 * count;
-      else if (title === 'عضو بأحد المعايير') qualityScore += 1 * count;
-    }
-  }
-  scores.qualityActivities = Math.max(qualityScore, 0);
-
-  // 7. المناصب: رئيس جامعة/نائب رئيس=5، عميد=4، رئيس قسم=3 (لا cap مستقل؛ جزء من cap 15 لبلوك 6)
-  const adminPositions = sa.administrativePositions || [];
-  const adminWeights = { 'رئيس جامعة': 5, 'نائب رئيس جامعة': 5, 'مناصب مرموقة خارج الجامعة': 5, 'عميد كلية': 4, 'وكيل كلية': 4, 'رئيس قسم': 3, 'مدير برنامج أكاديمي': 3 };
-  let adminScore = 0;
-  for (const entry of adminPositions) {
-    const titles = Array.isArray(entry.title) ? entry.title : [entry.title];
-    for (const title of titles) {
-      adminScore += adminWeights[title] || 0;
-    }
-  }
-  scores.administrativePositions = Math.max(adminScore, 0);
-
-  // 8. القوافل/الاستشارات: 2 لكل منها، cap عند 2
-  let caravansScore = 0;
-  for (const entry of communityActivities) {
-    const titles = Array.isArray(entry.title) ? entry.title : [entry.title];
-    const count = Number(entry.count) || 1;
-    for (const title of titles) {
-      if (title === 'القوافل' || title === 'استشارات وخدمات مجتمعية') {
-        caravansScore += 2 * count;
-      }
-    }
-  }
-  scores.caravansConsultations = Math.min(Math.max(caravansScore, 0), 2);
-
-  // 9. البرامج: 2 لكل منها، cap عند 2
-  let communityScore = 0;
-  for (const entry of communityActivities) {
-    const titles = Array.isArray(entry.title) ? entry.title : [entry.title];
-    const count = Number(entry.count) || 1;
-    for (const title of titles) {
-      if (title === 'برامج ذات مردود مجتمعي') {
-        communityScore += 2 * count;
-      }
-    }
-  }
-  scores.communityPrograms = Math.min(Math.max(communityScore, 0), 2);
-
-  // 10. الجمعيات الخيرية: 2 لكل منها، cap عند 2
-  let charitableScore = 0;
-  for (const entry of communityActivities) {
-    const titles = Array.isArray(entry.title) ? entry.title : [entry.title];
-    const count = Number(entry.count) || 1;
-    for (const title of titles) {
-      if (title === 'الاشتراك في جمعيات خيرية ومنظمات المجتمع المدني') {
-        charitableScore += 2 * count;
-      }
-    }
-  }
-  scores.charitableAssociations = Math.min(Math.max(charitableScore, 0), 2);
-
-  // 11. الأعمال الخيرية: 2 لكل منها، cap عند 2
-  let publicServiceScore = 0;
-  for (const entry of communityActivities) {
-    const titles = Array.isArray(entry.title) ? entry.title : [entry.title];
-    const count = Number(entry.count) || 1;
-    for (const title of titles) {
-      if (title === 'مشاركة في أعمال إنشائية' || title === 'مشاركة في أعمال إنسانية') {
-        publicServiceScore += 2 * count;
-      }
-    }
-  }
-  scores.publicServiceWorks = Math.min(Math.max(publicServiceScore, 0), 2);
-
-  // 12. المشاريع القومية: 3 لكل منها، cap عند 3
-  let nationalScore = 0;
-  for (const entry of communityActivities) {
-    const titles = Array.isArray(entry.title) ? entry.title : [entry.title];
-    const count = Number(entry.count) || 1;
-    for (const title of titles) {
-      if (title === 'المشاريع القومية') {
-        nationalScore += 3 * count;
-      }
-    }
-  }
-  scores.nationalProjects = Math.min(Math.max(nationalScore, 0), 3);
-
-  // 13. البرامج الدراسية: 2 لكل منها، cap عند 2
-  let studyScore = 0;
-  for (const entry of communityActivities) {
-    const titles = Array.isArray(entry.title) ? entry.title : [entry.title];
-    const count = Number(entry.count) || 1;
-    for (const title of titles) {
-      if (title === 'المشاركة في إعداد وتنفيذ البرامج الدراسية') {
-        studyScore += 2 * count;
-      }
-    }
-  }
-  scores.studyPrograms = Math.min(Math.max(studyScore, 0), 2);
-
-  // 14. الأنشطة الجامعية: بدون درجة (TODO)
-  scores.universityActivities = 0;
-
-  // 15. الأنشطة الطلابية: 1 لكل نشاط، cap عند 2
-  let studentScore = 0;
-  for (const entry of communityActivities) {
-    const titles = Array.isArray(entry.title) ? entry.title : [entry.title];
-    const count = Number(entry.count) || 1;
-    for (const title of titles) {
-      if (title === 'أنشطة طلابية ومجتمعية') {
-        studentScore += 1 * count;
-      }
-    }
-  }
-  scores.studentCommunityActivities = Math.max(studentScore, 0);
-
-  // قسم ب: التقييم العلمي للبحوث الدولية (server-side)
-  const intlResearch = application.internationalResearchEvaluation || [];
-  const publicationTierScore = calculatePublicationTierScore(intlResearch);
-  const researchRoleScore = calculateResearchRoleScore(intlResearch);
-  const intlTotal = Math.min(researchRoleScore + publicationTierScore, L.internationalResearchEvaluationScore.total);
-
-  // قسم أ: بحوث معتمدة من المجلس (server-side)
-  const councilApprovedResearchScore = calculateCouncilResearchScore(application.councilApprovedResearch);
-
-  return {
-    councilApprovedResearchScore,
-    scientificActivity: scores,
-    internationalResearchEvaluationScore: {
-      total: intlTotal,
-      researchRoleScore,
-      publicationTierScore,
-    },
-  };
-};
-
-const buildEvaluation = ({ councilApprovedResearchScore = 0, internationalResearchEvaluationScore = {}, scientificActivity = {} } = {}) => {
-  // القسم أ
-  const sectionA = clamp(councilApprovedResearchScore, L.councilApprovedResearchScore.total);
-
-  // القسم ب: التقييم العلمي للبحوث الدولية (server-side من calculateHumanScores، يتجاهل قيم الـ client)
-  const intlLimits = L.internationalResearchEvaluationScore;
-  const researchRoleScore = clamp(internationalResearchEvaluationScore.researchRoleScore, intlLimits.researchRoleScore);
-  const publicationTierScore = clamp(internationalResearchEvaluationScore.publicationTierScore, intlLimits.publicationTierScore);
-  const international = {
-    researchRoleScore,
-    publicationTierScore,
-    total: clamp(researchRoleScore + publicationTierScore, intlLimits.total),
-  };
-
-  // القسم ج
-  const activity = {};
-
-  let part1Sum = 0;
-  for (const key of PART1_KEYS) {
-    activity[key] = clamp(scientificActivity[key], L[key].total);
-    part1Sum += activity[key];
-  }
-
-  // مكونات بلوك 5: بتتخزن للعرض بس، وما بتدخلش في المجموع
-  for (const key of BLOCK5_COMPONENT_KEYS) {
-    activity[key] = clamp(scientificActivity[key], Infinity);
-  }
-
-  let block6Sum = 0;
-  for (const key of BLOCK6_KEYS) {
-    const itemMax = L[key]?.total ?? L.part2Total.total; // الجودة والمناصب والطلابية: بدون حد فردي
-    activity[key] = clamp(scientificActivity[key], itemMax);
-    block6Sum += activity[key];
-  }
-  activity.universityActivities = 0; // TODO: من غير درجة
-
-  const scientificActivityTotal = clamp(part1Sum + Math.min(block6Sum, L.part2Total.total), L.scientificActivityTotal.total);
-  const finalScore = clamp(sectionA + international.total + scientificActivityTotal, L.finalScore);
-
-  return {
-    councilApprovedResearchScore: sectionA,
-    internationalResearchEvaluationScore: international,
-    scientificActivity: activity,
-    scientificActivityTotal,
-    finalScore,
-  };
-};
-
-// ───────── مسارات API ─────────
-
-// اقتراح الدرجات (الإدارة بتطلبها للتصحيح)
+// بترجّع الدرجات المقترحة محسوبة من بيانات الطلب.
+// حفظ مستند Grades بيتم في الخلفية عشان الرد ما يستناش الـ DB.
 const getSuggestedGrades = withErrorHandling(async (req, res) => {
   const application = await findApplicationOrFail(res, req.params.id);
   if (!application) return;
@@ -418,14 +310,16 @@ const getSuggestedGrades = withErrorHandling(async (req, res) => {
   return ok(res, {
     evaluation,
     scoreDetails: decorateScoreDetails(scoreDetails, application),
-    limits: L,
+    limits: H,
     status: application.status,
     referenceCode: application.referenceCode ?? null,
+    // المتوسط النهائي للإدارة فقط
     finalAvgScore: isPrivileged(req.user.role) ? application.finalAvgScore ?? null : null,
   });
 });
 
-// تقييم محكّم
+// ───────── تقييمات المحكّمين ─────────
+
 const createEvaluation = withErrorHandling(async (req, res) => {
   const application = await findApplicationOrFail(res, req.params.id);
   if (!application) return;
@@ -454,6 +348,7 @@ const createEvaluation = withErrorHandling(async (req, res) => {
   try {
     await evaluation.save();
   } catch (err) {
+    // ضغطتين متتاليتين بسرعة (بيتفعّل بعد إضافة unique index على application + judgmentId)
     if (err?.code === 11000) return fail(res, 409, MSG.ALREADY_EVALUATED, "ALREADY_EVALUATED");
     throw err;
   }
@@ -462,11 +357,12 @@ const createEvaluation = withErrorHandling(async (req, res) => {
   return ok(res, { evaluation, summary: buildSummary(application, evaluations) }, 201);
 });
 
-// تعديل تقييم
+// تعديل تقييم: صاحب التقييم بس، وقبل قرار المراجعة
 const updateEvaluation = withErrorHandling(async (req, res) => {
   const { id, evaluationId } = req.params;
   if (!isValidId(id) || !isValidId(evaluationId)) return fail(res, 400, MSG.INVALID_ID);
 
+  // الاستعلامين مستقلين، فبنشغّلهم بالتوازي
   const [application, evaluation] = await Promise.all([
     Application.findById(id),
     Evaluation.findOne({ _id: evaluationId, application: id }),
@@ -509,7 +405,7 @@ const updateJudgmentStatus = withErrorHandling(async (req, res) => {
   return ok(res, { evaluation, summary: buildSummary(application, evaluations) });
 });
 
-// حذف تقييم
+// حذف تقييم (الصلاحية على مستوى الراوت)
 const deleteEvaluation = withErrorHandling(async (req, res) => {
   const { id, evaluationId } = req.params;
   if (!isValidId(evaluationId)) return fail(res, 400, MSG.INVALID_ID);
@@ -524,7 +420,9 @@ const deleteEvaluation = withErrorHandling(async (req, res) => {
   return ok(res, { summary: buildSummary(application, evaluations), message: MSG.EVALUATION_DELETED });
 });
 
-// عرض كل التقييمات (للإدارة)
+// ───────── عرض التقييمات ─────────
+
+// كل تقييمات الطلب (الإدارة)
 const getAllEvaluations = withErrorHandling(async (req, res) => {
   const application = await findApplicationOrFail(res, req.params.id);
   if (!application) return;
@@ -537,7 +435,7 @@ const getAllEvaluations = withErrorHandling(async (req, res) => {
   return ok(res, { evaluations, summary: buildSummary(application, evaluations) });
 });
 
-// تقييم المحكّم الحالي
+// تقييم المحكّم الحالي (من غير تحميل الطلب كله)
 const getMyEvaluation = withErrorHandling(async (req, res) => {
   const { id } = req.params;
   if (!isValidId(id)) return fail(res, 400, MSG.INVALID_ID);
@@ -567,6 +465,7 @@ const getEvaluationSummary = withErrorHandling(async (req, res) => {
     return ok(res, { ...buildSummary(application, evaluations), evaluations });
   }
 
+  // المحكّم: الحقول الخفيفة للملخص + تقييمه هو بس (مع الـ populate) بالتوازي
   const [evaluations, mine] = await Promise.all([
     Evaluation.find({ application: application._id }).select(SUMMARY_FIELDS).lean(),
     Evaluation.findOne({ application: application._id, judgmentId: userIdOf(req.user) })

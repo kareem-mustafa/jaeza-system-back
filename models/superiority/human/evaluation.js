@@ -1,43 +1,46 @@
 ﻿const { Schema, model, Types } = require("mongoose");
 
+// الاستمارة الجديدة: أ (النشر العلمي) = 55، ب (الأنشطة) = 45، الإجمالي = 100.
+// الحقول القديمة (researchRoleScore / publicationTierScore) محفوظة اختيارية
+// عشان التقييمات المخزّنة قبل التعديل تفضل تتقرأ، والتقييمات الجديدة مبتكتبهاش.
 const evaluationSchema = new Schema(
   {
-    // القسم أ: النشر العلمي = 40
-    councilApprovedResearchScore: { type: Number, min: 0, max: 40 },
-    // القسم ب: التقييم العلمي للبحوث الدولية = 20
+    // أ-1: أبحاث المجلس الأعلى = 20
+    councilApprovedResearchScore: { type: Number, min: 0, max: 20 },
+    // أ-2: الأبحاث الدولية = 35 (دور الباحث جزء من جدول الدرجة)
     internationalResearchEvaluationScore: {
-      total: { type: Number, min: 0, max: 20 },
-      researchRoleScore: { type: Number, min: 0, max: 4 },
-      publicationTierScore: { type: Number, min: 0, max: 16 },
+      total: { type: Number, min: 0, max: 35 },
+      researchRoleScore: { type: Number, min: 0, max: 4 }, // legacy
+      publicationTierScore: { type: Number, min: 0, max: 16 }, // legacy
     },
-    // القسم ج = 40 (الجزء الأول 25 + بلوك 6 بحد أقصى 15)
+    // ب: الأنشطة = 45 (بنود 1-5 بحد 7 لكل بند + بلوك 6 بحد 10)
     scientificActivity: {
-      awardsGrantsPatents: { type: Number, min: 0, max: 5 },
-      scientificBodyMembership: { type: Number, min: 0, max: 5 },
-      conferenceParticipation: { type: Number, min: 0, max: 5 },
-      thesisSupervision: { type: Number, min: 0, max: 5 },
+      awardsGrantsPatents: { type: Number, min: 0, max: 7 },
+      scientificBodyMembership: { type: Number, min: 0, max: 7 },
+      conferenceParticipation: { type: Number, min: 0, max: 7 },
+      thesisSupervision: { type: Number, min: 0, max: 7 },
       // بلوك 5: الحد الأقصى على المجموعة فقط
-      combinedGroupScore: { type: Number, min: 0, max: 5 },
+      combinedGroupScore: { type: Number, min: 0, max: 7 },
       // مكونات داخلية لبلوك 5 (للعرض فقط، من غير حد مستقل ومش بتدخل في المجموع)
       publicationsScore: { type: Number, min: 0 },
       reviewActivitiesScore: { type: Number, min: 0 },
       translationWorksScore: { type: Number, min: 0 },
       fundedResearchScore: { type: Number, min: 0 },
-      // بلوك 6: الحد الأقصى 15 على المجموع
+      // بلوك 6: الحد الأقصى 10 على المجموع
       studyPrograms: { type: Number, min: 0, max: 2 },
       nationalProjects: { type: Number, min: 0, max: 3 },
       caravansConsultations: { type: Number, min: 0, max: 2 },
       communityPrograms: { type: Number, min: 0, max: 2 },
       charitableAssociations: { type: Number, min: 0, max: 2 },
       publicServiceWorks: { type: Number, min: 0, max: 2 },
+      studentCommunityActivities: { type: Number, min: 0, max: 2 },
       qualityActivities: { type: Number, min: 0 },
-      studentCommunityActivities: { type: Number, min: 0 },
       administrativePositions: { type: Number, min: 0 },
-      // الأنشطة الجامعية: من غير درجة (TODO)
+      // الأنشطة الجامعية: من غير درجة
       universityActivities: { type: Number, min: 0 },
     },
-    // مجموع القسم ج (مقصوص عند 40)
-    scientificActivityTotal: { type: Number, min: 0, max: 40 },
+    // مجموع قسم ب (الأنشطة)، مقصوص عند 45. الاسم قديم ومحفوظ للتوافق مع الـ PDF
+    scientificActivityTotal: { type: Number, min: 0, max: 45 },
     finalScore: { type: Number, min: 0, max: 100 },
   },
   { _id: false },

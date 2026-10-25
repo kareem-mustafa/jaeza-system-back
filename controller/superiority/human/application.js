@@ -660,7 +660,7 @@ const validateAdministrativePositions = (scientificActivity) => {
   return { errors, errorsByField };
 };
 
-const validatePendingApplicationData = (rawEntries, { mode = "submit" } = {}) => {
+const validatePendingApplicationData = (rawEntries, { mode = "submit", arrayName = "internationalResearchEvaluation" } = {}) => {
   const entries = Array.isArray(rawEntries) ? rawEntries : [];
   const { requireRequiredFields } = VALIDATION_MODES[mode] || VALIDATION_MODES.submit;
 
@@ -725,13 +725,18 @@ const validatePendingApplicationData = (rawEntries, { mode = "submit" } = {}) =>
     }
 
     if (requireRequiredFields) {
-      requireAt(
-        entryPath(idx, "researchAuthors"),
-        "مؤلف واحد على الأقل",
-        Array.isArray(entry.researchAuthors) && entry.researchAuthors.length > 0,
-        true,
-        FORM_HINTS.researchAuthors,
-      );
+      const role = entry.researcherRole;
+      const isSingleAuthor = role === "وحيد";
+      const isCouncil = arrayName === "councilApprovedResearch";
+      if (!isSingleAuthor && !isCouncil) {
+        requireAt(
+          entryPath(idx, "researchAuthors"),
+          "مؤلف واحد على الأقل",
+          Array.isArray(entry.researchAuthors) && entry.researchAuthors.length > 0,
+          true,
+          FORM_HINTS.researchAuthors,
+        );
+      }
       requireAt(
         entryPath(idx, "impactFactor"),
         "معامل التأثير",
@@ -1462,6 +1467,11 @@ const updateApplication = async (req, res, next) => {
     const checks = [
       validatePendingApplicationData(application.internationalResearchEvaluation, {
         mode: validationMode,
+        arrayName: "internationalResearchEvaluation",
+      }),
+      validatePendingApplicationData(application.councilApprovedResearch, {
+        mode: validationMode,
+        arrayName: "councilApprovedResearch",
       }),
     ];
     if (validationMode === "submit" && (touchesItems || isSubmission)) {

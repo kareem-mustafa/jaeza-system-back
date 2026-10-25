@@ -1,6 +1,7 @@
 const { Schema, model, Types } = require("mongoose");
 const internationalPublishingSchema = require("../../../subschemas/internationalPublishing");
-const researchEntrySchema = require("../../../subschemas/researchEntry");
+const humanCouncilResearchEntrySchema = require("../../../subschemas/humanCouncilResearchEntry");
+const humanInternationalResearchEntrySchema = require("../../../subschemas/humanInternationalResearchEntry");
 const scientificActivitySchema = require("../../../subschemas/scientificActivity");
 
 const applicationHumanSectorSchema = new Schema(
@@ -26,8 +27,8 @@ const applicationHumanSectorSchema = new Schema(
     },
     finalAvgScore: { type: Number, min: 0, max: 100 },
     internationalPublishing: internationalPublishingSchema,
-    councilApprovedResearch: [researchEntrySchema],
-    internationalResearchEvaluation: [researchEntrySchema],
+    councilApprovedResearch: [humanCouncilResearchEntrySchema],
+    internationalResearchEvaluation: [humanInternationalResearchEntrySchema],
     scientificActivity: scientificActivitySchema,
   },
   { timestamps: true },

@@ -27,6 +27,67 @@ const {
 const APPLICANT_STATUSES = [STATUS.DRAFT, STATUS.PENDING];
 const REVIEW_STATUSES = SUPERIORITY_CHANGEABLE_STATUSES;
 
+const COUNCIL_RATING_BANDS = ["7", "5-6", "3-4", "1-2"];
+const HUMAN_QUARTILES = ["q1", "q2", "q3", "q4"];
+const RESEARCHER_ROLES = ["وحيد", "مراسل", "مشارك"];
+
+const humanCouncilEntrySchema = z.object({
+  journalTitle: textField("عنوان المجلة", 500),
+  journalUrl: optionalUrl("رابط المجلة").optional(),
+  researchTitle: textField("عنوان البحث", 500),
+  researchUrl: optionalUrl("رابط البحث").optional(),
+  researchAuthors: arrayField(
+    "قائمة المؤلفين",
+    undefined,
+    objectIdField("معرّف المؤلف"),
+    { max: 50, maxMsg: "عدد المؤلفين كبير جداً (الحد الأقصى 50 مؤلفاً)" },
+  )
+    .refine((ids) => new Set(ids || []).size === (ids || []).length, {
+      error: "قائمة المؤلفين فيها تكرار — كل مؤلف يُكتب مرة واحدة",
+    })
+    .optional(),
+  publishDate: z.date({ required_error: "تاريخ النشر مطلوب" }),
+  journal_ISSN: textField("رقم المجلة", 100).optional(),
+  pageCountFrom: textField("رقم الصفحة الابتدائية", 20).optional(),
+  pageCountTo: textField("رقم الصفحة النهائية", 20).optional(),
+  DOIFactor: textField("DOI", 255).optional(),
+  impactFactor: numberField("معامل التأثير", undefined, {
+    min: 0,
+    minMsg: "معامل التأثير لا يمكن أن يكون سالباً",
+  }).optional(),
+  isSpecialized: boolField("متخصصة"),
+  councilRatingBand: enumOf(COUNCIL_RATING_BANDS, "تقييم المجلس الأعلى"),
+});
+
+const humanInternationalEntrySchema = z.object({
+  journalTitle: textField("عنوان المجلة", 500),
+  journalUrl: optionalUrl("رابط المجلة").optional(),
+  researchTitle: textField("عنوان البحث", 500),
+  researchUrl: optionalUrl("رابط البحث").optional(),
+  researchAuthors: arrayField(
+    "قائمة المؤلفين",
+    undefined,
+    objectIdField("معرّف المؤلف"),
+    { max: 50, maxMsg: "عدد المؤلفين كبير جداً (الحد الأقصى 50 مؤلفاً)" },
+  )
+    .refine((ids) => new Set(ids || []).size === (ids || []).length, {
+      error: "قائمة المؤلفين فيها تكرار — كل مؤلف يُكتب مرة واحدة",
+    })
+    .optional(),
+  publishDate: z.date({ required_error: "تاريخ النشر مطلوب" }),
+  journal_ISSN: textField("رقم المجلة", 100).optional(),
+  pageCountFrom: textField("رقم الصفحة الابتدائية", 20).optional(),
+  pageCountTo: textField("رقم الصفحة النهائية", 20).optional(),
+  DOIFactor: textField("DOI", 255).optional(),
+  impactFactor: numberField("معامل التأثير", undefined, {
+    min: 0,
+    minMsg: "معامل التأثير لا يمكن أن يكون سالباً",
+  }).optional(),
+  isSpecialized: boolField("متخصصة"),
+  quartile: enumOf(HUMAN_QUARTILES, "الربع"),
+  researcherRole: enumOf(RESEARCHER_ROLES, "دور الباحث"),
+});
+
 /*
  * الـ base بدون refinements على الكائن، لأن Zod 4 مبيسمحش بـ .extend()
  * على schema عليها .refine/.superRefine. كل الحقول اختيارية (مسودة).
@@ -297,4 +358,6 @@ module.exports = {
   JOURNAL_ROLES,
   isInvalidPageRange,
   PAGE_RANGE_MESSAGE,
+  humanCouncilEntrySchema,
+  humanInternationalEntrySchema,
 };
