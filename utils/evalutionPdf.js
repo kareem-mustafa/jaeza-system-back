@@ -851,7 +851,7 @@ const buildHumanRows = ({ evaluation, app }) => {
   });
   const sectionB = evaluation ? Math.min(blockSum, 45) : null;
 
-  return [
+  const rows = [
     { isSection: true, label: "أ- النشر العلمي (55)", score: sectionA, max: 55, notes: [] },
     {
       label: "1. أبحاث منشورة في مجلات مقيمة من المجلس الأعلى للجامعات (اخر 5 سنوات)",
@@ -867,9 +867,9 @@ const buildHumanRows = ({ evaluation, app }) => {
     ...blockRows,
   ];
 
-  const total = (sectionA !== null && sectionB !== null) ? Math.min(sectionA + sectionB, 100) : null;
-  rows.push({ isSection: true, label: "الإجمالي (أ + ب)", score: total, max: 100, notes: [`المجموع = ${(sectionA || 0)} + ${(sectionB || 0)} = ${(total || 0)}`] });
-  return rows;
+  // الإجمالي = أ + ب من نفس الأرقام المعروضة في صفوف أ و ب (مقصوص عند 100)
+  const total = sectionA !== null && sectionB !== null ? Math.min(sectionA + sectionB, 100) : null;
+  return { rows, sectionA, sectionB, total };
 };
 
 const APPLICATION_POPULATE = {
@@ -940,7 +940,7 @@ const resolveViewer = ({ isSupervisor, user, userId, app, active }) => {
   };
 };
 
-const buildEvaluationHtml = async ({ applicationId, user, prizeKey }) => {
+const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOverride }) => {
   const userId = sid(user?._id || user?.id);
   const isSupervisor = SUPERVISOR_ROLES.includes(user?.role);
   if (!isSupervisor && user?.role !== "judge") throw httpError(403, MSG.FORBIDDEN);
@@ -960,21 +960,25 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey }) => {
 
   // المحكّم "المستبدل" بيتشال من المتوسط
   const active = evals.filter((e) => e.statusOfJudgment !== REPLACED_STATUS);
-  const { evaluation, judgesCount, judgeName, signatures } = resolveViewer({
+  const viewer = resolveViewer({
     isSupervisor,
     user,
     userId,
     app,
     active,
   });
+  const { judgesCount, judgeName, signatures } = viewer;
+  // المعاينة (previewHumanPdf) بتمرّر تقييم محسوب حالًا بدل المخزّن عشان ميبقاش فيه finalScore قديم
+  const evaluation = evaluationOverride ?? viewer.evaluation;
 
   const applicantInfo = app.applicantInfo || app.applicantId || {};
   const year = award.startDate ? new Date(award.startDate).getFullYear() : "";
   const fontCss = await fontCssPromise;
 
   const isHumanSuperiority = sector === "Human" && prizeKey === "Superiority";
-  const rows = isHumanSuperiority
-    ? buildHumanRows({ evaluation, app })
+  const human = isHumanSuperiority ? buildHumanRows({ evaluation, app }) : null;
+  const rows = human
+    ? human.rows
     : buildRows({
         layout: LAYOUTS[layoutKey(prizeKey, sector)],
         evaluation,
@@ -983,12 +987,9 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey }) => {
         single: prizeKey === "Superiority" && sector === "General",
         noScoreItems: sector === "Human" ? ["scientificActivity.universityActivities"] : [],
       });
-    const totalScore = isHumanSuperiority
-    ? Math.min(
-        (rows.find((r) => r.isSection && r.label.startsWith("أ-"))?.score ?? 0) +
-          (rows.find((r) => r.isSection && r.label.startsWith("ب-"))?.score ?? 0),
-        100
-      )
+    // الإجمالي من نفس أ + ب المعروضين فوق (مقصوص عند 100)؛ غير الإنساني بياخد finalScore المخزّن
+    const totalScore = human
+    ? human.total
     : (typeof evaluation?.finalScore === "number" ? evaluation.finalScore : null);
     
   const html = buildReportHtml({

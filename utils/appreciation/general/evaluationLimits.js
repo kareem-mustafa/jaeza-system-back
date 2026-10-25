@@ -1,0 +1,29 @@
+// مصدر الحقيقة الوحيد لأقصى درجات التقييم (جائزة التقديرية - العلوم).
+// مفيش imports هنا عن قصد: الموديل والـ validators و`config/formRules.js`
+// (اللي بيتبعت للفرونت كـ metadata) كلهم بيستوردوا من الملف ده من غير
+// ما يتعمل circular import مع موديلات Mongoose.
+
+const EVALUATION_LIMITS = {
+  // أ) النشر العلمي الدولي (40)
+  scipScore: { total: 40, citationsScore: 15, hindexScore: 25 },
+  // ب) النشاط العلمي (40) — بنود 1-6 بسقف 5 والبند 7 بسقف 10
+  scientificActivity: {
+    total: 40,
+    awardsGrantsPatents: 5,
+    scientificBodyMembership: 5,
+    conferenceParticipation: 5,
+    thesisSupervision: 5,
+    publishedWorks: 5,
+    reviewActivities: 5,
+    fundedResearch: 10,
+  },
+  // ج) النشاط المجتمعي والمناصب الإدارية (20) = أنشطة (15) + مناصب (5)
+  communityActivity: {
+    total: 20,
+    communityActivitySub: 15,
+    administrativePositions: 5,
+  },
+  finalScore: 100,
+};
+
+module.exports = { EVALUATION_LIMITS };

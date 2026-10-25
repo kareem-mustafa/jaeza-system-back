@@ -15,10 +15,11 @@ require("../models/global/Department");
 require("../models/global/Category");
 
 
-const { createEvaluationPdfBuffer } = require("../utils/evalutionPdf");
+const { createEvaluationPdfBuffer, buildEvaluationHtml } = require("../utils/evalutionPdf");
+const { calculateHumanScores, buildEvaluation } = require("../controller/superiority/human/evaluation");
 
 (async () => {
-  await mongoose.connect(process.env.MONGODB_URI || process.env.MONGO_URI);
+  await mongoose.connect(process.env.MONGO_URL || process.env.MONGODB_URI || process.env.MONGO_URI);
   const dbName = mongoose.connection.name || "";
   if (!/test|dev|local/i.test(dbName)) {
     console.error(`REFUSED: db "${dbName}" has no test/dev/local`);
@@ -33,6 +34,14 @@ const { createEvaluationPdfBuffer } = require("../utils/evalutionPdf");
 
   const outDir = path.join(__dirname, "../generated-files/superiority/human");
   fs.mkdirSync(outDir, { recursive: true });
+
+  // تقييم محسوب حالًا من بيانات الطلب — عشان المعاينة ميبقاش فيها درجات قديمة مخزّنة
+  const freshEvaluation = buildEvaluation({ ...calculateHumanScores(app) });
+  console.log(
+    "fresh scores: A =", freshEvaluation.councilApprovedResearchScore + freshEvaluation.internationalResearchEvaluationScore.total,
+    "| B =", freshEvaluation.scientificActivityTotal,
+    "| finalScore =", freshEvaluation.finalScore,
+  );
 
   // users وهميين في الذاكرة (مش بيتحفظوا في الـ DB)
   const targets = [
@@ -51,11 +60,18 @@ const { createEvaluationPdfBuffer } = require("../utils/evalutionPdf");
 
   for (const { kind, user } of targets) {
     try {
-      const { buffer, filename } = await createEvaluationPdfBuffer({
+      const params = {
         applicationId: String(app._id),
         user,
         prizeKey: "Superiority",
-      });
+        evaluationOverride: freshEvaluation,
+      };
+      // صف الإجمالي من نفس الـ HTML اللي بيتطبع في الـ PDF
+      const { html } = await buildEvaluationHtml(params);
+      const totalRow = html.match(/<tr class="total">[\s\S]*?<\/tr>/);
+      const cells = totalRow ? totalRow[0].replace(/<[^>]+>/g, "|").split("|").map((s) => s.trim()).filter(Boolean) : [];
+      console.log(`total row (${kind}): ${cells.join(" | ")}`);
+      const { buffer, filename } = await createEvaluationPdfBuffer(params);
       const file = path.join(outDir, `preview-${kind}.pdf`);
       fs.writeFileSync(file, buffer);
       console.log(`OK ${kind}: ${file} (${buffer.length} bytes) - ${filename}`);
