@@ -4,8 +4,13 @@
 // ماتأثرش على جوائز التفوق والتشجيعية.
 const { COMMUNITY_ACTIVITY_TITLES } = require("../../communityActivities");
 
+// نزيل "مناصب إدارية" من قائمة التقديرية لأن المناصب الإدارية لها مصفوفة مستقلة (administrativePositions) مع ملف إثبات خاص بها، ولا يجب أن تُحسب مرتين.
+const baseTitles = COMMUNITY_ACTIVITY_TITLES.filter(
+  (t) => t !== "مناصب إدارية"
+);
+
 const APPRECIATION_COMMUNITY_ACTIVITY_TITLES = [
-  ...COMMUNITY_ACTIVITY_TITLES,
+  ...baseTitles,
   "مشاركة في أعمال إنشائية",
 ];
 

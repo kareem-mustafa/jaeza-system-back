@@ -255,37 +255,44 @@ describe('C community activities (15)', () => {
 // C2 — المناصب الإدارية (5)
 // ---------------------------------------------------------------------------
 describe('C administrative positions (5)', () => {
+  const pos = (t) => [{ title: [t], pdf: 'pos.pdf' }];
+
+  test('position with proof scores its points (dept head with pdf = 3)', () => {
+    assert.equal(ca({ scientificActivity: { administrativePositions: pos('رئيس قسم') } }).administrativePositions, 3);
+  });
+
+  test('position without proof -> 0 (president without pdf)', () => {
+    assert.equal(ca({ scientificActivity: { administrativePositions: [{ title: ['رئيس جامعة'] }] } }).administrativePositions, 0);
+  });
+
   test('president = 5, vice president = 5, prestigious external = 5', () => {
-    const pos = (t) => [{ title: [t] }];
     assert.equal(ca({ scientificActivity: { administrativePositions: pos('رئيس جامعة') } }).administrativePositions, 5);
     assert.equal(ca({ scientificActivity: { administrativePositions: pos('نائب رئيس جامعة') } }).administrativePositions, 5);
     assert.equal(ca({ scientificActivity: { administrativePositions: pos('مناصب مرموقة خارج الجامعة') } }).administrativePositions, 5);
   });
 
   test('dean = 4, vice dean = 4', () => {
-    const pos = (t) => [{ title: [t] }];
     assert.equal(ca({ scientificActivity: { administrativePositions: pos('عميد كلية') } }).administrativePositions, 4);
     assert.equal(ca({ scientificActivity: { administrativePositions: pos('وكيل كلية') } }).administrativePositions, 4);
   });
 
   test('department head = 3, program director = 3', () => {
-    const pos = (t) => [{ title: [t] }];
     assert.equal(ca({ scientificActivity: { administrativePositions: pos('رئيس قسم') } }).administrativePositions, 3);
     assert.equal(ca({ scientificActivity: { administrativePositions: pos('مدير برنامج أكاديمي') } }).administrativePositions, 3);
   });
 
   test('multiple titles in one entry sum per title (unknown + dept head -> 3)', () => {
-    const positions = [{ title: ['منصب غير معروف', 'رئيس قسم'] }];
+    const positions = [{ title: ['منصب غير معروف', 'رئيس قسم'], pdf: 'pos.pdf' }];
     assert.equal(ca({ scientificActivity: { administrativePositions: positions } }).administrativePositions, 3);
   });
 
   test('multiple entries sum then cap at 5 (president 5 + dean 4 = 9 -> 5)', () => {
-    const positions = [{ title: ['رئيس جامعة'] }, { title: ['عميد كلية'] }];
+    const positions = [{ title: ['رئيس جامعة'], pdf: 'pos.pdf' }, { title: ['عميد كلية'], pdf: 'pos.pdf' }];
     assert.equal(ca({ scientificActivity: { administrativePositions: positions } }).administrativePositions, 5);
   });
 
   test('unknown title -> 0', () => {
-    assert.equal(ca({ scientificActivity: { administrativePositions: [{ title: ['منصب غير معروف'] }] } }).administrativePositions, 0);
+    assert.equal(ca({ scientificActivity: { administrativePositions: [{ title: ['منصب غير معروف'], pdf: 'pos.pdf' }] } }).administrativePositions, 0);
   });
 });
 
@@ -295,7 +302,7 @@ describe('C administrative positions (5)', () => {
 describe('C total (20)', () => {
   test('community 15 + positions 5 -> C total = 20', () => {
     const acts = Array.from({ length: 20 }, () => ({ title: ['القوافل'], pdf: 'c.pdf' }));
-    const positions = [{ title: ['رئيس جامعة'] }, { title: ['عميد كلية'] }];
+    const positions = [{ title: ['رئيس جامعة'], pdf: 'pos.pdf' }, { title: ['عميد كلية'], pdf: 'pos.pdf' }];
     assert.equal(ca({ scientificActivity: { communityActivities: acts, administrativePositions: positions } }).total, 20);
   });
 });
@@ -339,7 +346,7 @@ describe('finalScore', () => {
         reviewActivities: { isInternational: flag(10) },
         fundedResearch: { isMain: flag(10) },
         communityActivities: Array.from({ length: 20 }, () => ({ title: ['القوافل'], pdf: 'c.pdf' })),
-        administrativePositions: [{ title: ['رئيس جامعة'] }, { title: ['عميد كلية'] }],
+        administrativePositions: [{ title: ['رئيس جامعة'], pdf: 'pos.pdf' }, { title: ['عميد كلية'], pdf: 'pos.pdf' }],
       },
     };
     const e = grade(app);
@@ -354,15 +361,43 @@ describe('finalScore', () => {
 // قائمة عناوين الأنشطة الخاصة بالتقديرية
 // ---------------------------------------------------------------------------
 describe('APPRECIATION_COMMUNITY_ACTIVITY_TITLES', () => {
-  test('contains every shared title plus "مشاركة في أعمال إنشائية"', () => {
+  test('contains every shared title except "مناصب إدارية" plus "مشاركة في أعمال إنشائية"', () => {
     for (const title of COMMUNITY_ACTIVITY_TITLES) {
-      assert.ok(APPRECIATION_COMMUNITY_ACTIVITY_TITLES.includes(title), `missing: ${title}`);
+      if (title === 'مناصب إدارية') {
+        assert.ok(!APPRECIATION_COMMUNITY_ACTIVITY_TITLES.includes(title), 'مناصب إدارية must not be in appreciation list');
+      } else {
+        assert.ok(APPRECIATION_COMMUNITY_ACTIVITY_TITLES.includes(title), `missing: ${title}`);
+      }
     }
     assert.ok(APPRECIATION_COMMUNITY_ACTIVITY_TITLES.includes('مشاركة في أعمال إنشائية'));
-    assert.equal(APPRECIATION_COMMUNITY_ACTIVITY_TITLES.length, COMMUNITY_ACTIVITY_TITLES.length + 1);
+    assert.equal(APPRECIATION_COMMUNITY_ACTIVITY_TITLES.length, COMMUNITY_ACTIVITY_TITLES.length);
   });
 
   test('shared COMMUNITY_ACTIVITY_TITLES unchanged (no construction-work title leaked into it)', () => {
     assert.ok(!COMMUNITY_ACTIVITY_TITLES.includes('مشاركة في أعمال إنشائية'));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Consistency: ADMINISTRATIVE_POSITIONS vs ADMIN_POSITION_POINTS
+// ---------------------------------------------------------------------------
+describe('ADMINISTRATIVE_POSITIONS consistency', () => {
+  const { ADMINISTRATIVE_POSITIONS } = require('../utils/communityActivities');
+  const { ADMIN_POSITION_POINTS } = require('../utils/appreciation/general/appreciationSectorGrades');
+
+  test('every ADMINISTRATIVE_POSITIONS value exists in ADMIN_POSITION_POINTS', () => {
+    for (const pos of ADMINISTRATIVE_POSITIONS) {
+      assert.ok(ADMIN_POSITION_POINTS.hasOwnProperty(pos), `missing points for: ${pos}`);
+    }
+  });
+
+  test('every ADMIN_POSITION_POINTS key exists in ADMINISTRATIVE_POSITIONS', () => {
+    for (const key of Object.keys(ADMIN_POSITION_POINTS)) {
+      assert.ok(ADMINISTRATIVE_POSITIONS.includes(key), `missing enum value for: ${key}`);
+    }
+  });
+
+  test('no difference between shared list and appreciation grades: lengths match', () => {
+    assert.equal(ADMINISTRATIVE_POSITIONS.length, Object.keys(ADMIN_POSITION_POINTS).length);
   });
 });

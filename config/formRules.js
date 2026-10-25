@@ -30,6 +30,7 @@ const { PASSWORD_MIN, PASSWORD_MAX_BYTES } = require("../utils/passwordPolicy");
 const { PRIZE_TITLES, CATEGORY_TITLES } = require("../validators/catalogValidators");
 const { AWARD_STATUS_VALUES } = require("../utils/awardStatus");
 const { EVALUATION_LIMITS } = require("../utils/superiority/general/evaluationLimits");
+const { EVALUATION_LIMITS: APPRECIATION_EVALUATION_LIMITS } = require("../utils/appreciation/general/evaluationLimits");
 const {
   ADMINISTRATIVE_POSITION_PARENT,
   ADMINISTRATIVE_POSITIONS,
@@ -1235,6 +1236,65 @@ const superiorityEvaluation = {
   },
 };
 
+const appreciationLimits = APPRECIATION_EVALUATION_LIMITS;
+const appreciation = {
+  key: "appreciation",
+  title: "جائزة الجامعة التقديرية (علوم)",
+  maxEntries: 0,
+  fields: {
+    awardId: { type: "objectId", label: LABELS.awardId },
+    status: { type: "text", label: LABELS.status },
+    internationalPublishing: {
+      type: "object",
+      label: LABELS.internationalPublishing,
+      fields: {
+        hIndex: { type: "number", label: LABELS.hIndex, min: 0, integer: true, hint: HINTS.hIndex },
+        citations: { type: "number", label: LABELS.citations, min: 0, integer: true, hint: HINTS.citations },
+        image: { type: "file", label: LABELS.image },
+      },
+    },
+    scientificActivity: {
+      type: "object",
+      label: LABELS.scientificActivity,
+      fields: {
+        awardsGrantsPatents: { type: "object", label: LABELS.awardsGrantsPatents },
+        scientificBodyMembership: { type: "object", label: LABELS.scientificBodyMembership },
+        conferenceParticipation: { type: "object", label: LABELS.conferenceParticipation },
+        thesisSupervision: { type: "object", label: LABELS.thesisSupervision },
+        publishedWorks: { type: "array", label: LABELS.publishedWorks },
+        reviewActivities: { type: "object", label: LABELS.reviewActivities },
+        fundedResearch: { type: "object", label: LABELS.fundedResearch },
+        communityActivities: { type: "array", label: LABELS.communityActivities },
+        administrativePositions: { type: "array", label: LABELS.administrativePositions },
+      },
+    },
+  },
+};
+
+const appreciationEvaluation = {
+  key: "appreciationEvaluation",
+  title: "تقييم جائزة التقديرية",
+  maxTotal: appreciationLimits.finalScore,
+  groups: [
+    { key: "scipScore", title: "النشر العلمي الدولي", maxTotal: appreciationLimits.scipScore.total },
+    { key: "scientificActivity", title: "النشاط العلمي", maxTotal: appreciationLimits.scientificActivity.total },
+    { key: "communityActivity", title: "النشاط المجتمعي والمناصب", maxTotal: appreciationLimits.communityActivity.total },
+  ],
+  fields: {
+    hindexScore: { type: "number", required: true, min: 0, max: appreciationLimits.scipScore.hindexScore, integer: true, label: LABELS.hindexScore },
+    citationsScore: { type: "number", required: true, min: 0, max: appreciationLimits.scipScore.citationsScore, integer: true, label: LABELS.citationsScore },
+    awardsGrantsPatents: { type: "number", required: true, min: 0, max: appreciationLimits.scientificActivity.awardsGrantsPatents, integer: true, label: LABELS.awardsGrantsPatents },
+    scientificBodyMembership: { type: "number", required: true, min: 0, max: appreciationLimits.scientificActivity.scientificBodyMembership, label: LABELS.scientificBodyMembership },
+    conferenceParticipation: { type: "number", required: true, min: 0, max: appreciationLimits.scientificActivity.conferenceParticipation, label: LABELS.conferenceParticipation },
+    thesisSupervision: { type: "number", required: true, min: 0, max: appreciationLimits.scientificActivity.thesisSupervision, label: LABELS.thesisSupervision },
+    publishedWorks: { type: "number", required: true, min: 0, max: appreciationLimits.scientificActivity.publishedWorks, label: LABELS.publishedWorks },
+    reviewActivities: { type: "number", required: true, min: 0, max: appreciationLimits.scientificActivity.reviewActivities, label: LABELS.reviewActivities },
+    fundedResearch: { type: "number", required: true, min: 0, max: appreciationLimits.scientificActivity.fundedResearch, label: LABELS.fundedResearch },
+    communityActivitySub: { type: "number", required: true, min: 0, max: appreciationLimits.communityActivity.communityActivitySub, label: LABELS.communityActivitySub },
+    administrativePositions: { type: "number", required: true, min: 0, max: appreciationLimits.communityActivity.administrativePositions, label: LABELS.administrativePositions },
+  },
+};
+
 const FORMS = {
   scientificPublishing,
   superiority,
@@ -1251,6 +1311,8 @@ const FORMS = {
   scientificPublishingJudgeAssignment,
   applicationReview,
   superiorityEvaluation,
+  appreciation,
+  appreciationEvaluation,
 };
 
 /* ───────────────────────── رسائل الأخطاء ─────────────────────────

@@ -273,11 +273,15 @@ const calculateGrades = (application) => {
   });
 
   // 2) المناصب الإدارية: 5/4/3 حسب المنصب، والمجموع مقصوص عند 5
-  //    (المنصب بيتحسب مرة لكل ظهور — مش مضروب في count زي بنود الـ flags)
+  //    (المنصب بيتحسب مرة لكل ظهور — مش مضروب في count زي بنود الـ flags،
+  //     وكل عنصر لازم معاه ملف إثبات زي كل بند متحسب)
   ca.administrativePositions = cap(
     (activity.administrativePositions || []).reduce(
       (sum, entry) =>
-        sum + titlesOf(entry).reduce((s, t) => s + (ADMIN_POSITION_POINTS[t] ?? 0), 0),
+        sum +
+        (hasProof(entry)
+          ? titlesOf(entry).reduce((s, t) => s + (ADMIN_POSITION_POINTS[t] ?? 0), 0)
+          : 0),
       0,
     ),
     C.administrativePositions,
@@ -412,6 +416,7 @@ const decorateScoreDetails = (details) => {
 
 module.exports = {
   EVALUATION_LIMITS,
+  ADMIN_POSITION_POINTS,
   calculateGrades,
   upsertSuggestedGrades,
   decorateScoreDetails,
