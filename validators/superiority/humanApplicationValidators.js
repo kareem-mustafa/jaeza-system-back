@@ -118,6 +118,10 @@ const researchEntryBaseSchema = z.object({
     min: 0,
     minMsg: "معامل التأثير لا يمكن أن يكون سالباً",
   }).optional(),
+  quartile: enumOf(HUMAN_QUARTILES, "الربع").optional(),
+  researcherRole: enumOf(RESEARCHER_ROLES, "دور الباحث").optional(),
+  councilRatingBand: enumOf(COUNCIL_RATING_BANDS, "تقييم المجلس الأعلى").optional(),
+  isSpecialized: boolField("متخصصة").optional(),
 });
 
 const researchEntryCreateSchema =
