@@ -28,17 +28,17 @@ const {
 const { ENTRY_STATUS_VALUES } = require("../../utils/effectiveStatus");
 const { CURRENCIES, PAYMENT_METHODS, judgesCountMessage } = require("../../config/formRules");
 
-/* كل حالات الطلب (محتفظ بيها لأن ملفات تانية ممكن تستوردها) */
+/* جميع حالات الطلب (تُحفظ لأن ملفات أخرى قد تستوردها) */
 const APPLICATION_STATUSES = APPLICATION_STATUS_VALUES;
 
-/* الحالات اللي المتقدم يقدر يبعتها وقت الإنشاء: مسودة أو تقديم فقط */
+/* الحالات التي يمكن للمتقدم إرسالها وقت الإنشاء: مسودة أو تقديم فقط */
 const APPLICANT_STATUSES = [STATUS.DRAFT, STATUS.PENDING];
 
 /*
- * الحالات اللي المتقدم يقدر يبعتها وقت التعديل:
+ * الحالات التي يمكن للمتقدم إرسالها وقت التعديل:
  *  - draft / pending: حفظ مسودة أو تقديم.
- *  - grievance_editing: إرسال الحالة الحالية أثناء تعديله بعد الاعتراض (بتتجاهل في الكنترولر).
- *  - grievance: إشارة صريحة لإنهاء التعديل بعد الاعتراض (يرجع لحالة "قيد تظلم").
+ *  - grievance_editing: إرسال الحالة الحالية أثناء التعديل بعد الاعتراض (تُتجاهل في الكنترولر).
+ *  - grievance: إشارة صريحة لإنهاء التعديل بعد الاعتراض (يعود إلى حالة "قيد تظلم").
  */
 const APPLICANT_UPDATE_STATUSES = [
   STATUS.DRAFT,
@@ -47,12 +47,12 @@ const APPLICANT_UPDATE_STATUSES = [
   STATUS.GRIEVANCE,
 ];
 
-/* الحالات اللي الإدارة/المحكّم يقدروا ينقلوا ليها الطلب */
+/* الحالات التي تستطيع الإدارة/المحكّم نقل الطلب إليها */
 const REVIEW_STATUSES = CHANGEABLE_STATUSES;
 
 const ENTRY_STATUSES = ENTRY_STATUS_VALUES;
 
-/* بيانات الدفع. اختيارية هنا، والإلزام بيحصل في الـ controller عند التقديم */
+/* بيانات الدفع. اختيارية هنا، ويحدث الإلزام في الـcontroller عند التقديم */
 const paymentSchema = z
   .object({
     valueNumber: numberField("قيمة الدفع", undefined, {
@@ -68,7 +68,7 @@ const paymentSchema = z
   })
   .optional();
 
-/* التفاصيل المالية: مين دفع الرسوم + بيانات الدفع */
+/* التفاصيل المالية: الجهة التي دفعت الرسوم + بيانات الدفع */
 const financialDetailsSchema = z
   .object({
     isPaidByApplicant: boolField("قيمة 'هل دفع المتقدم الرسوم'").optional(),
@@ -77,9 +77,9 @@ const financialDetailsSchema = z
   .optional();
 
 /*
- * الـ base بدون refinements، لأن Zod 4 مبيسمحش بـ .extend()
+ * الـ base بدون refinements، لأن Zod 4 لا يسمح بـ .extend()
  * على schema عليها .refine/.superRefine.
- * كل الحقول اختيارية عشان المسودة تقبل بيانات ناقصة.
+ * جميع الحقول اختيارية حتى تقبل مسودة بيانات ناقصة.
  */
 const journalEntryBaseSchema = z.object({
   journalTitle: textField("عنوان المجلة", 500).optional(),
@@ -100,7 +100,7 @@ const journalEntryBaseSchema = z.object({
     },
   )
     .refine((ids) => new Set(ids).size === ids.length, {
-      error: "قائمة المؤلفين فيها تكرار — كل مؤلف يُكتب مرة واحدة",
+      error: "قائمة المؤلفين تحتوي على تكرار — كل مؤلف يُكتب مرة واحدة",
     })
     .optional(),
   publishDate: optionalDate("تاريخ النشر"),
@@ -147,7 +147,7 @@ const createApplicationSchema = z.object({
     .default([]),
 });
 
-/* تعديل طلب: الحالة والأبحاث، الاتنين اختياريين */
+/* تعديل طلب: الحالة والأبحاث، كلاهما اختياري */
 const updateApplicationSchema = z.object({
   status: applicationStatusEnum(APPLICANT_UPDATE_STATUSES).optional(),
   internationalResearchEvaluation: entriesArray(
@@ -155,7 +155,7 @@ const updateApplicationSchema = z.object({
   ).optional(),
 });
 
-/* تعيين محكّمين: لازم يبقوا محكّم واحد بالظبط (النشر العلمي) من غير تكرار */
+/* تعيين محكّمين: يجب أن يكون المحكّم واحدًا بالضبط (النشر العلمي) من غير تكرار */
 const assignJudgersSchema = z.object({
   judgeIds: arrayField(
     "قائمة المحكّمين",
@@ -177,7 +177,7 @@ const assignJudgersSchema = z.object({
   ),
 });
 
-/* تغيير حالة بحث: السبب إجباري لو الحالة مرفوض */
+/* تغيير حالة بحث: السبب إجباري إذا كانت الحالة مرفوضًا */
 const updateJournalEntryStatusSchema = withRejectionReason(
   z.object({
     status: enumOf(ENTRY_STATUSES, "حالة البحث", true),
@@ -186,13 +186,13 @@ const updateJournalEntryStatusSchema = withRejectionReason(
   "سبب رفض البحث مطلوب",
 );
 
-/* تغيير حالة الطلب: أي حالة ماعدا المسودة */
+/* تغيير حالة الطلب: أي حالة عدا المسودة */
 const updateApplicationStatusSchema = z.object({
   status: applicationStatusEnum(REVIEW_STATUSES),
   reason: reasonSchema,
 });
 
-/* تقديم تظلم: سبب من 10 لـ 1000 حرف */
+/* تقديم تظلم: سبب من 10 إلى 1000 حرف */
 const submitGrievanceSchema = z.object({
   reason: textField("سبب التظلم", 1000).min(10, {
     error: "سبب التظلم مطلوب ويجب ألا يقل عن 10 أحرف",

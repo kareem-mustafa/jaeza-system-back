@@ -37,7 +37,7 @@ const departmentIdParamsSchema = z.object({ id: departmentIdField });
 
 const collegeParamSchema = z.object({ collegeId: collegeIdField });
 
-// فلترة اختيارية: ?universityId= للكليات و ?collegeId= للأقسام (القيم غير الصالحة بتتجاهل)
+// فلترة اختيارية: ?universityId= للكليات و ?collegeId= للأقسام (تُتجاهل القيم غير الصالحة)
 const collegesQuerySchema = z.object({
   universityId: universityIdField.optional().catch(undefined),
 });

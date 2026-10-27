@@ -3,14 +3,14 @@ const Award = require("../../models/global/Award");
 const { AWARD_STATUS } = require("../awardStatus");
 
 /*
- * نقل الجائزة للحالة التالية تلقائيًا حسب التاريخ:
- *   draft → open (لما ييجي موعد البداية)
- *   open  → closed (لما يعدي موعد النهاية)
+ * نقل الجائزة إلى الحالة التالية تلقائيًا حسب التاريخ:
+ *   draft → open (عند حصول موعد البداية)
+ *   open  → closed (عند انصراف موعد النهاية)
  *
- * بنحترم نفس قواعد التعديل اليدوي (updateAwardStatus):
- *   - بنسجّل كل انتقال في statusHistory (from/to/changedAt).
- *   - الفلتر بيطابق الحالة الحالية بالظبط، فمش بنلمس جوائز في
- *     grievance/finished ولا بنسجّل انتقالات مكررة للي اتعدّل يدويًا.
+ * نحترم نفس قواعد التعديل اليدوي (updateAwardStatus):
+ *   - نسجّل كل انتقال في statusHistory (from/to/changedAt).
+ *   - يطابق الفلتر الحالة الحالية بدقة، فلا نلمس جوائز في
+ *     grievance/finished ولا نسجّل انتقالات مكررة لما عُدّل يدويًا.
  */
 const syncAwardStatuses = async () => {
   const now = new Date();

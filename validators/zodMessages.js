@@ -57,7 +57,7 @@ const requiredError = (requiredMsg, typeMsg) => (issue) => {
     : requiredMsg;
 };
 
-// رسالة لحقول الأرقام فقط: بتفرّق بين حروف في الرقم وبين طول غلط (من غير ما تعرض القيمة)
+// رسالة لحقول الأرقام فقط: تميّز الحروف داخل الرقم عن الطول الخاطئ (دون عرض القيمة)
 const digitsError = (label, length, fallback) => (issue) => {
   const value = String(issue?.input ?? "");
   if (!/^\d+$/.test(value)) {
@@ -135,7 +135,7 @@ const enumOf = (values, label, feminine = false) => {
   });
 };
 
-// نص رقمي (مصري/إنجليزي) بيتحوّل لرقم قبل الفاليديشن، والنص الفاضي يتعامل كأنه غير مُرسل
+// نص رقمي يتحوّل إلى رقم قبل الفاليديشن، والنص الفاضي يُعامل كأنه غير مُرسل
 const NUMERIC_STRING = /^-?\d+(\.\d+)?$/;
 
 const coerceNumberInput = (value) => {
@@ -254,13 +254,13 @@ const objectIdField = (label) =>
 const QUARTILES = ["q1", "q2", "q3", "q4", "other"];
 const JOURNAL_ROLES = ["باحث اول", "باحث مراسل", "غير ذلك"];
 
-// أرقام صحيحة فقط (المقارنة بين أرقام الصفحات بمنطق خاص بدل الإكراه)
+// أرقام صحيحة فقط (المقارنة بين أرقام الصفحات بمنطق خاص بدلاً من الإكراه)
 const DIGITS_ONLY = /^\d+$/;
 
 const PAGE_RANGE_MESSAGE =
   "رقم الصفحة الابتدائية يجب أن يكون أصغر من أو يساوي رقم الصفحة النهائية";
 
-// المقارنة بتتم بس لو القيمتين أرقام صريحة؛ لو فيهم حروف (زي e1234) بنتجاهل
+// تتم المقارنة فقط إذا كانت القيمتان رقمين صريحين؛ وإذا احتوتانا على حروف (مثل e1234) نتجاهلها
 const isInvalidPageRange = (from, to) => {
   const fromValue = String(from ?? "").trim();
   const toValue = String(to ?? "").trim();
@@ -271,7 +271,7 @@ const isInvalidPageRange = (from, to) => {
   );
 };
 
-// فحص نطاق الصفحات كـ superRefine، والخطأ بيظهر على pageCountTo
+// فحص نطاق الصفحات كـ superRefine، ويظهر الخطأ على pageCountTo
 const validatePageRange = (data, ctx) => {
   if (isInvalidPageRange(data.pageCountFrom, data.pageCountTo)) {
     ctx.addIssue({
@@ -303,7 +303,7 @@ const optionalUrl = (label) =>
     })
     .optional();
 
-// تاريخ اختياري (النص الفاضي بيتعامل كأنه مش مبعوت)
+// تاريخ اختياري (النص الفاضي يُعامل كأنه لم يُرسل)
 const optionalDate = (label) =>
   z.preprocess(
     (value) => (value === "" ? undefined : value),
@@ -315,7 +315,7 @@ const optionalDate = (label) =>
 // سبب اختياري بحد أقصى 1000 حرف
 const reasonSchema = textField("السبب", 1000).optional();
 
-// لو الحالة "rejected" يبقى السبب إجباري
+// إذا كانت الحالة "rejected" فيكون السبب إجباريًا
 const withRejectionReason = (schema, message) =>
   schema.refine(
     (data) => data.status !== "rejected" || Boolean(data.reason?.trim?.()),

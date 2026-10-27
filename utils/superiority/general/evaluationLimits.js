@@ -1,7 +1,7 @@
 // مصدر الحقيقة الوحيد لأقصى درجات التقييم (جائزة التفوق - العلوم).
-// مفيش imports هنا عن قصد: الموديل والـ validators و`config/formRules.js`
-// (اللي بيتبعت للفرونت كـ metadata) كلهم بيستوردوا من الملف ده من غير
-// ما يتعمل circular import مع موديلات Mongoose.
+// لا توجد imports هنا عن قصد: الموديل والـvalidators و`config/formRules.js`
+// (الذي يُرسل للواجهة الأمامية كـmetadata) تستورد جميعها من هذا الملف دون
+// حدوث circular import مع موديلات Mongoose.
 
 const EVALUATION_LIMITS = {
   // أ) النشر العلمي الدولي (35)

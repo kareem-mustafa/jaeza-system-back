@@ -9,7 +9,7 @@ const UPLOADS_ROOT = path.resolve(baseUploadsDir);
 
 // ───────── الترميز ─────────
 
-/** بيفك الـ encoding من غير ما يبوّظ النص لو فيه % مش صالح. */
+/** يفك الـencoding دون إفساد النص إذا كان فيه % غير صالح. */
 const safeDecode = (value) => {
   try {
     return decodeURIComponent(value);
@@ -19,23 +19,23 @@ const safeDecode = (value) => {
 };
 
 /**
- * ترميز مرة واحدة بس: بيفك أي encoding قديم الأول وبعدين يعمل encode،
- * فمفيش ترميز مزدوج (%20 → %2520) لما نفس الملف يتعالج أكتر من مرة.
- * بيُستخدم للـ headers (Content-Disposition) مش للروابط المخزّنة.
+ * ترميز مرة واحدة فقط: يفك أي encoding قديم أولًا ثم ينفّذ encode،
+ * فلا يوجد ترميز مزدوج (%20 → %2520) إذا عولج الملف نفسه أكثر من مرة.
+ * يُستخدم للـheaders (Content-Disposition) وليس للروابط المخزّنة.
  */
 const encodeOnce = (value) => encodeURIComponent(safeDecode(String(value ?? "")));
 
 /**
- * للروابط المخزّنة: الاسم العربي (وأي حرف عادي) بيتخزّن زي ما هو،
- * وبنرمّز بس الحروف اللي بتبوّظ الرابط نفسه: % (بداية ترميز) و # (fragment) و ? (query).
- * بيفك أي encoding قديم الأول، فمفيش ترميز مزدوج.
+ * للروابط المخزّنة: يُخزَّن الاسم العربي (وأي حرف عادي) كما هو،
+ * ونرمّز فقط الحروف التي تُفسد الرابط نفسه: % (بداية ترميز) و # (fragment) و ? (query).
+ * يفك أي encoding قديم أولًا، فلا يوجد ترميز مزدوج.
  */
 const encodeUrlSegment = (value) =>
   safeDecode(String(value ?? "")).replace(/[%#?]/g, (char) => encodeURIComponent(char));
 
 // ───────── الروابط والمسارات ─────────
 
-/** المسار على الـ disk → الرابط المخزّن في قاعدة البيانات (عربي مقروء، من غير ترميز كامل). */
+/** المسار على الـ disk → الرابط المخزّن في قاعدة البيانات (عربي مقروء، بدون ترميز كامل). */
 const diskPathToUrl = (absolutePath) => {
   const relative = path
     .relative(UPLOADS_ROOT, path.resolve(absolutePath))
@@ -49,8 +49,8 @@ const fileToUrl = (file) => diskPathToUrl(file.path);
 
 /**
  * الرابط المخزّن → المسار على الـ disk.
- * بنفك الـ encoding الأول (بيشتغل مع الروابط القديمة المشفّرة والجديدة العربية)،
- * ونرفض أي مسار بيطلع برا مجلد الرفع.
+ * نفك الـencoding أولًا (يعمل مع الروابط القديمة المشفّرة والجديدة العربية)،
+ * ونرفض أي مسار يقع خارج مجلد الرفع.
  */
 const urlToDiskPath = (url) => {
   const relative = safeDecode(String(url).replace(UPLOADS_URL_PREFIX, ""));
@@ -73,7 +73,7 @@ const contentDisposition = (fileName, type = "attachment") => {
 
 const getRequestFiles = (req) => (Array.isArray(req.files) ? req.files : []);
 
-/** بيجمّع ملفات الأبحاث (add<index>_<category>) → Map<entryIndex, Map<category, file>>. */
+/** يجمع ملفات الأبحاث (add<index>_<category>) → Map<entryIndex, Map<category, file>>. */
 const groupFilesByEntryIndex = (files) => {
   const grouped = new Map();
 
@@ -94,7 +94,7 @@ const groupFilesByEntryIndex = (files) => {
 
 // ───────── المسح ─────────
 
-/** بيمسح ملف بأمان: true لو اتمسح، false لو مش موجود أو المسح فشل (الفشل غير ENOENT بيتسجّل). */
+/** يحذف ملفًا بأمان: true إذا حُذف، false إذا لم يوجد أو فشل المسح (يُسجَّل الفشل غير ENOENT). */
 const safeUnlink = async (filePath) => {
   if (!filePath) return false;
   try {

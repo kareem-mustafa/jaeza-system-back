@@ -1,12 +1,12 @@
 // مصدر الحقيقة الوحيد لأوزان تقييم القطاع العام (جائزة التقديرية - العلوم) ودالة الحساب.
 // نسخة معدّلة من utils/superiority/general/generalSectorGrades.js بقواعد استمارة التقديرية:
 // أ) النشر الدولي (Scopus) = 40، ب) النشاط العلمي = 40،
-// ج) الأنشطة المجتمعية والمناصب الإدارية = 20 — ومن غير قسم الأبحاث الدولية خالص.
+// ج) الأنشطة المجتمعية والمناصب الإدارية = 20 — ومن غير قسم الأبحاث الدولية إطلاقًا.
 // الأوزان هنا مطابقة لاستمارة تقييم نيل جائزة الجامعة التقديرية (في مجال العلوم).
-// أي تغيير في الأوزان يتم هنا فقط، والموديل والفاليديشن بيستوردوا منه.
+// أي تغيير في الأوزان يتم هنا فقط، والموديل والفاليديشن يستوردانه.
 
-// أقصى الدرجات: المصدر في ملف مستقل عشان `config/formRules.js` (اللي بيتبعت
-// كـ metadata للفرونت) يقدر يقراها من غير ما يسحب موديلات Mongoose.
+// أقصى الدرجات: المصدر في ملف مستقل كي يقدر `config/formRules.js` (الذي يُرسل
+// كـmetadata للواجهة الأمامية) أن يقرأها من دون أن يسحب موديلات Mongoose.
 const { EVALUATION_LIMITS } = require("./evaluationLimits");
 
 // درجة لكل H-index واحد (بحد أقصى 25) — موقع Scopus
@@ -48,11 +48,11 @@ const toNum = (v) => {
 const round2 = (v) => Math.round(v * 100) / 100;
 const cap = (v, max) => Math.min(max, Math.max(0, round2(v)));
 
-// العنصر بيتحسب بس لو عنده إثبات مرفوع (pdf / صورة سكرين شوت)
+// لا يُحتسب العنصر إلا إذا كان له إثبات مرفوع (pdf / صورة سكرين شوت)
 const hasProof = (item) => !!item && (!!item.pdf || !!item.image);
 
-// عنصر itemFlag بيتحسب بس لو active وعنده إثبات.
-// لو العدد مش مبعوت بنعتبره 1، ولو مبعوت (حتى 0) بنحترمه.
+// لا يُحتسب عنصر itemFlag إلا إذا كان active وله إثبات.
+// إذا لم يُرسل العدد نعتبره 1، وإذا أُرسل (حتى 0) نحترمه.
 const itemCount = (item) => {
   if (!item || item.active !== true || !hasProof(item)) return 0;
   if (item.count === undefined || item.count === null) return 1;
@@ -70,7 +70,7 @@ const calculateGrades = (application) => {
   };
 
   // أ) النشر العلمي الدولي (Scopus)
-  // لازم سكرين شوت إثبات (Scopus) عشان hIndex/citations تتحسب.
+  // مطلوب إثبات بسكرين شوت (Scopus) ليُحسب hIndex/citations.
   const publishing = app.internationalPublishing;
   const publishingHasProof = hasProof(publishing);
   const hIndex = toNum(publishing?.hIndex);
@@ -120,7 +120,7 @@ const calculateGrades = (application) => {
   const sa = score.scientificActivity;
 
   // 1) الجوائز والمنح وبراءات الاختراع: عالمي=2، إقليمي=1، محلي=0.5 (جوائز فقط)
-  //    جوائز الجامعة مش محسوبة — مفيش لها حقل في الـ subschema أصلًا
+  //    جوائز الجامعة غير محسوبة — لا حقل لها في الـsubschema أصلًا
   const agp = activity.awardsGrantsPatents || {};
   sa.awardsGrantsPatents = cap(
     2 *
@@ -155,7 +155,7 @@ const calculateGrades = (application) => {
   });
 
   // 3) المؤتمرات وورش العمل: دولي=1، محلي=0.5، تنظيم/رئاسة جلسات=0.5
-  //    (المعارض الفنية مش على استمارة التقديرية للعلوم)
+  //    (المعارض الفنية ليست على استمارة التقديرية للعلوم)
   const conf = activity.conferenceParticipation || {};
   sa.conferenceParticipation = cap(
     itemCount(conf.isInternationalConference) +
@@ -273,8 +273,8 @@ const calculateGrades = (application) => {
   });
 
   // 2) المناصب الإدارية: 5/4/3 حسب المنصب، والمجموع مقصوص عند 5
-  //    (المنصب بيتحسب مرة لكل ظهور — مش مضروب في count زي بنود الـ flags،
-  //     وكل عنصر لازم معاه ملف إثبات زي كل بند متحسب)
+  //    (يُحتسب المنصب مرة لكل ظهور — ولا يُضرب في count كما في بنود الـflags،
+  //     ويجب أن يكون لكل عنصر ملف إثبات كما في كل بند محتسب)
   ca.administrativePositions = cap(
     (activity.administrativePositions || []).reduce(
       (sum, entry) =>
@@ -319,8 +319,8 @@ const calculateGrades = (application) => {
 };
 
 // حساب الدرجات المقترحة من الطلب + حفظها في مستند Grades (upsert واحد).
-// مستند Grades هنا بتاع التقديرية، فبنعمل require داخل الدالة لتجنّب
-// الاعتماد الدائري (زي ما بتعمل نسخة التفوق).
+// مستند Grades هنا الخاص بالتقديرية، فننفّذ require داخل الدالة لتجنّب
+// الاعتماد الدائري (كما تفعل نسخة التفوق).
 const upsertSuggestedGrades = async (application) => {
   const Grades = require("../../../models/appreciation/general/grades");
   const { evaluation, scoreDetails } = calculateGrades(application);

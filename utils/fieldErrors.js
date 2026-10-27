@@ -4,7 +4,7 @@ const { fieldHint, hintForMessage } = require("../config/formRules");
 
 const DEFAULT_HINT = "راجع قيمة الحقل وصحّحها ثم أعد المحاولة.";
 
-/* هينت الحقل من مصدر القواعد (نفس مصدر الـmetadata اللي بيقراه الفرونت) */
+/* تلميح (hint) الحقل من مصدر القواعد (نفس مصدر الـmetadata الذي تقرأه الواجهة الأمامية) */
 const hintFor = (field, message) => {
   const specific = field ? fieldHint(field) : "";
   if (specific) return specific;
@@ -15,8 +15,8 @@ const hintFor = (field, message) => {
 
 /**
  * يحوّل أي حمولة أخطاء لShape موحّد: [{ code, field, message, hint }].
- * بيدعم:
- *  - مصفوفة كائنات موحّدة (بيرجعها زي ما هي بعد تعبئة الـhint الناقص).
+ * يدعم:
+ *  - مصفوفة كائنات موحّدة (يُعاد بإرجاعها كما هي بعد تعبئة الـhint الناقص).
  *  - errorsByField (خريطة حقل → رسالة).
  *  - مصفوفة نصوص ("[path]: message" أو "message" لوحدها).
  *  - خريطة حقل → رسالة / مصفوفة / كائن.
@@ -61,7 +61,7 @@ const normalizeFieldErrors = (payload = {}, fallbackCode = "VALIDATION_ERROR") =
     const text = String(item || "").trim();
     if (!text || seen.has(text)) continue;
 
-    // الشكل "[a.b.c]: الرسالة" — بنفصل المسار عن الرسالة
+    // الشكل "[a.b.c]: الرسالة" — نفصل المسار عن الرسالة
     const bracket = text.match(/^\[([^\]]+)\]\s*:\s*([\s\S]+)$/);
     if (bracket) {
       const field = bracket[1].trim();
@@ -76,7 +76,7 @@ const normalizeFieldErrors = (payload = {}, fallbackCode = "VALIDATION_ERROR") =
   return out;
 };
 
-/** يضيف الشكل الموحّد للردود اللي فيها errors بس. */
+/** يضيف الشكل الموحّد إلى الردود التي تحتوي على errors فقط. */
 const withFieldErrors = (extra, fallbackCode) => {
   if (!extra || typeof extra !== "object") return extra;
   if (!Array.isArray(extra.errors)) return extra;
@@ -96,7 +96,7 @@ const withFieldErrors = (extra, fallbackCode) => {
 
 /**
  * أخطاء Mongoose → الشكل الموحّد.
- * بتاخد خريطة { path → message } وترجّع مصفوفة { code, field, message, hint }.
+ * تأخذ خريطة { path → message } وتُرجع مصفوفة { code, field, message, hint }.
  */
 const fromMongooseErrors = (errorsByField, code = "VALIDATION_ERROR") =>
   Object.entries(errorsByField || {}).map(([field, message]) => {

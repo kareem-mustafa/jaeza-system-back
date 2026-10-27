@@ -1,9 +1,9 @@
 // مصدر الحقيقة الوحيد لأوزان تقييم القطاع العام (جائزة التفوق - العلوم) ودالة الحساب.
 // الأوزان هنا مطابقة لاستمارة تقييم نيل جائزة الجامعة للتفوق (في مجال العلوم).
-// أي تغيير في الأوزان يتم هنا فقط، والموديل والفاليديشن بيستوردوا منه.
+// أي تغيير في الأوزان يتم هنا فقط، والموديل والفاليديشن يستوردانه.
 
-// أقصى الدرجات: المصدر في ملف مستقل عشان `config/formRules.js` (اللي بيتبعت
-// كـ metadata للفرونت) يقدر يقراها من غير ما يسحب موديلات Mongoose.
+// أقصى الدرجات: المصدر في ملف مستقل كي يقدر `config/formRules.js` (الذي يُرسل
+// كـmetadata للواجهة الأمامية) أن يقرأها من دون أن يسحب موديلات Mongoose.
 const { EVALUATION_LIMITS } = require("./evaluationLimits");
 
 // درجة لكل H-index واحد (بحد أقصى 20) — موقع Scopus
@@ -35,11 +35,11 @@ const toNum = (v) => {
 const round2 = (v) => Math.round(v * 100) / 100;
 const cap = (v, max) => Math.min(max, Math.max(0, round2(v)));
 
-// العنصر بيتحسب بس لو عنده إثبات مرفوع (pdf / صورة سكرين شوت)
+// لا يُحتسب العنصر إلا إذا كان له إثبات مرفوع (pdf / صورة سكرين شوت)
 const hasProof = (item) => !!item && (!!item.pdf || !!item.image);
 
-// عنصر itemFlag بيتحسب بس لو active وعنده إثبات.
-// لو العدد مش مبعوت بنعتبره 1، ولو مبعوت (حتى 0) بنحترمه.
+// لا يُحتسب عنصر itemFlag إلا إذا كان active وله إثبات.
+// إذا لم يُرسل العدد نعتبره 1، وإذا أُرسل (حتى 0) نحترمه.
 const itemCount = (item) => {
   if (!item || item.active !== true || !hasProof(item)) return 0;
   if (item.count === undefined || item.count === null) return 1;
@@ -56,7 +56,7 @@ const calculateGrades = (application) => {
     scientificActivity: {},
   };
 
-  // لازم سكرين شوت إثبات (Scopus) عشان hIndex/citations تتحسب.
+  // مطلوب إثبات بسكرين شوت (Scopus) ليُحسب hIndex/citations.
   const publishing = app.internationalPublishing;
   const publishingHasProof = hasProof(publishing);
   const hIndex = toNum(publishing?.hIndex);
@@ -101,7 +101,7 @@ const calculateGrades = (application) => {
 
   const entries = app.internationalResearchEvaluation || [];
 
-  // 1) Quartile في WOS فقط (زي الاستمارة): Q1=4; Q2=3; Q3=2; Q4=1
+  // 1) Quartile في WOS فقط (كما في الاستمارة): Q1=4; Q2=3; Q3=2; Q4=1
   const quartileScore = cap(
     entries.reduce((sum, entry) => {
       const wos = entry.wosClassification;
@@ -315,7 +315,7 @@ const calculateGrades = (application) => {
 };
 
 // حساب الدرجات المقترحة من الطلب + حفظها في مستند Grades (upsert واحد).
-// مستند Grades بيستورد calculateGrades من نفس الملف، فبنعمل require داخل الدالة
+// مستند Grades يستورد calculateGrades من الملف نفسه، فننفّذ require داخل الدالة
 // لتجنّب الاعتماد الدائري.
 const upsertSuggestedGrades = async (application) => {
   const Grades = require("../../../models/superiority/general/grades");

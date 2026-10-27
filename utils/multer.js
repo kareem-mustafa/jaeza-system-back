@@ -46,7 +46,7 @@ class UploadError extends Error {
   }
 }
 
-// بنجهّز مجلدات الرفع وقت التشغيل (mkdir recursive مش بيفشل لو المجلد موجود)
+// نجهّز مجلدات الرفع وقت التشغيل (mkdir recursive لا يفشل إذا كان المجلد موجودًا)
 for (const type of ALLOWED_AWARD_TYPES) {
   const dir = path.join(baseUploadsDir, type);
   fs.mkdirSync(dir, { recursive: true });
@@ -55,7 +55,7 @@ for (const type of ALLOWED_AWARD_TYPES) {
 
 // ───────── Helpers ─────────
 
-/** توحيد الهمزات والألف المقصورة عشان اختلاف الكتابة مايكسرش الـ mapping. */
+/** توحيد الهمزات والألف المقصورة حتى لا يؤدي اختلاف الكتابة إلى تعطيل الـmapping. */
 const normalizeArabic = (text = "") =>
   String(text)
     .trim()
@@ -63,7 +63,7 @@ const normalizeArabic = (text = "") =>
     .replace(/ى/g, "ي")
     .replace(/\s+/g, " ");
 
-// بيحوّل مفاتيح عنوان عربي لشكل موحّد عشان نقارن بيه
+// يحوّل مفاتيح العنوان العربي إلى شكل موحّد للمقارنة به
 const normalizeKeys = (map) =>
   Object.fromEntries(Object.entries(map).map(([title, value]) => [normalizeArabic(title), value]));
 
@@ -87,8 +87,8 @@ const fileExists = (filePath) =>
   );
 
 /**
- * بيصلّح اسم الملف العربي: multer بيقرا الاسم كـ latin1 فبنرجّعه UTF-8.
- * لو الاسم فيه حروف برا نطاق latin1 يبقى اتفك قبل كده.
+ * يصحّح اسم الملف العربي: يقرأ multer الاسم كـlatin1 فنعيده UTF-8.
+ * إذا كان الاسم يحتوي حروفًا خارج نطاق latin1 فقد فُكّ ترميزه قبل ذلك.
  * @param {string} [name]
  * @returns {string}
  */
@@ -100,7 +100,7 @@ const decodeOriginalName = (name = "") => {
 
 // ───────── نوع الجائزة والقطاع ─────────
 
-/** نوع الجائزة + القطاع (general/human) من الـ awardId — بيحدد مجلد تخزين الملفات. */
+/** نوع الجائزة + القطاع (general/human) من الـawardId — يحدد مجلد تخزين الملفات. */
 const resolveAwardUploadMeta = async (awardId) => {
   if (!awardId || !mongoose.isValidObjectId(awardId)) return null;
 
@@ -119,9 +119,9 @@ const resolveAwardUploadMeta = async (awardId) => {
 
 const resolveAwardTypeFromAwardId = async (awardId) => (await resolveAwardUploadMeta(awardId))?.awardType ?? null;
 
-// لو middleware قبل multer حدد النوع والقطاع (req._resolvedAwardType) بنستخدمهم من غير query.
-// غير كده بنحفظ الـ promise على الـ req عشان الملفات المتعددة في نفس الطلب تشارك query واحد
-// (ملاحظة: حقل awardId لازم يتبعت قبل الملفات في الـ multipart)
+// إذا حدّد middleware قبل multer النوع والقطاع (req._resolvedAwardType) نستخدمهما بدون query.
+// غير ذلك نحفظ الـpromise على الـreq لكي تشارك الملفات المتعددة في الطلب نفسه الـquery نفسه
+// (ملاحظة: يجب إرسال حقل awardId قبل الملفات في الـmultipart)
 const getAwardMeta = (req) => {
   if (req._resolvedAwardType !== undefined) {
     return { awardType: req._resolvedAwardType, sector: req._resolvedSector ?? null };
@@ -134,13 +134,13 @@ const getAwardMeta = (req) => {
   return req._awardMetaPromise;
 };
 
-// مجلد القطاع للجائزة (فاضي لو الجائزة مالها قطاعات)
+// مجلد القطاع للجائزة (فارغ إذا لم يكن للجائزة قطاعات)
 const sectorDirFor = (awardType, req) =>
   AWARD_SUB_DIRS[awardType]?.length && req._resolvedSector ? req._resolvedSector : "";
 
 // ───────── التخزين ─────────
 
-// بيشيل الرموز الخطيرة بس ويحافظ على الاسم الأصلي (عربي)
+// بيشيل الرموز الخطيرة فقط ويحافظ على الاسم الأصلي (عربي)
 const sanitizeUploadBaseName = (name) =>
   name
     .replace(/[<>:"/\\|?*\x00-\x1F]/g, "")
@@ -148,7 +148,7 @@ const sanitizeUploadBaseName = (name) =>
     .trim()
     .slice(0, MAX_BASE_NAME_LENGTH);
 
-// لو الاسم موجود بيضيف (1)، (2)، ... قبل الامتداد
+// إذا كان الاسم موجودًا يضيف (1)، (2)، ... قبل الامتداد
 const resolveUniqueName = async (dir, base, ext) => {
   if (!dir) return `${base}${ext}`;
 
@@ -159,7 +159,7 @@ const resolveUniqueName = async (dir, base, ext) => {
 };
 
 const buildStoredName = (file, dir) => {
-  // الاسم المفكوك (عربي سليم) لو موجود، وإلا فكّه هنا
+  // الاسم المفكوك (عربي سليم) إن وُجد، وإلّا فُكّ ترميزه هنا
   const originalName = file.decodedName || decodeOriginalName(file.originalname);
   const originalExt = path.extname(originalName);
 
@@ -177,10 +177,10 @@ const storage = multer.diskStorage({
 
       const targetDir = path.join(baseUploadsDir, awardType, sectorDirFor(awardType, req));
 
-      // المجلد واحد لكل ملفات الطلب، فبنتأكد منه مرة واحدة
+      // المجلد واحد لكل ملفات الطلب، فنتحقق منه مرة واحدة
       if (req._currentUploadDir !== targetDir) {
         await fs.promises.mkdir(targetDir, { recursive: true });
-        req._currentUploadDir = targetDir; // بيستخدمه filename عشان يتأكد من تفرّد الاسم
+        req._currentUploadDir = targetDir; // يستخدمه filename للتأكد من تفرّد الاسم
       }
       cb(null, targetDir);
     } catch (err) {
@@ -200,7 +200,7 @@ const storage = multer.diskStorage({
 const fileFilter = (req, file, cb) => {
   if (!ALLOWED_MIME_TYPES.includes(file.mimetype)) return cb(new UploadError(MSG.UNSUPPORTED_FILE_TYPE));
 
-  // بنصلّح الاسم مرة واحدة هنا، وأي كود بعد كده (controller / Attachment) بياخد العربي سليم
+  // نصحّح الاسم مرة واحدة هنا، وتأخذ أي شيفرة بعد ذلك (controller / Attachment) العربي سليمًا
   const decoded = decodeOriginalName(file.originalname);
   file.originalname = decoded;
   file.decodedName = decoded;
@@ -216,7 +216,7 @@ const upload = multer({
 
 // ───────── التحقق من محتوى الملف ─────────
 
-// fileType مش بيتعرف على بعض الـ PDF، فبندوّر على %PDF- في أول الملف
+// لا يتعرف fileType على بعض الـPDF، لذا نبحث عن %PDF- في أول الملف
 const hasPdfHeader = async (filePath) => {
   const handle = await fs.promises.open(filePath, "r");
   try {
@@ -240,7 +240,7 @@ const collectFiles = (req) => {
 
 const removeFiles = (files) => Promise.all(files.map((f) => fs.promises.unlink(f.path).catch(() => {})));
 
-// أي ملف مش مطابق لنوعه الحقيقي بيرفض الطلب كله ويمسح كل الملفات
+// أي ملف غير مطابق لنوعه الحقيقي يُرفض به الطلب كله وتُحذف كل الملفات
 const verifyUploadedFiles = async (req, res, next) => {
   const files = collectFiles(req);
   try {

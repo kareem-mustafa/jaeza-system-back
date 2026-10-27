@@ -35,7 +35,7 @@ const escapeHtml = (value) =>
 
 const normalizeEmail = (email) => String(email).toLowerCase().trim();
 
-// body HTML جاهز (مقصود)، أما title وotp فبيتعملهم escape
+// body HTML جاهز (مقصود)، أما title وotp فيُنفّذ عليهما escape
 const emailTemplate = ({
   title,
   body,
@@ -172,7 +172,7 @@ const transport = nodemailer.createTransport({
 });
 
 const deliver = async ({ to, subject, html, text }) => {
-  // وضع القياس فقط: بيوقف الإرسال الفعلي عشان البنش مايبعتش إيميلات حقيقية
+  // وضع القياس فقط: يوقف الإرسال الفعلي حتى لا يرسل النظام رسائل بريد حقيقية
   if (process.env.DISABLE_EMAIL === "true") return;
   if (!process.env.EMAIL_ADMIN || !process.env.EMAIL_PASSWORD) {
     throw new Error("إعدادات البريد الإلكتروني غير مكتملة");
@@ -188,7 +188,7 @@ const deliver = async ({ to, subject, html, text }) => {
 
 const generateOTP = () => crypto.randomInt(100000, 1000000).toString();
 
-// بيمنع إرسال رمز جديد قبل ما الـ cooldown يخلص (حماية من email bombing)
+// يمنع إرسال رمز جديد قبل انتهاء الـcooldown (حماية من email bombing)
 const assertResendAllowed = async (userId, type) => {
   const last = await Otp.findOne({ userId, type })
     .sort({ createdAt: -1 })
@@ -207,7 +207,7 @@ const assertResendAllowed = async (userId, type) => {
   }
 };
 
-// بيمسح كل رموز النوع ده للمستخدم (حتى المستهلكة) فأي رمز/توكن قديم يبطل
+// يحذف جميع رموز هذا النوع للمستخدم (حتى المستهلكة) فيبططل أي رمز/توكن قديم
 const saveOtp = async (userId, email, code, type) => {
   await Otp.deleteMany({ userId, type });
   return Otp.create({
@@ -219,7 +219,7 @@ const saveOtp = async (userId, email, code, type) => {
   });
 };
 
-// بيحفظ الرمز الأول وبعدين يبعته. لو الإرسال فشل بيتمسح الرمز عشان الـ cooldown مايمنعش إعادة المحاولة
+// يحفظ الرمز أولًا ثم يرسله. إذا فشل الإرسال يُحذف الرمز كي يمنع الـcooldown إعادة المحاولة
 const issueOtp = async ({
   to,
   userId,

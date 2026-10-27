@@ -32,7 +32,7 @@ const researchAuthorsPopulate = (fields = RESEARCH_AUTHOR_FIELDS) => ({
   select: fields,
 });
 
-// بيشتغل مع القيمة populated ({ _id, title }) أو ObjectId أو string.
+// يعمل مع القيمة populated ({ _id, title }) أو ObjectId أو string.
 const academicRef = (ref) => {
   if (!ref) return null;
   return { _id: ref._id ?? ref, title: ref.title ?? null };

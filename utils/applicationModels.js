@@ -1,5 +1,5 @@
 // مصدر موحّد لموديلات الطلبات الـ7 + دوال البحث فيها.
-// كان المنطق ده متكرر في أكثر من كنترولر (الـAPPLICATION_MODELS ومشتقاته).
+// كان هذا المنطق متكررًا في أكثر من كنترولر (الـAPPLICATION_MODELS ومشتقاته).
 
 const APPLICATION_MODELS = [
   require("../models/scientificPublishing/Application"),
@@ -11,9 +11,9 @@ const APPLICATION_MODELS = [
   require("../models/superiority/human/application"),
 ];
 
-/* بيرجّع أول طلب يلاقيه بالـid عبر الموديلات كلها (lean)، أو null لو مفيش */
-// الـids بتاعة الـObjectId فريدة عمليًا بين الكولكشنز، فالـ7 استعلامات
-// بتشتغل مع بعض في دور واحد وبنرجّع أول ناتج مش فاضي بترتيب الموديلات.
+/* يُرجع أول طلب يجده بالـid عبر الموديلات جميعها (lean)، أو null إذا لم يوجد */
+// الـids الخاصة بالـObjectId فريدة عمليًا بين الكولكشنز، فالـ7 استعلامات
+// تعمل معًا في دور واحد ونعيد أول ناتج غير فارغ بترتيب الموديلات.
 const findApplicationById = async (applicationId, select = "") => {
   if (!applicationId) return null;
   const apps = await Promise.all(
@@ -26,7 +26,7 @@ const findApplicationById = async (applicationId, select = "") => {
   return apps.find(Boolean) || null;
 };
 
-/* كل الـids للطلبات اللي المحكّم ده مساند عليها (فى أي موديل) */
+/* جميع الـids للطلبات المسندة على هذا المحكّم (في أي موديل) */
 const getApplicationIdsWhereJudgedBy = async (judgeId) => {
   const results = await Promise.all(
     APPLICATION_MODELS.map((Model) =>
@@ -38,7 +38,7 @@ const getApplicationIdsWhereJudgedBy = async (judgeId) => {
   return results.flat().map((a) => a._id);
 };
 
-/* هل فيه أي طلب بيحقق الفلتر ده (فى أي موديل)؟ */
+/* هل يوجد أي طلب يحقق هذا الفلتر (في أي موديل)؟ */
 const anyApplicationExists = async (filter) => {
   const results = await Promise.all(
     APPLICATION_MODELS.map((Model) => Model.exists(filter)),

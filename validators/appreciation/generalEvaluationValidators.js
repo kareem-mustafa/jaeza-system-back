@@ -7,12 +7,12 @@ const { EVALUATION_LIMITS: L } = require("../../utils/appreciation/general/evalu
  * أ) Scopus (40) = h-index (25) + اقتباسات (15)
  * ب) النشاط العلمي (40) = 5/5/5/5/5/5/10
  * ج) النشاط المجتمعي والمناصب (20) = أنشطة (15) + مناصب (5)
- * ومن غير درجات الأبحاث الدولية خالص. */
+ * ولا توجد درجات للأبحاث الدولية إطلاقًا. */
 
-/* الحالة اللي التقييم بيتسجّل بيها أول ما المحكّم يقدّمه (لحد ما الـ supervisor يبتدي) */
+/* الحالة التي يُسجّل بها التقييم أول ما يقدّمه المحكّم (حتى يبدأ الـsupervisor) */
 const JUDGMENT_PENDING_STATUS = "قيد المراجعة";
 
-/* قرارات الـ supervisor على تقييم المحكّم (نفس enum الموديل من غير "قيد المراجعة") */
+/* قرارات الـ supervisor على تقييم المحكّم (نفس enum الموديل بدون "قيد المراجعة") */
 const JUDGMENT_STATUSES = ["مقبول", "مرفوض", "مستبدل"];
 
 /* حقل درجة فرعية: رقم اختياري بين 0 والحد الأقصى المسموح */
@@ -32,7 +32,7 @@ const scipScoreSchema = z
   })
   .optional();
 
-/* ب) النشاط العلمي: كل عنصر بدرجته */
+/* ب) النشاط العلمي: لكل عنصر درجته */
 const scientificActivitySchema = z
   .object({
     awardsGrantsPatents: scoreField(
@@ -80,14 +80,14 @@ const communityActivitySchema = z
   })
   .optional();
 
-/* تقييم المحكّم كامل (الإجماليات بتتحسب في السيرفر ومش بتُقرأ من العميل) */
+/* تقييم المحكّم كاملًا (تُحسب الإجماليات في السيرفر ولا تُقرأ من العميل) */
 const evaluationPayloadSchema = z.object({
   scipScore: scipScoreSchema,
   scientificActivity: scientificActivitySchema,
   communityActivity: communityActivitySchema,
 });
 
-/* المحكّم ما بييبعتش حالة الحكم — بتتسجّل "قيد المراجعة" تلقائيًا لحد قرار الـ supervisor */
+/* لا يُرسل المحكّم حالة الحكم — تُسجّل "قيد المراجعة" تلقائيًا حتى قرار الـsupervisor */
 const createAppreciationEvaluationSchema = z.object({
   evaluation: evaluationPayloadSchema,
 });

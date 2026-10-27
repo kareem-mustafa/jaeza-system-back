@@ -2,9 +2,9 @@ const { HUMAN_LIMITS_V2 } = require("./evaluationLimits");
 
 // Human sector scoring (server-side) — الاستمارة القديمة (V1) والجديدة (V2).
 //
-// V1: محفوظة زي ما هي (general والاختبارات القديمة بتعتمد عليها).
-// V2: استمارة التفوق الجديدة (أ = 55، ب = 45). كل دالة V2 بتاخد limits اختياري؛
-//     من غيره بترجع لسقف V1 القديم، ومع HUMAN_LIMITS_V2 بتاخد السقف الجديد (7).
+// V1: محفوظة كما هي (نسخة general والاختبارات القديمة تعتمد عليها).
+// V2: استمارة التفوق الجديدة (أ = 55، ب = 45). كل دالة V2 تأخذ limits اختياريًا؛
+//     بدونه ترجع إلى سقف V1 القديم، ومع HUMAN_LIMITS_V2 تأخذ السقف الجديد (7).
 //
 // Run: node --test tests/
 
@@ -29,7 +29,7 @@ function communityScore(communityActivities, weights) {
 
 /**
  * فلتر آخر 5 سنين على publishDate.
- * بحث من غير تاريخ أو بتاريخ غير صالح بيتستبعد.
+ * بحث بدون تاريخ أو بتاريخ غير صالح يُستبعد.
  */
 function filterResearchEntriesWithinFiveYears(researchEntries, now) {
   if (!Array.isArray(researchEntries)) return [];
@@ -46,7 +46,7 @@ function filterResearchEntriesWithinFiveYears(researchEntries, now) {
   return recent;
 }
 
-// ───────── بنود 1-5 (raw بدون cap، وV1 و V2 بيحطوا السقف) ─────────
+// ───────── بنود 1-5 (raw بدون cap، ولا يضع V1 وV2 السقف) ─────────
 
 const awardsRaw = (agp) => {
   if (!agp) return 0;
@@ -76,7 +76,7 @@ const conferenceRaw = (conf) => {
   );
 };
 
-// مكونات بلوك 5. V1: فصل الكتاب 0.5 ومفيش مشروع جامعة. V2: فصل الكتاب 1 ومشروع الجامعة 0.5
+// مكونات بلوك 5. V1: فصل الكتاب 0.5 ولا يوجد مشروع الجامعة. V2: فصل الكتاب 1 ومشروع الجامعة 0.5
 const combinedComponents = (sa, chapterWeight, uniWeight) => {
   const scopeWeights = { international: 2, local: 1, chapter: chapterWeight, review: 0.5 };
   const publicationsScore = (sa.publishedWorks || []).reduce(
@@ -89,7 +89,7 @@ const combinedComponents = (sa, chapterWeight, uniWeight) => {
     num(review.isThesis?.count) * 0.5 +
     num(review.isBook?.count) * 0.5;
   const translationCount = num(sa.academicActivities?.bookTranslation?.count);
-  const translationWorksScore = translationCount > 0 ? 3 : 0; // 3 إجمالاً (مش لكل كتاب)
+  const translationWorksScore = translationCount > 0 ? 3 : 0; // 3 إجمالًا (وليس لكل كتاب)
   const funded = sa.fundedResearch || {};
   const fundedResearchScore =
     num(funded.isMain?.count) * 2 +
@@ -161,7 +161,7 @@ function calculateQualityScore(communityActivities) {
   return Math.max(communityScore(communityActivities, QUALITY_WEIGHTS), 0);
 }
 
-// المناصب: بدون cap فردي، ومش بتتضرب في count
+// المناصب: بدون cap فردي، ولا تُضرب في count
 function calculateAdminPositionsScore(administrativePositions) {
   if (!Array.isArray(administrativePositions)) return 0;
   let score = 0;
@@ -240,13 +240,13 @@ function calculateResearchRoleScore(researchEntries) {
     const pubDate = new Date(entry.publishDate);
     if (isNaN(pubDate.getTime())) continue;
     if (pubDate < fiveYearsAgo) continue;
-    // أول أو مراسل = 0.5 (مش 1 للاتنين). بنقبل "اول" بدون همزة وبالهمزة
+    // أول أو مراسل = 0.5 (وليس 1 لكليهما). نقبل "اول" بدون همزة وبالهمزة
     if (["باحث اول", "باحث أول", "باحث مراسل"].includes(entry.journalRole)) score += 0.5;
   }
   return capBetween(score, 4);
 }
 
-// الإجمالي بسقوف V2 (بنود 1-5 = 7، بلوك 6 = 10، الإجمالي = 45) — زي مسار الكنترولر
+// الإجمالي بسقوف V2 (بنود 1-5 = 7، بلوك 6 = 10، الإجمالي = 45) — كما في مسار الكنترولر
 function calculateSectionCScore(sa, communityActivities, administrativePositions) {
   if (!sa) sa = {};
   if (!communityActivities && sa.communityActivities) communityActivities = sa.communityActivities;
@@ -368,7 +368,7 @@ function aggregateSectionB(scores, limits) {
   return Math.min(Math.max(total, 0), capTotal);
 }
 
-// بنود 1-5: السقف من limits (HUMAN_LIMITS_V2 = 7). من غير limits بيرجع لسقف V1 (5)
+// بنود 1-5: السقف من limits (HUMAN_LIMITS_V2 = 7). بدون limits يعود إلى سقف V1 (5)
 const itemCapOf = (limits, key, fallback) => limits?.[key]?.total ?? fallback;
 
 function calculateAwardsScoreV2(agp, limits) {
@@ -394,7 +394,7 @@ function calculateConferenceScoreV2(conf, limits) {
   return capBetween(conferenceRaw(conf), itemCapOf(limits, "conferenceParticipation", 5));
 }
 
-// مكونات بلوك 5 بدون لجان الترقيات (الكنترولر بيضيفها وبيقص عند 7)
+// مكونات بلوك 5 بدون لجان الترقيات (يضيفها الكنترولر ويقصها عند 7)
 function calculateCombinedGroupBreakdownV2(sa) {
   if (!sa) {
     return { publicationsScore: 0, reviewActivitiesScore: 0, translationWorksScore: 0, fundedResearchScore: 0, raw: 0 };

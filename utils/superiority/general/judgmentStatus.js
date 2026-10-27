@@ -1,8 +1,8 @@
 // حالات حكم المحكّم على الطلب (التفوق) — مصدر واحد.
 //
 // الشكل موحّد مع حالات تقدّم المحكّم: { value, label, color, next }.
-// الباك بيصدّرها في GET /api/config/form-rules والفرونت بيعرضها زي ما هي
-// (مفيش أسماء حالات ولا ألوان مكتوبة يدوي في الواجهة).
+// تصدّرها الواجهة الخلفية في GET /api/config/form-rules وتعرضها الواجهة الأمامية كما هي
+// (لا توجد أسماء حالات ولا ألوان مكتوبة يدويًا في الواجهة).
 
 const JUDGMENT_STATUS = {
   PENDING: "قيد المراجعة",
@@ -33,28 +33,28 @@ const JUDGMENT_STATUS_TRANSITIONS = {
     next: [JUDGMENT_STATUS.ACCEPTED, JUDGMENT_STATUS.REJECTED],
     action: "حكم على التقييم",
     description:
-      "حالة الحكم هتتغير من «قيد المراجعة» إلى «مقبول» أو «مرفوض» حسب قرار اللجنة.",
+      "ستتغير حالة الحكم من «قيد المراجعة» إلى «مقبول» أو «مرفوض» وفقًا لقرار اللجنة.",
     reversible: true,
   },
   [JUDGMENT_STATUS.ACCEPTED]: {
     next: [JUDGMENT_STATUS.REJECTED, JUDGMENT_STATUS.PENDING],
     action: "تعديل الحكم",
     description:
-      "حالة الحكم هتتغير من «مقبول». تقدر ترجعها لـ«قيد المراجعة» أو تحوّلها لـ«مرفوض».",
+      "ستتغير حالة الحكم من «مقبول». يمكنك إعادتها إلى «قيد المراجعة» أو تحويلها إلى «مرفوض».",
     reversible: true,
   },
   [JUDGMENT_STATUS.REJECTED]: {
     next: [JUDGMENT_STATUS.ACCEPTED, JUDGMENT_STATUS.PENDING],
     action: "تعديل الحكم",
     description:
-      "حالة الحكم هتتغير من «مرفوض». تقدر ترجعها لـ«قيد المراجعة» أو تحوّلها لـ«مقبول».",
+      "ستتغير حالة الحكم من «مرفوض». يمكنك إعادتها إلى «قيد المراجعة» أو تحويلها إلى «مقبول».",
     reversible: true,
   },
   [JUDGMENT_STATUS.REPLACED]: {
     next: [],
     action: "لا يوجد انتقال",
     description:
-      "المحكّم ده اتستبدل، فمفيش حالة تانية ليه على الطلب.",
+      "تم استبدال المحكّم، فلا توجد حالة أخرى له على الطلب.",
     reversible: false,
   },
 };

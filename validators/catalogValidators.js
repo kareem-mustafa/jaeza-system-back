@@ -47,7 +47,7 @@ const STATUSES = AWARD_STATUS_VALUES;
 
 const statusEnum = enumOf(STATUSES, "حالة الجائزة", true);
 
-/* الحقول المشتركة بين الإضافة والتعديل (الفئة اختيارية لأن جائزة النشر العلمي من غير فئة) */
+/* الحقول المشتركة بين الإضافة والتعديل (الفئة اختيارية لأن جائزة النشر العلمي لا فئة لها) */
 const baseAwardShape = {
   category: objectIdField("معرّف الفئة").optional(),
   type: objectIdField("معرّف نوع الجائزة"),
@@ -67,7 +67,7 @@ const baseAwardShape = {
   endDate: dateField("تاريخ النهاية", "تاريخ النهاية مطلوب"),
 };
 
-/* تاريخ النهاية لازم يكون بعد البداية (لو أي تاريخ غلط، رسالته الأصلية كفاية) */
+/* تاريخ النهاية يجب أن يكون بعد البداية (إذا كان أحد التاريخين خاطئًا تُعتمد رسالته الأصلية) */
 const withDateOrderCheck = (schema) =>
   schema.refine(
     (data) =>
@@ -87,7 +87,7 @@ const addAwardSchema = withDateOrderCheck(
   }),
 );
 
-/* تعديل بيانات الجائزة (من غير الحالة) */
+/* تعديل بيانات الجائزة (بدون الحالة) */
 const updateAwardSchema = withDateOrderCheck(z.object(baseAwardShape));
 
 /* تغيير حالة الجائزة */
@@ -116,13 +116,13 @@ const email = z
   .email({ error: "البريد الإلكتروني غير صحيح" })
   .transform((val) => val.toLowerCase());
 
-/* الرقم القومي: اختياري (14 رقم)، والفاضي أو null بيتحوّل لـ undefined */
+/* الرقم القومي: اختياري (14 رقم)، والنص الفاضي أو null يتحوّل لـ undefined */
 const nationalId = z
   .union([
     z
       .string({ error: "الرقم القومي يجب أن يكون نصاً" })
       .trim()
-      .regex(/^\d{14}$/, { error: "الرقم القومي لازم يكون 14 رقم" }),
+      .regex(/^\d{14}$/, { error: "الرقم القومي يجب أن يكون 14 رقمًا" }),
     z.literal(""),
     z.null(),
     z.undefined(),
@@ -153,7 +153,7 @@ const authorShape = {
   academicDegree,
 };
 
-/* لو المؤلف من جامعة قنا: الكلية والقسم والرقم القومي مطلوبين */
+/* إذا كان المؤلف من جامعة قنا: الكلية والقسم والرقم القومي مطلوبان */
 const affiliationRules = (data, ctx) => {
   if (!data?.belongsToQU) return;
 
@@ -176,7 +176,7 @@ const affiliationRules = (data, ctx) => {
   }
 };
 
-/* تنضيف قبل الفحص: النص الفاضي يتحوّل لـ undefined، ومؤلف قنا مبيحتاجش اسم جامعة */
+/* تنظيف قبل الفحص: النص الفاضي يتحوّل لـ undefined، ومؤلف جامعة قنا لا يحتاج اسم جامعة */
 const normalizeAffiliation = (data) => {
   if (!data || typeof data !== "object") return data;
 
@@ -201,7 +201,7 @@ const authorSchema = z.preprocess(
   z.object(authorShape).superRefine(affiliationRules),
 );
 
-/* تعديل جزئي (الكنترولر بيدمج مع القديم ويفحص بـ authorSchema بعد كده) */
+/* تعديل جزئي (الكنترولر يدمج مع المستند القديم ثم يفحص بـ authorSchema) */
 const updateAuthorSchema = z.preprocess(
   normalizeAffiliation,
   z.object(authorShape).partial(),
@@ -212,7 +212,7 @@ const authorIdParamsSchema = z.object({ id: objectId });
 
 /*
  * قائمة المؤلفين: بحث وفلتر قنا وصفحات.
- * owner = مؤلفات صاحب طلب معيّن (مسموح للإدارة، وللمحكّم لو الطلب معيّن عليه، وغير كده بيتجاهل).
+ * owner = مؤلفات صاحب طلب معيّن (مسموح للإدارة، وللمحكّم إذا كان الطلب معيّنًا عليه، وغير ذلك يُتجاهل).
  */
 const listAuthorsQuerySchema = z.object({
   search: z
@@ -234,8 +234,8 @@ const listAuthorsQuerySchema = z.object({
   limit: z.coerce
     .number({ error: "حدود الصفحة يجب أن يكون رقماً" })
     .int({ error: "حدود الصفحة يجب أن يكون رقماً صحيحاً" })
-    .min(1, { error: "حدود الصفحة لازم تكون 1 على الأقل" })
-    .max(100, { error: "حدود الصفحة لازم تكون 100 على الأكثر" })
+    .min(1, { error: "حدود الصفحة يجب أن تكون 1 على الأقل" })
+    .max(100, { error: "حدود الصفحة يجب أن تكون 100 على الأكثر" })
     .default(10),
 });
 

@@ -1,7 +1,7 @@
 // حالات تقدّم المحكّم في التحكيم على طلبات جائزة التفوق (القطاع العام).
 //
 // المصدر الوحيد للحالات والانتقالات والتسميات والألوان —
-// الباك بيصدّرها في GET /api/config/form-rules والفرونت بيعرضها زي ما هي.
+// تصدّرها الواجهة الخلفية في GET /api/config/form-rules وتعرضها الواجهة الأمامية كما هي.
 
 const JUDGE_PROGRESS_STATUS = {
   NOT_STARTED: "not_started",
@@ -26,33 +26,33 @@ const JUDGE_PROGRESS_COLORS = {
 
 /*
  * الانتقالات المسموحة بين الحالات.
- * next = الحالات اللي ينفع ينتقل ليها directly + نص يوضح النتيجة.
+ * next = الحالات الممكن الانتقال إليها مباشرةً + نص يوضح النتيجة.
  */
 const JUDGE_PROGRESS_TRANSITIONS = {
   [JUDGE_PROGRESS_STATUS.NOT_STARTED]: {
     next: [JUDGE_PROGRESS_STATUS.STARTED],
     action: "بدء التحكيم",
-    description: "لما تبدأ تقيّم الطلب، حالته هتتغير من «لم يبدأ التحكيم» إلى «بدأ التحكيم».",
+    description: "عند البدء في تقييم الطلب، ستتغير حالته من «لم يبدأ التحكيم» إلى «بدأ التحكيم».",
     reversible: false,
   },
   [JUDGE_PROGRESS_STATUS.STARTED]: {
     next: [JUDGE_PROGRESS_STATUS.FINISHED],
     action: "إنهاء التحكيم",
     description:
-      "لما تخلص التقييم، حالته هتتغير من «بدأ التحكيم» إلى «أنهى التحكيم» ومش هينفع ترجع بعد كده.",
+      "عند الانتهاء من التقييم، ستتغير الحالة من «بدأ التحكيم» إلى «أنهى التحكيم» ولا يمكن الرجوع إليها بعد ذلك.",
     reversible: false,
   },
   [JUDGE_PROGRESS_STATUS.FINISHED]: {
     next: [],
     action: "لا يوجد انتقال",
-    description: "أنت خلصت التحكيم على الطلب ده، ومفيش حالة تانية بعدها.",
+    description: "لقد أنهيت التحكيم على هذا الطلب، ولا توجد حالة أخرى بعده.",
     reversible: false,
   },
 };
 
 /**
  * كل بيانات حالات المحكّم في الشكل الموحّد (الحالة، التسمية، اللون، الانتقالات).
- * بيتصدّر مع الـmetadata عشان الفرونت ما يكتبش أسماء حالات ولا ألوان يدوي.
+ * تصدّر مع البيانات الوصفية (metadata) حتى لا تكتب الواجهة الأمامية أسماء حالات أو ألوانًا يدويًا.
  */
 const getJudgeProgressRules = () => ({
   statuses: JUDGE_PROGRESS_STATUS,

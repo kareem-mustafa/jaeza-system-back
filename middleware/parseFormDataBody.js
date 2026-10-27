@@ -2,7 +2,7 @@
 // وبيحوّل الأرقام والـ booleans من نص، وبيحمي من الأسماء الخطرة والطلبات الضخمة.
 
 const NUMBER_FIELDS = new Set(["impactFactor", "valueNumber", "count", "hIndex", "citations", "publishYear"]);
-const BOOLEAN_FIELDS = new Set(["isDrafted", "active", "isPaidByApplicant"]);
+const BOOLEAN_FIELDS = new Set(["isDrafted", "active", "isPaidByApplicant", "isSpecialized"]);
 
 // أسماء ممنوعة (حماية من prototype pollution)
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);

@@ -28,8 +28,8 @@ const APPLICANT_STATUSES = [STATUS.DRAFT, STATUS.PENDING];
 const REVIEW_STATUSES = SUPERIORITY_CHANGEABLE_STATUSES;
 
 /*
- * الـ base بدون refinements على الكائن، لأن Zod 4 مبيسمحش بـ .extend()
- * على schema عليها .refine/.superRefine. كل الحقول اختيارية (مسودة).
+ * الـ base بدون refinements على الكائن، لأن Zod 4 لا يسمح بـ .extend()
+ * على schema عليها .refine/.superRefine. جميع الحقول اختيارية (مسودة).
  */
 const researchEntryBaseSchema = z.object({
   journalTitle: textField("عنوان المجلة", 500).optional(),
@@ -45,7 +45,7 @@ const researchEntryBaseSchema = z.object({
     { max: 50, maxMsg: "عدد المؤلفين كبير جداً (الحد الأقصى 50 مؤلفاً)" },
   )
     .refine((ids) => new Set(ids).size === ids.length, {
-      error: "قائمة المؤلفين فيها تكرار — كل مؤلف يُكتب مرة واحدة",
+      error: "قائمة المؤلفين تحتوي على تكرار — كل مؤلف يُكتب مرة واحدة",
     })
     .optional(),
   publishDate: optionalDate("تاريخ النشر"),
@@ -93,7 +93,7 @@ const internationalPublishingSchema = z
   })
   .optional();
 
-/* عنصر نشاط: active + count (الملفات بتتبني في الكنترولر من الـmultipart) */
+/* عنصر نشاط: active + count (الملفات تُبنى في الكنترولر من الـmultipart) */
 const itemFlag = () =>
   z
     .object({
@@ -178,7 +178,7 @@ const publicationEntrySchema = z.object({
 const communityActivityEntrySchema = z.object({
   _id: objectIdField("معرّف العنصر").optional(),
   title: arrayField("نوع النشاط", undefined, textField("عنوان النشاط", 255)).optional(),
-  // المنصب الإداري: لازم يتحفظ هنا وإلا Zod هيشيله والكنترولر هيرفض كل «مناصب إدارية»
+  // المنصب الإداري: يجب حفظه هنا وإلا يحذفه Zod وترفض الواجهة الخلفية جميع «المناصب الإدارية»
   administrativePosition: textField("المنصب الإداري", 255).optional(),
   count: numberField("العدد", undefined, {
     min: 0,
@@ -267,7 +267,7 @@ const assignGeneralJudgersSchema = z.object({
         "قائمة المحكّمين تحتوي على معرّفات مكررة، تأكد من عدم اختيار نفس المحكّم أكثر من مرة",
     },
   ),
-  /* سبب الاستبدال/الإزالة — مطلوب بس لو فيه محكّم بيتشال فعلاً (بيتحقق منه في الكنترولر) */
+  /* سبب الاستبدال/الإزالة — مطلوب فقط إذا كان هناك محكّم تمت إزالته فعلًا (يُتحقق منه في الكنترولر) */
   reason: textField("سبب استبدال المحكّم", 500).optional(),
 });
 

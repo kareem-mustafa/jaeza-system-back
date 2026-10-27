@@ -198,11 +198,11 @@ const ARABIC_LETTERS = ["أ", "ب", "ج", "د", "هـ", "و"];
 
 const getPath = (obj, dotted) => dotted.split(".").reduce((value, key) => value?.[key], obj);
 const countAt = (obj, dotted) => getPath(obj, dotted)?.count || 0;
-// النشاط ممكن يكون مباشرة على scientificActivity أو جوا academicActivities
+// قد يكون النشاط مباشرة على scientificActivity أو داخل academicActivities
 const activityOf = (a, name) => a?.[name] ?? a?.academicActivities?.[name];
 const activityCount = (a, name, sub) => activityOf(a, name)?.[sub]?.count || 0;
 
-// "label: n، label: n" للقيم الأكبر من صفر بس
+// "label: n، label: n" للقيم الأكبر من صفر فقط
 const joinPairs = (pairs) =>
   pairs.filter(([, v]) => v > 0).map(([label, v]) => `${label}: ${v}`).join("، ");
 
@@ -211,7 +211,7 @@ const scopeLine = (label, pairs) => {
   return joined ? `${label} — ${joined}` : "";
 };
 
-// عمود الملاحظات مبيبقاش فاضي أبدًا
+// لا يُترك عمود الملاحظات فارغًا أبدًا
 const orDash = (lines) => {
   const clean = lines.filter(Boolean);
   return clean.length ? clean : [EMPTY];
@@ -283,7 +283,7 @@ const thesisLines = (a) => {
 const communityEntries = (app, a) =>
   a?.communityActivities?.length ? a.communityActivities : app.communityActivity || [];
 
-// single = يعرض العناوين كلها كما هي (من غير استبعاد المناصب الإدارية أو عدّاد التكرار)
+// single = يعرض العناوين كلها كما هي (بدون استبعاد المناصب الإدارية أو عدّاد التكرار)
 const communityLines = (app, a, { single = false } = {}) =>
   communityEntries(app, a)
     .map((entry) => {
@@ -512,7 +512,7 @@ const fileExists = (filePath) =>
 
 // ───────── الـ HTML (اللوجو والخط مضمّنين base64، بدون شبكة) ─────────
 
-// بيعمل escape للنص، والقيمة الفاضية بتظهر "—"
+// ينفّذ escape للنص، وتظهر القيمة الفاضية "—"
 const escapeHtml = (value) => {
   if (value === null || value === undefined || value === "") return EMPTY;
   return String(value)
@@ -538,7 +538,7 @@ const formatArabicDate = (raw) => {
     : `${date.getDate()} ${ARABIC_MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 };
 
-// اللوجو بيتقرا مرة واحدة وقت تحميل الملف؛ لو مش موجود بيرجع ""
+// يُقرأ اللوجو مرة واحدة عند تحميل الملف؛ وإذا لم يوجد تُعاد سلسلة فارغة ""
 const loadLogoDataUri = () => {
   try {
     const logoPath = process.env.REPORT_LOGO_PATH || path.join(__dirname, "assets/logo.png");
@@ -550,8 +550,8 @@ const loadLogoDataUri = () => {
 const LOGO_DATA_URI = loadLogoDataUri();
 
 // ───────── خط Cairo ─────────
-// بيتحمّل من Google مرة واحدة ويتخزن في الذاكرة مضمّن كـ base64، فكل PDF بعدها
-// بيستخدمه من غير انتظار شبكة. لو فشل التحميل بنحاول تاني بعد دقيقة.
+// يُحمّل من Google مرة واحدة ويُخزّن في الذاكرة مضمّنًا كـbase64، فكل PDF بعد ذلك
+// يستخدمه بدون انتظار شبكة. إذا فشل التحميل نحاول مرة أخرى بعد دقيقة.
 
 const FONT_CSS_URL = "https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&display=swap";
 const FONT_UA =
@@ -586,7 +586,7 @@ const fetchFontCss = async () => {
   return css.replace(FONT_URL_PATTERN, (_, url) => `url(${dataUris.get(url)})`);
 };
 
-// مبترميش error أبدًا: لو فشل بترجع "" والـ HTML بيرجع للـ link العادي
+// لا يرفع خطأ أبدًا: إذا فشل يُعاد بإرجاع "" ويعود الـHTML إلى الـlink العادي
 const loadFontCss = async () => {
   if (!fontCssPromise && Date.now() - fontFailedAt > FONT_RETRY_MS) {
     fontCssPromise = fetchFontCss().catch((err) => {
@@ -601,13 +601,13 @@ const loadFontCss = async () => {
 
 loadFontCss(); // تسخين مبكر
 
-// احتياطي لو تحميل الخط فشل (أبطأ لأن الصفحة بتستنى الشبكة)
+// احتياطي في حال فشل تحميل الخط (أبطأ لأن الصفحة تنتظر الشبكة)
 const REMOTE_FONT_LINKS = `
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />`;
 
-// بيضيف "د/" قبل الاسم لو مفيهوش لقب
+// يضيف "د/" قبل الاسم إذا لم يكن له لقب
 const docName = (rawName) => {
   const name = (rawName || "").trim();
   if (!name) return "";
@@ -759,7 +759,7 @@ const buildReportHtml = (d) => `<!DOCTYPE html>
     <tbody>${d.rows.slice(0, -2).map(renderRow).join("")}</tbody>
   </table>
 
-  <!-- آخر صفين + الإجمالي + التوقيعات في بلوك واحد عشان التوقيع ميبقاش لوحده في صفحة -->
+  <!-- آخر صفين + الإجمالي + التوقيعات في كتلة واحدة حتى لا يبقى التوقيع وحده في صفحة -->
   <div class="last-block">
     <table class="total-table">
       ${COLGROUP}
@@ -775,7 +775,7 @@ const buildReportHtml = (d) => `<!DOCTYPE html>
 
 // ───────── الداتا ─────────
 
-// متوسط كل القيم الرقمية (حتى المتداخلة) بين أكتر من تقييم
+// متوسط كل القيم الرقمية (حتى المتداخلة) بين أكثر من تقييم
 const deepAverage = (objects) => {
   const list = objects.filter(Boolean);
   if (!list.length) return undefined;
@@ -830,7 +830,7 @@ const buildHumanRows = ({ evaluation, app }) => {
   const intlScore = numOrNull(intlEval?.total);
   const sectionA = evaluation ? Math.min((councilScore || 0) + (intlScore || 0), 55) : null;
 
-  // ب: بنود 1-6 (كل بند مقصوص عند max بتاعه)
+  // ب: بنود 1-6 (كل بند مقصوص عند max الخاص به)
   let blockSum = 0;
   const blockRows = HUMAN_BLOCKS.map((block, i) => {
     const raw = block.parts.reduce((s, k) => s + num(sa[k]), 0);
@@ -878,7 +878,7 @@ const APPLICATION_POPULATE = {
   populate: [{ path: "type", select: "title" }, { path: "category", select: "title" }],
 };
 
-// الطلب والتقييمات بالتوازي لكل قطاع (القطاع الغلط بيرجع null/[] بسرعة)
+// الطلب والتقييمات بالتوازي لكل قطاع (القطاع الخاطئ يُعاد في null/[] سريعًا)
 const loadFromDb = async ({ applicationId, prizeKey }) => {
   const results = await Promise.all(
     SECTORS.map(async (sector) => {
@@ -916,7 +916,7 @@ const loadFromDb = async ({ applicationId, prizeKey }) => {
 const safeSegment = (value) =>
   String(value).replace(/[^\w\u0600-\u06FF-]+/g, "_").replace(/^_+|_+$/g, "");
 
-// بيحدد مين بيطلب التقرير: المشرف بيشوف المتوسط، والمحكّم بيشوف تقييمه هو بس
+// يحدد مَن يطلب التقرير: المشرف يرى المتوسط، والمحكّم يرى تقييمه هو فقط
 const resolveViewer = ({ isSupervisor, user, userId, app, active }) => {
   if (isSupervisor) {
     return {
@@ -946,7 +946,7 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
   if (!isSupervisor && user?.role !== "judge") throw httpError(403, MSG.FORBIDDEN);
   if (!mongoose.Types.ObjectId.isValid(applicationId)) throw httpError(400, MSG.INVALID_ID);
 
-  // الخط مش معتمد على الداتا، فبنبدأ تحميله بالتوازي مع الـ queries
+  // الخط غير مضمّن في الداتا، فنبدأ تحميله بالتوازي مع الـqueries
   const fontCssPromise = loadFontCss();
 
   const { app, sector, evals, maxOf } = await loadFromDb({ applicationId, prizeKey });
@@ -958,7 +958,7 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
   if (!prize) throw httpError(400, MSG.UNSUPPORTED_PRIZE);
   if (prize.key !== prizeKey) throw httpError(400, MSG.PRIZE_MISMATCH);
 
-  // المحكّم "المستبدل" بيتشال من المتوسط
+  // المحكّم "المستبدل" يُستبعد من المتوسط
   const active = evals.filter((e) => e.statusOfJudgment !== REPLACED_STATUS);
   const viewer = resolveViewer({
     isSupervisor,
@@ -968,7 +968,7 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
     active,
   });
   const { judgesCount, judgeName, signatures } = viewer;
-  // المعاينة (previewHumanPdf) بتمرّر تقييم محسوب حالًا بدل المخزّن عشان ميبقاش فيه finalScore قديم
+  // تمرّر المعاينة (previewHumanPdf) تقييمًا محسوبًا حالًّا بدل المخزّن حتى لا يحتوي finalScore قديمًا
   const evaluation = evaluationOverride ?? viewer.evaluation;
 
   const applicantInfo = app.applicantInfo || app.applicantId || {};
@@ -987,7 +987,7 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
         single: prizeKey === "Superiority" && sector === "General",
         noScoreItems: sector === "Human" ? ["scientificActivity.universityActivities"] : [],
       });
-    // الإجمالي من نفس أ + ب المعروضين فوق (مقصوص عند 100)؛ غير الإنساني بياخد finalScore المخزّن
+    // الإجمالي من نفس أ + ب المعروضين فوق (مقصوص عند 100)؛ والغير الإنساني يأخذ finalScore المخزّن
     const totalScore = human
     ? human.total
     : (typeof evaluation?.finalScore === "number" ? evaluation.finalScore : null);
@@ -1014,7 +1014,7 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
     signatures,
   });
 
-  // slot = اسم الملف بدون الامتداد، وبيحدد السجل اللي هيتحدّث (واحد لكل مشرف/محكّم)
+  // slot = اسم الملف بدون الامتداد، ويحدد السجل الذي سيُحدَّث (واحد لكل مشرف/محكّم)
   const ref = safeSegment(app.referenceCode || app._id || applicationId);
   const kind = isSupervisor ? "supervisor" : "judge";
   const slot = isSupervisor
@@ -1034,7 +1034,7 @@ const CHROME_PATH = [
   "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
 ]
   .filter(Boolean)
-  .find((p) => fs.existsSync(p)); // undefined = puppeteer يختار بنفسه (بيتنفذ مرة واحدة وقت التحميل)
+  .find((p) => fs.existsSync(p)); // undefined = يختار puppeteer بنفسه (يُنفّذ مرة واحدة عند التحميل)
 
 const BASE_CHROME_ARGS = [
   "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
@@ -1043,7 +1043,7 @@ const BASE_CHROME_ARGS = [
 
 const launchBrowser = async () => {
   const headless = process.env.PUPPETEER_HEADLESS === "shell" ? "shell" : true;
-  // المحاولة التانية من غير pipe ومع --no-zygote للبيئات اللي بتفشل فيها الأولى
+  // المحاولة الثانية بدون pipe ومع --no-zygote للبيئات التي تفشل فيها الأولى
   const attempts = [
     { headless, pipe: true, args: BASE_CHROME_ARGS },
     { headless, pipe: false, args: [...BASE_CHROME_ARGS, "--no-zygote"] },
@@ -1092,7 +1092,7 @@ const closeBrowser = async () => {
   await browser?.close().catch(() => {});
 };
 
-// نقفل Chrome عند إيقاف السيرفر (الـ guard عشان الـ hot reload ميسجّلش الـ hooks مرتين)
+// نغلق Chrome عند إيقاف السيرفر (الـguard كي لا يُسجّل الـhot reload الـhooks مرتين)
 if (!process.__evaluationPdfShutdownHooked) {
   process.__evaluationPdfShutdownHooked = true;
   const onSignal = (code) => {
@@ -1118,7 +1118,7 @@ const CONCURRENCY = Math.max(
 const waiting = [];
 let running = 0;
 
-// بيحدّ عدد الصفحات المفتوحة في نفس الوقت، والباقي بيستنى في الطابور
+// يحدّ عدد الصفحات المفتوحة في الوقت نفسه، وينتظر الباقي في الطابور
 const withSlot = async (task) => {
   if (running >= CONCURRENCY) await new Promise((resolve) => waiting.push(resolve));
   else running += 1;
@@ -1126,7 +1126,7 @@ const withSlot = async (task) => {
   try {
     return await task();
   } finally {
-    // لو فيه حد مستني بنسلّمه الـ slot مباشرة من غير ما نقلّل العدّاد
+    // إذا كان هناك مُنتظر نسلّمه الـslot مباشرة بدون تقليل العدّاد
     const next = waiting.shift();
     if (next) next();
     else running -= 1;
@@ -1148,7 +1148,7 @@ const pageToPdf = async (page, zoom) => {
   return Buffer.from(await page.pdf({ printBackground: true, preferCSSPageSize: true }));
 };
 
-// بيحاول يضغط الاستمارة في صفحة واحدة (زووم لحد MIN_ZOOM) وإلا بيسيبها صفحتين
+// يحاول ضغط الاستمارة في صفحة واحدة (زووم حتى MIN_ZOOM) وإلّا يتركها صفحتين
 const fitToSinglePage = async (page) => {
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   if (height <= PAGE_H) return pageToPdf(page, 1);
@@ -1163,7 +1163,7 @@ const fitToSinglePage = async (page) => {
   return countPages(smallest) <= 1 ? smallest : pageToPdf(page, 1);
 };
 
-// waitForNetwork = true بس لما الخط مش مضمّن (بنحتاج نستنى تحميله من Google)
+// waitForNetwork = true فقط عندما لا يكون الخط مضمّنًا (نحتاج انتظار تحميله من Google)
 const renderPdf = (html, waitForNetwork) =>
   withSlot(async () => {
     const browser = await getBrowser();
@@ -1175,14 +1175,14 @@ const renderPdf = (html, waitForNetwork) =>
         timeout: 60000,
       });
       await page.evaluate("document.fonts.ready");
-      return await fitToSinglePage(page); // await ضروري عشان الصفحة متتقفلش قبل ما نخلص
+      return await fitToSinglePage(page); // الـawait ضروري كي لا تُغلق الصفحة قبل أن ننتهي
     } finally {
       await page.close().catch(() => {});
     }
   });
 
-// كاش LRU: نفس الـ HTML = نفس الـ PDF (أي تغيير في البيانات أو التاريخ بيغيّر المفتاح).
-// بنخزّن الـ promise نفسه، فالطلبات المتزامنة على نفس التقرير بتشارك عملية render واحدة.
+// كاش LRU: نفس الـHTML = نفس الـPDF (أي تغيير في البيانات أو التاريخ يغيّر المفتاح).
+// نخزّن الـpromise نفسه، فتشارك الطلبات المتزامنة على التقرير نفسه عملية render واحدة.
 const CACHE_MAX = Math.max(0, Number.parseInt(process.env.PDF_CACHE_MAX, 10) || 50);
 const pdfCache = new Map();
 
@@ -1193,7 +1193,7 @@ const renderPdfCached = (html, waitForNetwork) => {
 
   const hit = pdfCache.get(key);
   if (hit) {
-    // نحرّكه لآخر الـ Map عشان يبقى الأحدث استخدامًا
+    // نحرّكه إلى آخر الـMap ليكون الأحدث استخدامًا
     pdfCache.delete(key);
     pdfCache.set(key, hit);
     return hit;
@@ -1229,13 +1229,13 @@ const writePdfFile = async ({ buffer, outputDir, slot }) => {
   try {
     return await write(`${slot}.pdf`);
   } catch (err) {
-    // ملف مقفول (ويندوز): نحفظ باسم بديل
+    // ملف مغلق (ويندوز): نحفظ باسم بديل
     if (err.code !== "EBUSY" && err.code !== "EPERM") throw err;
     return write(`${slot}_${Date.now()}.pdf`);
   }
 };
 
-// بيحدّث سجل الـ slot الموجود (ويمسح المكرر وملفاته القديمة) أو بينشئ جديد
+// يحدّث سجل الـslot الموجود (ويحذف المكرر وملفاته القديمة) أو ينشئ جديدًا
 const upsertReportRecord = async ({ application, storedFileName, slot, outputDir, createdBy }) => {
   const fields = {
     awardId: application.awardId?._id || application.awardId,
@@ -1266,7 +1266,7 @@ const upsertReportRecord = async ({ application, storedFileName, slot, outputDir
     await Report.deleteMany({ _id: { $in: duplicates.map((d) => d._id) } });
   }
 
-  // الحذف بعد نجاح الـ DB عشان ميبقاش record بيشاور على ملف اتمسح
+  // الحذف بعد نجاح الـDB كي لا يشير السجل إلى ملف حُذف
   const staleFiles = [previousFilename, ...duplicates.map((d) => d.filename)].filter(
     (name) => name && name !== storedFileName,
   );
@@ -1294,7 +1294,7 @@ const saveEvaluationPdf = async ({ buffer, meta, prizeKey, createdBy }) => {
       createdBy,
     });
   } catch (err) {
-    // لو السجل فشل نمسح الملف الجديد (إلا لو كان بيستبدل ملف قديم سليم)
+    // إذا فشل السجل نحذف الملف الجديد (إلّا إذا كان يستبدل ملفًا قديمًا سليمًا)
     if (!(existedBefore && filePath === standardPath)) await safeUnlink(filePath);
     throw err;
   }
@@ -1315,7 +1315,7 @@ const generateEvaluationReportPDF = async (req, res, prizeKey) => {
       prizeKey,
     });
 
-    // الحفظ (ديسك + DB) في الخلفية والمستخدم مش بيستناه
+    // الحفظ (ديسك + DB) في الخلفية ولا ينتظر المستخدم
     saveEvaluationPdf({ buffer, meta, prizeKey }).catch((err) =>
       console.error("فشل حفظ استمارة التقييم:", err?.message),
     );

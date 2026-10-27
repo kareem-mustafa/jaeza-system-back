@@ -1,4 +1,4 @@
-// حالة البحث "الفعلية": لو فيه نتيجة بعد التظلم بتتقدم على الحالة الأصلية. فيه نسخة JS ونسخة لـ MongoDB aggregation.
+// الحالة "الفعلية" للبحث: إذا وُجدت نتيجة بعد التظلم فتُقدم على الحالة الأصلية. يوجد نسخة JS ونسخة لـMongoDB aggregation.
 
 const ENTRY_STATUS = {
   PENDING: "pending",
@@ -18,7 +18,7 @@ const ENTRY_STATUS_LABELS = {
 const isNonEmptyString = (value) =>
   typeof value === "string" && value.trim() !== "";
 
-/* الحالة الفعلية: نتيجة ما بعد التظلم لو موجودة، وإلا الحالة الأصلية */
+/* الحالة الفعلية: نتيجة ما بعد التظلم إن وُجدت، وإلّا الحالة الأصلية */
 const getEffectiveStatus = (record) => {
   if (!record) return record;
   return isNonEmptyString(record.statusAfterGrievance)
@@ -26,7 +26,7 @@ const getEffectiveStatus = (record) => {
     : record.status;
 };
 
-/* سبب الرفض الفعلي: سبب ما بعد التظلم لو موجود، وإلا السبب الأصلي */
+/* سبب الرفض الفعلي: سبب ما بعد التظلم إن وُجد، وإلّا السبب الأصلي */
 const getEffectiveRejectionReason = (record) => {
   if (!record) return record;
   return isNonEmptyString(record.rejectionReasonAfterGrievance)
@@ -38,7 +38,7 @@ const getEffectiveRejectionReason = (record) => {
 const isEffectiveRejected = (record) =>
   getEffectiveStatus(record) === ENTRY_STATUS.REJECTED;
 
-/* هل في أي بحث مرفوض فعلياً في القائمة؟ */
+/* هل يوجد أي بحث مرفوض فعليًا في القائمة؟ */
 const hasAnyRejectedEntry = (entries = []) => entries.some(isEffectiveRejected);
 
 /* الاسم العربي للحالة الفعلية */
@@ -55,7 +55,7 @@ const withEffectiveFields = (doc) => {
   };
 };
 
-/* نفس منطق getEffectiveStatus لكن جوه aggregation */
+/* نفس منطق getEffectiveStatus لكن داخل aggregation */
 const EFFECTIVE_STATUS_EXPR = {
   $cond: [
     {
@@ -73,7 +73,7 @@ const EFFECTIVE_STATUS_EXPR = {
   ],
 };
 
-/* نفس منطق getEffectiveRejectionReason لكن جوه aggregation */
+/* نفس منطق getEffectiveRejectionReason لكن داخل aggregation */
 const EFFECTIVE_REJECTION_REASON_EXPR = {
   $cond: [
     {
@@ -98,7 +98,7 @@ const matchEffectiveStatusValue = (status) => ({
   $match: { $expr: { $eq: [EFFECTIVE_STATUS_EXPR, status] } },
 });
 
-/* مرحلة $group بتعدّ الأبحاث حسب الحالة الفعلية */
+/* مرحلة $group تعدّ الأبحاث حسب الحالة الفعلية */
 const groupByEffectiveStatus = () => ({
   $group: { _id: EFFECTIVE_STATUS_EXPR, count: { $sum: 1 } },
 });

@@ -24,7 +24,7 @@ const APPLICANT_STATUSES = [STATUS.DRAFT, STATUS.PENDING];
 const REVIEW_STATUSES = SUPERIORITY_CHANGEABLE_STATUSES;
 
 /* نسخة التقديرية من validators/superiority/generalApplicationValidators.js
- * من غير أبحاث علمية (مش على استمارة التقديرية)، ومع:
+ * بدون أبحاث علمية (لا تظهر في استمارة التقديرية)، ومع:
  * - enum عناوين الأنشطة المجتمعية الخاص بالتقديرية
  * - enum المناصب الإدارية
  * - isPromotionCommittee في التحكيم
@@ -43,7 +43,7 @@ const internationalPublishingSchema = z
   })
   .optional();
 
-/* عنصر نشاط: active + count (الملفات بتتبني في الكنترولر من الـmultipart) */
+/* عنصر نشاط: active + count (الملفات تُبنى في الكنترولر من الـmultipart) */
 const itemFlag = () =>
   z
     .object({
@@ -183,7 +183,7 @@ const scientificActivitySchema = z
   .optional();
 
 /* ملف الإثبات إلزامي للأنشطة المجتمعية والمناصب الإدارية عند التقديم
- * (المسودة بتفضل سمحة — نفس فلسفة التفوق: الإلزام وقت التقديم) */
+ * (تظل المسودة حرّة — نفس فلسفة التفوق: الإلزام وقت التقديم) */
 const requireProofsOnSubmit = (data, ctx) => {
   if (data.status !== STATUS.PENDING) return;
   const sa = data.scientificActivity || {};
@@ -244,7 +244,7 @@ const assignAppreciationJudgersSchema = z.object({
         "قائمة المحكّمين تحتوي على معرّفات مكررة، تأكد من عدم اختيار نفس المحكّم أكثر من مرة",
     },
   ),
-  /* سبب الاستبدال/الإزالة — مطلوب بس لو فيه محكّم بيتشال فعلاً (بيتحقق منه في الكنترولر) */
+  /* سبب الاستبدال/الإزالة — مطلوب فقط إذا كان هناك محكّم تمت إزالته فعلًا (يُتحقق منه في الكنترولر) */
   reason: textField("سبب استبدال المحكّم", 500).optional(),
 });
 

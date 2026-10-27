@@ -1,10 +1,10 @@
 // أنواع الأنشطة المجتمعية والمناصب الإدارية — مصدر واحد.
 // الـsubschemas (communityActivityEntry / administrativePosition) والـmetadata
-// (config/formRules.js) كلهم بيستوردوا من هنا.
+// (config/formRules.js) كلها تستورد من هنا.
 
 const ADMINISTRATIVE_POSITION_PARENT = "مناصب إدارية";
 
-/* كل أنواع الأنشطة المجتمعية (بينها الأنواع اللي ليها منصب إداري) */
+/* كل أنواع الأنشطة المجتمعية (منها الأنواع التي لها منصب إداري) */
 const COMMUNITY_ACTIVITY_TITLES = [
   "المشاركة في إعداد وتنفيذ البرامج الدراسية",
   "المشاريع القومية",
@@ -35,7 +35,7 @@ const ADMINISTRATIVE_POSITIONS = [
   "مدير برنامج أكاديمي",
 ];
 
-/* هل النوع ده محتاج يختار منصب إداري؟ */
+/* هل هذا النوع يتطلب اختيار منصب إداري؟ */
 const requiresAdministrativePosition = (title) =>
   ADMINISTRATIVE_POSITION_PARENT === title;
 

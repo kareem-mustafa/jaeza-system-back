@@ -1,12 +1,12 @@
-// تسمية الملفات العربية المقروءة + إعادة التسمية لما الطلب ياخد رقم.
+// تسمية الملفات العربية المقروءة + إعادة التسمية عندما يحصل الطلب على رقم.
 //
 // صيغة الاسم: «الملف الخاص بـ {نوع الملف} للطلب رقم {رقم الطلب}»
-//  - لو الطلب لسه ماخدش رقم → الاسم من غير الجزء الأخير.
-//  - لو فيه تعارض في الاسم → بنضيف لاحقة قصيرة (1، 2، ...) عند التعارض بس.
-//  - الحروف العربية بتتحافظ (NFC) من غير أي transliteration.
+//  - إذا لم يكن للطلب رقم بعد → الاسم بدون الجزء الأخير.
+//  - إذا وُجد تعارض في الاسم → نضيف لاحقة قصيرة (1، 2، ...) عند التعارض فقط.
+//  - تُحفظ الحروف العربية (NFC) من غير أي transliteration.
 //
-// بيُستخدم في الباك (superiority + scientific publishing). لما الطلب ياخد رقم مرجعي
-// بنعيد تسمية كل ملفاته ونحدّث الروابط في قاعدة البيانات.
+// يُستخدم في الواجهة الخلفية (superiority + scientific publishing). عندما يحصل الطلب على رقم مرجعي
+// نعيد تسمية جميع ملفاته ونحدّث الروابط في قاعدة البيانات.
 
 const fs = require("fs");
 const path = require("path");
@@ -66,14 +66,14 @@ const RESEARCH_FILE_REGEX = /^add(\d+)_([A-Za-z]+)$/;
 const ENTRY_ATTACHMENT_FIELD_REGEX =
   /^internationalResearchEvaluation\[(\d+)\]\[attachments\]\[([^[\]]+)\]$/;
 
-// بيشيل أرقام الـ index من المسار: a.0.b -> a.b
+// يستبعد أرقام الـindex من المسار: a.0.b -> a.b
 const stripIndexes = (itemPath) => itemPath.replace(/\.\d+(?=\.|$)/g, "");
 
 const itemLabel = (itemPath) => ITEM_LABELS[stripIndexes(itemPath)] || DEFAULT_LABEL;
 
 const researchFileLabel = (index, suffix) => `ملف بحث رقم ${Number(index) + 1} - ${suffix}`;
 
-// كل عنصر = [regex لاسم الحقل, دالة بتبني التسمية من نتيجة الـ match]
+// كل عنصر = [regex لاسم الحقل، دالة تبني التسمية من نتيجة الـmatch]
 const FIELD_LABELERS = [
   [ITEM_FIELD_REGEX, ([, itemPath]) => itemLabel(itemPath)],
   [
@@ -88,7 +88,7 @@ const FIELD_LABELERS = [
 
 /**
  * تسمية الملف من اسم الحقل في الـ multipart.
- * بتقبل: pdf__<itemPath> | image__<itemPath> | add<index>_<category> |
+ * تقبل: pdf__<itemPath> | image__<itemPath> | add<index>_<category> |
  *        internationalResearchEvaluation[i][attachments][key]
  */
 const labelForField = (fieldname = "") => {
@@ -103,11 +103,11 @@ const labelForField = (fieldname = "") => {
 // ───────── بناء الأسماء ─────────
 
 /**
- * تنظيف الاسم قبل ما يتخزن على الـ disk:
- *  - تطبيع NFC عشان العربي يتخزّن متّسق.
- *  - شيل المحارف الممنوعة في أسماء الملفات (/ \ : * ? " < > |).
- *  - أي حاجة غير (حروف / أرقام / علامات / _ / - / مسافات) بتتحول لمسافة.
- *  - المسافات بتتحفظ عشان الاسم يفضل مقروء.
+ * تنظيف الاسم قبل تخزينه على الـ disk:
+ *  - تطبيع NFC ليُخزَّن العربي بشكل متّسق.
+ *  - إزالة المحارف الممنوعة في أسماء الملفات (/ \ : * ? " < > |).
+ *  - أي شيء غير (حروف / أرقام / علامات / _ / - / مسافات) يتحول لمسافة.
+ *  - تُحفظ المسافات ليظل الاسم مقروءًا.
  */
 const sanitizeFileBaseName = (value) =>
   String(value || "")
@@ -141,7 +141,7 @@ const fileExists = (filePath) =>
     () => false,
   );
 
-/** مسار فريد على الـ disk: بيضيف لاحقة (_1، _2، ...) عند التعارض بس. */
+/** مسار فريد على الـ disk: يضيف لاحقة (_1، _2، ...) عند التعارض فقط. */
 const resolveUniquePath = async (dir, base, ext) => {
   let candidate = path.join(dir, `${base}${ext}`);
   for (let counter = 1; await fileExists(candidate); counter += 1) {
@@ -152,8 +152,8 @@ const resolveUniquePath = async (dir, base, ext) => {
 
 /**
  * الرابط المخزّن في قاعدة البيانات.
- * كل جزء بيترمّز مرة واحدة بس (encodeOnce بيفكّ أي ترميز قديم الأول)
- * عشان ميحصلش ترميز مزدوج.
+ * يُرمّز كل جزء مرة واحدة فقط (يفكّ encodeOnce أي ترميز قديم أولًا)
+ * حتى لا يحدث ترميز مزدوج.
  */
 const relativeUrl = (absolutePath) => {
   const relative = path
@@ -168,7 +168,7 @@ const relativeUrl = (absolutePath) => {
 
 /**
  * إعادة تسمية ملف موجود على الـ disk بالاسم المقروء.
- * بترجع { path, fileName, url } أو null لو الملف برا مجلد الرفع أو مش موجود.
+ * تُرجع { path, fileName, url } أو null إذا كان الملف خارج مجلد الرفع أو غير موجود.
  */
 const renameStoredFile = async (currentPath, { label, applicationCode } = {}) => {
   if (!currentPath) return null;
@@ -182,7 +182,7 @@ const renameStoredFile = async (currentPath, { label, applicationCode } = {}) =>
   try {
     await fs.promises.rename(absolute, target);
   } catch (err) {
-    if (err.code === "ENOENT") return null; // الملف مش موجود
+    if (err.code === "ENOENT") return null; // الملف غير موجود
     throw err;
   }
 
@@ -190,8 +190,8 @@ const renameStoredFile = async (currentPath, { label, applicationCode } = {}) =>
 };
 
 /**
- * إعادة تسمية ملف اترفع دلوقتي (وقت الرفع).
- * بتعدّل file.path و file.filename وتضيف file.attachmentLabel (بتعدّل الـ file نفسه).
+ * إعادة تسمية ملف رُفع للتوّ (وقت الرفع).
+ * تعدّل file.path و file.filename وتضيف file.attachmentLabel (تعدّل الـfile نفسه).
  */
 const renameUploadedFile = async (file, { label, applicationCode } = {}) => {
   if (!file?.path) return;
@@ -205,7 +205,7 @@ const renameUploadedFile = async (file, { label, applicationCode } = {}) => {
   file.attachmentLabel = label;
 };
 
-// بتستبدل الروابط القديمة بالجديدة في أي مكان جوه مستند الطلب (بتعدّل الـ object نفسه)
+// تستبدل الروابط القديمة بالجديدة في أي مكان داخل مستند الطلب (تعدّل الـobject نفسه)
 const replaceUrlsInApplication = (application, urlMap) => {
   if (!urlMap?.size) return application;
 
@@ -247,9 +247,9 @@ const renameApplicationFiles = async ({ application, applicationCode, Attachment
   const urlMap = new Map();
   const dbUpdates = [];
 
-  // الملفات بتتعاد تسميتها واحد ورا التاني عن قصد: لو اتنين ليهم نفس الاسم وعملناهم بالتوازي
-  // ممكن الاتنين يختاروا نفس المسار الفاضي والتاني يكتب فوق الأول.
-  // تحديثات الـ DB بتتجمّع في bulkWrite واحد بدل update لكل ملف.
+  // تُعاد تسمية الملفات واحدًا تلو الآخر عن قصد: إذا كان لملفين نفس الاسم وعملناهما بالتوازي
+  // فقد يختاران المسار الخالي نفسه ويكتب الثاني فوق الأول.
+  // تُجمَّع تحديثات الـDB في bulkWrite واحد بدل update لكل ملف.
   try {
     for (const doc of docs) {
       const result = await renameStoredFile(urlToDiskPath(doc.url), {
@@ -264,7 +264,7 @@ const renameApplicationFiles = async ({ application, applicationCode, Attachment
       });
     }
   } finally {
-    // نكتب اللي اتعاد تسميته حتى لو فشل ملف في النص، عشان الـ DB ميفضلش بيشاور على أسماء قديمة
+    // نكتب ما أعيدت تسميته حتى لو فشل ملف في المنتصف، حتى لا يظل الـDB يشير إلى أسماء قديمة
     if (dbUpdates.length) await Attachment.bulkWrite(dbUpdates, { ordered: false });
   }
 

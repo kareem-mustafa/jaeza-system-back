@@ -23,7 +23,7 @@ const emailSchema = nonEmptyString("البريد الإلكتروني")
     "يجب استخدام البريد الجامعي الذي ينتهي بـ svu.edu.eg أو svnu.edu.eg",
   );
 
-// من غير trim: المسافات ممكن تكون جزء من كلمة المرور
+// بدون trim: قد تكون المسافات جزءًا من كلمة المرور
 const passwordField = (label = "كلمة المرور") =>
   nonEmptyString(label, { feminine: true, trim: false })
     .min(PASSWORD_MIN, {
@@ -39,7 +39,7 @@ const passwordField = (label = "كلمة المرور") =>
       `${label} طويلة جداً، يجب ألا تزيد عن ${PASSWORD_MAX_BYTES} بايت (الحرف العربي يساوي بايتين)`,
     );
 
-// في تسجيل الدخول بنتأكد إنها مش فاضية وبحد أقصى للطول، ومن غير trim عشان تطابق اللي اتسجل
+// في تسجيل الدخول نتحقق من أنها ليست فاضية وبحد أقصى للطول، وبدون trim حتى تطابق ما سُجّل
 const loginPasswordSchema = nonEmptyString("كلمة المرور", {
   feminine: true,
   trim: false,
@@ -92,7 +92,7 @@ const requiredProfile = {
   department: departmentIdSchema,
 };
 
-// نفس الحقول لكن اختيارية (التعديل، وإنشاء الأدمن/رئيس اللجنة). لو اتبعتت لازم تكون صحيحة.
+// نفس الحقول لكن اختيارية (التعديل، وإنشاء الأدمن/رئيس اللجنة). إذا أُرسلت فيجب أن تكون صحيحة.
 const optionalProfile = {
   fullName: fullNameSchema.optional(),
   phoneNumber: phoneSchema.optional(),
@@ -122,7 +122,7 @@ const createAdminSchema = z.object({
   email: emailSchema,
   password: passwordField(),
   ...optionalProfile,
-  fullName: fullNameSchema, // لازم بعد الـ spread عشان يغلب النسخة الاختيارية
+  fullName: fullNameSchema, // مطلوب بعد الـspread حتى تغلب النسخة الاختيارية
 });
 
 const createSupervisorSchema = createAdminSchema;
@@ -137,8 +137,8 @@ const updateUserSchema = z
   })
   .refine((data) => Object.keys(data).length > 0, "لم يتم إرسال أي بيانات للتعديل");
 
-// فلاتر اختيارية لقائمة المستخدمين: ?page= &limit= (القيم غير الصالحة بتتجاهل).
-// الـpassthrough بيخلّي ?role= يوصل زي ما هو للكنترولر اللي بيتحقق منه (عشان نرجّع 400 بشكل الرد القديم).
+// فلاتر اختيارية لقائمة المستخدمين: ?page= &limit= (تُتجاهل القيم غير الصالحة).
+// الـpassthrough يجعل ?role= يصل كما هو إلى الكنترولر الذي يتحقق منه (لإرجاع 400 بشكل الرد القديم).
 const usersQuerySchema = z
   .object({
     page: nonEmptyString("رقم الصفحة")

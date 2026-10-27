@@ -1,7 +1,7 @@
 // مساعدات ملفات القطاع العام (جائزة التفوق - العلوم):
 //  - ملفات الأبحاث: add{index}_{category} (نفس أسلوب النشر العلمي).
-//  - ملفات عناصر الأنشطة المدمجة (pdf/image) بتتجمّع مباشرة كروابط في المستند،
-//    وتفاصيلها بتتحفظ في مجموعة Attachment (itemType + itemId).
+//  - ملفات عناصر الأنشطة المدمجة (pdf/image) تُجمَّع مباشرة كروابط في المستند،
+//    وتُحفظ تفاصيلها في مجموعة Attachment (itemType + itemId).
 
 const { fileToUrl } = require("../../files");
 const {
@@ -11,9 +11,9 @@ const {
 const RESEARCH_FILE_REGEX = /^add(\d+)_([A-Za-z]+)$/;
 
 /*
- * صيغة المرفقات المباشرة من الفرونت:
+ * صيغة المرفقات المباشرة من الواجهة الأمامية:
  *   internationalResearchEvaluation[{idx}][attachments][{اسم المرفق أو الملف}]
- * الاسم حر (زي "2_scanned.pdf") — صورة أو ملف، ومفتاح المرفق هو نفسه.
+ * الاسم حر (مثل "2_scanned.pdf") — صورة أو ملف، ومفتاح المرفق هو نفسه.
  */
 const ENTRY_ATTACHMENT_FIELD_REGEX = /^internationalResearchEvaluation\[(\d+)\]\[attachments\]\[([^\[\]]+)\]$/;
 
@@ -22,9 +22,9 @@ const UNSAFE_KEY_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
 
 /*
  * تنظيف اسم المرفق:
- *  - خالي أو أطول من 255 → مرفوض
+ *  - خالٍ أو أطول من 255 → مرفوض
  *  - مقاطع خطرة → مرفوض
- *  - النقطة مستبدلة بـ "_" لأن Mongoose Map مبيقبلش مفاتيح فيها "."
+ *  - تُستبدل النقطة بـ "_" لأن Mongoose Map لا تقبل مفاتيح فيها "."
  *    ("2_scanned.pdf" → "2_scanned_pdf")
  */
 const sanitizeAttachmentKey = (raw) => {
@@ -36,7 +36,7 @@ const sanitizeAttachmentKey = (raw) => {
   return key.replace(/\./g, "_");
 };
 
-/* كائن نقدر ندخل جواه (مش Date ولا ObjectId) */
+/* كائن يمكن التنقل داخله (ليس Date ولا ObjectId) */
 const isTraversable = (value) =>
   !!value &&
   typeof value === "object" &&
@@ -44,7 +44,7 @@ const isTraversable = (value) =>
   !value._bsontype;
 
 /* تجميع ملفات الأبحاث: index البحث → (مفتاح مرفق → ملف).
- * بيدعم صيغتين:
+ * يدعم صيغتين:
  *   add{index}_{category} (نفس أسلوب النشر العلمي، الفئة من القائمة المسموحة)
  *   internationalResearchEvaluation[{index}][attachments][{اسم حر}]
  */
@@ -95,14 +95,14 @@ const researchAttachmentsFromFiles = (entryFiles) => {
   return attachments;
 };
 
-/* حقول الملف المفرد اللي بيدعمها أي عنصر نشاط */
+/* حقول الملف المفرد التي يدعمها أي عنصر نشاط */
 const ITEM_FILE_FIELDS = ["pdf", "image"];
 
 /*
- * بتجمع كل مراجع الملفات من شجرة عناصر الأنشطة:
- * كل عنصر (node) فيه pdf أو image بيتحوّل لـ { itemType, itemId, category, url }
- *  - itemType = اسم الحقل اللي العنصر تحته (زي publishedWorks / award)
- *  - itemId   = _id العنصر الفرعي (ثابت لربط مرفقاته في Attachment)
+ * تجمع كل مراجع الملفات من شجرة عناصر الأنشطة:
+ * يتحوّل كل عنصر (node) فيه pdf أو image إلى { itemType, itemId, category, url }
+ *  - itemType = اسم الحقل الذي يقع العنصر تحته (مثل publishedWorks / award)
+ *  - itemId   = معرّف العنصر الفرعي _id (ثابت لربط مرفقاته في Attachment)
  */
 const collectItemFileRefs = (scientificActivity, internationalPublishing) => {
   const refs = [];
@@ -143,14 +143,14 @@ const collectEmbeddedFileUrls = (data) =>
     .filter(Boolean);
 
 /*
- * بتدمج الملفات القديمة (pdf/image) في العناصر الجديدة.
- * المطابقة بالـ _id الأول، ولو العنصر الجديد مفيهوش _id بنرجع للموقع (نفس الترتيب).
- * الحقول دي مش بتيجي من الفاليديشن فلازم نحافظ عليها من المستند القديم.
+ * تدمج الملفات القديمة (pdf/image) في العناصر الجديدة.
+ * المطابقة بالـ _id أولًا، وإذا لم يكن للعنصر الجديد _id نرجع إلى الموقع (نفس الترتيب).
+ * هذه الحقول لا تأتي من الفاليديشن، فيجب الحفاظ عليها من المستند القديم.
  */
 const mergeItemFiles = (oldRoot, newRoot) => {
   if (!oldRoot || !newRoot) return;
 
-  // فهرس كل عنصر قديم بالـ _id (عشان المطابقة الصريحة)
+  // فهرس كل عنصر قديم بالـ _id (للمطابقة الصريحة)
   const oldById = new Map();
   const collect = (node) => {
     if (!isTraversable(node)) return;
@@ -173,7 +173,7 @@ const mergeItemFiles = (oldRoot, newRoot) => {
         if (item && typeof item === "object" && item._id) {
           oldItem = oldById.get(String(item._id)) ?? null;
         } else {
-          oldItem = oldArr[idx] ?? null; // fallback بالموقع لما _id مش موجود
+          oldItem = oldArr[idx] ?? null; // بدائل بالموقع عندما لا يوجد _id
         }
         merge(oldItem, item);
       });
