@@ -20,6 +20,7 @@ const {
   JUDGES_COUNT,
   MAX_ENTRIES,
   MAX_GENERAL_RESEARCH_ENTRIES,
+  MAX_ENCOURAGING_RESEARCH_ENTRIES,
   SCIENTIFIC_PUBLISHING_JUDGES_COUNT,
 } = require("../utils/applicationStatus");
 const { QUARTILES, JOURNAL_ROLES } = require("../validators/zodMessages");
@@ -30,6 +31,7 @@ const { PASSWORD_MIN, PASSWORD_MAX_BYTES } = require("../utils/passwordPolicy");
 const { PRIZE_TITLES, CATEGORY_TITLES } = require("../validators/catalogValidators");
 const { AWARD_STATUS_VALUES } = require("../utils/awardStatus");
 const { EVALUATION_LIMITS } = require("../utils/superiority/general/evaluationLimits");
+const { EVALUATION_LIMITS: ENCOURAGING_EVALUATION_LIMITS } = require("../utils/encouraging/general/evaluationLimits");
 const { EVALUATION_LIMITS: APPRECIATION_EVALUATION_LIMITS } = require("../utils/appreciation/general/evaluationLimits");
 const {
   ADMINISTRATIVE_POSITION_PARENT,
@@ -59,6 +61,7 @@ const JOURNAL_STATUSES = ["pending", "approved", "rejected"];
 
 const SCIENTIFIC_PUBLISHING_TITLE = "جائزة مساهمة تكليف النشر العلمي";
 const SUPERIORITY_TITLE = "جائزة الجامعة للتفوق";
+const ENCOURAGING_TITLE = "جائزة الجامعة التشجيعية";
 
 const MAX_FILE_MB = 100;
 
@@ -229,6 +232,7 @@ const LABELS = {
   reviewActivities: "أنشطة التحكيم",
   fundedResearch: "البحث الممول",
   communityActivities: "الأنشطة المجتمعية",
+  academicActivities: "الأنشطة الأكاديمية",
   administrativePositions: "المناصب الإدارية",
   title: "نوع النشاط",
   count: "العدد",
@@ -344,6 +348,8 @@ const HINTS = {
   hIndex: "أدخل معامل h-index كرقم صحيح غير سالب.",
   citations: "أدخل عدد الاقتباسات كرقم صحيح غير سالب.",
   count: "أدخل عددًا صحيحًا غير سالب.",
+  academicActivities:
+    "أضف الإشراف على الرسائل والمؤلفات العلمية والتحكيم الخارجي في مكان واحد، مع رفع إثبات لكل بند.",
   administrativePosition: oneOfHint("اختر", "المنصب الإداري", ADMINISTRATIVE_POSITIONS),
   title: `اختر نوع النشاط من القائمة (حتى ${LIMITS.activityTypes} نوعًا).`,
   pdf: FILE_RULES.hint,
@@ -821,6 +827,164 @@ const superiority = {
   },
 };
 
+/* ───────────────────── فورم جائزة الجامعة التشجيعية ───────────────────── */
+const encouraging = {
+  key: "encouraging",
+  title: ENCOURAGING_TITLE,
+  maxEntries: MAX_ENCOURAGING_RESEARCH_ENTRIES,
+  fields: {
+    awardId: awardIdField(),
+    status: statusField(),
+    internationalResearchEvaluation: researchListField(
+      MAX_ENCOURAGING_RESEARCH_ENTRIES,
+    ),
+    /* تصنيف WOS فقط (بدون Scopus) وبدون إلزام معامل التأثير */
+    ...researchEntryFields({ impactFactorRequired: false }),
+    /*
+     * تاريخ النشر إلزامي عند التقديم، لكن بدون فحص نطاق: أي تاريخ قديم يُحفظ كما هو،
+     * والتقييم وحده يستبعد ما هو خارج نافذة آخر 5 سنوات.
+     */
+    [researchPath("publishDate")]: {
+      ...dateField(LABELS.publishDate),
+      requiredOnSubmit: true,
+    },
+    internationalPublishing: {
+      type: "object",
+      label: LABELS.internationalPublishing,
+      fields: {
+        hIndex: numberField(LABELS.hIndex, { min: 0, integer: true, hint: HINTS.hIndex }),
+        citations: numberField(LABELS.citations, {
+          min: 0,
+          integer: true,
+          hint: HINTS.citations,
+        }),
+        image: fileField(LABELS.image),
+      },
+    },
+    scientificActivity: {
+      type: "object",
+      label: LABELS.scientificActivity,
+      fields: {
+        awardsGrantsPatents: {
+          type: "object",
+          label: LABELS.awardsGrantsPatents,
+          fields: {
+            isGlobal: awardScope("جوائز عالمية", [
+              ["award", "جوائز"],
+              ["grants", "منح"],
+              ["patents", "براءات اختراع"],
+            ]),
+            isRegional: awardScope("جوائز إقليمية", [
+              ["award", "جوائز"],
+              ["grants", "منح"],
+            ]),
+            isLocal: awardScope("جوائز محلية", [["award", "جوائز"]]),
+          },
+        },
+        scientificBodyMembership: {
+          type: "object",
+          label: LABELS.scientificBodyMembership,
+          fields: {
+            isInternational: flagField("عضوية هيئة علمية دولية"),
+            isSpecial: flagField("عضوية جمعية علمية متخصصة"),
+            isLocal: flagField("عضوية هيئة علمية محلية"),
+          },
+        },
+        conferenceParticipation: {
+          type: "object",
+          label: LABELS.conferenceParticipation,
+          fields: {
+            isInternationalConference: flagField("مؤتمر دولي"),
+            isLocalConference: flagField("مؤتمر محلي"),
+            isParticipatingConference: flagField("مشاركة في مؤتمر"),
+          },
+        },
+        academicActivities: {
+          type: "object",
+          label: LABELS.academicActivities,
+          hint: HINTS.academicActivities,
+          fields: {
+            thesisSupervision: {
+              type: "object",
+              label: LABELS.thesisSupervision,
+              fields: { isSupervised: flagField("الإشراف على رسائل علمية") },
+            },
+            publishedWorks: {
+              type: "array",
+              label: LABELS.publishedWorks,
+              maxItems: LIMITS.publishedWorks,
+              hint: `أضف المؤلفات العلمية (حتى ${LIMITS.publishedWorks} مؤلف).`,
+              fields: {
+                scope: enumField(LABELS.scope, PUBLICATION_SCOPES, HINTS.scope),
+                link: urlField(LABELS.link, HINTS.link),
+                publishingHousesName: textField(
+                  LABELS.publishingHousesName,
+                  LIMITS.text,
+                  HINTS.publishingHousesName,
+                ),
+                publisherName: textField(
+                  LABELS.publisherName,
+                  LIMITS.text,
+                  HINTS.publisherName,
+                ),
+                publishYear: numberField(LABELS.publishYear, {
+                  min: LIMITS.publishYearMin,
+                  max: LIMITS.publishYearMax,
+                  integer: true,
+                  hint: HINTS.publishYear,
+                }),
+                pdf: fileField(LABELS.pdf),
+                image: fileField(LABELS.image),
+              },
+            },
+            reviewActivities: {
+              type: "object",
+              label: LABELS.reviewActivities,
+              fields: {
+                isInternational: flagField("تحكيم مجلات دولية"),
+              },
+            },
+          },
+        },
+        fundedResearch: {
+          type: "object",
+          label: LABELS.fundedResearch,
+          fields: {
+            isMain: flagField("باحث رئيسي في بحث ممول"),
+            isParticipant: flagField("مشارك في بحث ممول"),
+            isCenterOrLab: flagField("عمل في مركز أو معمل بحثي"),
+          },
+        },
+        communityActivities: {
+          type: "array",
+          label: LABELS.communityActivities,
+          maxItems: LIMITS.communityActivities,
+          hint: `أضف الأنشطة المجتمعية (حتى ${LIMITS.communityActivities} نشاط). ملف الإثبات اختياري.`,
+          fields: {
+            title: f("title", {
+              type: "array",
+              maxItems: LIMITS.activityTypes,
+              allowedValues: COMMUNITY_ACTIVITY_TITLES,
+            }),
+            /* القائمة الثانية: تظهر فقط عندما يكون النوع «مناصب إدارية» */
+            administrativePosition: f("administrativePosition", {
+              type: "enum",
+              allowedValues: ADMINISTRATIVE_POSITIONS,
+              requiredWhen: {
+                field: "title",
+                value: ADMINISTRATIVE_POSITION_PARENT,
+              },
+            }),
+            count: numberField(LABELS.count, { min: 0, integer: true, hint: HINTS.count }),
+            /* ملف الإثبات: ظاهر ومتاح لكل أنواع الأنشطة */
+            pdf: { ...fileField(LABELS.pdf), alwaysVisible: true },
+          },
+        },
+      },
+    },
+  },
+};
+
 /* الحقول النصية المطلوبة عند التقديم (pending) — الباك والفرونت يستوردانها */
 const SCIENTIFIC_REQUIRED_TEXT_FIELDS = [
   ["researchTitle", LABELS.researchTitle],
@@ -875,6 +1039,46 @@ const SUPERIORITY_REQUIRED_ITEM_FILES = [
   ["scientificActivity.fundedResearch.isParticipant", "مشارك في بحث ممول"],
   ["scientificActivity.fundedResearch.isCenterOrLab", "عمل في مركز أو معمل بحثي"],
   ["scientificActivity.fundedResearch.isUni", "بحث ممول من الجامعة"],
+];
+
+/* الملفات المطلوبة لبنود النشاط عند التقديم (التشجيعية) */
+const ENCOURAGING_REQUIRED_TEXT_FIELDS = [
+  ["journalTitle", LABELS.journalTitle],
+  ["journalUrl", LABELS.journalUrl],
+  ["journalRole", LABELS.journalRole, true],
+  ["researchTitle", LABELS.researchTitle],
+  ["researchUrl", LABELS.researchUrl],
+  ["publishDate", LABELS.publishDate],
+  ["journal_ISSN", LABELS.journal_ISSN],
+  ["pageCountFrom", LABELS.pageCountFrom, true],
+  ["pageCountTo", LABELS.pageCountTo, true],
+  ["DOIFactor", LABELS.DOIFactor],
+];
+
+const ENCOURAGING_REQUIRED_ITEM_FILES = [
+  ["scientificActivity.awardsGrantsPatents.isGlobal.award", "جوائز عالمية"],
+  ["scientificActivity.awardsGrantsPatents.isGlobal.grants", "منح عالمية"],
+  ["scientificActivity.awardsGrantsPatents.isGlobal.patents", "براءات اختراع عالمية"],
+  ["scientificActivity.awardsGrantsPatents.isRegional.award", "جوائز إقليمية"],
+  ["scientificActivity.awardsGrantsPatents.isRegional.grants", "منح إقليمية"],
+  ["scientificActivity.awardsGrantsPatents.isLocal.award", "جوائز محلية"],
+  ["scientificActivity.scientificBodyMembership.isInternational", "عضوية هيئة علمية دولية"],
+  ["scientificActivity.scientificBodyMembership.isSpecial", "عضوية جمعية علمية متخصصة"],
+  ["scientificActivity.scientificBodyMembership.isLocal", "عضوية هيئة علمية محلية"],
+  ["scientificActivity.conferenceParticipation.isInternationalConference", "مؤتمر دولي"],
+  ["scientificActivity.conferenceParticipation.isLocalConference", "مؤتمر محلي"],
+  ["scientificActivity.conferenceParticipation.isParticipatingConference", "مشاركة في مؤتمر"],
+  [
+    "scientificActivity.academicActivities.thesisSupervision.isSupervised",
+    "الإشراف على رسائل علمية",
+  ],
+  [
+    "scientificActivity.academicActivities.reviewActivities.isInternational",
+    "تحكيم مجلات دولية",
+  ],
+  ["scientificActivity.fundedResearch.isMain", "باحث رئيسي في بحث ممول"],
+  ["scientificActivity.fundedResearch.isParticipant", "مشارك في بحث ممول"],
+  ["scientificActivity.fundedResearch.isCenterOrLab", "عمل في مركز أو معمل بحثي"],
 ];
 
 /* ───────── فورم الحساب وكلمة المرور (تسجيل / دخول / استعادة) ───────── */
@@ -1236,6 +1440,81 @@ const superiorityEvaluation = {
   },
 };
 
+const encouragingEvaluation = {
+  key: "encouragingEvaluation",
+  title: "تقييم طلب جائزة الجامعة التشجيعية",
+  maxTotal: ENCOURAGING_EVALUATION_LIMITS.finalScore,
+  groups: [
+    {
+      key: "scipScore",
+      title: "النشر العلمي",
+      maxTotal: ENCOURAGING_EVALUATION_LIMITS.scipScore.total,
+    },
+    {
+      key: "internationalResearchEvaluationScore",
+      title: "الأبحاث الدولية",
+      maxTotal: ENCOURAGING_EVALUATION_LIMITS.internationalResearchEvaluationScore.total,
+    },
+    {
+      key: "scientificActivity",
+      title: "النشاط العلمي والمجتمعي",
+      maxTotal: ENCOURAGING_EVALUATION_LIMITS.scientificActivity.total,
+    },
+  ],
+  fields: {
+    hindexScore: scoreField(
+      "hindexScore",
+      ENCOURAGING_EVALUATION_LIMITS.scipScore.hindexScore,
+      `نقطة ونصف لكل درجة h-index (بحد أقصى ${ENCOURAGING_EVALUATION_LIMITS.scipScore.hindexScore}).`,
+    ),
+    citationsScore: scoreField(
+      "citationsScore",
+      ENCOURAGING_EVALUATION_LIMITS.scipScore.citationsScore,
+      `نقطة واحدة لكل 25 اقتباسًا كاملًا (بحد أقصى ${ENCOURAGING_EVALUATION_LIMITS.scipScore.citationsScore}).`,
+    ),
+    researchRoleScore: scoreField(
+      "researchRoleScore",
+      ENCOURAGING_EVALUATION_LIMITS.internationalResearchEvaluationScore.researchRoleScore,
+      "0.5 للباحث الأول + 0.5 للباحث المراسل لنفس البحث (بحد أقصى درجة واحدة لكل بحث)، للأبحاث المعتمدة خلال آخر 5 سنوات فقط.",
+    ),
+    quartileScore: scoreField(
+      "quartileScore",
+      ENCOURAGING_EVALUATION_LIMITS.internationalResearchEvaluationScore.quartileScore,
+      "WOS فقط: q1 = 6، q2 = 5، q3 = 4، q4 = 3، other = 0 (للأبحاث المعتمدة خلال آخر 5 سنوات فقط).",
+    ),
+    awardsGrantsPatents: scoreField(
+      "awardsGrantsPatents",
+      ENCOURAGING_EVALUATION_LIMITS.scientificActivity.awardsGrantsPatents,
+      "عالمي = 2، إقليمي = 1، محلي = 0.5.",
+    ),
+    scientificBodyMembership: scoreField(
+      "scientificBodyMembership",
+      ENCOURAGING_EVALUATION_LIMITS.scientificActivity.scientificBodyMembership,
+      "مجلس تحرير دولي = 1، جمعية متخصصة = 0.5، مجلس تحرير محلي = 0.5.",
+    ),
+    conferenceParticipation: scoreField(
+      "conferenceParticipation",
+      ENCOURAGING_EVALUATION_LIMITS.scientificActivity.conferenceParticipation,
+      "مؤتمر دولي = 1، محلي = 0.5، تنظيم أو رئاسة جلسة = 0.5.",
+    ),
+    academicActivities: scoreField(
+      "academicActivities",
+      ENCOURAGING_EVALUATION_LIMITS.scientificActivity.academicActivities,
+      "درجة لكل رسالتين + مؤلف دولي = 2، محلي = 1، فصل/مراجعة = 0.5 + 0.5 لكل تحكيم مجلة دولية.",
+    ),
+    fundedResearch: scoreField(
+      "fundedResearch",
+      ENCOURAGING_EVALUATION_LIMITS.scientificActivity.fundedResearch,
+      "باحث رئيسي = 1، مشارك = 0.5، معمل أو مركز = 1.",
+    ),
+    communityActivities: scoreField(
+      "communityActivities",
+      ENCOURAGING_EVALUATION_LIMITS.scientificActivity.communityActivities,
+      "نقطة واحدة لكل نشاط مختلف.",
+    ),
+  },
+};
+
 const appreciationLimits = APPRECIATION_EVALUATION_LIMITS;
 const appreciation = {
   key: "appreciation",
@@ -1311,6 +1590,8 @@ const FORMS = {
   scientificPublishingJudgeAssignment,
   applicationReview,
   superiorityEvaluation,
+  encouraging,
+  encouragingEvaluation,
   appreciation,
   appreciationEvaluation,
 };
@@ -1629,6 +1910,7 @@ const getFormRules = () => ({
   scientificPublishingJudgesCount: SCIENTIFIC_PUBLISHING_JUDGES_COUNT,
   maxScientificEntries: MAX_ENTRIES,
   maxSuperiorityEntries: MAX_GENERAL_RESEARCH_ENTRIES,
+  maxEncouragingEntries: MAX_ENCOURAGING_RESEARCH_ENTRIES,
   passwordMinLength: PASSWORD_MIN,
   passwordMaxBytes: PASSWORD_MAX_BYTES,
   patterns: PATTERNS,
@@ -1648,6 +1930,7 @@ module.exports = {
   SCIENTIFIC_PUBLISHING_JUDGES_COUNT,
   MAX_ENTRIES,
   MAX_GENERAL_RESEARCH_ENTRIES,
+  MAX_ENCOURAGING_RESEARCH_ENTRIES,
   FILE_RULES,
   LABELS,
   HINTS,
@@ -1671,6 +1954,8 @@ module.exports = {
   SCIENTIFIC_REQUIRED_TEXT_FIELDS,
   SUPERIORITY_REQUIRED_TEXT_FIELDS,
   SUPERIORITY_REQUIRED_ITEM_FILES,
+  ENCOURAGING_REQUIRED_TEXT_FIELDS,
+  ENCOURAGING_REQUIRED_ITEM_FILES,
   FORMS,
   normalizeRulePath,
   fieldRule,

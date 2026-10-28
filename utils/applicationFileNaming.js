@@ -42,6 +42,12 @@ const ITEM_LABELS = {
   "scientificActivity.reviewActivities.isInternational": "تحكيم مجلات دولية",
   "scientificActivity.reviewActivities.isThesis": "تحكيم رسائل علمية",
   "scientificActivity.reviewActivities.isBook": "تحكيم كتب",
+  /* جائزة الجامعة التشجيعية: الأنشطة الأكاديمية مجمّعة تحت academicActivities */
+  "scientificActivity.academicActivities.thesisSupervision.isSupervised":
+    "الإشراف على رسائل علمية",
+  "scientificActivity.academicActivities.publishedWorks": "مؤلف علمي",
+  "scientificActivity.academicActivities.reviewActivities.isInternational":
+    "تحكيم مجلات دولية",
   "scientificActivity.fundedResearch.isMain": "باحث رئيسي في بحث ممول",
   "scientificActivity.fundedResearch.isParticipant": "مشارك في بحث ممول",
   "scientificActivity.fundedResearch.isCenterOrLab": "عمل في مركز أو معمل بحثي",

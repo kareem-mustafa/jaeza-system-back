@@ -1,28 +1,65 @@
-//تقييم جائزة التفوق فى قطاعات العلوم التطبيقية
+// تقييم التقديم على جائزة الجامعة التشجيعية في قطاعات العلوم العامة
 const { Schema, model, Types } = require("mongoose");
+const { EVALUATION_LIMITS: L } = require("../../../utils/encouraging/general/evaluationLimits");
 
 const evaluationSchema = new Schema(
   {
     scipScore: {
-      total: { type: Number, min: 0, max: 35 },
-      citationsScore: { type: Number, min: 0, max: 15 },
-      hindexScore: { type: Number, min: 0, max: 20 },
+      total: { type: Number, min: 0, max: L.scipScore.total },
+      citationsScore: { type: Number, min: 0, max: L.scipScore.citationsScore },
+      hindexScore: { type: Number, min: 0, max: L.scipScore.hindexScore },
     },
     internationalResearchEvaluationScore: {
-      total: { type: Number, min: 0, max: 35 },
-      researchRoleScore: { type: Number, min: 0, max: 5 },
-      quartileScore: { type: Number, min: 0, max: 30 },
+      total: {
+        type: Number,
+        min: 0,
+        max: L.internationalResearchEvaluationScore.total,
+      },
+      researchRoleScore: {
+        type: Number,
+        min: 0,
+        max: L.internationalResearchEvaluationScore.researchRoleScore,
+      },
+      quartileScore: {
+        type: Number,
+        min: 0,
+        max: L.internationalResearchEvaluationScore.quartileScore,
+      },
     },
     scientificActivity: {
-      total: { type: Number, min: 0, max: 30 },
-      awardsGrantsPatents: { type: Number, min: 0, max: 5 },
-      scientificBodyMembership: { type: Number, min: 0, max: 5 },
-      conferenceParticipation: { type: Number, min: 0, max: 5 },
-      academicActivities: { type: Number, min: 0, max: 5 },
-      fundedResearch: { type: Number, min: 0, max: 5 },
-      communityActivities: { type: Number, min: 0, max: 5 },
+      total: { type: Number, min: 0, max: L.scientificActivity.total },
+      awardsGrantsPatents: {
+        type: Number,
+        min: 0,
+        max: L.scientificActivity.awardsGrantsPatents,
+      },
+      scientificBodyMembership: {
+        type: Number,
+        min: 0,
+        max: L.scientificActivity.scientificBodyMembership,
+      },
+      conferenceParticipation: {
+        type: Number,
+        min: 0,
+        max: L.scientificActivity.conferenceParticipation,
+      },
+      academicActivities: {
+        type: Number,
+        min: 0,
+        max: L.scientificActivity.academicActivities,
+      },
+      fundedResearch: {
+        type: Number,
+        min: 0,
+        max: L.scientificActivity.fundedResearch,
+      },
+      communityActivities: {
+        type: Number,
+        min: 0,
+        max: L.scientificActivity.communityActivities,
+      },
     },
-    finalScore: { type: Number, min: 0, max: 100 },
+    finalScore: { type: Number, min: 0, max: L.finalScore },
   },
   { _id: false },
 );
@@ -40,10 +77,16 @@ const evaluationGeneralSectorSchema = new Schema(
     evaluation: evaluationSchema,
     statusOfJudgment: {
       type: String,
-      enum: ["مقبول", "مرفوض", "مستبدل"],
+      enum: ["قيد المراجعة", "مقبول", "مرفوض", "مستبدل"],
+      default: "قيد المراجعة",
     },
+    lockedByJudgeAt: { type: Date, default: null },
   },
   { timestamps: true },
+);
+evaluationGeneralSectorSchema.index(
+  { application: 1, judgmentId: 1 },
+  { unique: true },
 );
 
 module.exports = model(

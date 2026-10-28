@@ -70,6 +70,17 @@ const MAX_JUDGES = SCIENTIFIC_PUBLISHING_JUDGES_COUNT;
 /* أقصى عدد أبحاث في طلب القطاع العام (جائزة التفوق - العلوم) */
 const MAX_GENERAL_RESEARCH_ENTRIES = 6;
 
+/*
+ * جائزة الجامعة التشجيعية: نفس حالات التفوق (لا تظلم ولا منجزة)،
+ * لكن بحد أقصى 5 أبحاث علمية في الطلب.
+ * أسماء مستقلة حتى لا يتأثر التفوق بأي تغيير مستقبلي في التشجيعية.
+ */
+const ENCOURAGING_STATUS_VALUES = [...SUPERIORITY_STATUS_VALUES];
+const ENCOURAGING_CHANGEABLE_STATUSES = ENCOURAGING_STATUS_VALUES.filter(
+  (s) => s !== STATUS.DRAFT,
+);
+const MAX_ENCOURAGING_RESEARCH_ENTRIES = 5;
+
 /* أقصى عدد محكّمين لطلب القطاع العام (التفوق) — نفس العدد المطلوب */
 const MAX_GENERAL_JUDGES = JUDGES_COUNT;
 
@@ -140,15 +151,18 @@ module.exports = {
   APPLICATION_STATUS_VALUES,
   SCIENTIFIC_PUBLISHING_STATUS_VALUES,
   SUPERIORITY_STATUS_VALUES,
+  ENCOURAGING_STATUS_VALUES,
   STATUS_LABELS,
   EDITABLE_STATUSES,
   CHANGEABLE_STATUSES,
   SUPERIORITY_CHANGEABLE_STATUSES,
+  ENCOURAGING_CHANGEABLE_STATUSES,
   MAX_ENTRIES,
   JUDGES_COUNT,
   SCIENTIFIC_PUBLISHING_JUDGES_COUNT,
   MAX_JUDGES,
   MAX_GENERAL_RESEARCH_ENTRIES,
+  MAX_ENCOURAGING_RESEARCH_ENTRIES,
   MAX_GENERAL_JUDGES,
   AWARD_OPEN_STATUS,
   AWARD_GRIEVANCE_STATUS,

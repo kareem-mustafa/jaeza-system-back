@@ -984,7 +984,7 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
         evaluation,
         maxOf,
         app,
-        single: prizeKey === "Superiority" && sector === "General",
+        single: (prizeKey === "Superiority" || prizeKey === "Encouraging") && sector === "General",
         noScoreItems: sector === "Human" ? ["scientificActivity.universityActivities"] : [],
       });
     // الإجمالي من نفس أ + ب المعروضين فوق (مقصوص عند 100)؛ والغير الإنساني يأخذ finalScore المخزّن

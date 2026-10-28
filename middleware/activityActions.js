@@ -116,6 +116,25 @@ const SUPERIORITY_ACTIONS = {
   [`${SUP}_*`]: view(`عرض ${SUP_NOUN}`),
 };
 
+// جائزة الجامعة التشجيعية - القطاع العام
+const ENC = "encouraging_general_applications";
+const ENC_NOUN = "طلب التقديم على جائزة الجامعة التشجيعية (القطاع العام)";
+
+const ENCOURAGING_ACTIONS = {
+  [`${ENC}_POST`]: mutation(`إنشاء ${ENC_NOUN}`, { event: `إنشاء ${ENC_NOUN} جديد` }),
+  [`${ENC}_*_PUT`]: mutation(`تعديل ${ENC_NOUN}`, { uses: ["fields"] }),
+  [`${ENC}_*_DELETE`]: mutation(`حذف ${ENC_NOUN}`),
+  [`${ENC}_*_judges_PATCH`]: mutation(`تعيين المحكّمين على ${ENC_NOUN}`),
+  [`${ENC}_*_researches_*_DELETE`]: mutation(`حذف بحث من ${ENC_NOUN}`),
+  [`${ENC}_*_researches_*_status_PATCH`]: mutation(`تحديث حالة بحث ضمن ${ENC_NOUN}`),
+  [`${ENC}_*_status_PATCH`]: mutation(`تحديث حالة ${ENC_NOUN}`),
+  [`${ENC}_*_evaluations_POST`]: mutation(`إضافة تقييم على ${ENC_NOUN}`),
+  [`${ENC}_*_evaluations_*_PUT`]: mutation(`تعديل تقييم على ${ENC_NOUN}`),
+  [`${ENC}_*_evaluations_*_DELETE`]: mutation(`حذف تقييم من ${ENC_NOUN}`),
+  [ENC]: view(`عرض ${ENC_NOUN}`, { event: `عرض ${ENC_NOUN}` }),
+  [`${ENC}_*`]: view(`عرض ${ENC_NOUN}`),
+};
+
 // النشر العلمي
 const SP = "scientific-publishing_applications";
 const SP_NOUN = "طلب التقديم على جائزة النشر العلمي";
@@ -219,6 +238,7 @@ const { actions: ACTIONS, duplicates: DUPLICATE_KEYS } = mergeActions(
   AUTHOR_ACTIONS,
   SCIENTIFIC_PUBLISHING_ACTIONS,
   SUPERIORITY_ACTIONS,
+  ENCOURAGING_ACTIONS,
   NOTIFICATION_ACTIONS,
   REPORT_ACTIONS,
   TEST_NOTIFICATION_ACTIONS,
