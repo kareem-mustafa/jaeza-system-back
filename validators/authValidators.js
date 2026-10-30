@@ -15,28 +15,28 @@ const ROLES = ["applicant", "judge", "admin", "supervisor"];
 const emailSchema = nonEmptyString("البريد الإلكتروني")
   .toLowerCase()
   .email({
-    error: "صيغة البريد الإلكتروني غير صحيحة (مثال: name@svu.edu.eg)",
+    error: "يُرجى إدخال بريد إلكتروني بصيغة صحيحة (مثال: name@svu.edu.eg).",
     abort: true,
   })
   .regex(
     new RegExp(PATTERNS.universityEmail.source, "i"),
-    "يجب استخدام البريد الجامعي الذي ينتهي بـ svu.edu.eg أو svnu.edu.eg",
+    "يُرجى استخدام البريد الجامعي المنتهي بـ svu.edu.eg أو svnu.edu.eg.",
   );
 
 // بدون trim: قد تكون المسافات جزءًا من كلمة المرور
 const passwordField = (label = "كلمة المرور") =>
   nonEmptyString(label, { feminine: true, trim: false })
     .min(PASSWORD_MIN, {
-      error: `${label} قصيرة جداً، يجب ألا تقل عن ${PASSWORD_MIN} أحرف`,
+      error: `يُرجى ألا تقل ${label} عن ${PASSWORD_MIN} أحرف.`,
       abort: true,
     })
     .refine(
       (value) => value.trim().length > 0,
-      `${label} لا يمكن أن تتكوّن من مسافات فقط`,
+      `يُرجى ألا تتكوّن ${label} من مسافات فقط.`,
     )
     .refine(
       (value) => Buffer.byteLength(value, "utf8") <= PASSWORD_MAX_BYTES,
-      `${label} طويلة جداً، يجب ألا تزيد عن ${PASSWORD_MAX_BYTES} بايت (الحرف العربي يساوي بايتين)`,
+      `يُرجى ألا تزيد ${label} عن ${PASSWORD_MAX_BYTES} بايت (الحرف العربي يساوي بايتين).`,
     );
 
 // في تسجيل الدخول نتحقق من أنها ليست فاضية وبحد أقصى للطول، وبدون trim حتى تطابق ما سُجّل
@@ -52,7 +52,7 @@ const phoneSchema = nonEmptyString("رقم الهاتف").regex(
     error: digitsError(
       "رقم الهاتف",
       11,
-      "رقم الهاتف غير صالح، يجب أن يبدأ بـ 010 أو 011 أو 012 أو 015 (مثال: 01012345678)",
+      "يُرجى إدخال رقم هاتف صحيح يبدأ بـ 010 أو 011 أو 012 أو 015 (مثال: 01012345678).",
     ),
   },
 );
@@ -135,18 +135,18 @@ const updateUserSchema = z
     isActive: boolField("حالة تفعيل الحساب").optional(),
     isVerified: boolField("حالة التحقق من الحساب").optional(),
   })
-  .refine((data) => Object.keys(data).length > 0, "لم يتم إرسال أي بيانات للتعديل");
+  .refine((data) => Object.keys(data).length > 0, "يُرجى إرسال بيانات للتعديل.");
 
 // فلاتر اختيارية لقائمة المستخدمين: ?page= &limit= (تُتجاهل القيم غير الصالحة).
 // الـpassthrough يجعل ?role= يصل كما هو إلى الكنترولر الذي يتحقق منه (لإرجاع 400 بشكل الرد القديم).
 const usersQuerySchema = z
   .object({
     page: nonEmptyString("رقم الصفحة")
-      .regex(/^\d+$/, "رقم الصفحة غير صالح")
+      .regex(/^\d+$/, "يُرجى إرسال رقم صفحة صالح.")
       .optional()
       .catch(undefined),
     limit: nonEmptyString("عدد العناصر")
-      .regex(/^\d+$/, "عدد العناصر غير صالح")
+      .regex(/^\d+$/, "يُرجى إرسال عدد عناصر صالح.")
       .optional()
       .catch(undefined),
   })

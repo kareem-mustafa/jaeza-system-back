@@ -36,6 +36,32 @@ const isAwardOpen = (award) => award?.status === AWARD_OPEN_STATUS;
 const isInGrievancePeriod = (award) =>
   award?.status === AWARD_GRIEVANCE_STATUS;
 
+/*
+ * بوابة التحكيم: تُرفض عمليات التحكيم الكتابية ما دام باب التقديم مفتوحًا.
+ * تُثبَّت على المسارات، وتقرأ حالة الجائزة فقط.
+ */
+const makeAwardNotOpenGate = (Application) => async (req, res, next) => {
+  try {
+    const application = await Application.findById(req.params.id)
+      .select("awardId")
+      .lean();
+    if (!application?.awardId) return next();
+
+    const Award = require("../models/global/Award");
+    const award = await Award.findById(application.awardId).select("status").lean();
+    if (award?.status !== AWARD_OPEN_STATUS) return next();
+
+    const { GLOBAL_ERRORS } = require("../config/formRules");
+    return res.status(409).json({
+      success: false,
+      code: "AWARD_STILL_OPEN",
+      ...GLOBAL_ERRORS.AWARD_STILL_OPEN,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 module.exports = {
   AWARD_STATUS,
   AWARD_STATUS_VALUES,
@@ -45,4 +71,5 @@ module.exports = {
   SCIENTIFIC_PUBLISHING_TITLE,
   isAwardOpen,
   isInGrievancePeriod,
+  makeAwardNotOpenGate,
 };

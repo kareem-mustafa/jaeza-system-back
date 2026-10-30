@@ -1,12 +1,12 @@
-// تسمية الملفات العربية المقروءة + إعادة التسمية عندما يحصل الطلب على رقم.
+// تسمية الملفات العربية القصيرة + إعادة التسمية عندما يحصل الطلب على رقم.
 //
-// صيغة الاسم: «الملف الخاص بـ {نوع الملف} للطلب رقم {رقم الطلب}»
-//  - إذا لم يكن للطلب رقم بعد → الاسم بدون الجزء الأخير.
-//  - إذا وُجد تعارض في الاسم → نضيف لاحقة قصيرة (1، 2، ...) عند التعارض فقط.
-//  - تُحفظ الحروف العربية (NFC) من غير أي transliteration.
+// صيغة الاسم: «{رقم الطلب}-{تسمية قصيرة}.{الامتداد}» مثل: E-GA-0012-المجلة.pdf
+//  - إذا لم يكن للطلب رقم بعد → اسم مؤقت قصير: «tmp-{تسمية قصيرة}.{الامتداد}».
+//  - إذا وُجد تعارض في الاسم → نضيف لاحقة رقمية قصيرة (-2، -3، ...) عند التعارض فقط.
+//  - تُحفظ الحروف العربية (NFC) من غير أي transliteration، وتُزال المحارف غير الآمنة.
 //
-// يُستخدم في الواجهة الخلفية (superiority + scientific publishing). عندما يحصل الطلب على رقم مرجعي
-// نعيد تسمية جميع ملفاته ونحدّث الروابط في قاعدة البيانات.
+// يُستخدم في الواجهة الخلفية (superiority + encouraging + scientific publishing).
+// عندما يحصل الطلب على رقم مرجعي نعيد تسمية جميع ملفاته ونحدّث الروابط في قاعدة البيانات.
 
 const fs = require("fs");
 const path = require("path");
@@ -14,57 +14,55 @@ const path = require("path");
 const { baseUploadsDir } = require("./multer");
 const { encodeOnce, urlToDiskPath } = require("./files");
 
-const FILE_NAME_PREFIX = "الملف الخاص بـ";
+const TEMP_PREFIX = "tmp";
 const DEFAULT_LABEL = "ملف";
-const MAX_BASE_NAME_LENGTH = 150;
+const MAX_BASE_NAME_LENGTH = 120;
 const UPLOADS_ROOT = path.resolve(baseUploadsDir);
 
 // ───────── التسميات ─────────
 
 // تسميات بنود النشاط العلمي (التفوق)
 const ITEM_LABELS = {
-  "scientificActivity.awardsGrantsPatents.isGlobal.award": "جوائز عالمية",
-  "scientificActivity.awardsGrantsPatents.isGlobal.grants": "منح عالمية",
-  "scientificActivity.awardsGrantsPatents.isGlobal.patents": "براءات اختراع عالمية",
-  "scientificActivity.awardsGrantsPatents.isRegional.award": "جوائز إقليمية",
-  "scientificActivity.awardsGrantsPatents.isRegional.grants": "منح إقليمية",
-  "scientificActivity.awardsGrantsPatents.isLocal.award": "جوائز محلية",
-  "scientificActivity.scientificBodyMembership.isInternational": "عضوية هيئة علمية دولية",
-  "scientificActivity.scientificBodyMembership.isSpecial": "عضوية جمعية علمية متخصصة",
-  "scientificActivity.scientificBodyMembership.isLocal": "عضوية هيئة علمية محلية",
+  "scientificActivity.awardsGrantsPatents.isGlobal.award": "جائزة عالمية",
+  "scientificActivity.awardsGrantsPatents.isGlobal.grants": "منحة عالمية",
+  "scientificActivity.awardsGrantsPatents.isGlobal.patents": "براءة عالمية",
+  "scientificActivity.awardsGrantsPatents.isRegional.award": "جائزة إقليمية",
+  "scientificActivity.awardsGrantsPatents.isRegional.grants": "منحة إقليمية",
+  "scientificActivity.awardsGrantsPatents.isLocal.award": "جائزة محلية",
+  "scientificActivity.scientificBodyMembership.isInternational": "عضوية دولية",
+  "scientificActivity.scientificBodyMembership.isSpecial": "عضوية متخصصة",
+  "scientificActivity.scientificBodyMembership.isLocal": "عضوية محلية",
   "scientificActivity.conferenceParticipation.isInternationalConference": "مؤتمر دولي",
   "scientificActivity.conferenceParticipation.isLocalConference": "مؤتمر محلي",
-  "scientificActivity.conferenceParticipation.isParticipatingConference": "مشاركة في مؤتمر",
-  "scientificActivity.conferenceParticipation.isInternationalArtsExhibition": "معرض فني دولي",
-  "scientificActivity.conferenceParticipation.isLocalArtsExhibition": "معرض فني محلي",
-  "scientificActivity.thesisSupervision.isSupervised": "الإشراف على رسائل علمية",
+  "scientificActivity.conferenceParticipation.isParticipatingConference": "مشاركة مؤتمر",
+  "scientificActivity.conferenceParticipation.isInternationalArtsExhibition": "معرض دولي",
+  "scientificActivity.conferenceParticipation.isLocalArtsExhibition": "معرض محلي",
+  "scientificActivity.thesisSupervision.isSupervised": "إشراف رسائل",
   "scientificActivity.publishedWorks": "مؤلف علمي",
-  "scientificActivity.reviewActivities.isInternational": "تحكيم مجلات دولية",
-  "scientificActivity.reviewActivities.isThesis": "تحكيم رسائل علمية",
-  "scientificActivity.reviewActivities.isBook": "تحكيم كتب",
+  "scientificActivity.reviewActivities.isInternational": "تحكيم دولي",
+  "scientificActivity.reviewActivities.isThesis": "تحكيم رسائل",
+  "scientificActivity.reviewActivities.isBook": "تحكيم كتاب",
   /* جائزة الجامعة التشجيعية: الأنشطة الأكاديمية مجمّعة تحت academicActivities */
-  "scientificActivity.academicActivities.thesisSupervision.isSupervised":
-    "الإشراف على رسائل علمية",
+  "scientificActivity.academicActivities.thesisSupervision.isSupervised": "إشراف رسائل",
   "scientificActivity.academicActivities.publishedWorks": "مؤلف علمي",
-  "scientificActivity.academicActivities.reviewActivities.isInternational":
-    "تحكيم مجلات دولية",
-  "scientificActivity.fundedResearch.isMain": "باحث رئيسي في بحث ممول",
-  "scientificActivity.fundedResearch.isParticipant": "مشارك في بحث ممول",
-  "scientificActivity.fundedResearch.isCenterOrLab": "عمل في مركز أو معمل بحثي",
-  "scientificActivity.fundedResearch.isUni": "بحث ممول من الجامعة",
+  "scientificActivity.academicActivities.reviewActivities.isInternational": "تحكيم دولي",
+  "scientificActivity.fundedResearch.isMain": "بحث ممول رئيسي",
+  "scientificActivity.fundedResearch.isParticipant": "بحث ممول مشارك",
+  "scientificActivity.fundedResearch.isCenterOrLab": "مركز بحثي",
+  "scientificActivity.fundedResearch.isUni": "بحث ممول جامعي",
   "scientificActivity.communityActivities": "نشاط مجتمعي",
   "scientificActivity.administrativePositions": "منصب إداري",
-  internationalPublishing: "ملف النشر العلمي الدولي",
+  internationalPublishing: "النشر الدولي",
 };
 
 // تسميات فئات مرفقات الأبحاث (النشر العلمي + التفوق)
 const RESEARCH_CATEGORY_LABELS = {
-  journalFile: "ملف المجلة",
-  certificateFile: "شهادة بحث",
-  other: "ملف إضافي",
-  invoiceFile: "ملف الفاتورة",
-  confirmationFile: "ملف تأكيد الفاتورة",
-  declarationFile: "ملف الإقرار",
+  journalFile: "المجلة",
+  certificateFile: "الشهادة",
+  other: "إضافي",
+  invoiceFile: "الفاتورة",
+  confirmationFile: "تأكيد الفاتورة",
+  declarationFile: "الإقرار",
 };
 
 const ITEM_FIELD_REGEX = /^(?:pdf|image)__(.+)$/;
@@ -77,7 +75,7 @@ const stripIndexes = (itemPath) => itemPath.replace(/\.\d+(?=\.|$)/g, "");
 
 const itemLabel = (itemPath) => ITEM_LABELS[stripIndexes(itemPath)] || DEFAULT_LABEL;
 
-const researchFileLabel = (index, suffix) => `ملف بحث رقم ${Number(index) + 1} - ${suffix}`;
+const researchFileLabel = (index, suffix) => `بحث ${Number(index) + 1} ${suffix}`;
 
 // كل عنصر = [regex لاسم الحقل، دالة تبني التسمية من نتيجة الـmatch]
 const FIELD_LABELERS = [
@@ -126,14 +124,16 @@ const sanitizeFileBaseName = (value) =>
     .replace(/[_\-.]+$/, "");
 
 /**
- * الاسم الأساسي المقروء:
- *  - مع رقم الطلب: «الملف الخاص بـ {label} للطلب رقم {code}»
- *  - من غير رقم:    «الملف الخاص بـ {label}»
+ * الاسم الأساسي القصير:
+ *  - مع رقم الطلب: «{code}-{label}»
+ *  - من غير رقم:    «tmp-{label}» (اسم مؤقت يُستبدل عند إسناد الرقم)
  */
-const buildReadableBaseName = (label, applicationCode) => {
+const buildReadableBaseName = (label, applicationCode, draftId) => {
   const safeLabel = sanitizeFileBaseName(label) || DEFAULT_LABEL;
-  const codePart = applicationCode ? sanitizeFileBaseName(`للطلب رقم ${applicationCode}`) : "";
-  return [FILE_NAME_PREFIX, safeLabel, codePart].filter(Boolean).join(" ");
+  const safeCode = sanitizeFileBaseName(applicationCode);
+  if (safeCode) return `${safeCode}-${safeLabel}`;
+  const shortDraft = draftId ? sanitizeFileBaseName(String(draftId)).slice(0, 6) : "draft";
+  return `${TEMP_PREFIX}-${shortDraft}-${safeLabel}`;
 };
 
 const safeExtension = (filename) => {
@@ -147,11 +147,11 @@ const fileExists = (filePath) =>
     () => false,
   );
 
-/** مسار فريد على الـ disk: يضيف لاحقة (_1، _2، ...) عند التعارض فقط. */
+/** مسار فريد على الـ disk: يضيف لاحقة (-2، -3، ...) عند التعارض فقط. */
 const resolveUniquePath = async (dir, base, ext) => {
   let candidate = path.join(dir, `${base}${ext}`);
-  for (let counter = 1; await fileExists(candidate); counter += 1) {
-    candidate = path.join(dir, `${base}_${counter}${ext}`);
+  for (let counter = 2; await fileExists(candidate); counter += 1) {
+    candidate = path.join(dir, `${base}-${counter}${ext}`);
   }
   return candidate;
 };
@@ -176,13 +176,13 @@ const relativeUrl = (absolutePath) => {
  * إعادة تسمية ملف موجود على الـ disk بالاسم المقروء.
  * تُرجع { path, fileName, url } أو null إذا كان الملف خارج مجلد الرفع أو غير موجود.
  */
-const renameStoredFile = async (currentPath, { label, applicationCode } = {}) => {
+const renameStoredFile = async (currentPath, { label, applicationCode, draftId } = {}) => {
   if (!currentPath) return null;
 
   const absolute = path.resolve(currentPath);
   if (!absolute.startsWith(UPLOADS_ROOT + path.sep)) return null;
 
-  const base = buildReadableBaseName(label, applicationCode);
+  const base = buildReadableBaseName(label, applicationCode, draftId);
   const target = await resolveUniquePath(path.dirname(absolute), base, safeExtension(absolute));
 
   try {
@@ -201,14 +201,28 @@ const renameStoredFile = async (currentPath, { label, applicationCode } = {}) =>
  */
 const renameUploadedFile = async (file, { label, applicationCode } = {}) => {
   if (!file?.path) return;
+  const draftId = file.filename ? file.filename.slice(0, 8) : (file.originalname || file.filename || "draft").slice(0, 8);
 
-  const result = await renameStoredFile(file.path, { label, applicationCode });
+  const result = await renameStoredFile(file.path, { label, applicationCode, draftId });
   if (!result) return;
 
   file.path = result.path;
   file.filename = result.fileName;
   file.originalName ||= file.originalname;
   file.attachmentLabel = label;
+};
+
+/**
+ * إعادة تسمية كل الملفات المرفوعة لطلب واحد (نفس المنطق لكل الجوائز).
+ * لو الطلب لسه ماخدش رقم مرجعي → اسم مؤقت قصير.
+ */
+const renameUploadedFiles = async (files = [], options = {}) => {
+  for (const file of files) {
+    await renameUploadedFile(file, {
+      label: labelForField(file?.fieldname),
+      applicationCode: options.applicationCode,
+    });
+  }
 };
 
 // تستبدل الروابط القديمة بالجديدة في أي مكان داخل مستند الطلب (تعدّل الـobject نفسه)
@@ -280,7 +294,6 @@ const renameApplicationFiles = async ({ application, applicationCode, Attachment
 };
 
 module.exports = {
-  FILE_NAME_PREFIX,
   ITEM_LABELS,
   RESEARCH_CATEGORY_LABELS,
   labelForField,
@@ -290,6 +303,7 @@ module.exports = {
   relativeUrl,
   renameStoredFile,
   renameUploadedFile,
+  renameUploadedFiles,
   renameApplicationFiles,
   urlToDiskPath,
 };

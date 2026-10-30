@@ -15,6 +15,7 @@ const {
   researchAuthorsPopulate,
   academicTitle,
   authorDisplayName,
+  withApplicantFirst,
 } = require("../../utils/academicRefs");
 const { safeUnlink } = require("../../utils/files");
 const {
@@ -23,6 +24,7 @@ const {
   getEffectiveRejectionReason,
 } = require("../../utils/effectiveStatus");
 const { STATUS } = require("../../utils/applicationStatus");
+const { GLOBAL_ERRORS } = require("../../config/formRules");
 
 const OUTPUT_REL_DIR = "generated-files/scientificPublishing";
 const OUTPUT_DIR = path.join(__dirname, "../../", OUTPUT_REL_DIR);
@@ -30,16 +32,7 @@ const OUTPUT_DIR = path.join(__dirname, "../../", OUTPUT_REL_DIR);
 const EMPTY = "—";
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
 
-const MSG = {
-  INVALID_ID: "صيغة الـ ID غير صحيحة",
-  NOT_FOUND: "الطلب غير موجود.",
-  FORBIDDEN: "غير مسموح لك بإنشاء تقرير لهذا الطلب",
-  SERVER_ERROR: "حدث خطأ أثناء إنشاء التقرير",
-};
-
 // ───────── Helpers ─────────
-
-const fail = (res, statusCode, message) => res.status(statusCode).json({ success: false, message });
 
 const idOf = (value) => String(value?._id || value || "");
 
@@ -169,6 +162,9 @@ const fetchReportData = async (applicationId, judgeId) => {
 
   const applicantInfo = application.applicantInfo || application.applicantId || {};
   const papers = application.internationalResearchEvaluation || [];
+
+  // مقدّم الطلب يظهر أول المؤلفين في تقرير الطلب أيضًا.
+  for (const paper of papers) withApplicantFirst(paper, applicantInfo);
 
   return {
     application,
@@ -630,7 +626,7 @@ const renderPdf = (html, waitForNetwork) =>
     const page = await browser.newPage();
     try {
       await page.setContent(html, {
-        waitUntil: waitForNetwork ? "networkidle2" : "load",
+        waitUntil: waitForNetwork ? "networkidle2" : "domcontentloaded",
         timeout: 60000,
       });
       await page.evaluate("document.fonts.ready");
@@ -669,7 +665,7 @@ const renderPdfCached = (html, waitForNetwork) => {
 
 // ───────── الحفظ: ملف على الديسك + سجل Report ─────────
 
-const standardFileName = (refCode) => `تقرير_الطلب_${refCode}.pdf`;
+const standardFileName = (refCode) => `${refCode}-application.pdf`;
 
 const writePdfFile = async ({ buffer, refCode }) => {
   await fs.promises.mkdir(OUTPUT_DIR, { recursive: true });
@@ -683,9 +679,16 @@ const writePdfFile = async ({ buffer, refCode }) => {
   try {
     return await write(standardFileName(refCode));
   } catch (err) {
-    // ملف مقفول (ويندوز): نحفظ باسم بديل
+    // ملف مقفول (ويندوز): نحفظ باسم بديل قصير (-2، -3، ...) بدون timestamp
     if (err.code !== "EBUSY" && err.code !== "EPERM") throw err;
-    return write(`تقرير_الطلب_${refCode}_${Date.now()}.pdf`);
+    for (let counter = 2; ; counter += 1) {
+      const candidate = `${refCode}-application-${counter}.pdf`;
+      try {
+        return await write(candidate);
+      } catch (inner) {
+        if (inner.code !== "EBUSY" && inner.code !== "EPERM") throw inner;
+      }
+    }
   }
 };
 
@@ -761,19 +764,44 @@ const generateApplicationReportPDF = async (req, res) => {
   try {
     const { applicationId } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(applicationId)) return fail(res, 400, MSG.INVALID_ID);
+    if (!mongoose.Types.ObjectId.isValid(applicationId)) {
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
+    }
 
     // الخط مش معتمد على الداتا، فبنحمّله بالتوازي مع الـ query
     const [reportData, fontCss] = await Promise.all([
       fetchReportData(applicationId, req.query.judgeId),
       loadFontCss(),
     ]);
-    if (!reportData) return fail(res, 404, MSG.NOT_FOUND);
+    if (!reportData) {
+      return res.status(404).json({ success: false, code: "APPLICATION_NOT_FOUND", ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND });
+    }
 
     const { application } = reportData;
-    if (!canAccessReport(application, req.user)) return fail(res, 403, MSG.FORBIDDEN);
+    if (!canAccessReport(application, req.user)) {
+      return res.status(403).json({ success: false, code: "REPORT_GENERATE_FORBIDDEN", ...GLOBAL_ERRORS.REPORT_GENERATE_FORBIDDEN });
+    }
 
     const refCode = application.referenceCode || String(application._id);
+
+    // لو الملف موجود ولم يتغيّر الطلب بعده → نعيده بدل إعادة التوليد
+    const existingPath = path.join(OUTPUT_DIR, standardFileName(refCode));
+    try {
+      const stat = await fs.promises.stat(existingPath);
+      const appStamp = new Date(application.updatedAt || 0).getTime();
+      if (stat.mtimeMs >= appStamp) {
+        const existing = await fs.promises.readFile(existingPath);
+        res.set({
+          "Content-Type": "application/pdf",
+          "Content-Length": existing.length,
+          "Content-Disposition": `attachment; filename="report.pdf"; filename*=UTF-8''${encodeURIComponent(standardFileName(refCode))}`,
+        });
+        return res.send(existing);
+      }
+    } catch {
+      // لا يوجد ملف سابق → نولّد واحدًا
+    }
+
     const html = buildReportHtml({ ...reportData, currentDate: formatArabicDate(new Date()), fontCss });
     const buffer = await renderPdfCached(html, !fontCss);
 
@@ -785,13 +813,13 @@ const generateApplicationReportPDF = async (req, res) => {
     res.set({
       "Content-Type": "application/pdf",
       "Content-Length": buffer.length,
-      "Content-Disposition": `attachment; filename="report.pdf"; filename*=UTF-8''${encodeURIComponent(`application-${refCode}.pdf`)}`,
+      "Content-Disposition": `attachment; filename="report.pdf"; filename*=UTF-8''${encodeURIComponent(standardFileName(refCode))}`,
     });
     return res.send(buffer);
   } catch (err) {
     console.error("generateApplicationReportPDF:", err?.message);
     if (res.headersSent) return res.end();
-    return fail(res, 500, MSG.SERVER_ERROR);
+    return res.status(500).json({ success: false, code: "REPORT_GENERATE_FAILED", ...GLOBAL_ERRORS.REPORT_GENERATE_FAILED });
   }
 };
 

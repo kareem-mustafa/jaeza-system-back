@@ -64,15 +64,16 @@ app.use("/api/config", require("./routes/global/config"));
 const { GLOBAL_ERRORS } = require("./config/formRules");
 
 const errorPayload = (code, overrideMessage) => {
-  const entry = GLOBAL_ERRORS[code] || GLOBAL_ERRORS.INTERNAL_ERROR;
+  const key = GLOBAL_ERRORS[code] ? code : "INTERNAL_ERROR";
+  const entry = GLOBAL_ERRORS[key];
   const message = overrideMessage || entry.message;
   return {
     success: false,
     message,
-    code,
+    code: key,
     field: "",
     hint: entry.hint,
-    errors: [{ code, field: "", message, hint: entry.hint }],
+    errors: [{ code: key, field: "", message, hint: entry.hint }],
   };
 };
 
@@ -83,23 +84,48 @@ app.use("/api", (req, res) => {
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
 
-  const multerError = err instanceof multer.MulterError;
-  const status =
-    err.status || err.statusCode || (multerError ? 400 : 500);
+  // أخطاء رفع الملفات (multer): الحجم أو العدد
+  if (err instanceof multer.MulterError) {
+    const code =
+      err.code === "LIMIT_FILE_SIZE" ? "FILE_TOO_LARGE" : "FILE_COUNT_EXCEEDED";
+    return res.status(400).json(errorPayload(code));
+  }
+
+  // مفتاح مكرر: البريد الإلكتروني له رسالة خاصة، وأي حقل آخر رسالة عامة
+  if (err?.code === 11000) {
+    const field = Object.keys(err.keyPattern || err.keyValue || {})[0] || "";
+    const code = field === "email" ? "EMAIL_ALREADY_EXISTS" : "VALUE_ALREADY_EXISTS";
+    const payload = errorPayload(code);
+    return res.status(400).json({
+      ...payload,
+      field,
+      errors: [{ code, field, message: payload.message, hint: payload.hint }],
+    });
+  }
+
+  // أخطاء Mongoose: بيانات غير صالحة أو معرّف بصيغة خاطئة
+  if (err?.name === "ValidationError" || err?.name === "CastError") {
+    const isCast = err.name === "CastError";
+    const field = isCast ? err.path : Object.keys(err.errors || {})[0] || "";
+    const code = isCast ? "INVALID_ID" : "INVALID_DATA";
+    const payload = errorPayload(code);
+    return res.status(400).json({
+      ...payload,
+      field,
+      errors: [{ code, field, message: payload.message, hint: payload.hint }],
+    });
+  }
+
+  const status = err?.status || err?.statusCode || 500;
   const code =
-    status >= 500
-      ? "INTERNAL_ERROR"
-      : multerError && multerError.code === "LIMIT_FILE_SIZE"
-        ? "FILE_TOO_LARGE"
-        : err.code || "REQUEST_ERROR";
-  const message =
-    multerError && multerError.code === "LIMIT_FILE_SIZE"
-      ? GLOBAL_ERRORS.FILE_TOO_LARGE.message
-      : multerError && multerError.code === "LIMIT_FILE_COUNT"
-        ? "عدد الملفات أكبر من المسموح به"
-        : status >= 500
-          ? GLOBAL_ERRORS.INTERNAL_ERROR.message
-          : err.message || "خطأ غير متوقع";
+    status >= 500 ? "INTERNAL_ERROR" : GLOBAL_ERRORS[err?.code] ? err.code : "REQUEST_ERROR";
+  const message = status >= 500 ? undefined : err?.message;
+
+  // كل خطأ 500 يتسجّل بالكامل (الرسالة + الـstack) قبل الرد
+  if (status >= 500) {
+    console.error(`[500] ${req.method} ${req.originalUrl}:`, err?.message);
+    console.error(err?.stack || err);
+  }
 
   return res.status(status).json(errorPayload(code, message));
 });

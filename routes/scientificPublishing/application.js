@@ -9,6 +9,8 @@ const {
 const { upload, verifyUploadedFiles } = require("../../utils/multer");
 const parseFormDataBody = require("../../middleware/parseFormDataBody");
 const loadApplicationForUpdate = require("../../middleware/loadApplicationForUpdate");
+const Application = require("../../models/scientificPublishing/Application");
+const { makeAwardNotOpenGate } = require("../../utils/awardStatus");
 const {
   createApplicationSchema,
   updateApplicationSchema,
@@ -38,6 +40,7 @@ const {
 
 const router = express.Router();
 router.use(generalLimiter);
+const awardNotOpenGate = makeAwardNotOpenGate(Application);
 
 const allFiles = upload.any();
 
@@ -115,6 +118,7 @@ router.patch(
   auth,
   allowRoles("admin", "supervisor"),
   writeLimiter,
+  awardNotOpenGate,
   parseFormDataBody,
   validate(assignJudgersSchema),
   assignJudgers,
@@ -125,6 +129,7 @@ router.patch(
   auth,
   allowRoles("judge", "admin", "supervisor"),
   writeLimiter,
+  awardNotOpenGate,
   parseFormDataBody,
   validate(updateJournalEntryStatusSchema),
   updateJournalEntryStatus,

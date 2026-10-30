@@ -1,8 +1,9 @@
 const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
+const { GLOBAL_ERRORS } = require("../config/formRules");
 
 const MINUTE = 60 * 1000;
 
-const createLimiter = ({ windowMs, limit, message, code, ...options }) =>
+const createLimiter = ({ windowMs, limit, code, ...options }) =>
   rateLimit({
     windowMs,
     limit,
@@ -14,10 +15,9 @@ const createLimiter = ({ windowMs, limit, message, code, ...options }) =>
       const retryAfter = Math.max(1, Math.ceil(ms / 1000));
       res.status(429).json({
         success: false,
-        message: `${message}، حاول بعد ${retryAfter} ثانية`,
         code,
-        field: "",
-        hint: "",
+        ...GLOBAL_ERRORS[code],
+        hint: `${GLOBAL_ERRORS[code].hint} يُرجى إعادة المحاولة بعد ${retryAfter} ثانية.`,
         retryAfter,
       });
     },
@@ -44,7 +44,6 @@ const generalLimiter = createLimiter({
   windowMs: MINUTE,
   limit: 100,
   code: "RATE_LIMITED",
-  message: "تم تجاوز الحد المسموح",
 });
 
 // تسجيل / دخول / باسورد — 10 محاولات فاشلة / 5 دقايق / email
@@ -52,7 +51,6 @@ const authLimiter = createLimiter({
   windowMs: 5 * MINUTE,
   limit: 10,
   code: "AUTH_RATE_LIMITED",
-  message: "تم تجاوز محاولات التسجيل",
   keyGenerator: emailKey,
   skipSuccessfulRequests: true,
 });
@@ -62,7 +60,6 @@ const otpLimiter = createLimiter({
   windowMs: 5 * MINUTE,
   limit: 3,
   code: "OTP_RATE_LIMITED",
-  message: "تم تجاوز محاولات التحقق",
   keyGenerator: userIdKey,
 });
 
@@ -71,7 +68,6 @@ const writeLimiter = createLimiter({
   windowMs: MINUTE,
   limit: 60,
   code: "WRITE_RATE_LIMITED",
-  message: "تم تجاوز حدود الطلبات",
 });
 
 module.exports = { generalLimiter, authLimiter, otpLimiter, writeLimiter };

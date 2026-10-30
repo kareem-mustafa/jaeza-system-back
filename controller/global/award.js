@@ -1,6 +1,7 @@
 // كنترولر الجوائز: إضافة وتعديل وحذف وعرض الجوائز وتغيير حالتها، وإشعار المتقدمين والمحكّمين لما جائزة جديدة تتفتح.
 
 const mongoose = require("mongoose");
+const { GLOBAL_ERRORS } = require("../../config/formRules");
 const { logActivity } = require("../../middleware/activityLogger");
 const Award = require("../../models/global/Award");
 const Category = require("../../models/global/Category");
@@ -13,14 +14,6 @@ const {
   AWARD_STATUS_LABELS,
   SCIENTIFIC_PUBLISHING_TITLE,
 } = require("../../utils/awardStatus");
-
-const MSG = {
-  INVALID_ID: "معرف الجائزة غير صالح",
-  INVALID_DATA: "بيانات غير صالحة",
-  AWARD_NOT_FOUND: "الجائزة غير موجودة",
-  GRIEVANCE_STATUS_SP_ONLY: "حالة \"قيد تظلم\" متاحة لجوائز النشر العلمي فقط",
-  SERVER_ERROR: "حدث خطأ في الخادم",
-};
 
 const isValidId = (id) => mongoose.isValidObjectId(id);
 
@@ -49,7 +42,7 @@ const validateAwardTypeAndCategory = async ({ type, category }) => {
       : null,
   ]);
   if (!prizeDoc) {
-    return { error: { status: 404, message: "النوع المحدد غير موجود" } };
+    return { error: { status: 404, code: "AWARD_TYPE_NOT_FOUND" } };
   }
 
   const isScientificPublishing = prizeDoc.title === SCIENTIFIC_PUBLISHING_TITLE;
@@ -58,11 +51,11 @@ const validateAwardTypeAndCategory = async ({ type, category }) => {
   }
 
   if (!categoryDoc) {
-    return { error: { status: 404, message: "الفئة المحددة غير موجودة" } };
+    return { error: { status: 404, code: "AWARD_CATEGORY_NOT_FOUND" } };
   }
 
   if (String(categoryDoc.type) !== String(type)) {
-    return { error: { status: 400, message: "الفئة المحددة لا تنتمي إلى النوع المحدد" } };
+    return { error: { status: 400, code: "AWARD_CATEGORY_MISMATCH" } };
   }
 
   return { isScientificPublishing, category };
@@ -113,34 +106,26 @@ const notifyAwardPublished = async (award) => {
 };
 
 /* إضافة جائزة (والإشعار بيتبعت بس لو مش مسودة) */
-const addAward = async (req, res) => {
+const addAward = async (req, res, next) => {
   try {
     const { category, type, title, description, startDate, endDate } =
       req.body;
     const status = req.body.status || AWARD_STATUS.DRAFT;
 
     if (!AWARD_STATUS_LABELS[status]) {
-      return res
-        .status(400)
-        .json({ success: false, message: "حالة غير صالحة" });
+      return res.status(400).json({ success: false, code: "AWARD_INVALID_STATUS", ...GLOBAL_ERRORS.AWARD_INVALID_STATUS });
     }
     if (hasInvalidDateRange(startDate, endDate)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "تاريخ البداية لازم يكون قبل تاريخ النهاية" });
+      return res.status(400).json({ success: false, code: "AWARD_INVALID_DATE_RANGE", ...GLOBAL_ERRORS.AWARD_INVALID_DATE_RANGE });
     }
 
     const result = await validateAwardTypeAndCategory({ type, category });
     if (result.error) {
-      return res
-        .status(result.error.status)
-        .json({ success: false, message: result.error.message });
+      return res.status(result.error.status).json({ success: false, code: result.error.code, ...GLOBAL_ERRORS[result.error.code] });
     }
 
     if (status === AWARD_STATUS.GRIEVANCE && !result.isScientificPublishing) {
-      return res
-        .status(400)
-        .json({ success: false, message: MSG.GRIEVANCE_STATUS_SP_ONLY });
+      return res.status(400).json({ success: false, code: "GRIEVANCE_STATUS_SP_ONLY", ...GLOBAL_ERRORS.GRIEVANCE_STATUS_SP_ONLY });
     }
 
     const award = await Award.create({
@@ -165,35 +150,22 @@ const addAward = async (req, res) => {
       data: award,
     });
   } catch (error) {
-    if (error?.name === "ValidationError") {
-      const first = Object.values(error.errors || {})[0];
-      return res
-        .status(400)
-        .json({ success: false, message: first?.message || MSG.INVALID_DATA });
-    }
-    console.error("award addAward:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: MSG.SERVER_ERROR });
+    return next(error);
   }
 };
 
 /* تعديل بيانات الجائزة (الحالة بتتغير من updateAwardStatus فقط) */
-const updateAward = async (req, res) => {
+const updateAward = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { category, type, title, description, startDate, endDate } =
       req.body;
 
     if (!isValidId(id)) {
-      return res
-        .status(400)
-        .json({ success: false, message: MSG.INVALID_ID });
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
     if (hasInvalidDateRange(startDate, endDate)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "تاريخ البداية لازم يكون قبل تاريخ النهاية" });
+      return res.status(400).json({ success: false, code: "AWARD_INVALID_DATE_RANGE", ...GLOBAL_ERRORS.AWARD_INVALID_DATE_RANGE });
     }
 
     const [result, existing] = await Promise.all([
@@ -201,24 +173,18 @@ const updateAward = async (req, res) => {
       Award.findById(id).select("status").lean(),
     ]);
     if (result.error) {
-      return res
-        .status(result.error.status)
-        .json({ success: false, message: result.error.message });
+      return res.status(result.error.status).json({ success: false, code: result.error.code, ...GLOBAL_ERRORS[result.error.code] });
     }
 
     // مينفعش نحوّل جائزة في "قيد تظلم" لنوع مش نشر علمي
     if (!existing) {
-      return res
-        .status(404)
-        .json({ success: false, message: MSG.AWARD_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "AWARD_NOT_FOUND", ...GLOBAL_ERRORS.AWARD_NOT_FOUND });
     }
     if (
       existing.status === AWARD_STATUS.GRIEVANCE &&
       !result.isScientificPublishing
     ) {
-      return res
-        .status(400)
-        .json({ success: false, message: MSG.GRIEVANCE_STATUS_SP_ONLY });
+      return res.status(400).json({ success: false, code: "GRIEVANCE_STATUS_SP_ONLY", ...GLOBAL_ERRORS.GRIEVANCE_STATUS_SP_ONLY });
     }
 
     // لو النوع نشر علمي لازم الفئة القديمة تتمسح (undefined لوحدها مبتمسحش حاجة)
@@ -236,9 +202,7 @@ const updateAward = async (req, res) => {
       runValidators: true,
     });
     if (!award) {
-      return res
-        .status(404)
-        .json({ success: false, message: MSG.AWARD_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "AWARD_NOT_FOUND", ...GLOBAL_ERRORS.AWARD_NOT_FOUND });
     }
 
     logActivity(req, { action: "awards_*_PUT", details: award });
@@ -249,16 +213,7 @@ const updateAward = async (req, res) => {
       data: award,
     });
   } catch (error) {
-    if (error?.name === "ValidationError") {
-      const first = Object.values(error.errors || {})[0];
-      return res
-        .status(400)
-        .json({ success: false, message: first?.message || MSG.INVALID_DATA });
-    }
-    console.error("award updateAward:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: MSG.SERVER_ERROR });
+    return next(error);
   }
 };
 
@@ -266,44 +221,33 @@ const updateAward = async (req, res) => {
  * تغيير حالة الجائزة وتسجيله في statusHistory.
  * لو الجائزة كانت مسودة وبقت أي حالة تانية، ده أول ظهور ليها فبنبعت الإشعار.
  */
-const updateAwardStatus = async (req, res) => {
+const updateAwardStatus = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { status: newStatus } = req.body;
 
     if (!isValidId(id)) {
-      return res
-        .status(400)
-        .json({ success: false, message: MSG.INVALID_ID });
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
     if (!AWARD_STATUS_LABELS[newStatus]) {
-      return res
-        .status(400)
-        .json({ success: false, message: "حالة غير صالحة" });
+      return res.status(400).json({ success: false, code: "AWARD_INVALID_STATUS", ...GLOBAL_ERRORS.AWARD_INVALID_STATUS });
     }
 
     const award = await Award.findById(id);
     if (!award) {
-      return res
-        .status(404)
-        .json({ success: false, message: MSG.AWARD_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "AWARD_NOT_FOUND", ...GLOBAL_ERRORS.AWARD_NOT_FOUND });
     }
 
     const currentStatus = award.status;
     if (currentStatus === newStatus) {
-      return res.status(400).json({
-        success: false,
-        message: `الجائزة بالفعل في حالة "${AWARD_STATUS_LABELS[currentStatus]}"`,
-      });
+      return res.status(400).json({ success: false, code: "AWARD_SAME_STATUS", ...GLOBAL_ERRORS.AWARD_SAME_STATUS });
     }
 
     if (
       newStatus === AWARD_STATUS.GRIEVANCE &&
       !(await isScientificPublishingType(award.type))
     ) {
-      return res
-        .status(400)
-        .json({ success: false, message: MSG.GRIEVANCE_STATUS_SP_ONLY });
+      return res.status(400).json({ success: false, code: "GRIEVANCE_STATUS_SP_ONLY", ...GLOBAL_ERRORS.GRIEVANCE_STATUS_SP_ONLY });
     }
 
     award.statusHistory.push({
@@ -334,42 +278,27 @@ const updateAwardStatus = async (req, res) => {
       data: award,
     });
   } catch (error) {
-    if (error?.name === "ValidationError") {
-      const first = Object.values(error.errors || {})[0];
-      return res
-        .status(400)
-        .json({ success: false, message: first?.message || MSG.INVALID_DATA });
-    }
-    console.error("award updateAwardStatus:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: MSG.SERVER_ERROR });
+    return next(error);
   }
 };
 
 /* حذف جائزة (ممنوع لو عليها طلبات تقديم) */
-const deleteAward = async (req, res) => {
+const deleteAward = async (req, res, next) => {
   try {
     const { id } = req.params;
 
     if (!isValidId(id)) {
-      return res
-        .status(400)
-        .json({ success: false, message: MSG.INVALID_ID });
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
     // الفحص على كل موديلات الطلبات (مش النشر العلمي بس)
     if (await anyApplicationExists({ awardId: id })) {
-      return res
-        .status(409)
-        .json({ success: false, message: "لا يمكن حذف جائزة لها طلبات تقديم" });
+      return res.status(409).json({ success: false, code: "AWARD_HAS_APPLICATIONS", ...GLOBAL_ERRORS.AWARD_HAS_APPLICATIONS });
     }
 
     const award = await Award.findByIdAndDelete(id);
     if (!award) {
-      return res
-        .status(404)
-        .json({ success: false, message: MSG.AWARD_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "AWARD_NOT_FOUND", ...GLOBAL_ERRORS.AWARD_NOT_FOUND });
     }
 
     logActivity(req, { action: "awards_*_DELETE", details: award });
@@ -378,60 +307,45 @@ const deleteAward = async (req, res) => {
       .status(200)
       .json({ success: true, message: "تم حذف الجائزة بنجاح" });
   } catch (error) {
-    console.error("award deleteAward:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: MSG.SERVER_ERROR });
+    return next(error);
   }
 };
 
-const getAward = async (req, res) => {
+const getAward = async (req, res, next) => {
   try {
     const awards = await populateRefs(Award.find()).sort({ createdAt: -1 }).lean();
     return res.status(200).json({ success: true, data: awards });
   } catch (error) {
-    console.error("award getAward:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: MSG.SERVER_ERROR });
+    return next(error);
   }
 };
 
 /* جائزة واحدة (الرد على شكل { award } زي ما الفرونت متعوّد) */
-const getAwardById = async (req, res) => {
+const getAwardById = async (req, res, next) => {
   try {
     const { id } = req.params;
 
     if (!isValidId(id)) {
-      return res
-        .status(400)
-        .json({ success: false, message: MSG.INVALID_ID });
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
     const award = await populateRefs(Award.findById(id)).lean();
     if (!award) {
-      return res
-        .status(404)
-        .json({ success: false, message: MSG.AWARD_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "AWARD_NOT_FOUND", ...GLOBAL_ERRORS.AWARD_NOT_FOUND });
     }
 
     return res.status(200).json({ success: true, data: { award } });
   } catch (error) {
-    console.error("award getAwardById:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: MSG.SERVER_ERROR });
+    return next(error);
   }
 };
 
-const getAwardByCategoryId = async (req, res) => {
+const getAwardByCategoryId = async (req, res, next) => {
   try {
     const { categoryId } = req.params;
 
     if (!isValidId(categoryId)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف الفئة غير صالح" });
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
     const awards = await populateRefs(
@@ -442,21 +356,16 @@ const getAwardByCategoryId = async (req, res) => {
 
     return res.status(200).json({ success: true, data: awards });
   } catch (error) {
-    console.error("award getAwardByCategoryId:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: MSG.SERVER_ERROR });
+    return next(error);
   }
 };
 
-const getAwardByTypeId = async (req, res) => {
+const getAwardByTypeId = async (req, res, next) => {
   try {
     const { typeId } = req.params;
 
     if (!isValidId(typeId)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف النوع غير صالح" });
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
     const awards = await populateRefs(Award.find({ type: typeId }))
@@ -465,15 +374,12 @@ const getAwardByTypeId = async (req, res) => {
 
     return res.status(200).json({ success: true, data: awards });
   } catch (error) {
-    console.error("award getAwardByTypeId:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: MSG.SERVER_ERROR });
+    return next(error);
   }
 };
 
 // estimatedDocumentCount بيقرا من metadata الكوليكشن فأسرع بكتير من countDocuments
-const stats = async (req, res) => {
+const stats = async (req, res, next) => {
   try {
     const [awardsCount, categoriesCount, prizesCount] = await Promise.all([
       Award.estimatedDocumentCount(),
@@ -491,10 +397,7 @@ const stats = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("award stats:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: MSG.SERVER_ERROR });
+    return next(error);
   }
 };
 

@@ -18,6 +18,9 @@ const QUARTILE_POINTS = { q1: 4, q2: 3, q3: 2, q4: 1, other: 0 };
 const RESEARCH_ROLES = ["باحث اول", "باحث مراسل"];
 const RESEARCH_ROLE_POINTS = 0.5;
 
+// أقصى درجة لكل بحث على حدة (تُستخدم في التحقق من researchScores)
+const RESEARCH_SCORE_LIMITS = { quartileScore: 4, researcherRoleScore: 0.5 };
+
 // درجة لكل 3 رسائل ماجستير أو دكتوراه (درجة كاملة فقط)
 const THESES_PER_POINT = 3;
 
@@ -101,24 +104,27 @@ const calculateGrades = (application) => {
 
   const entries = app.internationalResearchEvaluation || [];
 
+  // تفصيل الدرجة لكل بحث (يُعاد في القراءات ويُستخدم لحساب الإجمالي)
+  const researchScores = entries.map((entry) => ({
+    researchId: entry?._id,
+    quartileScore:
+      entry?.wosClassification?.active
+        ? (QUARTILE_POINTS[entry.wosClassification.wosQuartile] ?? 0)
+        : 0,
+    researcherRoleScore: RESEARCH_ROLES.includes(entry?.journalRole)
+      ? RESEARCH_ROLE_POINTS
+      : 0,
+  }));
+
   // 1) Quartile في WOS فقط (كما في الاستمارة): Q1=4; Q2=3; Q3=2; Q4=1
   const quartileScore = cap(
-    entries.reduce((sum, entry) => {
-      const wos = entry.wosClassification;
-      if (!wos?.active || !wos.wosQuartile) return sum;
-      return sum + (QUARTILE_POINTS[wos.wosQuartile] ?? 0);
-    }, 0),
+    researchScores.reduce((sum, item) => sum + item.quartileScore, 0),
     EVALUATION_LIMITS.internationalResearchEvaluationScore.quartileScore,
   );
 
   // 2) دور الباحث: نصف درجة للباحث الأول / المراسل
   const researchRoleScore = cap(
-    entries.reduce(
-      (sum, entry) =>
-        sum +
-        (RESEARCH_ROLES.includes(entry.journalRole) ? RESEARCH_ROLE_POINTS : 0),
-      0,
-    ),
+    researchScores.reduce((sum, item) => sum + item.researcherRoleScore, 0),
     EVALUATION_LIMITS.internationalResearchEvaluationScore.researchRoleScore,
   );
 
@@ -311,7 +317,44 @@ const calculateGrades = (application) => {
     limit: EVALUATION_LIMITS.finalScore,
   });
 
-  return { evaluation: score, scoreDetails: details };
+  return { evaluation: score, scoreDetails: details, researchScores };
+};
+
+// يتحقق من researchScores القادمة من المحكّم: يحتفظ بدرجات الأبحاث التابعة للطلب فقط،
+// ويقصّ كل بحث على حدوده، ثم يجمع الإجماليات مقصوصة على حدود القسم.
+const normalizeResearchScores = (input, application) => {
+  if (!Array.isArray(input) || input.length === 0) return null;
+
+  const validIds = new Set(
+    (application?.internationalResearchEvaluation || []).map((entry) =>
+      String(entry?._id),
+    ),
+  );
+  const researchScores = input
+    .filter((item) => item && validIds.has(String(item.researchId)))
+    .map((item) => ({
+      researchId: item.researchId,
+      quartileScore: cap(
+        toNum(item.quartileScore),
+        RESEARCH_SCORE_LIMITS.quartileScore,
+      ),
+      researcherRoleScore: cap(
+        toNum(item.researcherRoleScore),
+        RESEARCH_SCORE_LIMITS.researcherRoleScore,
+      ),
+    }));
+
+  return {
+    researchScores,
+    quartileScore: cap(
+      researchScores.reduce((sum, item) => sum + item.quartileScore, 0),
+      EVALUATION_LIMITS.internationalResearchEvaluationScore.quartileScore,
+    ),
+    researchRoleScore: cap(
+      researchScores.reduce((sum, item) => sum + item.researcherRoleScore, 0),
+      EVALUATION_LIMITS.internationalResearchEvaluationScore.researchRoleScore,
+    ),
+  };
 };
 
 // حساب الدرجات المقترحة من الطلب + حفظها في مستند Grades (upsert واحد).
@@ -435,7 +478,9 @@ const decorateScoreDetails = (details, application) => {
 
 module.exports = {
   EVALUATION_LIMITS,
+  RESEARCH_SCORE_LIMITS,
   calculateGrades,
+  normalizeResearchScores,
   upsertSuggestedGrades,
   decorateScoreDetails,
 };

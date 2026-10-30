@@ -5,14 +5,14 @@ const fs = require("fs");
 const { z } = require("zod");
 // هينت الحقل من مصدر القواعد الوحيد (config/formRules.js): نفس المصدر اللي الفرونت بيقرا منه،
 // فالهينت في الرد بيبقى نفس اللي في الـ metadata.
-const { hintForField } = require("../config/formRules");
+const { hintForField, GLOBAL_ERRORS } = require("../config/formRules");
 
 // رسائل Zod بالعربي
 z.config(z.locales.ar());
 
 const VALID_SOURCES = ["body", "query", "params"];
 
-const ROOT_TYPE_MESSAGE = "البيانات المرسلة غير صالحة، يجب إرسال كائن (JSON object)";
+const ROOT_TYPE_MESSAGE = "يُرجى إرسال البيانات في صيغة كائن JSON صالح.";
 
 // ───────── الملفات المرفوعة ─────────
 
@@ -36,23 +36,23 @@ const cleanupRequestFiles = (req) => {
 const pathToField = (path) => path.map(String).join(".");
 
 const HINTS_BY_CODE = {
-  invalid_type: "تأكد من إدخال قيمة من النوع الصحيح.",
-  too_small: "القيمة أقل من الحد المسموح.",
-  too_big: "القيمة أكبر من الحد المسموح.",
-  invalid_format: "تأكد من صيغة القيمة (رابط/بريد/تاريخ...).",
-  invalid_value: "اختر قيمة من القيم المتاحة.",
-  invalid_union: "القيمة لا تطابق أي صيغة مسموحة.",
-  unrecognized_keys: "يوجد حقل غير معروف في البيانات المرسلة.",
-  custom: "صحّح القيمة حسب وصف الخطأ ثم أعد المحاولة.",
+  invalid_type: "يُرجى التأكد من إدخال قيمة من النوع الصحيح.",
+  too_small: "يُرجى إدخال قيمة في حدود الحد الأدنى المسموح.",
+  too_big: "يُرجى إدخال قيمة في حدود الحد الأقصى المسموح.",
+  invalid_format: "يُرجى التأكد من صيغة القيمة (رابط/بريد/تاريخ...).",
+  invalid_value: "يُرجى اختيار قيمة من القيم المتاحة.",
+  invalid_union: "يُرجى إدخال قيمة تطابق إحدى الصيغ المسموحة.",
+  unrecognized_keys: "يُرجى إزالة الحقل غير المعروف من البيانات المرسلة.",
+  custom: "يُرجى تصحيح القيمة حسب وصف الخطأ ثم إعادة المحاولة.",
 };
 
 // نوع القيمة اللي فشلت (array/string/number): Zod 4 بيسميه origin، والإصدارات القديمة type
 const issueKind = (issue) => issue.origin ?? issue.type;
 
 const hintForFormat = (issue) => {
-  if (issue.format === "url") return "اكتب رابطًا كاملًا يبدأ بـ http:// أو https://.";
-  if (issue.format === "date") return "استخدم صيغة YYYY-MM-DD، مثال: 2026-09-30.";
-  return `تأكد من صيغة ${issue.format || "القيمة"}.`;
+  if (issue.format === "url") return "يُرجى كتابة رابط كامل يبدأ بـ http:// أو https://.";
+  if (issue.format === "date") return "يُرجى استخدام صيغة YYYY-MM-DD، مثال: 2026-09-30.";
+  return `يُرجى التأكد من صيغة ${issue.format || "القيمة"}.`;
 };
 
 // تلميح عربي مشتق من تفاصيل خطأ Zod — الباك هو مصدره والفرونت بيعرضه كما هو
@@ -64,22 +64,22 @@ const hintForIssue = (issue, field = "") => {
   switch (issue.code) {
     case "too_small":
       return issueKind(issue) === "array"
-        ? `أضف ${issue.minimum} عنصرًا على الأقل.`
-        : `يجب ألا تقل القيمة عن ${issue.minimum}.`;
+        ? `يُرجى إضافة ${issue.minimum} عنصر على الأقل.`
+        : `يُرجى إدخال قيمة لا تقل عن ${issue.minimum}.`;
     case "too_big":
       return issueKind(issue) === "array"
-        ? `الحد الأقصى ${issue.maximum} عنصر.`
-        : `يجب ألا تزيد القيمة عن ${issue.maximum}.`;
+        ? `يُرجى ألا يتجاوز عدد العناصر ${issue.maximum}.`
+        : `يُرجى إدخال قيمة لا تزيد عن ${issue.maximum}.`;
     case "invalid_value":
       return issue.values?.length
-        ? `اختر واحدة من: ${issue.values.join("، ")}.`
+        ? `يُرجى اختيار واحدة من: ${issue.values.join("، ")}.`
         : HINTS_BY_CODE.invalid_value;
     case "invalid_format":
       return hintForFormat(issue);
     case "invalid_type":
-      return `القيمة المتوقعة من نوع ${issue.expected || "صحيح"}.`;
+      return `يُرجى إدخال قيمة من نوع ${issue.expected || "صحيح"}.`;
     default:
-      return HINTS_BY_CODE[issue.code] || "راجع قيمة الحقل وحاول مرة أخرى.";
+      return HINTS_BY_CODE[issue.code] || "يُرجى مراجعة قيمة الحقل وإعادة المحاولة.";
   }
 };
 
@@ -116,7 +116,7 @@ const formatZodError = (error) => {
 const buildSummaryMessage = ({ errors }) =>
   errors.length === 1
     ? String(errors[0]?.message || errors[0]).replace(/^\[[^\]]*\]:\s*/, "")
-    : `بيانات غير صالحة (${errors.length} أخطاء)`;
+    : `البيانات المرسلة غير صالحة (${errors.length} أخطاء)`;
 
 // ───────── الـ middleware ─────────
 
@@ -167,10 +167,13 @@ const validate = (schema, explicitSource) => {
     if (!result.success) {
       cleanupRequestFiles(req);
       const formatted = formatZodError(result.error);
+      const firstError = formatted.errors[0];
       return res.status(400).json({
         success: false,
         message: buildSummaryMessage(formatted),
         code: "VALIDATION_ERROR",
+        field: firstError?.field ?? "",
+        hint: firstError?.hint || GLOBAL_ERRORS.VALIDATION_ERROR.hint,
         ...formatted,
       });
     }

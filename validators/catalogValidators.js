@@ -53,15 +53,15 @@ const baseAwardShape = {
   type: objectIdField("معرّف نوع الجائزة"),
   title: nonEmptyString("عنوان الجائزة", "عنوان الجائزة مطلوب", {
     min: 3,
-    minMsg: "عنوان الجائزة قصير جداً، يجب ألا يقل عن 3 أحرف",
+    minMsg: "يُرجى ألا يقل عنوان الجائزة عن 3 أحرف.",
     max: 200,
-    maxMsg: "عنوان الجائزة طويل جداً، يجب ألا يزيد عن 200 حرف",
+    maxMsg: "يُرجى ألا يزيد عنوان الجائزة عن 200 حرف.",
   }).optional(),
   description: nonEmptyString("وصف الجائزة", "وصف الجائزة مطلوب", {
     min: 10,
-    minMsg: "وصف الجائزة قصير جداً، يجب ألا يقل عن 10 أحرف",
+    minMsg: "يُرجى ألا يقل وصف الجائزة عن 10 أحرف.",
     max: 2000,
-    maxMsg: "وصف الجائزة طويل جداً، يجب ألا يزيد عن 2000 حرف",
+    maxMsg: "يُرجى ألا يزيد وصف الجائزة عن 2000 حرف.",
   }),
   startDate: dateField("تاريخ البداية", "تاريخ البداية مطلوب"),
   endDate: dateField("تاريخ النهاية", "تاريخ النهاية مطلوب"),
@@ -74,7 +74,7 @@ const withDateOrderCheck = (schema) =>
       !(data.startDate instanceof Date && data.endDate instanceof Date) ||
       data.startDate < data.endDate,
     {
-      message: "تاريخ النهاية يجب أن يكون بعد تاريخ البداية",
+      message: "يُرجى اختيار تاريخ نهاية لاحق لتاريخ البداية.",
       path: ["endDate"],
     },
   );
@@ -102,7 +102,7 @@ const belongsToQU = boolField("هل المؤلف من جامعة قنا");
 const nameField = (label) =>
   nonEmptyString(`الاسم ${label}`, `الاسم ${label} مطلوب`, {
     min: 3,
-    minMsg: `الاسم ${label} قصير جداً (الحد الأدنى 3 أحرف)`,
+    minMsg: `يُرجى ألا يقل الاسم ${label} عن 3 أحرف.`,
   });
 
 const nameAr = nameField("بالعربي");
@@ -110,19 +110,19 @@ const nameEn = nameField("بالإنجليزي");
 
 /* الإيميل: مطلوب وصحيح ويتحوّل لحروف صغيرة */
 const email = z
-  .string({ error: "البريد الإلكتروني مطلوب" })
+  .string({ error: "يُرجى إدخال البريد الإلكتروني." })
   .trim()
-  .min(1, { error: "البريد الإلكتروني مطلوب", abort: true })
-  .email({ error: "البريد الإلكتروني غير صحيح" })
+  .min(1, { error: "يُرجى إدخال البريد الإلكتروني.", abort: true })
+  .email({ error: "يُرجى إدخال بريد إلكتروني صحيح." })
   .transform((val) => val.toLowerCase());
 
 /* الرقم القومي: اختياري (14 رقم)، والنص الفاضي أو null يتحوّل لـ undefined */
 const nationalId = z
   .union([
     z
-      .string({ error: "الرقم القومي يجب أن يكون نصاً" })
+      .string({ error: "يُرجى إرسال الرقم القومي كنص." })
       .trim()
-      .regex(/^\d{14}$/, { error: "الرقم القومي يجب أن يكون 14 رقمًا" }),
+      .regex(/^\d{14}$/, { error: "يُرجى إدخال الرقم القومي في 14 رقمًا." }),
     z.literal(""),
     z.null(),
     z.undefined(),
@@ -162,7 +162,7 @@ const affiliationRules = (data, ctx) => {
       ctx.addIssue({
         code: "custom",
         path: [field],
-        message: "هذا الحقل مطلوب إذا كان المؤلف من جامعة قنا",
+        message: "يُرجى إدخال هذا الحقل إذا كان المؤلف من جامعة قنا.",
       });
     }
   }
@@ -171,7 +171,7 @@ const affiliationRules = (data, ctx) => {
     ctx.addIssue({
       code: "custom",
       path: ["nationalId"],
-      message: "الرقم القومي مطلوب إذا كان المؤلف من جامعة قنا",
+      message: "يُرجى إدخال الرقم القومي إذا كان المؤلف من جامعة قنا.",
     });
   }
 };
@@ -216,26 +216,26 @@ const authorIdParamsSchema = z.object({ id: objectId });
  */
 const listAuthorsQuerySchema = z.object({
   search: z
-    .string({ error: "كلمة البحث يجب أن تكون نصاً" })
+    .string({ error: "يُرجى إرسال كلمة البحث كنص." })
     .trim()
-    .max(150, { error: "كلمة البحث طويلة جداً (الحد الأقصى 150 حرفاً)" })
+    .max(150, { error: "يُرجى ألا تزيد كلمة البحث عن 150 حرفًا." })
     .optional(),
   belongsToQU: z
     .enum(["true", "false"], {
-      error: 'قيمة belongsToQU يجب أن تكون "true" أو "false"',
+      error: 'يُرجى إرسال قيمة belongsToQU إما "true" أو "false".',
     })
     .optional(),
   owner: objectId.optional(),
   page: z.coerce
-    .number({ error: "رقم الصفحة يجب أن يكون رقماً" })
-    .int({ error: "رقم الصفحة يجب أن يكون رقماً صحيحاً" })
-    .min(1, { error: "رقم الصفحة يبدأ من 1" })
+    .number({ error: "يُرجى إرسال رقم الصفحة كرقم." })
+    .int({ error: "يُرجى إرسال رقم الصفحة كعدد صحيح." })
+    .min(1, { error: "يُرجى ألا يقل رقم الصفحة عن 1." })
     .default(1),
   limit: z.coerce
-    .number({ error: "حدود الصفحة يجب أن يكون رقماً" })
-    .int({ error: "حدود الصفحة يجب أن يكون رقماً صحيحاً" })
-    .min(1, { error: "حدود الصفحة يجب أن تكون 1 على الأقل" })
-    .max(100, { error: "حدود الصفحة يجب أن تكون 100 على الأكثر" })
+    .number({ error: "يُرجى إرسال حد الصفحة كرقم." })
+    .int({ error: "يُرجى إرسال حد الصفحة كعدد صحيح." })
+    .min(1, { error: "يُرجى ألا يقل حد الصفحة عن 1." })
+    .max(100, { error: "يُرجى ألا يزيد حد الصفحة عن 100." })
     .default(10),
 });
 

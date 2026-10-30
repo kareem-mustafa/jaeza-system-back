@@ -6,9 +6,9 @@ const { EVALUATION_LIMITS: L } = require("../../utils/superiority/human/evaluati
 const scoreField = (label, max) =>
   numberField(label, undefined, {
     min: 0,
-    minMsg: `${label} لا يمكن أن يكون سالباً`,
+    minMsg: `يُرجى إدخال ${label} بقيمة غير سالبة.`,
     max,
-    maxMsg: `${label} أكبر من الحد الأقصى المسموح (${max})`,
+    maxMsg: `يُرجى ألا تزيد ${label} عن ${max}.`,
   }).optional();
 
 /* councilApprovedResearchScore: 0..40 */

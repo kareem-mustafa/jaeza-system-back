@@ -13,6 +13,7 @@ const { logActivity } = require("../../middleware/activityLogger");
 const { resolveAcademicRefs } = require("./academicStructure");
 const { ACADEMIC_POPULATE } = require("../../utils/academicRefs");
 const { OBJECT_ID_REGEX } = require("../../validators/zodMessages");
+const { GLOBAL_ERRORS } = require("../../config/formRules");
 
 if (!process.env.JWT_SECRET) {
   throw new Error("JWT_SECRET غير موجود في environment variables");
@@ -29,12 +30,6 @@ const PROFILE_FIELDS = [
 ];
 const MAX_OTP_ATTEMPTS = 5;
 const DUMMY_HASH = bcrypt.hashSync("dummy-password", 10);
-const USER_NOT_FOUND = "الحساب غير موجود";
-const DUP_LABELS = {
-  email: "البريد الإلكتروني",
-  NID: "الرقم القومي",
-  phoneNumber: "رقم الهاتف",
-};
 
 const isSameId = (a, b) => String(a) === String(b);
 const refId = (value) => value?._id ?? value;
@@ -88,16 +83,14 @@ const pickProfile = (source) =>
   );
 
 const objectIdError = (id) =>
-  OBJECT_ID_REGEX.test(String(id))
-    ? null
-    : { status: 400, message: "معرّف المستخدم غير صالح" };
+  OBJECT_ID_REGEX.test(String(id)) ? null : { status: 400, code: "INVALID_ID" };
 
 const findUser = async (id) => {
   const invalid = objectIdError(id);
   if (invalid) return { error: invalid };
 
   const user = await User.findById(id);
-  if (!user) return { error: { status: 404, message: USER_NOT_FOUND } };
+  if (!user) return { error: { status: 404, code: "USER_NOT_FOUND" } };
   return { user };
 };
 
@@ -148,10 +141,7 @@ const canManageError = (requester, target) => {
     !isSameId(requester._id, target._id) &&
     ADMIN_LIKE_ROLES.includes(target.role)
   ) {
-    return {
-      status: 403,
-      message: "رئيس اللجنة ليس له صلاحية التحكم في حسابات الأدمن أو رئيس اللجنة",
-    };
+    return { status: 403, code: "FORBIDDEN_MANAGE_ACCOUNT" };
   }
   return null;
 };
@@ -159,7 +149,7 @@ const canManageError = (requester, target) => {
 // الاسم الكامل إجباري للأدمن ورئيس اللجنة (بيتفحص على الدور والاسم النهائيين)
 const fullNameError = (role, fullName) => {
   if (ADMIN_LIKE_ROLES.includes(role) && !String(fullName ?? "").trim()) {
-    return { status: 400, message: "الاسم الكامل مطلوب للأدمن ورئيس اللجنة" };
+    return { status: 400, code: "ADMIN_NAME_REQUIRED" };
   }
   return null;
 };
@@ -171,10 +161,10 @@ const sendOtp = async (sender, user) => {
     return null;
   } catch (err) {
     if (err instanceof OtpError) {
-      return { status: err.status, message: err.message };
+      return { status: err.status, code: err.status === 429 ? "OTP_RATE_LIMITED" : "OTP_SEND_FAILED" };
     }
     console.error("auth sendOtp:", err.message);
-    return { status: 503, message: "فشل إرسال رمز التحقق" };
+    return { status: 503, code: "OTP_SEND_FAILED" };
   }
 };
 
@@ -187,37 +177,25 @@ const findValidOtp = async (userId, otp, type) => {
   const record = await Otp.findOne({ userId, type, consumed: false })
     .sort({ createdAt: -1 })
     .lean();
-  if (!record) return { error: { status: 400, message: "رمز التحقق غير صحيح" } };
+  if (!record) return { error: { status: 400, code: "OTP_INVALID" } };
   if (Date.now() > record.expiresAt.getTime()) {
-    return {
-      error: {
-        status: 400,
-        message: "انتهت صلاحية رمز التحقق، اطلب رمزًا جديدًا",
-      },
-    };
+    return { error: { status: 400, code: "OTP_EXPIRED" } };
   }
   if (record.attempts >= MAX_OTP_ATTEMPTS) {
-    return {
-      error: {
-        status: 400,
-        message: "تجاوزت عدد المحاولات المسموح بها، اطلب رمزًا جديدًا",
-      },
-    };
+    return { error: { status: 400, code: "OTP_ATTEMPTS_EXCEEDED" } };
   }
   if (record.otp !== otp) {
     await Otp.updateOne({ _id: record._id }, { $inc: { attempts: 1 } });
-    return { error: { status: 400, message: "رمز التحقق غير صحيح" } };
+    return { error: { status: 400, code: "OTP_INVALID" } };
   }
   return { record };
 };
 
-const FirstRegister = async (req, res) => {
+const FirstRegister = async (req, res, next) => {
   try {
     let user = await User.findOne({ email: req.body.email });
     if (hasCompletedRegistration(user)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "البريد الإلكتروني مستخدم بالفعل" });
+      return res.status(400).json({ success: false, code: "EMAIL_ALREADY_EXISTS", ...GLOBAL_ERRORS.EMAIL_ALREADY_EXISTS });
     }
 
     const isNewUser = !user;
@@ -233,9 +211,7 @@ const FirstRegister = async (req, res) => {
     const otpError = await sendOtp(sendOTP, user);
     if (otpError) {
       if (isNewUser) await User.deleteOne({ _id: user._id }).catch(() => {});
-      return res
-        .status(otpError.status)
-        .json({ success: false, message: otpError.message });
+      return res.status(otpError.status).json({ success: false, code: otpError.code, ...GLOBAL_ERRORS[otpError.code] });
     }
 
     return res.status(201).json({
@@ -245,37 +221,16 @@ const FirstRegister = async (req, res) => {
       email: user.email,
     });
   } catch (error) {
-    if (error?.code === 11000) {
-      const field = Object.keys(error.keyValue || {})[0];
-      const label = DUP_LABELS[field];
-      return res.status(400).json({
-        success: false,
-        message: label ? `${label} مسجل بالفعل` : `القيمة مسجلة بالفعل (${field})`,
-      });
-    }
-    if (error?.name === "ValidationError") {
-      return res.status(400).json({
-        success: false,
-        message: Object.values(error.errors || {})
-          .map((e) => e.message)
-          .join("، "),
-      });
-    }
-    console.error("auth FirstRegister:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const verifyEmail = async (req, res) => {
+const verifyEmail = async (req, res, next) => {
   try {
     const { userId, otp } = req.body;
     const valid = await findValidOtp(userId, otp, OTP_TYPES.EMAIL_VERIFICATION);
     if (valid.error) {
-      return res
-        .status(valid.error.status)
-        .json({ success: false, message: valid.error.message });
+      return res.status(valid.error.status).json({ success: false, code: valid.error.code, ...GLOBAL_ERRORS[valid.error.code] });
     }
 
     const user = await User.findByIdAndUpdate(
@@ -284,7 +239,7 @@ const verifyEmail = async (req, res) => {
       { returnDocument: "after" },
     );
     if (!user) {
-      return res.status(404).json({ success: false, message: USER_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "USER_NOT_FOUND", ...GLOBAL_ERRORS.USER_NOT_FOUND });
     }
 
     clearOtps(userId, OTP_TYPES.EMAIL_VERIFICATION);
@@ -298,14 +253,11 @@ const verifyEmail = async (req, res) => {
       email: user.email,
     });
   } catch (error) {
-    console.error("auth verifyEmail:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const SecondRegister = async (req, res) => {
+const SecondRegister = async (req, res, next) => {
   try {
     const { userId, university, college, department } = req.body;
 
@@ -315,26 +267,18 @@ const SecondRegister = async (req, res) => {
       resolveAcademic({ university, college, department }),
     ]);
     if (found.error) {
-      return res
-        .status(found.error.status)
-        .json({ success: false, message: found.error.message });
+      return res.status(found.error.status).json({ success: false, code: found.error.code, ...GLOBAL_ERRORS[found.error.code] });
     }
     const user = found.user;
 
     if (!user.isVerified) {
-      return res
-        .status(400)
-        .json({ success: false, message: "يجب تأكيد البريد الإلكتروني أولاً" });
+      return res.status(400).json({ success: false, code: "EMAIL_NOT_VERIFIED", ...GLOBAL_ERRORS.EMAIL_NOT_VERIFIED });
     }
     if (hasCompletedRegistration(user)) {
-      return res
-        .status(409)
-        .json({ success: false, message: "اكتمل التسجيل لهذا الحساب بالفعل" });
+      return res.status(409).json({ success: false, code: "REGISTRATION_COMPLETE", ...GLOBAL_ERRORS.REGISTRATION_COMPLETE });
     }
     if (resolved.error) {
-      return res
-        .status(resolved.error.status)
-        .json({ success: false, message: resolved.error.message });
+      return res.status(resolved.error.status).json({ success: false, code: resolved.error.code, ...GLOBAL_ERRORS[resolved.error.code] });
     }
     const academic = resolved.academic;
 
@@ -353,50 +297,25 @@ const SecondRegister = async (req, res) => {
       user: sanitizeUser(user),
     });
   } catch (error) {
-    if (error?.code === 11000) {
-      const field = Object.keys(error.keyValue || {})[0];
-      const label = DUP_LABELS[field];
-      return res.status(400).json({
-        success: false,
-        message: label ? `${label} مسجل بالفعل` : `القيمة مسجلة بالفعل (${field})`,
-      });
-    }
-    if (error?.name === "ValidationError") {
-      return res.status(400).json({
-        success: false,
-        message: Object.values(error.errors || {})
-          .map((e) => e.message)
-          .join("، "),
-      });
-    }
-    console.error("auth SecondRegister:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const resendOTP = async (req, res) => {
+const resendOTP = async (req, res, next) => {
   try {
     const found = await findUser(req.body.userId);
     if (found.error) {
-      return res
-        .status(found.error.status)
-        .json({ success: false, message: found.error.message });
+      return res.status(found.error.status).json({ success: false, code: found.error.code, ...GLOBAL_ERRORS[found.error.code] });
     }
     const user = found.user;
 
     if (hasCompletedRegistration(user)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "الحساب مكتمل بالفعل" });
+      return res.status(400).json({ success: false, code: "REGISTRATION_COMPLETE", ...GLOBAL_ERRORS.REGISTRATION_COMPLETE });
     }
 
     const otpError = await sendOtp(sendOTP, user);
     if (otpError) {
-      return res
-        .status(otpError.status)
-        .json({ success: false, message: otpError.message });
+      return res.status(otpError.status).json({ success: false, code: otpError.code, ...GLOBAL_ERRORS[otpError.code] });
     }
 
     return res.status(200).json({
@@ -404,14 +323,11 @@ const resendOTP = async (req, res) => {
       message: "تم إعادة إرسال رمز التحقق بنجاح",
     });
   } catch (error) {
-    console.error("auth resendOTP:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const login = async (req, res) => {
+const login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
@@ -421,25 +337,14 @@ const login = async (req, res) => {
       user?.password ?? DUMMY_HASH,
     );
     if (!user || !passwordOk) {
-      return res.status(401).json({
-        success: false,
-        message: "البريد الإلكتروني أو كلمة المرور غير صحيحة",
-      });
+      return res.status(401).json({ success: false, code: "INVALID_CREDENTIALS", ...GLOBAL_ERRORS.INVALID_CREDENTIALS });
     }
 
     if (!user.isActive) {
-      return res.status(403).json({
-        success: false,
-        message: "الحساب غير نشط، الرجاء التواصل مع رئيس اللجنة",
-      });
+      return res.status(403).json({ success: false, code: "ACCOUNT_NOT_ACTIVE", ...GLOBAL_ERRORS.ACCOUNT_NOT_ACTIVE });
     }
     if (!user.isVerified) {
-      return res.status(403).json({
-        success: false,
-        message: "يجب تأكيد البريد الإلكتروني أولاً",
-        userId: user._id,
-        email: user.email,
-      });
+      return res.status(403).json({ success: false, code: "EMAIL_NOT_VERIFIED", ...GLOBAL_ERRORS.EMAIL_NOT_VERIFIED, userId: user._id, email: user.email });
     }
 
     await user.populate(ACADEMIC_POPULATE);
@@ -452,14 +357,11 @@ const login = async (req, res) => {
       user: sanitizeUser(user),
     });
   } catch (error) {
-    console.error("auth login:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const logout = async (req, res) => {
+const logout = async (req, res, next) => {
   try {
     logActivity(req, {
       user: req.user,
@@ -470,56 +372,39 @@ const logout = async (req, res) => {
       .status(200)
       .json({ success: true, message: "تم تسجيل الخروج بنجاح" });
   } catch (error) {
-    console.error("auth logout:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const updateUser = async (req, res) => {
+const updateUser = async (req, res, next) => {
   try {
     const found = await findUser(req.params.id);
     if (found.error) {
-      return res
-        .status(found.error.status)
-        .json({ success: false, message: found.error.message });
+      return res.status(found.error.status).json({ success: false, code: found.error.code, ...GLOBAL_ERRORS[found.error.code] });
     }
     const user = found.user;
 
     const isSelf = isSameId(req.user._id, user._id);
     const isPrivileged = ADMIN_LIKE_ROLES.includes(req.user.role);
     if (!isSelf && !isPrivileged) {
-      return res.status(403).json({
-        success: false,
-        message: "غير مصرح لك بتعديل بيانات هذا المستخدم",
-      });
+      return res.status(403).json({ success: false, code: "FORBIDDEN_MANAGE_ACCOUNT", ...GLOBAL_ERRORS.FORBIDDEN_MANAGE_ACCOUNT });
     }
     const manageError = canManageError(req.user, user);
     if (manageError) {
-      return res
-        .status(manageError.status)
-        .json({ success: false, message: manageError.message });
+      return res.status(manageError.status).json({ success: false, code: manageError.code, ...GLOBAL_ERRORS[manageError.code] });
     }
 
     const { role, isActive, isVerified, university, college, department } =
       req.body;
 
     if (role && req.user.role !== "admin") {
-      return res
-        .status(403)
-        .json({ success: false, message: "فقط الأدمن يستطيع تغيير الدور" });
+      return res.status(403).json({ success: false, code: "ROLE_CHANGE_ADMIN_ONLY", ...GLOBAL_ERRORS.ROLE_CHANGE_ADMIN_ONLY });
     }
     if ((isActive !== undefined || isVerified !== undefined) && !isPrivileged) {
-      return res
-        .status(403)
-        .json({ success: false, message: "غير مصرح لك بتعديل حالة الحساب" });
+      return res.status(403).json({ success: false, code: "FORBIDDEN_MANAGE_ACCOUNT", ...GLOBAL_ERRORS.FORBIDDEN_MANAGE_ACCOUNT });
     }
     if (isSelf && (isActive === false || (role && role !== user.role))) {
-      return res.status(400).json({
-        success: false,
-        message: "لا يمكنك تعطيل حسابك أو تغيير دورك بنفسك",
-      });
+      return res.status(400).json({ success: false, code: "CANNOT_CHANGE_OWN_ROLE", ...GLOBAL_ERRORS.CANNOT_CHANGE_OWN_ROLE });
     }
 
     if (university || college || department) {
@@ -531,9 +416,7 @@ const updateUser = async (req, res) => {
         currentCollege: user.college,
       });
       if (resolved.error) {
-        return res
-          .status(resolved.error.status)
-          .json({ success: false, message: resolved.error.message });
+        return res.status(resolved.error.status).json({ success: false, code: resolved.error.code, ...GLOBAL_ERRORS[resolved.error.code] });
       }
       const academic = resolved.academic;
       if (academic.university) user.university = academic.university._id;
@@ -548,9 +431,7 @@ const updateUser = async (req, res) => {
 
     const nameError = fullNameError(user.role, user.fullName);
     if (nameError) {
-      return res
-        .status(nameError.status)
-        .json({ success: false, message: nameError.message });
+      return res.status(nameError.status).json({ success: false, code: nameError.code, ...GLOBAL_ERRORS[nameError.code] });
     }
 
     await user.save();
@@ -563,36 +444,15 @@ const updateUser = async (req, res) => {
       user: sanitizeUser(user),
     });
   } catch (error) {
-    if (error?.code === 11000) {
-      const field = Object.keys(error.keyValue || {})[0];
-      const label = DUP_LABELS[field];
-      return res.status(400).json({
-        success: false,
-        message: label ? `${label} مسجل بالفعل` : `القيمة مسجلة بالفعل (${field})`,
-      });
-    }
-    if (error?.name === "ValidationError") {
-      return res.status(400).json({
-        success: false,
-        message: Object.values(error.errors || {})
-          .map((e) => e.message)
-          .join("، "),
-      });
-    }
-    console.error("auth updateUser:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const createApplicant = async (req, res) => {
+const createApplicant = async (req, res, next) => {
   try {
     const created = await createUserWithRole("applicant", req.body);
     if (created.error) {
-      return res
-        .status(created.error.status)
-        .json({ success: false, message: created.error.message });
+      return res.status(created.error.status).json({ success: false, code: created.error.code, ...GLOBAL_ERRORS[created.error.code] });
     }
 
     return res.status(201).json({
@@ -601,36 +461,15 @@ const createApplicant = async (req, res) => {
       user: sanitizeUser(created.user),
     });
   } catch (error) {
-    if (error?.code === 11000) {
-      const field = Object.keys(error.keyValue || {})[0];
-      const label = DUP_LABELS[field];
-      return res.status(400).json({
-        success: false,
-        message: label ? `${label} مسجل بالفعل` : `القيمة مسجلة بالفعل (${field})`,
-      });
-    }
-    if (error?.name === "ValidationError") {
-      return res.status(400).json({
-        success: false,
-        message: Object.values(error.errors || {})
-          .map((e) => e.message)
-          .join("، "),
-      });
-    }
-    console.error("auth createApplicant:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const createAdmin = async (req, res) => {
+const createAdmin = async (req, res, next) => {
   try {
     const created = await createUserWithRole("admin", req.body);
     if (created.error) {
-      return res
-        .status(created.error.status)
-        .json({ success: false, message: created.error.message });
+      return res.status(created.error.status).json({ success: false, code: created.error.code, ...GLOBAL_ERRORS[created.error.code] });
     }
 
     return res.status(201).json({
@@ -639,36 +478,15 @@ const createAdmin = async (req, res) => {
       user: sanitizeUser(created.user),
     });
   } catch (error) {
-    if (error?.code === 11000) {
-      const field = Object.keys(error.keyValue || {})[0];
-      const label = DUP_LABELS[field];
-      return res.status(400).json({
-        success: false,
-        message: label ? `${label} مسجل بالفعل` : `القيمة مسجلة بالفعل (${field})`,
-      });
-    }
-    if (error?.name === "ValidationError") {
-      return res.status(400).json({
-        success: false,
-        message: Object.values(error.errors || {})
-          .map((e) => e.message)
-          .join("، "),
-      });
-    }
-    console.error("auth createAdmin:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const createSupervisor = async (req, res) => {
+const createSupervisor = async (req, res, next) => {
   try {
     const created = await createUserWithRole("supervisor", req.body);
     if (created.error) {
-      return res
-        .status(created.error.status)
-        .json({ success: false, message: created.error.message });
+      return res.status(created.error.status).json({ success: false, code: created.error.code, ...GLOBAL_ERRORS[created.error.code] });
     }
 
     return res.status(201).json({
@@ -677,36 +495,15 @@ const createSupervisor = async (req, res) => {
       user: sanitizeUser(created.user),
     });
   } catch (error) {
-    if (error?.code === 11000) {
-      const field = Object.keys(error.keyValue || {})[0];
-      const label = DUP_LABELS[field];
-      return res.status(400).json({
-        success: false,
-        message: label ? `${label} مسجل بالفعل` : `القيمة مسجلة بالفعل (${field})`,
-      });
-    }
-    if (error?.name === "ValidationError") {
-      return res.status(400).json({
-        success: false,
-        message: Object.values(error.errors || {})
-          .map((e) => e.message)
-          .join("، "),
-      });
-    }
-    console.error("auth createSupervisor:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const createJudgment = async (req, res) => {
+const createJudgment = async (req, res, next) => {
   try {
     const created = await createUserWithRole("judge", req.body);
     if (created.error) {
-      return res
-        .status(created.error.status)
-        .json({ success: false, message: created.error.message });
+      return res.status(created.error.status).json({ success: false, code: created.error.code, ...GLOBAL_ERRORS[created.error.code] });
     }
 
     return res.status(201).json({
@@ -715,49 +512,24 @@ const createJudgment = async (req, res) => {
       user: sanitizeUser(created.user),
     });
   } catch (error) {
-    if (error?.code === 11000) {
-      const field = Object.keys(error.keyValue || {})[0];
-      const label = DUP_LABELS[field];
-      return res.status(400).json({
-        success: false,
-        message: label ? `${label} مسجل بالفعل` : `القيمة مسجلة بالفعل (${field})`,
-      });
-    }
-    if (error?.name === "ValidationError") {
-      return res.status(400).json({
-        success: false,
-        message: Object.values(error.errors || {})
-          .map((e) => e.message)
-          .join("، "),
-      });
-    }
-    console.error("auth createJudgment:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const deleteUser = async (req, res) => {
+const deleteUser = async (req, res, next) => {
   try {
     const found = await findUser(req.params.id);
     if (found.error) {
-      return res
-        .status(found.error.status)
-        .json({ success: false, message: found.error.message });
+      return res.status(found.error.status).json({ success: false, code: found.error.code, ...GLOBAL_ERRORS[found.error.code] });
     }
     const target = found.user;
 
     if (isSameId(req.user._id, target._id)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "لا يمكنك حذف حسابك الشخصي" });
+      return res.status(400).json({ success: false, code: "CANNOT_DELETE_SELF", ...GLOBAL_ERRORS.CANNOT_DELETE_SELF });
     }
     const manageError = canManageError(req.user, target);
     if (manageError) {
-      return res
-        .status(manageError.status)
-        .json({ success: false, message: manageError.message });
+      return res.status(manageError.status).json({ success: false, code: manageError.code, ...GLOBAL_ERRORS[manageError.code] });
     }
 
     await User.deleteOne({ _id: target._id });
@@ -770,27 +542,20 @@ const deleteUser = async (req, res) => {
 
     return res.json({ success: true, message: "تم حذف المستخدم بنجاح" });
   } catch (error) {
-    console.error("auth deleteUser:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const sendForgotPasswordOTP = async (req, res) => {
+const sendForgotPasswordOTP = async (req, res, next) => {
   try {
     const user = await User.findOne({ email: req.body.email });
     if (!user) {
-      return res
-        .status(404)
-        .json({ success: false, message: "البريد الإلكتروني غير مسجل" });
+      return res.status(404).json({ success: false, code: "USER_NOT_FOUND", ...GLOBAL_ERRORS.USER_NOT_FOUND });
     }
 
     const otpError = await sendOtp(sendPasswordResetOTP, user);
     if (otpError) {
-      return res
-        .status(otpError.status)
-        .json({ success: false, message: otpError.message });
+      return res.status(otpError.status).json({ success: false, code: otpError.code, ...GLOBAL_ERRORS[otpError.code] });
     }
 
     return res.status(200).json({
@@ -799,14 +564,11 @@ const sendForgotPasswordOTP = async (req, res) => {
       userId: user._id,
     });
   } catch (error) {
-    console.error("auth sendForgotPasswordOTP:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const verifyResetOTP = async (req, res) => {
+const verifyResetOTP = async (req, res, next) => {
   try {
     const { userId, otp } = req.body;
 
@@ -815,14 +577,10 @@ const verifyResetOTP = async (req, res) => {
       findUser(userId),
     ]);
     if (valid.error) {
-      return res
-        .status(valid.error.status)
-        .json({ success: false, message: valid.error.message });
+      return res.status(valid.error.status).json({ success: false, code: valid.error.code, ...GLOBAL_ERRORS[valid.error.code] });
     }
     if (found.error) {
-      return res
-        .status(found.error.status)
-        .json({ success: false, message: found.error.message });
+      return res.status(found.error.status).json({ success: false, code: found.error.code, ...GLOBAL_ERRORS[found.error.code] });
     }
     const user = found.user;
 
@@ -846,14 +604,11 @@ const verifyResetOTP = async (req, res) => {
       userId: user._id,
     });
   } catch (error) {
-    console.error("auth verifyResetOTP:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const resetpassword = async (req, res) => {
+const resetpassword = async (req, res, next) => {
   try {
     const { resetToken, newpassword } = req.body;
 
@@ -863,19 +618,14 @@ const resetpassword = async (req, res) => {
         algorithms: ["HS256"],
       });
     } catch {
-      return res.status(400).json({
-        success: false,
-        message: "انتهت صلاحية التحقق، أعد الخطوات من الأول",
-      });
+      return res.status(400).json({ success: false, code: "RESET_SESSION_EXPIRED", ...GLOBAL_ERRORS.RESET_SESSION_EXPIRED });
     }
     if (
       decoded.tokenType !== "password_reset" ||
       !decoded.id ||
       !decoded.otpRecordId
     ) {
-      return res
-        .status(400)
-        .json({ success: false, message: "رمز التحقق غير صالح" });
+      return res.status(400).json({ success: false, code: "OTP_INVALID", ...GLOBAL_ERRORS.OTP_INVALID });
     }
 
     // حذف سجل الـ OTP هو اللي بيخلّي الرمز يتستخدم مرة واحدة
@@ -888,15 +638,10 @@ const resetpassword = async (req, res) => {
       findUser(decoded.id),
     ]);
     if (!record) {
-      return res.status(400).json({
-        success: false,
-        message: "تم استخدام هذا الرمز من قبل، أعد الخطوات من الأول",
-      });
+      return res.status(400).json({ success: false, code: "RESET_CODE_USED", ...GLOBAL_ERRORS.RESET_CODE_USED });
     }
     if (found.error) {
-      return res
-        .status(found.error.status)
-        .json({ success: false, message: found.error.message });
+      return res.status(found.error.status).json({ success: false, code: found.error.code, ...GLOBAL_ERRORS[found.error.code] });
     }
     const user = found.user;
 
@@ -910,31 +655,17 @@ const resetpassword = async (req, res) => {
       .status(200)
       .json({ success: true, message: "تم تغيير كلمة المرور بنجاح" });
   } catch (error) {
-    if (error?.name === "ValidationError") {
-      return res.status(400).json({
-        success: false,
-        message: Object.values(error.errors || {})
-          .map((e) => e.message)
-          .join("، "),
-      });
-    }
-    console.error("auth resetpassword:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const getAllUsers = async (req, res) => {
+const getAllUsers = async (req, res, next) => {
   try {
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
     const role = req.query.role ? String(req.query.role).trim() : null;
     if (role && !ROLES.includes(role)) {
-      return res.status(400).json({
-        success: false,
-        message: `الدور غير صالح (القيمة المُرسلة: "${role.slice(0, 40)}")، القيم المسموحة: ${ROLES.join("، ")}`,
-      });
+      return res.status(400).json({ success: false, code: "INVALID_ROLE", ...GLOBAL_ERRORS.INVALID_ROLE });
     }
     const filter = role ? { role } : {};
 
@@ -957,40 +688,32 @@ const getAllUsers = async (req, res) => {
       users: users.map(sanitizeUser),
     });
   } catch (error) {
-    console.error("auth getAllUsers:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const getUserById = async (req, res) => {
+const getUserById = async (req, res, next) => {
   try {
     const { id } = req.params;
     const invalid = objectIdError(id);
     if (invalid) {
-      return res
-        .status(invalid.status)
-        .json({ success: false, message: invalid.message });
+      return res.status(invalid.status).json({ success: false, code: invalid.code, ...GLOBAL_ERRORS[invalid.code] });
     }
 
     const found = await User.findById(id).select("-password").lean();
     if (!found) {
-      return res.status(404).json({ success: false, message: USER_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "USER_NOT_FOUND", ...GLOBAL_ERRORS.USER_NOT_FOUND });
     }
 
     const [user] = await populateAcademic([found]);
 
     return res.json({ success: true, user: sanitizeUser(user) });
   } catch (error) {
-    console.error("auth getUserById:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const stats = async (req, res) => {
+const stats = async (req, res, next) => {
   try {
     const [{ byRole, byStatus }] = await User.aggregate([
       {
@@ -1021,10 +744,7 @@ const stats = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("auth stats:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 

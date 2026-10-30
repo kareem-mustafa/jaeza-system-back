@@ -15,7 +15,7 @@ const { renameApplicationFiles } = require("../../../utils/applicationFileNaming
 const { applicantPopulate, judgePopulate, APPLICANT_PROFILE_FIELDS, JUDGE_PROFILE_FIELDS } = require("../../../utils/academicRefs");
 const { STATUS, SUPERIORITY_STATUS_VALUES, AWARD_OPEN_STATUS, statusLabel, isEditableStatus, JUDGES_COUNT } = require("../../../utils/applicationStatus");
 const { getEffectiveStatus } = require("../../../utils/effectiveStatus");
-const { withFieldErrors, fromMongooseErrors } = require("../../../utils/fieldErrors");
+const { withFieldErrors } = require("../../../utils/fieldErrors");
 const {
   APPRECIATION_REQUIRED_TEXT_FIELDS: REQUIRED_TEXT_FIELDS,
   APPRECIATION_REQUIRED_ITEM_FILES: REQUIRED_ITEM_FILES,
@@ -23,6 +23,7 @@ const {
   VALIDATION_MODES,
   ADMINISTRATIVE_POSITIONS,
   ADMINISTRATIVE_POSITION_PARENT,
+  GLOBAL_ERRORS,
 } = require("../../../config/formRules");
 const { JUDGE_PROGRESS_STATUS, JUDGE_PROGRESS_LABELS } = require("../../../utils/superiority/general/judgeProgress");
 const { upsertSuggestedGrades } = require("../../../utils/appreciation/general/appreciationSectorGrades");
@@ -31,66 +32,6 @@ const PRIVILEGED_ROLES = ["admin", "supervisor"];
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 const getRequesterId = (req) => String(req.user._id || req.user.id);
 const isPrivileged = (role) => PRIVILEGED_ROLES.includes(role);
-const ok = (res, data, statusCode = 200, extra = {}) => res.status(statusCode).json({ success: true, ...extra, data });
-const fail = (res, statusCode, message, extra = {}) => res.status(statusCode).json({ success: false, message, ...withFieldErrors(extra) });
-
-const MSG = {
-  INVALID_ID: "صيغة الـ ID غير صحيحة",
-  INVALID_DATA: "بيانات غير صالحة",
-  APPLICATION_NOT_FOUND: "الطلب غير موجود",
-  INVALID_STATUS: "حالة الطلب غير صحيحة",
-  AWARD_NOT_FOUND: "الجائزة غير موجودة",
-  AWARD_NOT_OPEN: "لا يمكن التقديم على هذه الجائزة إلا عندما تكون الحالة متاح للتقديم",
-  INCOMPLETE_PENDING: "بيانات الطلب ناقصة للتحويل إلى معلق",
-  FORBIDDEN_EDIT: "غير مسموح لك بتعديل هذا الطلب",
-  CANNOT_EDIT_AFTER_REVIEW: "لا يمكن تعديل الطلب بعد بدء مراجعته",
-  CANNOT_REVERT_DRAFT: "لا يمكن إرجاع الطلب لحالة مسودة بعد أن أصبح معلقًا",
-  CANNOT_CHANGE_STATUS_HERE: "لا يمكن تغيير حالة الطلب من هذا المسار",
-  CANNOT_ASSIGN_ON_DRAFT: "لا يمكن تعيين محكمين على طلب مسودة",
-  JUDGES_COUNT_RANGE: `يجب تعيين محكّم واحد على الأقل وبحد أقصى ${JUDGES_COUNT} محكّمين`,
-  REPLACEMENT_REASON_REQUIRED: "سبب استبدال المحكّم مطلوب",
-  NOT_ASSIGNED_JUDGE: "غير مسموح لك، لست من المحكمين المعينين على هذا الطلب",
-  CANNOT_JUDGE_DRAFT: "لا يمكن تقييم طلب لم يتم تقديمه بعد",
-  CANNOT_DELETE_SUBMITTED: "لا يمكن حذف طلب تم تقديمه",
-};
-
-const handleError = (err, res, next) => {
-  if (err.name === "ValidationError") {
-    const errorsByField = {};
-    for (const [path, detail] of Object.entries(err.errors || {})) {
-      const key = path || "root";
-      if (!(key in errorsByField)) errorsByField[key] = detail?.message || MSG.INVALID_DATA;
-    }
-    return fail(res, 400, errorsByField[Object.keys(errorsByField)[0]] || MSG.INVALID_DATA, {
-      errors: fromMongooseErrors(errorsByField),
-      errorsByField,
-    });
-  }
-  if (err.name === "CastError") return fail(res, 400, MSG.INVALID_ID, { errors: [MSG.INVALID_ID], errorsByField: {} });
-  return next(err);
-};
-
-const mongooseErrorsByField = (err) => {
-  const out = {};
-  for (const [path, detail] of Object.entries(err.errors || {})) {
-    const key = path || "root";
-    if (key in out) continue;
-    out[key] = detail?.message || MSG.INVALID_DATA;
-  }
-  return out;
-};
-const summarizeFieldErrors = (errorsByField) => {
-  const keys = Object.keys(errorsByField);
-  if (keys.length === 0) return MSG.INVALID_DATA;
-  return keys.length === 1 ? errorsByField[keys[0]] : `بيانات غير صالحة (${keys.length} أخطاء)`;
-};
-
-const findApplicationOrFail = async (res, id) => {
-  if (!isValidId(id)) { fail(res, 400, MSG.INVALID_ID); return null; }
-  const app = await Application.findById(id);
-  if (!app) { fail(res, 404, MSG.APPLICATION_NOT_FOUND); return null; }
-  return app;
-};
 
 const isOwnerOf = (app, userId) => String(app.applicantId?._id || app.applicantId) === userId;
 const isAssignedJudge = (app, userId) => (app.judgmentIds || []).some((j) => String(j?._id || j) === userId);
@@ -153,6 +94,18 @@ const isFilled = (v) => typeof v === "boolean" || typeof v === "number" || hasTe
 const getAttachmentsObj = (attachments) => attachments && typeof attachments === "object" && !Array.isArray(attachments) ? (attachments instanceof Map ? Object.fromEntries(attachments) : { ...attachments }) : {};
 const splitPath = (p) => String(p).split(".");
 const getByPath = (root, path) => splitPath(path).reduce((acc, key) => (acc == null ? acc : acc[key]), root);
+const setByPath = (root, path, value) => {
+  const parts = splitPath(path);
+  let current = root;
+  for (let i = 0; i < parts.length - 1; i++) {
+    const key = parts[i];
+    if (current[key] == null || typeof current[key] !== "object") {
+      current[key] = /^\d+$/.test(parts[i + 1]) ? [] : {};
+    }
+    current = current[key];
+  }
+  current[parts[parts.length - 1]] = value;
+};
 
 const buildAttachmentsList = (application, attachmentDocs) => {
   const base = (att) => ({
@@ -210,9 +163,9 @@ const validateAdministrativePositions = (scientificActivity) => {
 const validateRequiredActivityFiles = (scientificActivity, internationalPublishing) => {
   const errors = []; const errorsByField = {}; const root = { scientificActivity, internationalPublishing };
   const add = (path, label) => {
-    const message = `يرجى رفع ملف إثبات لبند «${label}».`;
+    const message = `يُرجى رفع ملف إثبات لبند «${label}».`;
     if (!errorsByField[path]) errorsByField[path] = message;
-    errors.push({ code: "FILE_REQUIRED", field: path, message, hint: "ارفع ملف الإثبات (PDF أو JPG/PNG، بحد أقصى 100 ميجابايت)." });
+    errors.push({ code: "FILE_REQUIRED", field: path, message, hint: "يُرجى رفع ملف الإثبات (PDF أو JPG/PNG، بحد أقصى 100 ميجابايت)." });
   };
   for (const [path, label] of REQUIRED_ITEM_FILES) {
     const item = getByPath(root, path);
@@ -233,14 +186,19 @@ const normalizeTitleList = (v) => (Array.isArray(v) ? v : v ? [v] : []).map((t) 
 const createApplication = async (req, res, next) => {
   const uploadedFiles = getRequestFiles(req);
   let application = null; let persisted = false;
-  const stop = (statusCode, message, extra) => { deleteMulterFiles(uploadedFiles); return fail(res, statusCode, message, extra); };
-  try {
+    try {
     const { awardId, scientificActivity, internationalPublishing } = req.body;
     const status = req.body.status || STATUS.DRAFT;
     const isPending = status === STATUS.PENDING;
     const applicantId = getRequesterId(req);
-    if (!isValidId(awardId)) return stop(400, MSG.INVALID_ID);
-    if (![STATUS.DRAFT, STATUS.PENDING].includes(status)) return stop(400, MSG.INVALID_STATUS);
+    if (!isValidId(awardId)) {
+      deleteMulterFiles(uploadedFiles);
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
+    }
+    if (![STATUS.DRAFT, STATUS.PENDING].includes(status)) {
+      deleteMulterFiles(uploadedFiles);
+      return res.status(400).json({ success: false, code: "INVALID_STATUS", ...GLOBAL_ERRORS.INVALID_STATUS });
+    }
     const awardPromise = getAward(awardId);
     await renameApplicationFiles(uploadedFiles);
     const itemUsedUrls = new Set();
@@ -254,15 +212,24 @@ const createApplication = async (req, res, next) => {
       setByPath(req.body, path, { [field]: url }); itemUsedUrls.add(url);
     }
     const award = await awardPromise;
-    if (!award) return stop(404, MSG.AWARD_NOT_FOUND);
-    if (award.status !== AWARD_OPEN_STATUS) return stop(400, MSG.AWARD_NOT_OPEN);
+    if (!award) {
+      deleteMulterFiles(uploadedFiles);
+      return res.status(404).json({ success: false, code: "AWARD_NOT_FOUND", ...GLOBAL_ERRORS.AWARD_NOT_FOUND });
+    }
+    if (award.status !== AWARD_OPEN_STATUS) {
+      deleteMulterFiles(uploadedFiles);
+      return res.status(400).json({ success: false, code: "AWARD_NOT_OPEN", ...GLOBAL_ERRORS.AWARD_NOT_OPEN });
+    }
 
     const mode = validationModeFor(status);
     const checks = [validateAdministrativePositions(scientificActivity || {})];
     if (mode === "submit") checks.push(validateRequiredActivityFiles(scientificActivity || {}, internationalPublishing || {}));
     const errors = checks.flatMap((c) => c.errors || []);
     const errorsByField = Object.assign({}, ...checks.map((c) => c.errorsByField || {}));
-    if (errors.length > 0) return stop(400, MSG.INCOMPLETE_PENDING, { errors, errorsByField, code: "INCOMPLETE_PENDING" });
+    if (errors.length > 0) {
+      deleteMulterFiles(uploadedFiles);
+      return res.status(400).json({ success: false, code: "INCOMPLETE_PENDING", ...GLOBAL_ERRORS.INCOMPLETE_PENDING, ...withFieldErrors({ errors, errorsByField }) });
+    }
 
     application = new Application({
       referenceCode: null,
@@ -285,36 +252,59 @@ const createApplication = async (req, res, next) => {
   } catch (err) {
     if (persisted) await Application.deleteOne({ _id: application?._id }).catch(() => {});
     deleteMulterFiles(uploadedFiles);
-    return handleError(err, res, next);
+    return next(err);
   }
 };
 
 const updateApplication = async (req, res, next) => {
   const uploadedFiles = getRequestFiles(req);
   const application = req._existingApplication;
-  const stop = (sc, msg, extra) => { deleteMulterFiles(uploadedFiles); return fail(res, sc, msg, extra); };
-  if (!application) return stop(404, MSG.APPLICATION_NOT_FOUND);
+    if (!application) {
+      deleteMulterFiles(uploadedFiles);
+      return res.status(404).json({ success: false, code: "APPLICATION_NOT_FOUND", ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND });
+    }
   try {
     const { scientificActivity, internationalPublishing, status: requestedStatus } = req.body;
     const requesterId = getRequesterId(req);
     const isOwner = isOwnerOf(application, requesterId);
     const privileged = isPrivileged(req.user.role);
-    if (!isOwner && !privileged) return stop(403, MSG.FORBIDDEN_EDIT);
+    if (!isOwner && !privileged) {
+      deleteMulterFiles(uploadedFiles);
+      return res.status(403).json({ success: false, code: "FORBIDDEN_EDIT", ...GLOBAL_ERRORS.FORBIDDEN_EDIT });
+    }
     const previousStatus = application.status;
-    if (requestedStatus === STATUS.DRAFT && previousStatus !== STATUS.DRAFT) return stop(400, MSG.CANNOT_REVERT_DRAFT);
-    if (requestedStatus && requestedStatus !== previousStatus && !(previousStatus === STATUS.DRAFT && requestedStatus === STATUS.PENDING)) return stop(400, MSG.CANNOT_CHANGE_STATUS_HERE);
-    if (previousStatus !== STATUS.DRAFT && !isEditableStatus(previousStatus) && !privileged) return stop(403, MSG.CANNOT_EDIT_AFTER_REVIEW);
+    if (requestedStatus === STATUS.DRAFT && previousStatus !== STATUS.DRAFT) {
+      deleteMulterFiles(uploadedFiles);
+      return res.status(400).json({ success: false, code: "CANNOT_REVERT_DRAFT", ...GLOBAL_ERRORS.CANNOT_REVERT_DRAFT });
+    }
+    if (requestedStatus && requestedStatus !== previousStatus && !(previousStatus === STATUS.DRAFT && requestedStatus === STATUS.PENDING)) {
+      deleteMulterFiles(uploadedFiles);
+      return res.status(400).json({ success: false, code: "CANNOT_CHANGE_STATUS_HERE", ...GLOBAL_ERRORS.CANNOT_CHANGE_STATUS_HERE });
+    }
+    if (previousStatus !== STATUS.DRAFT && !isEditableStatus(previousStatus) && !privileged) {
+      deleteMulterFiles(uploadedFiles);
+      return res.status(403).json({ success: false, code: "CANNOT_EDIT_AFTER_REVIEW", ...GLOBAL_ERRORS.CANNOT_EDIT_AFTER_REVIEW });
+    }
 
     const isSubmission = previousStatus === STATUS.DRAFT && requestedStatus === STATUS.PENDING;
     if (isSubmission) {
       const award = await getAward(application.awardId);
-      if (!award) return stop(404, MSG.AWARD_NOT_FOUND);
-      if (award.status !== AWARD_OPEN_STATUS) return stop(400, MSG.AWARD_NOT_OPEN);
+      if (!award) {
+        deleteMulterFiles(uploadedFiles);
+        return res.status(404).json({ success: false, code: "AWARD_NOT_FOUND", ...GLOBAL_ERRORS.AWARD_NOT_FOUND });
+      }
+      if (award.status !== AWARD_OPEN_STATUS) {
+        deleteMulterFiles(uploadedFiles);
+        return res.status(400).json({ success: false, code: "AWARD_NOT_OPEN", ...GLOBAL_ERRORS.AWARD_NOT_OPEN });
+      }
       const mode = "submit";
       const checks = [validateAdministrativePositions(scientificActivity || application.scientificActivity || {}), validateRequiredActivityFiles(scientificActivity || application.scientificActivity || {}, internationalPublishing || application.internationalPublishing || {})];
       const errors = checks.flatMap((c) => c.errors || []);
       const errorsByField = Object.assign({}, ...checks.map((c) => c.errorsByField || {}));
-      if (errors.length > 0) return stop(400, MSG.INCOMPLETE_PENDING, { errors, errorsByField, code: "INCOMPLETE_PENDING" });
+      if (errors.length > 0) {
+        deleteMulterFiles(uploadedFiles);
+        return res.status(400).json({ success: false, code: "INCOMPLETE_PENDING", ...GLOBAL_ERRORS.INCOMPLETE_PENDING, ...withFieldErrors({ errors, errorsByField }) });
+      }
     }
 
     for (const file of uploadedFiles) {
@@ -335,44 +325,60 @@ const updateApplication = async (req, res, next) => {
     await upsertSuggestedGrades(application);
     const docs = await Attachment.find({ applicationId: application._id }).lean();
     return res.status(200).json({ success: true, data: await toApiApplication(application, docs, req.user) });
-  } catch (err) { deleteMulterFiles(uploadedFiles); return handleError(err, res, next); }
+  } catch (err) { deleteMulterFiles(uploadedFiles); return next(err); }
 };
 
 const deleteApplication = async (req, res, next) => {
   const application = req._existingApplication;
-  const stop = (sc, msg) => fail(res, sc, msg);
-  if (!application) return stop(404, MSG.APPLICATION_NOT_FOUND);
-  if (application.status === STATUS.PENDING) return stop(403, MSG.CANNOT_DELETE_SUBMITTED);
+    if (!application) return res.status(404).json({ success: false, code: "APPLICATION_NOT_FOUND", ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND });
+  if (application.status === STATUS.PENDING) return res.status(403).json({ success: false, code: "CANNOT_DELETE_SUBMITTED", ...GLOBAL_ERRORS.CANNOT_DELETE_SUBMITTED });
   await Application.deleteOne({ _id: application._id });
   await Attachment.deleteMany({ applicationId: application._id });
   return res.status(200).json({ success: true, message: "تم حذف الطلب" });
 };
 
 const getApplication = async (req, res, next) => {
-  const application = req._existingApplication || await findApplicationOrFail(res, req.params.id);
-  if (!application) return;
+  if (!isValidId(req.params.id)) {
+    return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
+  }
+  const application = req._existingApplication || await Application.findById(req.params.id);
+  if (!application) {
+    return res.status(404).json({ success: false, code: "APPLICATION_NOT_FOUND", ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND });
+  }
   const canView = isOwnerOf(application, String(req.user?._id || req.user?.id)) || isPrivileged(req.user?.role) || (req.user?.role === "judge" && isAssignedJudge(application, String(req.user?._id || req.user?.id)));
-  if (!canView && application.status === STATUS.DRAFT && !isPrivileged(req.user?.role)) return fail(res, 403, "غير مسموح لك بعرض هذا الطلب المسودة");
+  if (!canView && application.status === STATUS.DRAFT && !isPrivileged(req.user?.role)) return res.status(403).json({ success: false, code: "FORBIDDEN_VIEW", ...GLOBAL_ERRORS.FORBIDDEN_VIEW });
   const docs = await Attachment.find({ applicationId: application._id }).lean();
   return res.status(200).json({ success: true, data: await toApiApplication(application, docs, req.user) });
 };
 
 const getAllApplications = async (req, res, next) => {
   const list = await Application.find({}).sort({ createdAt: -1 }).lean();
-  const results = [];
-  for (const app of list) {
-    const docs = await Attachment.find({ applicationId: app._id }).lean();
-    results.push(await toApiApplication(app, docs, req.user));
+  const docs = await Attachment.find({ applicationId: { $in: list.map((app) => app._id) } }).lean();
+  const docsByApplication = new Map();
+  for (const doc of docs) {
+    const key = String(doc.applicationId);
+    if (!docsByApplication.has(key)) docsByApplication.set(key, []);
+    docsByApplication.get(key).push(doc);
   }
+  const results = await Promise.all(
+    list.map((app) => toApiApplication(app, docsByApplication.get(String(app._id)) || [], req.user)),
+  );
   return res.status(200).json({ success: true, data: results });
 };
 
 const updateApplicationStatus = async (req, res, next) => {
-  const application = req._existingApplication || await findApplicationOrFail(res, req.params.id);
-  if (!application) return;
-  if (!isPrivileged(req.user?.role) && !isOwnerOf(application, String(req.user?._id || req.user?.id))) return fail(res, 403, MSG.FORBIDDEN_EDIT);
-  if (req.body.status === STATUS.DRAFT && application.status !== STATUS.DRAFT) return fail(res, 400, MSG.CANNOT_REVERT_DRAFT);
-  if (req.body.status && req.body.status !== application.status && !(application.status === STATUS.DRAFT && req.body.status === STATUS.PENDING)) return fail(res, 400, MSG.CANNOT_CHANGE_STATUS_HERE);
+  if (!isValidId(req.params.id)) {
+    return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
+  }
+  const application = req._existingApplication || await Application.findById(req.params.id);
+  if (!application) {
+    return res.status(404).json({ success: false, code: "APPLICATION_NOT_FOUND", ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND });
+  }
+  if (!isPrivileged(req.user?.role) && !isOwnerOf(application, String(req.user?._id || req.user?.id))) return res.status(403).json({ success: false, code: "FORBIDDEN_EDIT", ...GLOBAL_ERRORS.FORBIDDEN_EDIT });
+  // تعيين «تم التقييم» متاح للإدارة فقط (نفس القاعدة في بقية الجوائز غير العلمية)
+  if (req.body.status === STATUS.EVALUATED && req.user?.role === "judge") return res.status(403).json({ success: false, code: "JUDGE_EVALUATED_ADMIN_ONLY", ...GLOBAL_ERRORS.JUDGE_EVALUATED_ADMIN_ONLY });
+  if (req.body.status === STATUS.DRAFT && application.status !== STATUS.DRAFT) return res.status(400).json({ success: false, code: "CANNOT_REVERT_DRAFT", ...GLOBAL_ERRORS.CANNOT_REVERT_DRAFT });
+  if (req.body.status && req.body.status !== application.status && !(application.status === STATUS.DRAFT && req.body.status === STATUS.PENDING)) return res.status(400).json({ success: false, code: "CANNOT_CHANGE_STATUS_HERE", ...GLOBAL_ERRORS.CANNOT_CHANGE_STATUS_HERE });
   application.status = req.body.status || application.status;
   await application.save();
   return res.status(200).json({ success: true, data: await toApiApplication(application, await Attachment.find({ applicationId: application._id }).lean(), req.user) });
@@ -382,17 +388,22 @@ const getApplicationByUserId = async (req, res, next) => {
   try {
     const requesterId = getRequesterId(req);
     const targetUserId = req.params.userId || requesterId;
-    if (!isValidId(targetUserId)) return fail(res, 400, MSG.INVALID_ID);
+    if (!isValidId(targetUserId)) return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     const isOwner = String(targetUserId) === String(requesterId);
-    if (!isOwner && !isPrivileged(req.user?.role)) return fail(res, 403, "غير مسموح لك بعرض طلبات هذا المستخدم");
+    if (!isOwner && !isPrivileged(req.user?.role)) return res.status(403).json({ success: false, code: "FORBIDDEN_VIEW_USER", ...GLOBAL_ERRORS.FORBIDDEN_VIEW_USER });
     const filter = { applicantId: targetUserId };
     if (!isOwner) filter.status = { $ne: STATUS.DRAFT };
     const applications = await Application.find(filter).sort({ createdAt: -1 }).lean();
-    const results = [];
-    for (const app of applications) {
-      const docs = await Attachment.find({ applicationId: app._id }).lean();
-      results.push(await toApiApplication(app, docs, req.user));
+    const docs = await Attachment.find({ applicationId: { $in: applications.map((app) => app._id) } }).lean();
+    const docsByApplication = new Map();
+    for (const doc of docs) {
+      const key = String(doc.applicationId);
+      if (!docsByApplication.has(key)) docsByApplication.set(key, []);
+      docsByApplication.get(key).push(doc);
     }
+    const results = await Promise.all(
+      applications.map((app) => toApiApplication(app, docsByApplication.get(String(app._id)) || [], req.user)),
+    );
     return res.status(200).json({ success: true, data: results });
   } catch (err) { return next(err); }
 };
@@ -402,63 +413,83 @@ const getJudgeApplications = async (req, res, next) => {
     const judgeId = getRequesterId(req);
     const filter = { judgmentIds: judgeId, status: { $ne: STATUS.DRAFT } };
     const applications = await Application.find(filter).sort({ createdAt: -1 }).lean();
-    const results = [];
-    for (const app of applications) {
-      const docs = await Attachment.find({ applicationId: app._id }).lean();
-      results.push(await toApiApplication(app, docs, req.user));
+    const docs = await Attachment.find({ applicationId: { $in: applications.map((app) => app._id) } }).lean();
+    const docsByApplication = new Map();
+    for (const doc of docs) {
+      const key = String(doc.applicationId);
+      if (!docsByApplication.has(key)) docsByApplication.set(key, []);
+      docsByApplication.get(key).push(doc);
     }
+    const results = await Promise.all(
+      applications.map((app) => toApiApplication(app, docsByApplication.get(String(app._id)) || [], req.user)),
+    );
     return res.status(200).json({ success: true, data: results });
   } catch (err) { return next(err); }
 };
 
 const assignJudgers = async (req, res, next) => {
   try {
-    const application = await findApplicationOrFail(res, req.params.id);
-    if (!application) return;
-    if (application.status === STATUS.DRAFT) return fail(res, 400, "لا يمكن تعيين محكمين على طلب مسودة");
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
+    }
+    const application = await Application.findById(req.params.id);
+    if (!application) {
+      return res.status(404).json({ success: false, code: "APPLICATION_NOT_FOUND", ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND });
+    }
+    if (application.status === STATUS.DRAFT) return res.status(400).json({ success: false, code: "CANNOT_ASSIGN_ON_DRAFT", ...GLOBAL_ERRORS.CANNOT_ASSIGN_ON_DRAFT });
     const { judgeIds, reason } = req.body;
-    if (!Array.isArray(judgeIds)) return fail(res, 400, "قائمة المحكّمين مطلوبة");
+    if (!Array.isArray(judgeIds)) return res.status(400).json({ success: false, code: "INVALID_JUDGES_LIST", ...GLOBAL_ERRORS.INVALID_JUDGES_LIST });
     const uniqueJudgeIds = [...new Set(judgeIds.map(String))];
-    if (uniqueJudgeIds.length < 1 || uniqueJudgeIds.length > JUDGES_COUNT) return fail(res, 400, `يجب تعيين محكّم واحد وبحد أقصى ${JUDGES_COUNT}`);
-    if (!uniqueJudgeIds.every(isValidId)) return fail(res, 400, MSG.INVALID_ID);
+    if (uniqueJudgeIds.length < 1 || uniqueJudgeIds.length > JUDGES_COUNT) return res.status(400).json({ success: false, code: "APPLICATION_SAME_STATUS", ...GLOBAL_ERRORS.APPLICATION_SAME_STATUS });
+    if (!uniqueJudgeIds.every(isValidId)) return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     const previousJudges = new Set((application.judgmentIds || []).map(String));
     const replacedJudgeIds = [...previousJudges].filter(id => !uniqueJudgeIds.includes(id));
     application.judgmentIds = uniqueJudgeIds;
     application.judgeProgress = uniqueJudgeIds.map(id => ({ judgeId: id, status: "not_started", startedAt: null, finishedAt: null }));
     await application.save();
     return res.status(200).json({ success: true, data: await toApiApplication(application, await Attachment.find({ applicationId: application._id }).lean(), req.user) });
-  } catch (err) { return handleError(err, res, next); }
+  } catch (err) { return next(err); }
 };
 
 const startJudging = async (req, res, next) => {
   try {
-    const application = await findApplicationOrFail(res, req.params.id);
-    if (!application) return;
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
+    }
+    const application = await Application.findById(req.params.id);
+    if (!application) {
+      return res.status(404).json({ success: false, code: "APPLICATION_NOT_FOUND", ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND });
+    }
     const judgeId = getRequesterId(req);
-    if (!(application.judgmentIds || []).map(String).includes(String(judgeId))) return fail(res, 403, "غير مسموح لك، لست من المحكمين");
-    if (application.status === STATUS.DRAFT) return fail(res, 400, "لا يمكن تقييم طلب لم يتم تقديمه بعد");
+    if (!(application.judgmentIds || []).map(String).includes(String(judgeId))) return res.status(403).json({ success: false, code: "NOT_ASSIGNED_JUDGE", ...GLOBAL_ERRORS.NOT_ASSIGNED_JUDGE });
+    if (application.status === STATUS.DRAFT) return res.status(400).json({ success: false, code: "CANNOT_JUDGE_DRAFT", ...GLOBAL_ERRORS.CANNOT_JUDGE_DRAFT });
     const progress = (application.judgeProgress || []).find(p => String(p.judgeId) === String(judgeId));
-    if (!progress) return fail(res, 500, "تقدم المحكم غير موجود");
+    if (!progress) return res.status(500).json({ success: false, code: "JUDGE_PROGRESS_NOT_FOUND", ...GLOBAL_ERRORS.JUDGE_PROGRESS_NOT_FOUND });
     progress.status = "started";
     progress.startedAt = new Date();
     await application.save();
     return res.status(200).json({ success: true, data: await toApiApplication(application, await Attachment.find({ applicationId: application._id }).lean(), req.user) });
-  } catch (err) { return handleError(err, res, next); }
+  } catch (err) { return next(err); }
 };
 
 const finishJudging = async (req, res, next) => {
   try {
-    const application = await findApplicationOrFail(res, req.params.id);
-    if (!application) return;
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
+    }
+    const application = await Application.findById(req.params.id);
+    if (!application) {
+      return res.status(404).json({ success: false, code: "APPLICATION_NOT_FOUND", ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND });
+    }
     const judgeId = getRequesterId(req);
-    if (!(application.judgmentIds || []).map(String).includes(String(judgeId))) return fail(res, 403, "غير مسموح لك، لست من المحكمين");
+    if (!(application.judgmentIds || []).map(String).includes(String(judgeId))) return res.status(403).json({ success: false, code: "NOT_ASSIGNED_JUDGE", ...GLOBAL_ERRORS.NOT_ASSIGNED_JUDGE });
     const progress = (application.judgeProgress || []).find(p => String(p.judgeId) === String(judgeId));
-    if (!progress || progress.status !== "started") return fail(res, 400, "يجب بدء التحكيم أولاً");
+    if (!progress || progress.status !== "started") return res.status(400).json({ success: false, code: "JUDGING_NOT_STARTED", ...GLOBAL_ERRORS.JUDGING_NOT_STARTED });
     progress.status = "finished";
     progress.finishedAt = new Date();
     await application.save();
     return res.status(200).json({ success: true, data: await toApiApplication(application, await Attachment.find({ applicationId: application._id }).lean(), req.user) });
-  } catch (err) { return handleError(err, res, next); }
+  } catch (err) { return next(err); }
 };
 
 module.exports = {

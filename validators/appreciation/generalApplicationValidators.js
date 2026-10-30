@@ -34,11 +34,11 @@ const internationalPublishingSchema = z
   .object({
     hIndex: numberField("معامل h-index", undefined, {
       min: 0,
-      minMsg: "h-index لا يمكن أن يكون سالباً",
+      minMsg: "يُرجى إدخال h-index بقيمة غير سالبة.",
     }).optional(),
     citations: numberField("عدد الاقتباسات", undefined, {
       min: 0,
-      minMsg: "عدد الاقتباسات لا يمكن أن يكون سالباً",
+      minMsg: "يُرجى إدخال عدد الاقتباسات بقيمة غير سالبة.",
     }).optional(),
   })
   .optional();
@@ -51,7 +51,7 @@ const itemFlag = () =>
       active: boolField("قيمة 'نشط'").optional(),
       count: numberField("العدد", undefined, {
         min: 0,
-        minMsg: "العدد لا يمكن أن يكون سالباً",
+        minMsg: "يُرجى إدخال العدد بقيمة غير سالبة.",
       }).optional(),
     })
     .optional();
@@ -191,7 +191,7 @@ const requireProofsOnSubmit = (data, ctx) => {
     if (!entry?.pdf) {
       ctx.addIssue({
         code: "custom",
-        message: "ملف إثبات المنصب الإداري مطلوب عند تقديم الطلب",
+        message: "يُرجى إرفاق ملف إثبات المنصب الإداري عند تقديم الطلب.",
         path: ["scientificActivity", "administrativePositions", i, "pdf"],
       });
     }
@@ -200,7 +200,7 @@ const requireProofsOnSubmit = (data, ctx) => {
     if (!entry?.pdf) {
       ctx.addIssue({
         code: "custom",
-        message: "ملف إثبات النشاط المجتمعي مطلوب عند تقديم الطلب",
+        message: "يُرجى إرفاق ملف إثبات النشاط المجتمعي عند تقديم الطلب.",
         path: ["scientificActivity", "communityActivities", i, "pdf"],
       });
     }
@@ -233,15 +233,14 @@ const assignAppreciationJudgersSchema = z.object({
     {
       min: 1,
       max: JUDGES_COUNT,
-      minMsg: "يجب تعيين محكّم واحد على الأقل",
-      maxMsg: `لا يمكن تعيين أكثر من ${JUDGES_COUNT} محكّمين`,
+      minMsg: "يُرجى تعيين محكّم واحد على الأقل.",
+      maxMsg: `يُرجى ألا يزيد عدد المحكّمين عن ${JUDGES_COUNT}.`,
     },
   ).refine(
     (ids) =>
       new Set(ids.map((id) => String(id).toLowerCase())).size === ids.length,
     {
-      error:
-        "قائمة المحكّمين تحتوي على معرّفات مكررة، تأكد من عدم اختيار نفس المحكّم أكثر من مرة",
+      error: "يُرجى عدم اختيار المحكّم نفسه أكثر من مرة.",
     },
   ),
   /* سبب الاستبدال/الإزالة — مطلوب فقط إذا كان هناك محكّم تمت إزالته فعلًا (يُتحقق منه في الكنترولر) */

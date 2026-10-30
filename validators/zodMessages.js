@@ -6,15 +6,9 @@ const OBJECT_ID_LENGTH = 24;
 const isMissing = (value) => value === undefined || value === null;
 const isSchema = (value) => typeof value?.safeParse === "function";
 
-const forms = (feminine = false) => ({
-  required: feminine ? "مطلوبة" : "مطلوب",
-  mustBe: feminine ? "يجب أن تكون" : "يجب أن يكون",
-  invalid: feminine ? "غير صالحة" : "غير صالح",
-  tooShort: feminine ? "قصيرة" : "قصير",
-  tooLong: feminine ? "طويلة" : "طويل",
-});
-const M = forms(false);
-const F = forms(true);
+// نصوص موحّدة: رسالة ودودة تبدأ بـ«يُرجى» وتنتهي بنقطة.
+const requiredText = (label) => `يُرجى إدخال ${label}.`;
+const typeText = (label, kind) => `يُرجى إرسال ${label} ${kind}.`;
 
 const countAr = (n, [one, two, few, many]) => {
   if (n === 1) return one;
@@ -61,12 +55,12 @@ const requiredError = (requiredMsg, typeMsg) => (issue) => {
 const digitsError = (label, length, fallback) => (issue) => {
   const value = String(issue?.input ?? "");
   if (!/^\d+$/.test(value)) {
-    return `${label} يجب أن يتكوّن من أرقام إنجليزية (0-9) فقط، بدون مسافات أو حروف أو رموز`;
+    return `يُرجى إدخال ${label} بأرقام إنجليزية (0-9) فقط.`;
   }
   if (value.length !== length) {
-    return `${label} يجب أن يتكوّن من ${countAr(length, DIGITS)} بالضبط (المُرسل ${countAr(value.length, DIGITS)})`;
+    return `يُرجى إدخال ${label} مكوّنًا من ${countAr(length, DIGITS)} بالضبط.`;
   }
-  return fallback ?? `${label} غير صالح`;
+  return fallback ?? `يُرجى إدخال ${label} بشكل صحيح.`;
 };
 
 const lengthOf = (issue) => String(issue?.input ?? "").length;
@@ -81,12 +75,10 @@ const nonEmptyString = (label, second, third) => {
     max,
     maxMsg,
     trim = true,
-    feminine = false,
   } = opts;
-  const f = forms(feminine);
 
-  const requiredMsg = hasMsg ? second : `${label} ${f.required}`;
-  const typeMsg = `${label} ${f.mustBe} نصاً`;
+  const requiredMsg = hasMsg ? second : requiredText(label);
+  const typeMsg = typeText(label, "كنص");
 
   let schema = z.string({ error: requiredError(requiredMsg, typeMsg) });
   if (trim) schema = schema.trim();
@@ -96,17 +88,13 @@ const nonEmptyString = (label, second, third) => {
       minMsg ??
       (min === 1
         ? (emptyMsg ?? requiredMsg)
-        : (issue) =>
-            `${label} ${f.tooShort} جداً: الحد الأدنى ${countAr(min, CHARS)} والمُرسل ${countAr(lengthOf(issue), CHARS)}`);
+        : `يُرجى ألا يقل ${label} عن ${countAr(min, CHARS)}.`);
     schema = schema.min(min, { error: message, abort: true });
   }
 
   if (max !== undefined) {
     schema = schema.max(max, {
-      error:
-        maxMsg ??
-        ((issue) =>
-          `${label} ${f.tooLong} جداً: الحد الأقصى ${countAr(max, CHARS)} والمُرسل ${countAr(lengthOf(issue), CHARS)}`),
+      error: maxMsg ?? `يُرجى ألا يزيد ${label} عن ${countAr(max, CHARS)}.`,
     });
   }
 
@@ -116,22 +104,20 @@ const nonEmptyString = (label, second, third) => {
 const textField = (label, max = 255) =>
   z
     .string({
-      error: requiredError(`${label} ${M.required}`, `${label} ${M.mustBe} نصاً`),
+      error: requiredError(requiredText(label), typeText(label, "كنص")),
     })
     .trim()
     .max(max, {
-      error: (issue) =>
-        `${label} ${M.tooLong} جداً: الحد الأقصى ${countAr(max, CHARS)} والمُرسل ${countAr(lengthOf(issue), CHARS)}`,
+      error: `يُرجى ألا يزيد ${label} عن ${countAr(max, CHARS)}.`,
     });
 
-const enumOf = (values, label, feminine = false) => {
-  const f = forms(feminine);
-  const requiredMsg = `${label} ${f.required}`;
+const enumOf = (values, label) => {
+  const requiredMsg = `يُرجى اختيار ${label}.`;
   return z.enum(values, {
     error: (issue) =>
       isMissing(issue?.input)
         ? requiredMsg
-        : `${label} ${f.invalid}${sentValue(issue.input)}، القيم المسموحة: ${values.join("، ")}`,
+        : `يُرجى اختيار ${label} من القيم المتاحة: ${values.join("، ")}.`,
   });
 };
 
@@ -145,69 +131,51 @@ const coerceNumberInput = (value) => {
   return NUMERIC_STRING.test(trimmed) ? Number(trimmed) : value;
 };
 
-const numberField = (label, requiredMsg = `${label} ${M.required}`, opts = {}) => {
+const numberField = (label, requiredMsg = requiredText(label), opts = {}) => {
   const { min, minMsg, max, maxMsg, int = false } = opts;
   let schema = z.number({
-    error: requiredError(requiredMsg, `${label} ${M.mustBe} رقماً`),
+    error: requiredError(requiredMsg, typeText(label, "كرقم")),
   });
   if (int) {
     schema = schema.int({
-      error: (issue) =>
-        `${label} ${M.mustBe} رقماً صحيحاً بدون كسور${sentValue(issue?.input)}`,
+      error: `يُرجى إدخال ${label} كرقم صحيح بدون كسور.`,
     });
   }
   if (min !== undefined) {
     schema = schema.min(min, {
-      error:
-        minMsg ??
-        ((issue) =>
-          `${label} أقل من الحد الأدنى المسموح (${min})${sentValue(issue?.input)}`),
+      error: minMsg ?? `يُرجى ألا يقل ${label} عن ${min}.`,
     });
   }
   if (max !== undefined) {
     schema = schema.max(max, {
-      error:
-        maxMsg ??
-        ((issue) =>
-          `${label} أكبر من الحد الأقصى المسموح (${max})${sentValue(issue?.input)}`),
+      error: maxMsg ?? `يُرجى ألا يزيد ${label} عن ${max}.`,
     });
   }
   return z.preprocess(coerceNumberInput, schema);
 };
 
-const boolField = (label, requiredMsg = `${label} ${F.required}`) =>
+const boolField = (label, requiredMsg = requiredText(label)) =>
   z.boolean({
-    error: requiredError(requiredMsg, `${label} ${F.mustBe} true أو false`),
+    error: requiredError(requiredMsg, typeText(label, "بقيمة true أو false")),
   });
 
 const arrayField = (label, ...args) => {
   const hasMsg = !isSchema(args[0]);
-  const requiredMsg = (hasMsg ? args[0] : undefined) ?? `${label} ${F.required}`;
+  const requiredMsg = (hasMsg ? args[0] : undefined) ?? `يُرجى إرسال ${label}.`;
   const element = hasMsg ? args[1] : args[0];
   const { min, minMsg, max, maxMsg } = (hasMsg ? args[2] : args[1]) ?? {};
 
-  const sentCount = (issue) =>
-    Array.isArray(issue?.input)
-      ? ` (المُرسل ${countAr(issue.input.length, ITEMS)})`
-      : "";
-
   let schema = z.array(element, {
-    error: requiredError(requiredMsg, `${label} ${F.mustBe} مصفوفة (قائمة)`),
+    error: requiredError(requiredMsg, typeText(label, "كقائمة")),
   });
   if (min !== undefined) {
     schema = schema.min(min, {
-      error:
-        minMsg ??
-        ((issue) =>
-          `${label} ${F.mustBe} تحتوي على ${countAr(min, ITEMS)} على الأقل${sentCount(issue)}`),
+      error: minMsg ?? `يُرجى إضافة ${countAr(min, ITEMS)} على الأقل إلى ${label}.`,
     });
   }
   if (max !== undefined) {
     schema = schema.max(max, {
-      error:
-        maxMsg ??
-        ((issue) =>
-          `${label} يجب ألا تتجاوز ${countAr(max, ITEMS)}${sentCount(issue)}`),
+      error: maxMsg ?? `يُرجى ألا يزيد ${label} عن ${countAr(max, ITEMS)}.`,
     });
   }
   return schema;
@@ -222,32 +190,30 @@ const isValidDate = (value) => {
   return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 };
 
-const dateField = (label, requiredMsg = `${label} ${M.required}`) =>
+const dateField = (label, requiredMsg = requiredText(label)) =>
   z
     .string({
       error: requiredError(
         requiredMsg,
-        `${label} ${M.mustBe} نصاً بصيغة YYYY-MM-DD`,
+        typeText(label, "كنص بصيغة YYYY-MM-DD"),
       ),
     })
     .trim()
     .min(1, { error: requiredMsg, abort: true })
     .refine(isValidDate, {
-      error: (issue) =>
-        `${label} ${M.invalid}${sentValue(issue?.input)}، الصيغة المطلوبة YYYY-MM-DD (مثال: 2026-09-30)`,
+      error: `يُرجى إدخال ${label} بصيغة صحيحة YYYY-MM-DD (مثال: 2026-09-30).`,
     })
     .transform((value) => new Date(value));
 
 const objectIdField = (label) =>
   z
     .string({
-      error: requiredError(`${label} ${M.required}`, `${label} ${M.mustBe} نصاً`),
+      error: requiredError(requiredText(label), typeText(label, "كنص")),
     })
     .trim()
-    .min(1, { error: `${label} ${M.required}`, abort: true })
+    .min(1, { error: requiredText(label), abort: true })
     .regex(OBJECT_ID_REGEX, {
-      error: (issue) =>
-        `${label} ${M.invalid}: يجب أن يتكوّن من ${OBJECT_ID_LENGTH} خانة (أرقام 0-9 وحروف a-f فقط)، والمُرسل ${lengthOf(issue)} خانة`,
+      error: `يُرجى إرسال ${label} صحيحًا مكوّنًا من ${OBJECT_ID_LENGTH} خانة.`,
     })
     .toLowerCase();
 
@@ -258,7 +224,7 @@ const JOURNAL_ROLES = ["باحث اول", "باحث مراسل", "غير ذلك"
 const DIGITS_ONLY = /^\d+$/;
 
 const PAGE_RANGE_MESSAGE =
-  "رقم الصفحة الابتدائية يجب أن يكون أصغر من أو يساوي رقم الصفحة النهائية";
+  "يُرجى التأكد من أن رقم الصفحة الابتدائية لا يتجاوز رقم الصفحة النهائية.";
 
 // تتم المقارنة فقط إذا كانت القيمتان رقمين صريحين؛ وإذا احتوتانا على حروف (مثل e1234) نتجاهلها
 const isInvalidPageRange = (from, to) => {
@@ -295,11 +261,11 @@ const isHttpUrl = (value) => {
 // رابط اختياري (يقبل نص فاضي أو رابط كامل)
 const optionalUrl = (label) =>
   z
-    .string({ error: `${label} يجب أن يكون نصاً` })
+    .string({ error: typeText(label, "كنص") })
     .trim()
-    .max(2048, { error: `${label} طويل جداً (الحد الأقصى 2048 حرفاً)` })
+    .max(2048, { error: `يُرجى ألا يزيد ${label} عن 2048 حرفًا.` })
     .refine((value) => value === "" || isHttpUrl(value), {
-      error: `${label} غير صالح، يجب أن يكون رابطاً كاملاً يبدأ بـ http:// أو https://`,
+      error: `يُرجى إدخال ${label} كرابط كامل يبدأ بـ http:// أو https://.`,
     })
     .optional();
 
@@ -308,7 +274,7 @@ const optionalDate = (label) =>
   z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.coerce
-      .date({ error: `${label} غير صالح، الصيغة المطلوبة YYYY-MM-DD` })
+      .date({ error: `يُرجى إدخال ${label} بصيغة صحيحة YYYY-MM-DD.` })
       .optional(),
   );
 

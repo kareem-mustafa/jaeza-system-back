@@ -1,4 +1,4 @@
-/**
+﻿/**
  * مصدر الحقيقة الوحيد لقواعد فورمات جائزتي النشر العلمي والتفوق.
  *
  * - الباك اند يستورد من هنا: حدود الملفات والمحكّمين والأبحاث، وتسميات الحقول،
@@ -107,11 +107,11 @@ const judgesCountLabel = (count) => {
 
 /* الرسالة الموحّدة لخطأ عدد المحكّمين (عدد ثابت) — تستخدمها طلبات النشر العلمي */
 const judgesCountMessage = (count) =>
-  `يجب تعيين ${judgesCountLabel(count)} بالضبط (لا أكثر ولا أقل)`;
+  `يُرجى تعيين ${judgesCountLabel(count)} بالضبط.`;
 
 /* رسالة نطاق المحكّمين (من محكّم واحد إلى الحد الأقصى) — تستخدمها طلبات التفوق */
 const judgesRangeMessage = (max) =>
-  `يجب تعيين محكّم واحد على الأقل وبحد أقصى ${judgesCountLabel(max)}`;
+  `يُرجى تعيين محكّم واحد على الأقل وبحد أقصى ${judgesCountLabel(max)}.`;
 
 /* صياغة عدد العناصر في رسائل المصفوفات: عنصر واحد / عنصرين / 3 عناصر / 11 عنصرًا */
 const itemsLabel = (count) => {
@@ -183,7 +183,7 @@ const FILE_RULES = {
   maxFileSizeMb: MAX_FILE_MB,
   allowedMimeTypes: ["application/pdf", "image/jpeg", "image/png"],
   allowedExtensions: [".pdf", ".jpg", ".jpeg", ".png"],
-  hint: `الملفات المسموحة: PDF أو صورة JPG/PNG، بحد أقصى ${MAX_FILE_MB} ميجابايت.`,
+  hint: `يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG، بحد أقصى ${MAX_FILE_MB} ميجابايت.`,
 };
 
 /* ───────────────────────── تسميات الحقول ─────────────────────────
@@ -303,101 +303,101 @@ const LABELS = {
 /* ───────────────────────── التلميحات ─────────────────────────
  * المبدأ: الناقص → ما المطلوب، والغلط → ما الصحيح مع مثال.
  */
-const DATE_HINT = `استخدم الصيغة YYYY-MM-DD (مثال: ${PATTERNS.isoDate.example}).`;
-const URL_HINT = "أدخل رابطًا كاملًا يبدأ بـ http:// أو https://.";
-const urlHint = (what) => `أدخل رابط ${what} كاملًا، على أن يبدأ بـ http:// أو https://.`;
+const DATE_HINT = `يُرجى استخدام الصيغة YYYY-MM-DD (مثال: ${PATTERNS.isoDate.example}).`;
+const URL_HINT = "يُرجى إدخال رابط كامل يبدأ بـ http:// أو https://.";
+const urlHint = (what) => `يُرجى إدخال رابط ${what} كاملًا، على أن يبدأ بـ http:// أو https://.`;
 const uploadHint = (what) =>
-  `ارفع ${what} بصيغة PDF أو JPG/PNG، بحد أقصى ${MAX_FILE_MB} ميجابايت.`;
-const oneOfHint = (verb, what, values) => `${verb} ${what} من: ${values.join("، ")}.`;
+  `يُرجى رفع ${what} بصيغة PDF أو JPG/PNG، بحد أقصى ${MAX_FILE_MB} ميجابايت.`;
+const oneOfHint = (verb, what, values) => `يُرجى ${verb} ${what} من: ${values.join("، ")}.`;
 const scoreRangeHint = (max, example) =>
-  `أدخل عددًا صحيحًا من 0 إلى ${max} (مثال: ${example}).`;
+  `يُرجى إدخال عدد صحيح من 0 إلى ${max} (مثال: ${example}).`;
 
 const HINTS = {
   /* ── طلبات الجوائز ── */
-  awardId: "اختر الجائزة المتاحة للتقديم من القائمة.",
-  status: "اختر «مسودة» للحفظ دون تقديم، أو «معلّق» لتقديم الطلب.",
-  reviewStatus: oneOfHint("اختر", "حالة الطلب", REVIEW_STATUSES),
-  judgeIds: `اختر من محكّم واحد إلى ${judgesCountLabel(JUDGES_COUNT)} نشطين. لاستبدال محكّم أو إزالته، احذفه من القائمة واكتب السبب، وسيُسجَّل المحكّم السابق في سجل الاستبدالات.`,
-  scientificPublishingJudgeIds: `عدد المحكّمين المطلوب لطلبات النشر العلمي: ${judgesCountLabel(SCIENTIFIC_PUBLISHING_JUDGES_COUNT)} بالضبط.`,
-  replacementReason: "اكتب سبب استبدال المحكّم أو إزالته (مثال: اعتذار المحكّم أو طلبه إنهاء عمله).",
-  journalTitle: `اكتب الاسم الكامل للمجلة كما هو منشور (حتى ${LIMITS.longTitle} حرف).`,
+  awardId: "يُرجى اختيار الجائزة المتاحة للتقديم من القائمة.",
+  status: "يُرجى اختيار «مسودة» للحفظ دون تقديم، أو «معلّق» لتقديم الطلب.",
+  reviewStatus: oneOfHint("اختيار", "حالة الطلب", REVIEW_STATUSES),
+  judgeIds: `يُرجى اختيار محكّم واحد على الأقل وحتى ${judgesCountLabel(JUDGES_COUNT)} محكّمين نشطين. لاستبدال محكّم أو إزالته، يُرجى حذفه من القائمة وكتابة السبب، وسيُسجَّل المحكّم السابق في سجل الاستبدالات.`,
+  scientificPublishingJudgeIds: `يُرجى اختيار ${judgesCountLabel(SCIENTIFIC_PUBLISHING_JUDGES_COUNT)} بالضبط لطلبات النشر العلمي.`,
+  replacementReason: "يُرجى كتابة سبب استبدال المحكّم أو إزالته (مثال: اعتذار المحكّم أو طلبه إنهاء عمله).",
+  journalTitle: `يُرجى كتابة الاسم الكامل للمجلة كما هو منشور (حتى ${LIMITS.longTitle} حرف).`,
   journalUrl: urlHint("المجلة"),
-  journalRole: oneOfHint("اختر", "دورك في البحث", JOURNAL_ROLES),
-  researchTitle: `اكتب عنوان البحث كاملًا كما هو منشور (حتى ${LIMITS.longTitle} حرف).`,
+  journalRole: oneOfHint("اختيار", "دورك في البحث", JOURNAL_ROLES),
+  researchTitle: `يُرجى كتابة عنوان البحث كاملًا كما هو منشور (حتى ${LIMITS.longTitle} حرف).`,
   researchUrl: urlHint("البحث"),
-  researchAuthors: `أضف مؤلفًا واحدًا على الأقل إن كان دورك «مراسل» أو «مشارك»، أو اترك القائمة فارغة إن كنت «وحيد» (حتى ${LIMITS.authorsPerResearch} مؤلفًا).`,
+  researchAuthors: `يُرجى إضافة مؤلف واحد على الأقل إن كان دورك «مراسل» أو «مشارك»، أو ترك القائمة فارغة إن كنت «وحيد» (حتى ${LIMITS.authorsPerResearch} مؤلفًا).`,
   publishDate: DATE_HINT,
-  journal_ISSN: `أدخل رقم ISSN كما هو مكتوب على المجلة (حتى ${LIMITS.issn} حرف).`,
-  pageCountFrom: `أدخل رقم الصفحة الابتدائية بالأرقام الإنجليزية (حتى ${LIMITS.pageNumber} خانة).`,
-  pageCountTo: "أدخل رقم الصفحة النهائية بالأرقام الإنجليزية، على ألا يقل عن رقم الصفحة الابتدائية.",
-  DOIFactor: `أدخل معرّف DOI كاملًا (حتى ${LIMITS.doi} حرفًا).`,
-  impactFactor: "أدخل معامل التأثير كرقم غير سالب (مثال: 2.5).",
-  isSpecialized: "حدد إذا كانت المجلة متخصصة (نعم) أو عامة (لا).",
-  councilRatingBand: oneOfHint("اختر", "تقييم المجلس الأعلى", ["7", "5-6", "3-4", "1-2"]),
-  quartile: oneOfHint("اختر", "الربع (Quartile)", ["q1", "q2", "q3", "q4"]),
-  researcherRole: oneOfHint("اختر", "دورك في البحث", ["وحيد", "مراسل", "مشارك"]),
-  wosQuartile: oneOfHint("اختر", "ربع WOS", QUARTILES),
-  scopusQuartile: oneOfHint("اختر", "ربع Scopus", QUARTILES),
-  valueNumber: "أدخل قيمة الدفع كرقم غير سالب.",
-  valueWords: "اكتب قيمة الدفع بالحروف كما هي مكتوبة في الإيصال.",
-  currency: oneOfHint("اختر", "العملة", CURRENCIES),
+  journal_ISSN: `يُرجى إدخال رقم ISSN كما هو مكتوب على المجلة (حتى ${LIMITS.issn} حرف).`,
+  pageCountFrom: `يُرجى إدخال رقم الصفحة الابتدائية بالأرقام الإنجليزية (حتى ${LIMITS.pageNumber} خانة).`,
+  pageCountTo: "يُرجى إدخال رقم الصفحة النهائية بالأرقام الإنجليزية، على ألا يقل عن رقم الصفحة الابتدائية.",
+  DOIFactor: `يُرجى إدخال معرّف DOI كاملًا (حتى ${LIMITS.doi} حرفًا).`,
+  impactFactor: "يُرجى إدخال معامل التأثير كرقم غير سالب (مثال: 2.5).",
+  isSpecialized: "يُرجى تحديد ما إذا كانت المجلة متخصصة (نعم) أو عامة (لا).",
+  councilRatingBand: oneOfHint("اختيار", "تقييم المجلس الأعلى", ["7", "5-6", "3-4", "1-2"]),
+  quartile: oneOfHint("اختيار", "الربع (Quartile)", ["q1", "q2", "q3", "q4"]),
+  researcherRole: oneOfHint("اختيار", "دورك في البحث", ["وحيد", "مراسل", "مشارك"]),
+  wosQuartile: oneOfHint("اختيار", "ربع WOS", QUARTILES),
+  scopusQuartile: oneOfHint("اختيار", "ربع Scopus", QUARTILES),
+  valueNumber: "يُرجى إدخال قيمة الدفع كرقم غير سالب.",
+  valueWords: "يُرجى كتابة قيمة الدفع بالحروف كما هي مكتوبة في الإيصال.",
+  currency: oneOfHint("اختيار", "العملة", CURRENCIES),
   date: DATE_HINT,
-  name: "اكتب اسم المستلم كما هو مكتوب في الإيصال.",
-  receiptNumber: `أدخل رقم الإيصال (حتى ${LIMITS.receipt} حرف).`,
-  method: oneOfHint("اختر", "طريقة الدفع", PAYMENT_METHODS),
-  hIndex: "أدخل معامل h-index كرقم صحيح غير سالب.",
-  citations: "أدخل عدد الاقتباسات كرقم صحيح غير سالب.",
-  count: "أدخل عددًا صحيحًا غير سالب.",
+  name: "يُرجى كتابة اسم المستلم كما هو مكتوب في الإيصال.",
+  receiptNumber: `يُرجى إدخال رقم الإيصال (حتى ${LIMITS.receipt} حرف).`,
+  method: oneOfHint("اختيار", "طريقة الدفع", PAYMENT_METHODS),
+  hIndex: "يُرجى إدخال معامل h-index كرقم صحيح غير سالب.",
+  citations: "يُرجى إدخال عدد الاقتباسات كرقم صحيح غير سالب.",
+  count: "يُرجى إدخال عدد صحيح غير سالب.",
   academicActivities:
-    "أضف الإشراف على الرسائل والمؤلفات العلمية والتحكيم الخارجي في مكان واحد، مع رفع إثبات لكل بند.",
-  administrativePosition: oneOfHint("اختر", "المنصب الإداري", ADMINISTRATIVE_POSITIONS),
-  title: `اختر نوع النشاط من القائمة (حتى ${LIMITS.activityTypes} نوعًا).`,
+    "يُرجى إضافة الإشراف على الرسائل والمؤلفات العلمية والتحكيم الخارجي في مكان واحد، مع رفع إثبات لكل بند.",
+  administrativePosition: oneOfHint("اختيار", "المنصب الإداري", ADMINISTRATIVE_POSITIONS),
+  title: `يُرجى اختيار نوع النشاط من القائمة (حتى ${LIMITS.activityTypes} نوعًا).`,
   pdf: FILE_RULES.hint,
   image: FILE_RULES.hint,
   link: URL_HINT,
-  publishingHousesName: `اكتب اسم دار النشر (حتى ${LIMITS.text} حرفًا).`,
-  publisherName: `اكتب اسم الناشر (حتى ${LIMITS.text} حرفًا).`,
-  publishYear: `أدخل سنة النشر بين ${LIMITS.publishYearMin} و${LIMITS.publishYearMax}.`,
-  scope: oneOfHint("اختر", "نوع النشر", PUBLICATION_SCOPES),
+  publishingHousesName: `يُرجى كتابة اسم دار النشر (حتى ${LIMITS.text} حرفًا).`,
+  publisherName: `يُرجى كتابة اسم الناشر (حتى ${LIMITS.text} حرفًا).`,
+  publishYear: `يُرجى إدخال سنة النشر بين ${LIMITS.publishYearMin} و${LIMITS.publishYearMax}.`,
+  scope: oneOfHint("اختيار", "نوع النشر", PUBLICATION_SCOPES),
 
   /* ── الحساب وكلمة المرور ── */
-  email: `أدخل بريدك الجامعي الذي ينتهي بـ svu.edu.eg أو svnu.edu.eg (مثال: ${PATTERNS.universityEmail.example}).`,
-  password: `أدخل كلمة مرور من ${PASSWORD_MIN} أحرف على الأقل، ولا يجوز أن تتكوّن من مسافات فقط (مثال: J3za@2026).`,
-  newPassword: `أدخل كلمة مرور جديدة من ${PASSWORD_MIN} أحرف على الأقل، ولا يجوز أن تتكوّن من مسافات فقط (مثال: J3za@2026).`,
-  confirmPassword: "أعد كتابة كلمة المرور نفسها تمامًا.",
-  otp: `أدخل رمز التحقق المكوّن من 6 أرقام إنجليزية (مثال: ${PATTERNS.otp.example}).`,
-  userId: "يُرسَل المعرّف من النظام تلقائيًا ولا يمكن تعديله يدويًا.",
-  fullName: `اكتب اسمك الكامل كما في البطاقة (حتى ${LIMITS.fullName} حرفًا، مثال: أحمد محمد علي حسن).`,
-  phoneNumber: `أدخل رقم هاتف من 11 رقمًا إنجليزيًا يبدأ بـ 010 أو 011 أو 012 أو 015 (مثال: ${PATTERNS.phone.example}).`,
-  NID: `أدخل الرقم القومي المكوّن من 14 رقمًا إنجليزيًا (مثال: ${PATTERNS.nid.example}).`,
-  scientificDegree: oneOfHint("اختر", "الدرجة العلمية", SCIENTIFIC_DEGREES),
-  university: "اختر الجامعة من القائمة.",
-  college: "اختر الكلية من القائمة (بعد اختيار الجامعة).",
-  department: "اختر القسم من القائمة (بعد اختيار الكلية).",
-  role: oneOfHint("اختر", "الدور", USER_ROLES),
+  email: `يُرجى إدخال بريدك الجامعي الذي ينتهي بـ svu.edu.eg أو svnu.edu.eg (مثال: ${PATTERNS.universityEmail.example}).`,
+  password: `يُرجى إدخال كلمة مرور من ${PASSWORD_MIN} أحرف على الأقل، على ألا تتكوّن من مسافات فقط (مثال: J3za@2026).`,
+  newPassword: `يُرجى إدخال كلمة مرور جديدة من ${PASSWORD_MIN} أحرف على الأقل، على ألا تتكوّن من مسافات فقط (مثال: J3za@2026).`,
+  confirmPassword: "يُرجى إعادة كتابة كلمة المرور نفسها تمامًا.",
+  otp: `يُرجى إدخال رمز التحقق المكوّن من 6 أرقام إنجليزية (مثال: ${PATTERNS.otp.example}).`,
+  userId: "يُرجى عدم تعديل المعرّف؛ فهو يُرسَل من النظام تلقائيًا.",
+  fullName: `يُرجى كتابة اسمك الكامل كما في البطاقة (حتى ${LIMITS.fullName} حرفًا، مثال: أحمد محمد علي حسن).`,
+  phoneNumber: `يُرجى إدخال رقم هاتف من 11 رقمًا إنجليزيًا يبدأ بـ 010 أو 011 أو 012 أو 015 (مثال: ${PATTERNS.phone.example}).`,
+  NID: `يُرجى إدخال الرقم القومي المكوّن من 14 رقمًا إنجليزيًا (مثال: ${PATTERNS.nid.example}).`,
+  scientificDegree: oneOfHint("اختيار", "الدرجة العلمية", SCIENTIFIC_DEGREES),
+  university: "يُرجى اختيار الجامعة من القائمة.",
+  college: "يُرجى اختيار الكلية من القائمة (بعد اختيار الجامعة).",
+  department: "يُرجى اختيار القسم من القائمة (بعد اختيار الكلية).",
+  role: oneOfHint("اختيار", "الدور", USER_ROLES),
 
   /* ── الجوائز والفئات والهيكل والمؤلفون والتظلم ── */
-  awardTitle: `اكتب اسم الجائزة (${LIMITS.awardTitleMin} أحرف على الأقل، مثال: جائزة النشر العلمي 2026).`,
-  description: `اكتب وصف الجائزة (${LIMITS.awardDescriptionMin} أحرف على الأقل، مثال: جائزة تشجيعية للباحثين في علوم الحاسوب).`,
-  prize: oneOfHint("اختر", "نوع الجائزة", PRIZE_TITLES),
-  category: `اختر الفئة المناسبة (إلزامية لكل الجوائز عدا «${SCIENTIFIC_PUBLISHING_TITLE}»).`,
+  awardTitle: `يُرجى كتابة اسم الجائزة (${LIMITS.awardTitleMin} أحرف على الأقل، مثال: جائزة النشر العلمي 2026).`,
+  description: `يُرجى كتابة وصف الجائزة (${LIMITS.awardDescriptionMin} أحرف على الأقل، مثال: جائزة تشجيعية للباحثين في علوم الحاسوب).`,
+  prize: oneOfHint("اختيار", "نوع الجائزة", PRIZE_TITLES),
+  category: `يُرجى اختيار الفئة المناسبة (إلزامية لكل الجوائز عدا «${SCIENTIFIC_PUBLISHING_TITLE}»).`,
   startDate: DATE_HINT,
-  endDate: `أدخل تاريخًا بعد تاريخ البداية بالصيغة YYYY-MM-DD (مثال: 2026-12-31).`,
-  awardStatus: oneOfHint("اختر", "حالة الجائزة", AWARD_STATUS_VALUES),
-  categoryTitle: oneOfHint("اختر", "اسم الفئة", CATEGORY_TITLES),
-  prizeTitle: oneOfHint("اختر", "اسم الجائزة", PRIZE_TITLES),
-  structureTitle: `اكتب الاسم (حتى ${LIMITS.structureTitle} حرف، مثال: كلية علوم الحاسبات).`,
+  endDate: `يُرجى إدخال تاريخ بعد تاريخ البداية بالصيغة YYYY-MM-DD (مثال: 2026-12-31).`,
+  awardStatus: oneOfHint("اختيار", "حالة الجائزة", AWARD_STATUS_VALUES),
+  categoryTitle: oneOfHint("اختيار", "اسم الفئة", CATEGORY_TITLES),
+  prizeTitle: oneOfHint("اختيار", "اسم الجائزة", PRIZE_TITLES),
+  structureTitle: `يُرجى كتابة الاسم (حتى ${LIMITS.structureTitle} حرف، مثال: كلية علوم الحاسبات).`,
   belongsToQU:
-    "اختر «نعم» إن كان المؤلف من جامعة قنا، وعندها يلزم إدخال الكلية والقسم والرقم القومي.",
-  nationalId: `أدخل الرقم القومي المكوّن من 14 رقمًا إنجليزيًا (مثال: ${PATTERNS.nid.example}).`,
-  nameAr: `اكتب اسم المؤلف بالعربية (${LIMITS.personNameMin} أحرف على الأقل).`,
-  nameEn: `اكتب اسم المؤلف بالإنجليزية (${LIMITS.personNameMin} أحرف على الأقل).`,
-  authorEmail: `أدخل بريد المؤلف الإلكتروني (مثال: ${PATTERNS.email.example}).`,
-  job: `اكتب الوظيفة الحالية (حتى ${LIMITS.job} حرف، مثال: associate professor).`,
-  reason: `اكتب السبب (من ${LIMITS.reasonMin} إلى ${LIMITS.reasonMax} حرف).`,
-  referenceCode: "الرقم المرجعي للطلب يُولَّد تلقائيًا من النظام.",
-  journalStatus: oneOfHint("اختر", "حالة البحث", JOURNAL_STATUSES),
-  journalRejectionReason: "اكتب سبب رفض البحث (إلزامي عندما تكون الحالة «rejected»).",
+    "يُرجى اختيار «نعم» إن كان المؤلف من جامعة قنا، وعندها يلزم إدخال الكلية والقسم والرقم القومي.",
+  nationalId: `يُرجى إدخال الرقم القومي المكوّن من 14 رقمًا إنجليزيًا (مثال: ${PATTERNS.nid.example}).`,
+  nameAr: `يُرجى كتابة اسم المؤلف بالعربية (${LIMITS.personNameMin} أحرف على الأقل).`,
+  nameEn: `يُرجى كتابة اسم المؤلف بالإنجليزية (${LIMITS.personNameMin} أحرف على الأقل).`,
+  authorEmail: `يُرجى إدخال بريد المؤلف الإلكتروني (مثال: ${PATTERNS.email.example}).`,
+  job: `يُرجى كتابة الوظيفة الحالية (حتى ${LIMITS.job} حرف، مثال: associate professor).`,
+  reason: `يُرجى كتابة السبب (من ${LIMITS.reasonMin} إلى ${LIMITS.reasonMax} حرف).`,
+  referenceCode: "يُرجى العلم بأن الرقم المرجعي للطلب يُولَّد تلقائيًا من النظام.",
+  journalStatus: oneOfHint("اختيار", "حالة البحث", JOURNAL_STATUSES),
+  journalRejectionReason: "يُرجى كتابة سبب رفض البحث (إلزامي عندما تكون الحالة «rejected»).",
 
   /* ── تقييم التفوق (تلميحات عامة للرسائل؛ قواعد الاحتساب في فورم التقييم) ── */
   hindexScore: scoreRangeHint(EVALUATION_LIMITS.scipScore.hindexScore, 5),
@@ -438,7 +438,7 @@ const textField = (label, maxLength, hint) => ({
   type: "text",
   label,
   maxLength,
-  hint: hint || hintForLabel(label) || `أدخل ${label}.`,
+  hint: hint || hintForLabel(label) || `يُرجى إدخال ${label}.`,
 });
 
 const urlField = (label, hint) => ({
@@ -464,20 +464,20 @@ const numberField = (label, { min, max, integer = false, hint } = {}) => ({
   min,
   max,
   integer,
-  hint: hint || hintForLabel(label) || "أدخل رقمًا غير سالب.",
+  hint: hint || hintForLabel(label) || "يُرجى إدخال رقم غير سالب.",
 });
 
 const booleanField = (label, hint) => ({
   type: "boolean",
   label,
-  hint: hint || hintForLabel(label) || "فعّل الخيار إن كان ينطبق عليك.",
+  hint: hint || hintForLabel(label) || "يُرجى تفعيل الخيار إن كان ينطبق عليك.",
 });
 
 const enumField = (label, allowedValues, hint) => ({
   type: "enum",
   label,
   allowedValues,
-  hint: hint || hintForLabel(label) || oneOfHint("اختر", label, allowedValues),
+  hint: hint || hintForLabel(label) || oneOfHint("اختيار", label, allowedValues),
 });
 
 const fileField = (label, hint) => ({
@@ -543,7 +543,7 @@ const researchListField = (max) => ({
   label: LABELS.internationalResearchEvaluation,
   maxItems: max,
   minItemsOnSubmit: 1,
-  hint: `أضف بحثًا واحدًا على الأقل، وبحد أقصى ${max} أبحاث.`,
+  hint: `يُرجى إضافة بحث واحد على الأقل، وبحد أقصى ${max} أبحاث.`,
 });
 
 const researchEntryFields = ({
@@ -758,7 +758,7 @@ const superiority = {
           type: "array",
           label: LABELS.publishedWorks,
           maxItems: LIMITS.publishedWorks,
-          hint: `أضف المؤلفات العلمية (حتى ${LIMITS.publishedWorks} مؤلف).`,
+          hint: `يُرجى إضافة المؤلفات العلمية (حتى ${LIMITS.publishedWorks} مؤلف).`,
           fields: {
             scope: enumField(LABELS.scope, PUBLICATION_SCOPES, HINTS.scope),
             link: urlField(LABELS.link, HINTS.link),
@@ -801,7 +801,7 @@ const superiority = {
           type: "array",
           label: LABELS.communityActivities,
           maxItems: LIMITS.communityActivities,
-          hint: `أضف الأنشطة المجتمعية (حتى ${LIMITS.communityActivities} نشاط). ملف الإثبات اختياري.`,
+          hint: `يُرجى إضافة الأنشطة المجتمعية (حتى ${LIMITS.communityActivities} نشاط). ملف الإثبات اختياري.`,
           fields: {
             title: f("title", {
               type: "array",
@@ -913,7 +913,7 @@ const encouraging = {
               type: "array",
               label: LABELS.publishedWorks,
               maxItems: LIMITS.publishedWorks,
-              hint: `أضف المؤلفات العلمية (حتى ${LIMITS.publishedWorks} مؤلف).`,
+              hint: `يُرجى إضافة المؤلفات العلمية (حتى ${LIMITS.publishedWorks} مؤلف).`,
               fields: {
                 scope: enumField(LABELS.scope, PUBLICATION_SCOPES, HINTS.scope),
                 link: urlField(LABELS.link, HINTS.link),
@@ -959,7 +959,7 @@ const encouraging = {
           type: "array",
           label: LABELS.communityActivities,
           maxItems: LIMITS.communityActivities,
-          hint: `أضف الأنشطة المجتمعية (حتى ${LIMITS.communityActivities} نشاط). ملف الإثبات اختياري.`,
+          hint: `يُرجى إضافة الأنشطة المجتمعية (حتى ${LIMITS.communityActivities} نشاط). ملف الإثبات اختياري.`,
           fields: {
             title: f("title", {
               type: "array",
@@ -1818,60 +1818,644 @@ const hintForField = (path, message) => fieldHint(path) || hintForMessage(messag
  */
 const GLOBAL_ERRORS = {
   UNAUTHENTICATED: {
-    message: "يجب تسجيل الدخول أولًا",
-    hint: "سجّل الدخول بحسابك الجامعي ثم أعد المحاولة.",
+    message: "تعذّر إتمام العملية لأنكم غير مسجّلين في النظام.",
+    hint: "يُرجى تسجيل الدخول بحسابكم الجامعي ثم إعادة المحاولة.",
   },
   SESSION_EXPIRED: {
-    message: "انتهت صلاحية الجلسة",
-    hint: "سجّل الدخول مجددًا ثم عد إلى الصفحة التي كنت فيها.",
+    message: "انتهت صلاحية الجلسة الحالية.",
+    hint: "يُرجى تسجيل الدخول من جديد ثم العودة إلى الصفحة التي كنتم فيها.",
   },
   TOKEN_INVALID: {
-    message: "رمز الدخول غير صالح",
-    hint: "امسح بيانات الجلسة من المتصفح ثم سجّل الدخول مجددًا.",
+    message: "رمز الدخول غير صالح.",
+    hint: "يُرجى مسح بيانات الجلسة من المتصفح ثم تسجيل الدخول من جديد.",
   },
   FORBIDDEN: {
-    message: "غير مسموح لك بالوصول إلى هذا المورد",
-    hint: "إن كنت ترى أن لديك الصلاحية، فتواصل مع رئيس اللجنة أو مسؤول النظام.",
+    message: "تعذّر الوصول إلى هذا المورد لعدم توافر الصلاحية.",
+    hint: "نأمل التواصل مع رئيس اللجنة أو مسؤول النظام إن كنتم ترون أن لديكم الصلاحية.",
   },
   NOT_FOUND: {
-    message: "المسار غير موجود",
-    hint: "تأكد من صحة الرابط، أو عد إلى الصفحة الرئيسية.",
+    message: "تعذّر العثور على المسار المطلوب.",
+    hint: "يُرجى التأكد من صحة الرابط أو العودة إلى الصفحة الرئيسية.",
   },
   RESOURCE_NOT_FOUND: {
-    message: "العنصر المطلوب غير موجود",
-    hint: "ربما حُذف أو تغيّر. حدّث الصفحة وحاول مجددًا.",
+    message: "تعذّر العثور على العنصر المطلوب.",
+    hint: "يُرجى تحديث الصفحة ثم المحاولة مرة أخرى.",
   },
   INTERNAL_ERROR: {
-    message: "حدث خطأ في الخادم",
-    hint: "المشكلة من جهة الخادم وليست من بياناتك. حاول مجددًا بعد قليل، وإن استمرت فأبلغ مسؤول النظام.",
+    message: "تعذّر إتمام العملية بسبب خطأ غير متوقع في الخادم.",
+    hint: "نأمل المحاولة بعد قليل، وإن استمرت المشكلة يُرجى إبلاغ مسؤول النظام.",
   },
   RATE_LIMITED: {
-    message: "عدد الطلبات كبير جدًا",
-    hint: "انتظر قليلًا ثم حاول مجددًا.",
+    message: "تم استقبال عدد كبير من الطلبات في وقت قصير.",
+    hint: "يُرجى الانتظار قليلًا ثم إعادة المحاولة.",
   },
   FILE_TOO_LARGE: {
-    message: `حجم الملف أكبر من المسموح (${MAX_FILE_MB} ميجابايت كحد أقصى)`,
-    hint: `قلّل حجم الملف أو اضغطه ليصبح أقل من ${MAX_FILE_MB} ميجابايت.`,
+    message: `حجم الملف أكبر من الحد المسموح (${MAX_FILE_MB} ميجابايت).`,
+    hint: `يُرجى تقليل حجم الملف أو ضغطه ليصبح أقل من ${MAX_FILE_MB} ميجابايت.`,
   },
   NETWORK_ERROR: {
-    message: "تعذّر الاتصال بالخادم",
-    hint: "تأكد من اتصالك بالإنترنت وحاول مجددًا، وإن استمرت المشكلة فتواصل مع الدعم الفني.",
+    message: "تعذّر الاتصال بالخادم.",
+    hint: "يُرجى التأكد من اتصالكم بالإنترنت ثم إعادة المحاولة، وإن استمرت المشكلة نأمل التواصل مع الدعم الفني.",
   },
   TIMEOUT: {
-    message: "استغرق الطلب وقتًا طويلًا",
-    hint: "قد يكون الطلب كبيرًا أو الشبكة بطيئة. قلّل حجم الطلب وحاول مجددًا.",
+    message: "استغرق تنفيذ الطلب وقتًا أطول من المتوقع.",
+    hint: "يُرجى تقليل حجم الطلب أو المحاولة عند تحسّن سرعة الشبكة.",
   },
   CONFLICT: {
-    message: "يوجد تعارض مع بيانات موجودة",
-    hint: "راجع القيم المُدخلة وعدّلها ثم حاول مجددًا.",
+    message: "تعذّر تنفيذ العملية لوجود تعارض مع بيانات موجودة.",
+    hint: "يُرجى مراجعة القيم المُدخلة وتعديلها ثم إعادة المحاولة.",
   },
   DUPLICATE: {
-    message: "هذه البيانات مسجّلة من قبل",
-    hint: "استخدم بيانات أخرى أو عدّل السجل الموجود.",
+    message: "هذه البيانات مسجّلة بالفعل.",
+    hint: "يُرجى استخدام بيانات أخرى أو تعديل السجل الموجود.",
   },
   INVALID_DATA: {
-    message: "البيانات المُدخلة غير صحيحة",
-    hint: "راجع الحقول المطلوبة في النموذج وحاول مجددًا.",
+    message: "تعذّر التحقق من صحة البيانات المُرسلة.",
+    hint: "يُرجى مراجعة الحقول المميّزة وتصحيحها ثم إعادة المحاولة.",
+  },
+  VALIDATION_ERROR: {
+    message: "تعذّر التحقق من صحة البيانات المُرسلة.",
+    hint: "يُرجى مراجعة الحقول المميّزة وتصحيحها ثم إعادة المحاولة.",
+  },
+  REQUEST_ERROR: {
+    message: "تعذّر تنفيذ الطلب.",
+    hint: "يُرجى مراجعة البيانات وإعادة المحاولة، وإن استمرت المشكلة نأمل إبلاغ مسؤول النظام.",
+  },
+  INVALID_ID: {
+    message: "المعرّف المُرسل غير صالح.",
+    hint: "يُرجى اختيار عنصر موجود من الصفحة ثم إعادة المحاولة.",
+  },
+  INVALID_CREDENTIALS: {
+    message: "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+    hint: "يُرجى التأكد من بيانات الدخول ثم إعادة المحاولة.",
+  },
+  ACCOUNT_NOT_ACTIVE: {
+    message: "الحساب غير نشط حاليًا.",
+    hint: "يُرجى التواصل مع رئيس اللجنة لتفعيل الحساب.",
+  },
+  EMAIL_NOT_VERIFIED: {
+    message: "لم يتم تأكيد البريد الإلكتروني بعد.",
+    hint: "يُرجى إكمال تأكيد البريد ثم إعادة المحاولة.",
+  },
+  EMAIL_ALREADY_EXISTS: {
+    message: "البريد الإلكتروني مستخدم بالفعل.",
+    hint: "يُرجى استخدام بريد آخر أو تسجيل الدخول إلى الحساب الموجود.",
+  },
+  VALUE_ALREADY_EXISTS: {
+    message: "هذه القيمة مسجّلة بالفعل.",
+    hint: "يُرجى استخدام قيمة أخرى أو تعديل السجل الموجود.",
+  },
+  USER_NOT_FOUND: {
+    message: "تعذّر العثور على المستخدم المطلوب.",
+    hint: "يُرجى التأكد من الحساب المطلوب ثم إعادة المحاولة.",
+  },
+  REGISTRATION_INCOMPLETE: {
+    message: "لم تكتمل بيانات التسجيل بعد.",
+    hint: "يُرجى إكمال بيانات الحساب ثم إعادة المحاولة.",
+  },
+  REGISTRATION_COMPLETE: {
+    message: "اكتمل تسجيل هذا الحساب بالفعل.",
+    hint: "يُرجى تسجيل الدخول إلى الحساب بدل إعادة التسجيل.",
+  },
+  OTP_INVALID: {
+    message: "رمز التحقق غير صحيح.",
+    hint: "يُرجى التأكد من الرمز المرسل إلى بريدكم ثم إدخاله مرة أخرى.",
+  },
+  OTP_EXPIRED: {
+    message: "انتهت صلاحية رمز التحقق.",
+    hint: "يُرجى طلب رمز جديد ثم إدخاله.",
+  },
+  OTP_ATTEMPTS_EXCEEDED: {
+    message: "تم تجاوز عدد المحاولات المسموح به.",
+    hint: "يُرجى طلب رمز جديد ثم إدخاله.",
+  },
+  OTP_SEND_FAILED: {
+    message: "تعذّر إرسال رمز التحقق.",
+    hint: "نأمل المحاولة بعد قليل، وإن استمرت المشكلة يُرجى التواصل مع الدعم الفني.",
+  },
+  RESET_SESSION_EXPIRED: {
+    message: "انتهت صلاحية جلسة استعادة كلمة المرور.",
+    hint: "يُرجى إعادة خطوات استعادة كلمة المرور من البداية.",
+  },
+  RESET_CODE_USED: {
+    message: "تم استخدام رمز الاستعادة من قبل.",
+    hint: "يُرجى إعادة خطوات استعادة كلمة المرور من البداية.",
+  },
+  ROLE_CHANGE_ADMIN_ONLY: {
+    message: "تغيير الدور متاح للمدير فقط.",
+    hint: "يُرجى التواصل مع المدير لتغيير دور الحساب.",
+  },
+  CANNOT_CHANGE_OWN_ROLE: {
+    message: "تعذّر تغيير دوركم أو تعطيل حسابكم من قِبَلكم.",
+    hint: "يُرجى طلب ذلك من مدير آخر.",
+  },
+  INVALID_ROLE: {
+    message: "الدور المُرسل غير صالح.",
+    hint: "يُرجى اختيار دور من الأدوار المتاحة ثم إعادة المحاولة.",
+  },
+  CANNOT_DELETE_SELF: {
+    message: "تعذّر حذف حسابكم الشخصي.",
+    hint: "يُرجى طلب حذف الحساب من مدير آخر.",
+  },
+  FORBIDDEN_ACCOUNT_ACCESS: {
+    message: "تعذّر الوصول إلى هذا الحساب لعدم توافر الصلاحية.",
+    hint: "يُرجى التأكد من الحساب المطلوب أو التواصل مع مسؤول النظام.",
+  },
+  FORBIDDEN_MANAGE_ACCOUNT: {
+    message: "تعذّرت إدارة هذا الحساب لعدم توافر الصلاحية.",
+    hint: "نأمل التواصل مع المدير أو رئيس اللجنة حسب الصلاحية المطلوبة.",
+  },
+  ADMIN_NAME_REQUIRED: {
+    message: "الاسم الكامل مطلوب للمدير ورئيس اللجنة.",
+    hint: "يُرجى إدخال الاسم الكامل ثم إعادة المحاولة.",
+  },
+  AUTH_RATE_LIMITED: {
+    message: "تم تجاوز عدد محاولات التسجيل أو الدخول المسموح به.",
+    hint: "يُرجى الانتظار قليلًا ثم إعادة المحاولة.",
+  },
+  OTP_RATE_LIMITED: {
+    message: "تم تجاوز عدد محاولات التحقق المسموح به.",
+    hint: "يُرجى الانتظار قليلًا ثم طلب رمز جديد.",
+  },
+  WRITE_RATE_LIMITED: {
+    message: "تم تجاوز الحد المسموح به من الطلبات.",
+    hint: "يُرجى الانتظار قليلًا ثم إعادة المحاولة.",
+  },
+  FILE_COUNT_EXCEEDED: {
+    message: "عدد الملفات أكبر من الحد المسموح به.",
+    hint: "يُرجى تقليل عدد الملفات ثم إعادة المحاولة.",
+  },
+  UNIVERSITY_NOT_FOUND: {
+    message: "تعذّر العثور على الجامعة المطلوبة.",
+    hint: "يُرجى التأكد من الجامعة ثم إعادة المحاولة.",
+  },
+  COLLEGE_NOT_FOUND: {
+    message: "تعذّر العثور على الكلية المطلوبة.",
+    hint: "يُرجى التأكد من الكلية ثم إعادة المحاولة.",
+  },
+  DEPARTMENT_NOT_FOUND: {
+    message: "تعذّر العثور على القسم المطلوب.",
+    hint: "يُرجى التأكد من القسم ثم إعادة المحاولة.",
+  },
+  DUPLICATE_UNIVERSITY: {
+    message: "هذه الجامعة مسجّلة بالفعل.",
+    hint: "يُرجى استخدام اسم آخر أو تعديل الجامعة الموجودة.",
+  },
+  DUPLICATE_COLLEGE: {
+    message: "هذه الكلية مسجّلة بالفعل.",
+    hint: "يُرجى استخدام اسم آخر أو تعديل الكلية الموجودة.",
+  },
+  DUPLICATE_DEPARTMENT: {
+    message: "هذا القسم مسجّل بالفعل.",
+    hint: "يُرجى استخدام اسم آخر أو تعديل القسم الموجود.",
+  },
+  COLLEGE_NOT_IN_UNIVERSITY: {
+    message: "الكلية المحددة لا تتبع هذه الجامعة.",
+    hint: "يُرجى اختيار كلية تابعة للجامعة ثم إعادة المحاولة.",
+  },
+  DEPARTMENT_NOT_IN_COLLEGE: {
+    message: "القسم المحدد لا يتبع هذه الكلية.",
+    hint: "يُرجى اختيار قسم تابع للكلية ثم إعادة المحاولة.",
+  },
+  UNIVERSITY_HAS_COLLEGES: {
+    message: "تعذّر حذف الجامعة لوجود كليات مسجّلة بها.",
+    hint: "يُرجى حذف الكليات التابعة لها أولًا ثم إعادة المحاولة.",
+  },
+  COLLEGE_HAS_DEPARTMENTS: {
+    message: "تعذّر حذف الكلية لوجود أقسام مسجّلة بها.",
+    hint: "يُرجى حذف الأقسام التابعة لها أولًا ثم إعادة المحاولة.",
+  },
+  UNIVERSITY_HAS_USERS: {
+    message: "تعذّر حذف الجامعة لارتباطها بمستخدمين.",
+    hint: "يُرجى نقل المستخدمين إلى جامعة أخرى أولًا.",
+  },
+  COLLEGE_HAS_USERS: {
+    message: "تعذّر حذف الكلية لارتباطها بمستخدمين.",
+    hint: "يُرجى نقل المستخدمين إلى كلية أخرى أولًا.",
+  },
+  DEPARTMENT_HAS_USERS: {
+    message: "تعذّر حذف القسم لارتباطه بمستخدمين.",
+    hint: "يُرجى نقل المستخدمين إلى قسم آخر أولًا.",
+  },
+  PRIZE_NOT_FOUND: {
+    message: "تعذّر العثور على نوع الجائزة المطلوب.",
+    hint: "يُرجى التأكد من النوع ثم إعادة المحاولة.",
+  },
+  CATEGORY_NOT_FOUND: {
+    message: "تعذّر العثور على الفئة المطلوبة.",
+    hint: "يُرجى التأكد من الفئة ثم إعادة المحاولة.",
+  },
+  CATEGORY_NOT_IN_PRIZE: {
+    message: "الفئة المحددة لا تنتمي إلى نوع الجائزة.",
+    hint: "يُرجى اختيار فئة تابعة للنوع ثم إعادة المحاولة.",
+  },
+  CATEGORY_NOT_ALLOWED: {
+    message: "تعذّر إضافة فئة لهذه الجائزة.",
+    hint: "نأمل اختيار نوع جائزة آخر يقبل إضافة الفئات.",
+  },
+  CATEGORY_EXISTS_FOR_PRIZE: {
+    message: "هذه الفئة مضافة بالفعل لهذه الجائزة.",
+    hint: "يُرجى اختيار فئة أخرى أو تعديل الفئة الموجودة.",
+  },
+  PRIZE_EXISTS: {
+    message: "هذا النوع مضاف بالفعل.",
+    hint: "يُرجى استخدام اسم آخر أو تعديل النوع الموجود.",
+  },
+  PRIZE_TYPE_IN_USE: {
+    message: "تعذّر حذف النوع لاستخدامه في جوائز موجودة.",
+    hint: "يُرجى حذف الجوائز المرتبطة به أولًا.",
+  },
+  CATEGORY_IN_USE: {
+    message: "تعذّر حذف الفئة لاستخدامها في جوائز موجودة.",
+    hint: "يُرجى حذف الجوائز المرتبطة بها أولًا.",
+  },
+  AWARD_NOT_FOUND: {
+    message: "تعذّر العثور على الجائزة المطلوبة.",
+    hint: "يُرجى التأكد من الجائزة ثم إعادة المحاولة.",
+  },
+  AWARD_NOT_OPEN: {
+    message: "باب التقديم على الجائزة غير مفتوح حاليًا.",
+    hint: "يُرجى إعادة المحاولة أثناء فترة فتح باب التقديم.",
+  },
+  AWARD_STILL_OPEN: {
+    message: "تعذّر تنفيذ العملية ما دام باب التقديم على الجائزة مفتوحًا.",
+    hint: "يُرجى إغلاق باب التقديم على الجائزة أولًا ثم إعادة المحاولة.",
+  },
+  AWARD_INVALID_STATUS: {
+    message: "حالة الجائزة المُرسلة غير صالحة.",
+    hint: "يُرجى اختيار حالة من الحالات المتاحة ثم إعادة المحاولة.",
+  },
+  AWARD_INVALID_DATE_RANGE: {
+    message: "تاريخ بداية الجائزة يجب أن يسبق تاريخ نهايتها.",
+    hint: "يُرجى تصحيح التواريخ ثم إعادة المحاولة.",
+  },
+  AWARD_SAME_STATUS: {
+    message: "الجائزة في هذه الحالة بالفعل.",
+    hint: "يُرجى اختيار حالة مختلفة إن كنتم ترغبون في التغيير.",
+  },
+  AWARD_HAS_APPLICATIONS: {
+    message: "تعذّر حذف الجائزة لوجود طلبات تقديم مرتبطة بها.",
+    hint: "يُرجى حذف الطلبات المرتبطة بها أولًا.",
+  },
+  AWARD_TYPE_NOT_FOUND: {
+    message: "تعذّر العثور على نوع الجائزة المطلوب.",
+    hint: "يُرجى التأكد من النوع ثم إعادة المحاولة.",
+  },
+  AWARD_CATEGORY_NOT_FOUND: {
+    message: "تعذّر العثور على فئة الجائزة المطلوبة.",
+    hint: "يُرجى التأكد من الفئة ثم إعادة المحاولة.",
+  },
+  AWARD_CATEGORY_MISMATCH: {
+    message: "الفئة المحددة لا تنتمي إلى نوع الجائزة.",
+    hint: "يُرجى اختيار فئة تابعة للنوع ثم إعادة المحاولة.",
+  },
+  GRIEVANCE_STATUS_SP_ONLY: {
+    message: "حالة «قيد تظلم» متاحة لجوائز النشر العلمي فقط.",
+    hint: "يُرجى اختيار حالة أخرى لهذا النوع من الجوائز.",
+  },
+  APPLICATION_NOT_FOUND: {
+    message: "تعذّر العثور على الطلب المطلوب.",
+    hint: "يُرجى تحديث الصفحة ثم المحاولة مرة أخرى.",
+  },
+  APPLICATION_LOCKED: {
+    message: "تعذّر تعديل الطلب في حالته الحالية.",
+    hint: "يُرجى المحاولة أثناء فتح باب التقديم أو فترة التظلم.",
+  },
+  INVALID_STATUS: {
+    message: "حالة الطلب المُرسلة غير صالحة.",
+    hint: "يُرجى اختيار حالة من الحالات المتاحة ثم إعادة المحاولة.",
+  },
+  APPLICATION_SAME_STATUS: {
+    message: "الطلب في هذه الحالة بالفعل.",
+    hint: "يُرجى اختيار حالة مختلفة إن كنتم ترغبون في التغيير.",
+  },
+  CANNOT_SET_DRAFT: {
+    message: "تعذّر إرجاع الطلب إلى حالة مسودة.",
+    hint: "يُرجى اختيار حالة أخرى من الحالات المتاحة.",
+  },
+  CANNOT_REVERT_DRAFT: {
+    message: "تعذّر إرجاع الطلب إلى حالة مسودة بعد تقديمه.",
+    hint: "يُرجى تعديل الطلب في حالته الحالية بدل إرجاعه إلى مسودة.",
+  },
+  CANNOT_CHANGE_UNSUBMITTED: {
+    message: "تعذّر تغيير حالة طلب لم يُقدَّم بعد.",
+    hint: "يُرجى تقديم الطلب أولًا ثم تغيير حالته.",
+  },
+  CANNOT_CHANGE_STATUS_HERE: {
+    message: "تعذّر تغيير حالة الطلب من هذا المسار.",
+    hint: "يُرجى استخدام مسار تغيير الحالة المخصص لذلك.",
+  },
+  CANNOT_EDIT_AFTER_REVIEW: {
+    message: "تعذّر تعديل الطلب بعد بدء المراجعة.",
+    hint: "نأمل التواصل مع المشرف إن كنتم بحاجة إلى تعديل.",
+  },
+  CANNOT_DELETE_SUBMITTED: {
+    message: "تعذّر حذف طلب تم تقديمه.",
+    hint: "نأمل التواصل مع المشرف لحذف الطلب.",
+  },
+  CANNOT_DELETE_ENTRY_AFTER_REVIEW: {
+    message: "تعذّر حذف البحث بعد بدء المراجعة.",
+    hint: "نأمل التواصل مع المشرف إن كنتم بحاجة إلى حذفه.",
+  },
+  CANNOT_DELETE_LAST_ENTRY: {
+    message: "تعذّر حذف البحث الأخير في الطلب.",
+    hint: "يُرجى إضافة بحث آخر أولًا ثم حذف البحث المطلوب.",
+  },
+  FORBIDDEN_EDIT: {
+    message: "تعذّر تعديل هذا الطلب لعدم توافر الصلاحية.",
+    hint: "نأمل التأكد من أنكم صاحب الطلب أو المشرف، ثم إعادة المحاولة.",
+  },
+  FORBIDDEN_VIEW: {
+    message: "تعذّر عرض هذا الطلب لعدم توافر الصلاحية.",
+    hint: "نأمل التأكد من أنكم صاحب الطلب أو المشرف، ثم إعادة المحاولة.",
+  },
+  FORBIDDEN_VIEW_USER: {
+    message: "تعذّر عرض طلبات هذا المستخدم لعدم توافر الصلاحية.",
+    hint: "يُرجى طلب العرض من صاحب الحساب أو التواصل مع المشرف.",
+  },
+  FORBIDDEN_DELETE: {
+    message: "تعذّر حذف هذا الطلب لعدم توافر الصلاحية.",
+    hint: "نأمل التأكد من أنكم صاحب الطلب أو المشرف، ثم إعادة المحاولة.",
+  },
+  FORBIDDEN_DELETE_ENTRY: {
+    message: "تعذّر حذف هذا البحث لعدم توافر الصلاحية.",
+    hint: "نأمل التأكد من أنكم صاحب الطلب أو المشرف، ثم إعادة المحاولة.",
+  },
+  FORBIDDEN_DELETE_SUBMITTED: {
+    message: "تعذّر حذف طلب تم تقديمه لعدم توافر الصلاحية.",
+    hint: "نأمل التواصل مع المشرف لحذف الطلب.",
+  },
+  INCOMPLETE_PENDING: {
+    message: "بيانات الطلب غير مكتملة لتحويله إلى معلّق.",
+    hint: "يُرجى إكمال الحقول والملفات المطلوبة ثم إعادة المحاولة.",
+  },
+  FIELD_REQUIRED: {
+    message: "هذا الحقل مطلوب.",
+    hint: "يُرجى إدخال قيمة للحقل ثم إعادة المحاولة.",
+  },
+  FILE_REQUIRED: {
+    message: "ملف الإثبات مطلوب.",
+    hint: "يُرجى إرفاق الملف المطلوب ثم إعادة المحاولة.",
+  },
+  AT_LEAST_ONE_ENTRY: {
+    message: "يجب إضافة بحث واحد على الأقل.",
+    hint: "يُرجى إضافة بحث ثم إعادة المحاولة.",
+  },
+  ENTRY_INCOMPLETE: {
+    message: "بيانات البحث غير مكتملة.",
+    hint: "يُرجى إكمال حقول البحث وملفاته ثم إعادة المحاولة.",
+  },
+  ENTRY_NOT_FOUND: {
+    message: "تعذّر العثور على البحث المطلوب.",
+    hint: "يُرجى تحديث الصفحة ثم اختيار البحث مرة أخرى.",
+  },
+  ENTRY_STATUS_DRAFT_BLOCKED: {
+    message: "تعذّر تغيير حالة البحث في طلب مسودة.",
+    hint: "يُرجى تقديم الطلب أولًا ثم تغيير حالة البحث.",
+  },
+  INVALID_ENTRY_STATUS: {
+    message: "حالة البحث المُرسلة غير صالحة.",
+    hint: "يُرجى اختيار حالة بحث من الحالات المتاحة ثم إعادة المحاولة.",
+  },
+  ENTRY_REVERT_AFTER_GRIEVANCE: {
+    message: "تعذّر إرجاع نتيجة البحث إلى معلّق بعد التظلم.",
+    hint: "يُرجى اختيار «مقبول» أو «مرفوض» ثم إعادة المحاولة.",
+  },
+  ENTRY_DECIDED: {
+    message: "تعذّر حذف البحث لصدور قرار نهائي بشأنه.",
+    hint: "يُرجى التواصل مع المشرف إن كنتم بحاجة إلى إعادة النظر في القرار.",
+  },
+  INVALID_PAGE_RANGE: {
+    message: "رقم الصفحة الابتدائية يجب ألا يتجاوز رقم الصفحة النهائية.",
+    hint: "يُرجى تصحيح أرقام الصفحات ثم إعادة المحاولة.",
+  },
+  AUTHOR_NOT_OWNED: {
+    message: "أحد المؤلفين غير مسجّل في قائمتكم.",
+    hint: "يُرجى إضافة المؤلف إلى قائمتكم أولًا ثم إعادة المحاولة.",
+  },
+  AUTHORS_NOT_OWNED: {
+    message: "بعض المؤلفين غير مسجّلين في قائمتكم.",
+    hint: "يُرجى إضافة المؤلفين إلى قائمتكم أولًا ثم إعادة المحاولة.",
+  },
+  AUTHOR_DUPLICATE: {
+    message: "هذا المؤلف مضاف لديكم بالفعل بنفس الرقم القومي.",
+    hint: "يُرجى تعديل بيانات المؤلف الموجود بدل إضافته مرة أخرى.",
+  },
+  AUTHOR_IN_USE: {
+    message: "تعذّر حذف مؤلف مستخدم في طلب تقديم.",
+    hint: "يُرجى إزالة المؤلف من الطلبات المرتبطة به أولًا ثم إعادة المحاولة.",
+  },
+  ADMINISTRATIVE_POSITION_REQUIRED: {
+    message: "الوظيفة الإدارية مطلوبة.",
+    hint: "يُرجى إدخال الوظيفة الإدارية ثم إعادة المحاولة.",
+  },
+  ADMINISTRATIVE_POSITION_INVALID: {
+    message: "الوظيفة الإدارية المُرسلة غير صالحة.",
+    hint: "يُرجى اختيار وظيفة إدارية من القائمة ثم إعادة المحاولة.",
+  },
+  INVALID_JUDGES_LIST: {
+    message: "قائمة المحكّمين مطلوبة.",
+    hint: "يُرجى إرسال قائمة المحكّمين ثم إعادة المحاولة.",
+  },
+  INVALID_JUDGES: {
+    message: "بعض المحكّمين غير موجودين أو غير نشطين.",
+    hint: "يُرجى اختيار محكّمين نشطين ثم إعادة المحاولة.",
+  },
+  JUDGES_COUNT_INVALID: {
+    message: "عدد المحكّمين المُرسل غير صالح.",
+    hint: "يُرجى اختيار العدد المسموح به من المحكّمين ثم إعادة المحاولة.",
+  },
+  REPLACEMENT_REASON_REQUIRED: {
+    message: "سبب استبدال المحكّم مطلوب.",
+    hint: "يُرجى إدخال سبب الاستبدال ثم إعادة المحاولة.",
+  },
+  CANNOT_ASSIGN_ON_DRAFT: {
+    message: "تعذّر تعيين محكّمين على طلب مسودة.",
+    hint: "يُرجى تقديم الطلب أولًا ثم تعيين المحكّمين.",
+  },
+  CANNOT_ASSIGN_APPLICANT: {
+    message: "تعذّر تعيين مقدّم الطلب محكّمًا على طلبه.",
+    hint: "يُرجى اختيار محكّم آخر ثم إعادة المحاولة.",
+  },
+  NOT_ASSIGNED_JUDGE: {
+    message: "تعذّر تنفيذ العملية لعدم تعيينكم محكّمًا على هذا الطلب.",
+    hint: "نأمل التواصل مع المشرف إن كنتم ترون أن التعيين لم يكتمل.",
+  },
+  CANNOT_JUDGE_DRAFT: {
+    message: "تعذّر التحكيم في طلب لم يُقدَّم بعد.",
+    hint: "يُرجى الانتظار حتى تقديم الطلب ثم بدء التحكيم.",
+  },
+  JUDGING_NOT_STARTED: {
+    message: "لم يبدأ التحكيم بعد.",
+    hint: "يُرجى بدء التحكيم ثم إعادة المحاولة.",
+  },
+  JUDGE_PROGRESS_NOT_FOUND: {
+    message: "تعذّر العثور على سجل تقدّم المحكّم.",
+    hint: "يُرجى إعادة تحميل الصفحة ثم بدء التحكيم من جديد.",
+  },
+  JUDGING_ALREADY_STARTED: {
+    message: "بدأ التحكيم بالفعل.",
+    hint: "يُرجى إكمال التقييم ثم إنهاء التحكيم.",
+  },
+  JUDGING_ALREADY_FINISHED: {
+    message: "تم إنهاء التحكيم بالفعل.",
+    hint: "نأمل التواصل مع المشرف إن كنتم بحاجة إلى تعديل بعد الإنهاء.",
+  },
+  JUDGING_EVALUATION_REQUIRED: {
+    message: "يجب حفظ التقييم قبل إنهاء التحكيم.",
+    hint: "يُرجى حفظ التقييم ثم إنهاء التحكيم.",
+  },
+  EVALUATION_NOT_FOUND: {
+    message: "تعذّر العثور على التقييم المطلوب.",
+    hint: "يُرجى تحديث الصفحة ثم إعادة المحاولة.",
+  },
+  EVALUATION_LOCKED: {
+    message: "تعذّر تعديل التقييم بعد اعتماده أو بعد اكتمال تقييم الطلب.",
+    hint: "نأمل التواصل مع المشرف إن كنتم بحاجة إلى تعديل التقييم.",
+  },
+  ALREADY_EVALUATED: {
+    message: "تم تسجيل تقييمكم لهذا الطلب من قبل.",
+    hint: "يُرجى تعديل التقييم من صفحة التقييم إن كنتم بحاجة إلى ذلك.",
+  },
+  CANNOT_EVALUATE_DRAFT: {
+    message: "تعذّر تقييم طلب لم يُقدَّم بعد.",
+    hint: "يُرجى الانتظار حتى تقديم الطلب ثم إعادة المحاولة.",
+  },
+  GRIEVANCE_NO_DELETE: {
+    message: "تعذّر حذف البحث لوجود تظلم قائم على الطلب.",
+    hint: "يُرجى الانتظار حتى انتهاء التظلم ثم إعادة المحاولة.",
+  },
+  GRIEVANCE_NOT_ALLOWED: {
+    message: "تعذّر تقديم تظلم على هذا الطلب.",
+    hint: "يُرجى التأكد من وجود بحث مرفوض ومن فتح فترة التظلم.",
+  },
+  GRIEVANCE_AWARD_CLOSED: {
+    message: "فترة التظلم على الجائزة غير مفتوحة حاليًا.",
+    hint: "يُرجى إعادة المحاولة أثناء فترة التظلم.",
+  },
+  GRIEVANCE_ALREADY_SUBMITTED: {
+    message: "تم تقديم تظلم على هذا الطلب من قبل.",
+    hint: "نأمل التواصل مع المشرف إن كنتم بحاجة إلى متابعة التظلم.",
+  },
+  GRIEVANCE_EDITING_NO_GRIEVANCE: {
+    message: "تعذّر فتح الطلب للتعديل لعدم وجود تظلم مفتوح.",
+    hint: "يُرجى تقديم تظلم أولًا ثم إعادة المحاولة.",
+  },
+  GRIEVANCE_EDITING_AWARD_CLOSED: {
+    message: "تعذّر فتح الطلب للتعديل لأن فترة تظلم الجائزة انتهت.",
+    hint: "يُرجى المحاولة في فترة التظلم التالية إن كانت متاحة.",
+  },
+  REPORT_NOT_FOUND: {
+    message: "تعذّر العثور على التقرير المطلوب.",
+    hint: "يُرجى تحديث الصفحة ثم إعادة المحاولة.",
+  },
+  REPORT_FORBIDDEN: {
+    message: "تعذّر عرض هذا التقرير لعدم توافر الصلاحية.",
+    hint: "نأمل التأكد من أنكم صاحب الطلب أو المشرف، ثم إعادة المحاولة.",
+  },
+  REPORTS_FORBIDDEN: {
+    message: "تعذّر عرض التقارير لعدم توافر الصلاحية.",
+    hint: "نأمل التأكد من صلاحيتكم؛ فهذه الصفحة متاحة للمشرف ولأصحاب الطلبات والمحكّمين المعيّنين.",
+  },
+  REPORT_FORBIDDEN_DELETE: {
+    message: "تعذّر حذف هذا التقرير لعدم توافر الصلاحية.",
+    hint: "نأمل التواصل مع المشرف لتنفيذ هذه العملية.",
+  },
+  REPORT_FORBIDDEN_UPLOAD: {
+    message: "تعذّر رفع تقرير لهذا الطلب لعدم توافر الصلاحية.",
+    hint: "نأمل التأكد من أنكم صاحب الطلب أو المشرف، ثم إعادة المحاولة.",
+  },
+  REPORT_NOT_GENERATED: {
+    message: "لم يتم توليد التقرير بعد.",
+    hint: "يُرجى توليد التقرير أولًا ثم رفع النسخة الموقّعة.",
+  },
+  REPORT_UPLOAD_META_MISSING: {
+    message: "بيانات رفع التقرير غير مكتملة.",
+    hint: "يُرجى إعادة المحاولة من صفحة التقرير.",
+  },
+  REPORT_FILE_REQUIRED: {
+    message: "ملف التقرير الموقّع مطلوب.",
+    hint: "يُرجى إرفاق ملف التقرير ثم إعادة المحاولة.",
+  },
+  APPLICATION_HAS_NO_AWARD: {
+    message: "الطلب غير مرتبط بجائزة.",
+    hint: "نأمل التواصل مع المشرف لتصحيح بيانات الطلب.",
+  },
+  AWARD_DATA_INCOMPLETE: {
+    message: "بيانات الجائزة غير مكتملة.",
+    hint: "نأمل التواصل مع مسؤول النظام لاستكمال بيانات الجائزة.",
+  },
+  FCM_TOKEN_REQUIRED: {
+    message: "معرّف الجهاز مطلوب لتفعيل الإشعارات.",
+    hint: "يُرجى إعادة تسجيل الدخول ثم تفعيل الإشعارات.",
+  },
+  NOTIFICATION_NOT_FOUND: {
+    message: "تعذّر العثور على الإشعار المطلوب.",
+    hint: "يُرجى تحديث الصفحة ثم إعادة المحاولة.",
+  },
+  NOTIFICATION_FIELDS_REQUIRED: {
+    message: "بيانات الإشعار غير مكتملة.",
+    hint: "يُرجى إدخال المستخدم والعنوان والنص والنوع ثم إعادة المحاولة.",
+  },
+  FILE_NOT_FOUND: {
+    message: "تعذّر العثور على الملف على الخادم.",
+    hint: "يُرجى رفع الملف مرة أخرى ثم إعادة المحاولة.",
+  },
+  REPORT_FILE_NOT_FOUND: {
+    message: "تعذّر العثور على ملف التقرير على الخادم.",
+    hint: "يُرجى إعادة توليد التقرير ثم رفع النسخة الموقّعة من جديد.",
+  },
+  FILE_URL_REQUIRED: {
+    message: "رابط الملف أو معرّفه مطلوب.",
+    hint: "يُرجى تحديد الملف المطلوب من الصفحة ثم إعادة المحاولة.",
+  },
+  FILE_FORBIDDEN: {
+    message: "تعذّر الوصول إلى هذا الملف لعدم توافر الصلاحية.",
+    hint: "نأمل التأكد من صلاحيتكم؛ فالملف متاح لصاحب الطلب أو المحكّم المعيّن أو المشرف.",
+  },
+  REPORT_UPLOAD_FAILED: {
+    message: "تعذّر رفع التقرير الموقّع.",
+    hint: "نأمل المحاولة مرة أخرى، وإن استمرت المشكلة يُرجى إبلاغ مسؤول النظام.",
+  },
+  APPLICATION_ID_REQUIRED: {
+    message: "معرّف الطلب مطلوب.",
+    hint: "يُرجى فتح الطلب من الصفحة المطلوبة ثم إعادة المحاولة.",
+  },
+  PRIZE_UNSUPPORTED: {
+    message: "هذا النوع من الجوائز غير مدعوم في الاستمارة.",
+    hint: "يُرجى التأكد من نوع الجائزة ثم إعادة المحاولة.",
+  },
+  PRIZE_FORM_MISMATCH: {
+    message: "نوع الجائزة لا يطابق هذه الاستمارة.",
+    hint: "يُرجى فتح الاستمارة من داخل الطلب الصحيح ثم إعادة المحاولة.",
+  },
+  REPORT_GENERATE_FORBIDDEN: {
+    message: "تعذّر إنشاء تقرير لهذا الطلب لعدم توافر الصلاحية.",
+    hint: "نأمل التأكد من صلاحيتكم؛ فهذه العملية متاحة لصاحب الطلب أو المحكّم المعيّن أو المشرف.",
+  },
+  REPORT_GENERATE_FAILED: {
+    message: "تعذّر إنشاء التقرير.",
+    hint: "نأمل المحاولة مرة أخرى، وإن استمرت المشكلة يُرجى إبلاغ مسؤول النظام.",
+  },
+  AWARD_TYPE_INVALID: {
+    message: "نوع الجائزة المُرسل غير صالح.",
+    hint: "يُرجى اختيار جائزة من الأنواع المتاحة ثم إعادة المحاولة.",
+  },
+  FILE_TYPE_UNSUPPORTED: {
+    message: "نوع الملف غير مدعوم.",
+    hint: "يُرجى استخدام ملف PDF أو صورة JPG/PNG.",
+  },
+  FILE_SIGNATURE_MISMATCH: {
+    message: "الملف المرفوع لا يطابق نوعه الحقيقي.",
+    hint: "يُرجى رفع ملف صحيح من النوع المسموح به ثم إعادة المحاولة.",
+  },
+  REPORT_FILE_TYPE_INVALID: {
+    message: "يجب أن يكون التقرير الموقّع بصيغة PDF.",
+    hint: "يُرجى تحويل التقرير إلى PDF ثم رفعه مرة أخرى.",
+  },
+  JUDGE_EVALUATED_ADMIN_ONLY: {
+    message: "تعيين حالة الطلب إلى «تم التقييم» متاح للإدارة فقط في هذه الجائزة.",
+    hint: "نأمل أن ينهي المحكّم تحكيمه من شاشة التقييم، ويتولّى المشرف أو المدير تغيير حالة الطلب.",
   },
 };
 

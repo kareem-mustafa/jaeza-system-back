@@ -59,6 +59,15 @@ const evaluationSchema = new Schema(
         max: L.scientificActivity.communityActivities,
       },
     },
+    // تفصيل اختياري لكل بحث؛ عند غيابه تُستخدم درجات القسم الإجمالية كما هي.
+    researchScores: [
+      {
+        _id: false,
+        researchId: { type: Types.ObjectId },
+        quartileScore: { type: Number, min: 0, max: 6 },
+        researcherRoleScore: { type: Number, min: 0, max: 1 },
+      },
+    ],
     finalScore: { type: Number, min: 0, max: L.finalScore },
   },
   { _id: false },

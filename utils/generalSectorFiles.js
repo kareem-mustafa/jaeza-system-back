@@ -1,12 +1,10 @@
-// مساعدات ملفات القطاع العام (جائزة التفوق - العلوم):
+// مساعدات ملفات القطاع العام (التفوق والتشجيعية):
 //  - ملفات الأبحاث: add{index}_{category} (نفس أسلوب النشر العلمي).
 //  - ملفات عناصر الأنشطة المدمجة (pdf/image) تُجمَّع مباشرة كروابط في المستند،
 //    وتُحفظ تفاصيلها في مجموعة Attachment (itemType + itemId).
+// فئات ملفات البحث تختلف بين الجائزتين، فتُمرَّر من موديل كل جائزة.
 
-const { fileToUrl } = require("../../files");
-const {
-  GENERAL_RESEARCH_FILE_CATEGORIES,
-} = require("../../../models/superiority/general/researchEntry");
+const { fileToUrl } = require("./files");
 
 const RESEARCH_FILE_REGEX = /^add(\d+)_([A-Za-z]+)$/;
 
@@ -48,7 +46,7 @@ const isTraversable = (value) =>
  *   add{index}_{category} (نفس أسلوب النشر العلمي، الفئة من القائمة المسموحة)
  *   internationalResearchEvaluation[{index}][attachments][{اسم حر}]
  */
-const groupResearchFilesByIndex = (files = []) => {
+const groupResearchFilesByIndex = (files = [], categories = []) => {
   const grouped = new Map();
 
   const put = (entryIndex, category, file) => {
@@ -78,7 +76,7 @@ const groupResearchFilesByIndex = (files = []) => {
     if (!match) continue;
     const entryIndex = Number(match[1]);
     const category = match[2];
-    if (!GENERAL_RESEARCH_FILE_CATEGORIES.includes(category)) continue;
+    if (!categories.includes(category)) continue;
     put(entryIndex, category, file);
   }
   return grouped;
@@ -206,7 +204,6 @@ const mergeItemFiles = (oldRoot, newRoot) => {
 };
 
 module.exports = {
-  GENERAL_RESEARCH_FILE_CATEGORIES,
   groupResearchFilesByIndex,
   researchAttachmentsFromFiles,
   sanitizeAttachmentKey,

@@ -4,7 +4,7 @@ const fs = require("fs");
 const mongoose = require("mongoose");
 const { fileTypeFromFile } = require("file-type");
 const Award = require("../models/global/Award");
-const { FILE_RULES } = require("../config/formRules");
+const { FILE_RULES, GLOBAL_ERRORS } = require("../config/formRules");
 
 // ───────── الإعدادات ─────────
 
@@ -32,16 +32,11 @@ const MAX_FILES_PER_REQUEST = 100;
 const MAX_BASE_NAME_LENGTH = 150;
 const PDF_HEADER_SCAN_BYTES = 1024;
 
-const MSG = {
-  INVALID_AWARD_TYPE: "نوع الجائزة غير صالح",
-  UNSUPPORTED_FILE_TYPE: "نوع الملف غير مدعوم، مسموح فقط بـ PDF أو صور JPG/PNG",
-  SIGNATURE_MISMATCH: "الملف المرفوع لا يطابق نوعه الحقيقي، تم رفضه لأسباب أمنية",
-};
-
 class UploadError extends Error {
-  constructor(message, status = 400) {
-    super(message);
+  constructor(code, status = 400) {
+    super(GLOBAL_ERRORS[code]?.message || code);
     this.name = "UploadError";
+    this.code = code;
     this.status = status;
   }
 }
@@ -173,7 +168,7 @@ const storage = multer.diskStorage({
   destination: async (req, file, cb) => {
     try {
       const awardType = req.params.awardType || (await getAwardMeta(req))?.awardType;
-      if (!ALLOWED_AWARD_TYPES.includes(awardType)) return cb(new UploadError(MSG.INVALID_AWARD_TYPE));
+      if (!ALLOWED_AWARD_TYPES.includes(awardType)) return cb(new UploadError("AWARD_TYPE_INVALID"));
 
       const targetDir = path.join(baseUploadsDir, awardType, sectorDirFor(awardType, req));
 
@@ -198,7 +193,7 @@ const storage = multer.diskStorage({
 });
 
 const fileFilter = (req, file, cb) => {
-  if (!ALLOWED_MIME_TYPES.includes(file.mimetype)) return cb(new UploadError(MSG.UNSUPPORTED_FILE_TYPE));
+  if (!ALLOWED_MIME_TYPES.includes(file.mimetype)) return cb(new UploadError("FILE_TYPE_UNSUPPORTED"));
 
   // نصحّح الاسم مرة واحدة هنا، وتأخذ أي شيفرة بعد ذلك (controller / Attachment) العربي سليمًا
   const decoded = decodeOriginalName(file.originalname);
@@ -248,7 +243,7 @@ const verifyUploadedFiles = async (req, res, next) => {
     if (results.every(Boolean)) return next();
 
     await removeFiles(files);
-    return res.status(400).json({ success: false, message: MSG.SIGNATURE_MISMATCH });
+    return res.status(400).json({ success: false, code: "FILE_SIGNATURE_MISMATCH", ...GLOBAL_ERRORS.FILE_SIGNATURE_MISMATCH });
   } catch (err) {
     await removeFiles(files);
     return next(err);

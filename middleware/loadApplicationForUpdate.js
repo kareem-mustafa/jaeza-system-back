@@ -3,12 +3,10 @@ const ScientificPublishingApplication = require("../models/scientificPublishing/
 const Award = require("../models/global/Award");
 const { resolveAwardUploadMeta } = require("../utils/multer");
 const { canApplicantEdit } = require("../utils/applicationStatus");
+const { GLOBAL_ERRORS } = require("../config/formRules");
 
 // الأدوار الإدارية
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
-
-// لو true: غير المالك يشوف 404 بدل 403 (عشان منكشفش إن الطلب موجود)
-const HIDE_UNOWNED_APPLICATIONS = true;
 
 // دور الشخص اللي بيعدّل الطلب
 const EDITOR_ROLES = {
@@ -16,22 +14,6 @@ const EDITOR_ROLES = {
   REVIEWER: "reviewer",
   OWNER: "owner",
 };
-
-const MESSAGES = {
-  unauthenticated: "غير مصرح لك، سجّل الدخول أولاً",
-  invalidId: "صيغة الـ ID غير صحيحة",
-  notFound: "الطلب غير موجود",
-  forbidden: "غير مسموح لك بتعديل هذا الطلب",
-  locked:
-    "لا يمكن تعديل الطلب حالياً — التعديل متاح للمسودة/المعلّق أثناء فتح الجائزة، وللطلب قيد التعديل بعد التظلم أثناء فترة تظلم الجائزة",
-};
-
-// رد فشل بنفس شكل الـ controller: { success: false, message, code? }
-const fail = (res, statusCode, message, code) =>
-  res.status(statusCode).json({ success: false, message, code });
-
-const failUnowned = (res) =>
-  HIDE_UNOWNED_APPLICATIONS ? fail(res, 404, MESSAGES.notFound) : fail(res, 403, MESSAGES.forbidden);
 
 // مقارنة id بأمان (بتتعامل مع ObjectId ونص)
 const sameId = (a, b) => a != null && b != null && String(a) === String(b);
@@ -53,18 +35,34 @@ const resolveEditorRole = ({ privileged, isOwner }) => {
 const makeLoadApplicationForUpdate = (Application) => async (req, res, next) => {
   try {
     const requesterId = req.user?._id ?? req.user?.id;
-    if (!requesterId) return fail(res, 401, MESSAGES.unauthenticated);
-    if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 400, MESSAGES.invalidId);
+    if (!requesterId) {
+      return res
+        .status(401)
+        .json({ success: false, code: "UNAUTHENTICATED", ...GLOBAL_ERRORS.UNAUTHENTICATED });
+    }
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res
+        .status(400)
+        .json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
+    }
 
     const application = await Application.findById(req.params.id);
-    if (!application) return fail(res, 404, MESSAGES.notFound);
+    if (!application) {
+      return res
+        .status(404)
+        .json({ success: false, code: "APPLICATION_NOT_FOUND", ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND });
+    }
 
     const privileged = isPrivileged(req.user);
     const isOwner = sameId(application.applicantId, requesterId);
     const canBypass = privileged || (isAssignedReviewer(application, requesterId) && !isOwner);
 
-    // غير المالك من غير صلاحية بيترفض قبل أي query تاني
-    if (!canBypass && !isOwner) return failUnowned(res);
+    // غير المالك من غير صلاحية بيترفض قبل أي query تاني (404 عشان منكشفش وجود الطلب)
+    if (!canBypass && !isOwner) {
+      return res
+        .status(404)
+        .json({ success: false, code: "APPLICATION_NOT_FOUND", ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND });
+    }
 
     // المالك بس هو اللي حالة الجائزة بتحدد لو يقدر يعدّل (open للمسودة/المعلّق، grievance للتعديل بعد التظلم)
     const needsAwardStatus = !canBypass;
@@ -78,7 +76,9 @@ const makeLoadApplicationForUpdate = (Application) => async (req, res, next) => 
     ]);
 
     if (needsAwardStatus && !canApplicantEdit(application.status, award?.status)) {
-      return fail(res, 403, MESSAGES.locked, "APPLICATION_LOCKED");
+      return res
+        .status(403)
+        .json({ success: false, code: "APPLICATION_LOCKED", ...GLOBAL_ERRORS.APPLICATION_LOCKED });
     }
 
     req._existingApplication = application;

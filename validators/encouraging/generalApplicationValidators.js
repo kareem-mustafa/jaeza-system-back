@@ -48,7 +48,7 @@ const researchEntryBaseSchema = z.object({
     "أدوار الباحث",
     undefined,
     enumOf(JOURNAL_ROLES, "دور الباحث"),
-    { max: 2, maxMsg: "لا يمكن اختيار أكثر من دورين للبحث الواحد" },
+    { max: 2, maxMsg: "يُرجى اختيار دورين كحد أقصى للبحث الواحد." },
   ).optional(),
   researchTitle: textField("عنوان البحث", 500).optional(),
   researchUrl: optionalUrl("رابط البحث"),
@@ -56,10 +56,10 @@ const researchEntryBaseSchema = z.object({
     "قائمة المؤلفين",
     undefined,
     objectIdField("معرّف المؤلف"),
-    { max: 50, maxMsg: "عدد المؤلفين كبير جداً (الحد الأقصى 50 مؤلفاً)" },
+    { max: 50, maxMsg: "يُرجى ألا يزيد عدد المؤلفين عن 50 مؤلفًا." },
   )
     .refine((ids) => new Set(ids).size === ids.length, {
-      error: "قائمة المؤلفين تحتوي على تكرار — كل مؤلف يُكتب مرة واحدة",
+      error: "يُرجى عدم تكرار المؤلف نفسه في القائمة.",
     })
     .optional(),
   publishDate: optionalDate("تاريخ النشر"),
@@ -69,7 +69,7 @@ const researchEntryBaseSchema = z.object({
   DOIFactor: textField("DOI", 255).optional(),
   impactFactor: numberField("معامل التأثير", undefined, {
     min: 0,
-    minMsg: "معامل التأثير لا يمكن أن يكون سالباً",
+    minMsg: "يُرجى إدخال معامل التأثير بقيمة غير سالبة.",
   }).optional(),
 });
 
@@ -81,7 +81,7 @@ const researchEntryUpdateSchema = researchEntryBaseSchema
     _id: objectIdField("معرّف البحث").optional(),
     attachments: z
       .record(z.string(), z.string(), {
-        error: "المرفقات يجب أن تكون كائناً (اسم المرفق: رابط المرفق)",
+        error: "يُرجى إرسال المرفقات ككائن (اسم المرفق: رابط المرفق).",
       })
       .optional(),
   })
@@ -91,18 +91,18 @@ const researchEntryUpdateSchema = researchEntryBaseSchema
 const entriesArray = (entrySchema) =>
   arrayField("قائمة الأبحاث العلمية", undefined, entrySchema, {
     max: MAX_ENCOURAGING_RESEARCH_ENTRIES,
-    maxMsg: `لا يمكن إضافة أكثر من ${MAX_ENCOURAGING_RESEARCH_ENTRIES} أبحاث علمية في الطلب الواحد`,
+    maxMsg: `يُرجى ألا يزيد عدد الأبحاث العلمية في الطلب عن ${MAX_ENCOURAGING_RESEARCH_ENTRIES}.`,
   });
 
 const internationalPublishingSchema = z
   .object({
     hIndex: numberField("معامل h-index", undefined, {
       min: 0,
-      minMsg: "h-index لا يمكن أن يكون سالباً",
+      minMsg: "يُرجى إدخال h-index بقيمة غير سالبة.",
     }).optional(),
     citations: numberField("عدد الاقتباسات", undefined, {
       min: 0,
-      minMsg: "عدد الاقتباسات لا يمكن أن يكون سالباً",
+      minMsg: "يُرجى إدخال عدد الاقتباسات بقيمة غير سالبة.",
     }).optional(),
   })
   .optional();
@@ -194,7 +194,7 @@ const communityActivityEntrySchema = z.object({
   administrativePosition: textField("المنصب الإداري", 255).optional(),
   count: numberField("العدد", undefined, {
     min: 0,
-    minMsg: "العدد لا يمكن أن يكون سالباً",
+    minMsg: "يُرجى إدخال العدد بقيمة غير سالبة.",
   }).optional(),
   pdf: textField("ملف النشاط", 500).optional(),
 });
@@ -284,15 +284,14 @@ const assignGeneralJudgersSchema = z.object({
     {
       min: 1,
       max: JUDGES_COUNT,
-      minMsg: "يجب تعيين محكّم واحد على الأقل",
-      maxMsg: `لا يمكن تعيين أكثر من ${JUDGES_COUNT} محكّمين`,
+      minMsg: "يُرجى تعيين محكّم واحد على الأقل.",
+      maxMsg: `يُرجى ألا يزيد عدد المحكّمين عن ${JUDGES_COUNT}.`,
     },
   ).refine(
     (ids) =>
       new Set(ids.map((id) => String(id).toLowerCase())).size === ids.length,
     {
-      error:
-        "قائمة المحكّمين تحتوي على معرّفات مكررة، تأكد من عدم اختيار نفس المحكّم أكثر من مرة",
+      error: "يُرجى عدم اختيار المحكّم نفسه أكثر من مرة.",
     },
   ),
   /* سبب الاستبدال/الإزالة — مطلوب فقط إذا كان هناك محكّم تمت إزالته فعلًا (يُتحقق منه في الكنترولر) */

@@ -39,6 +39,12 @@ applicationHumanSectorSchema.index(
   { referenceCode: 1 },
   { unique: true, partialFilterExpression: { referenceCode: { $type: "string" } } },
 );
+applicationHumanSectorSchema.index({ status: 1 });
+applicationHumanSectorSchema.index({ judgmentIds: 1, status: 1 });
+applicationHumanSectorSchema.index({ applicantId: 1, status: 1, createdAt: -1 });
+applicationHumanSectorSchema.index({ awardId: 1, status: 1 });
+applicationHumanSectorSchema.index({ createdAt: -1 });
+applicationHumanSectorSchema.index({ judgmentIds: 1, createdAt: -1 });
 
 module.exports = model(
   "AppreciationApplicationHumanSector",

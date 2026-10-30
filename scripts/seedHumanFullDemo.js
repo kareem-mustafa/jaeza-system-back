@@ -346,7 +346,6 @@ function makeApplicationData(mode, award, applicant, judge) {
   return {
     awardId: award._id,
     applicantId: applicant._id,
-    preciseSpecialization: mode === "EMPTY" ? null : "التاريخ - تربية",
     status: "pending",
     judgmentIds: [judge._id],
     judgmentsBy: [],

@@ -2,7 +2,7 @@
 
 const { fieldHint, hintForMessage } = require("../config/formRules");
 
-const DEFAULT_HINT = "راجع قيمة الحقل وصحّحها ثم أعد المحاولة.";
+const DEFAULT_HINT = "يُرجى مراجعة قيمة الحقل وتصحيحها ثم إعادة المحاولة.";
 
 /* تلميح (hint) الحقل من مصدر القواعد (نفس مصدر الـmetadata الذي تقرأه الواجهة الأمامية) */
 const hintFor = (field, message) => {
@@ -94,26 +94,9 @@ const withFieldErrors = (extra, fallbackCode) => {
   };
 };
 
-/**
- * أخطاء Mongoose → الشكل الموحّد.
- * تأخذ خريطة { path → message } وتُرجع مصفوفة { code, field, message, hint }.
- */
-const fromMongooseErrors = (errorsByField, code = "VALIDATION_ERROR") =>
-  Object.entries(errorsByField || {}).map(([field, message]) => {
-    const text = String(message || "").trim();
-    const normalizedField = field === "root" ? "" : field;
-    return {
-      code,
-      field: normalizedField,
-      message: text,
-      hint: hintFor(normalizedField, text),
-    };
-  });
-
 module.exports = {
   normalizeFieldErrors,
   withFieldErrors,
-  fromMongooseErrors,
   hintFor,
   DEFAULT_HINT,
 };

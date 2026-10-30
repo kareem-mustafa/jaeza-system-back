@@ -57,7 +57,7 @@ const paymentSchema = z
   .object({
     valueNumber: numberField("قيمة الدفع", undefined, {
       min: 0,
-      minMsg: "قيمة الدفع لا يمكن أن تكون سالبة",
+      minMsg: "يُرجى إدخال قيمة الدفع بقيمة غير سالبة.",
     }).optional(),
     valueWords: textField("قيمة الدفع بالحروف").optional(),
     currency: enumOf(CURRENCIES, "العملة", true).optional(),
@@ -96,11 +96,11 @@ const journalEntryBaseSchema = z.object({
     objectIdField("معرّف المؤلف"),
     {
       max: 50,
-      maxMsg: "عدد المؤلفين كبير جداً (الحد الأقصى 50 مؤلفاً)",
+      maxMsg: "يُرجى ألا يزيد عدد المؤلفين عن 50 مؤلفًا.",
     },
   )
     .refine((ids) => new Set(ids).size === ids.length, {
-      error: "قائمة المؤلفين تحتوي على تكرار — كل مؤلف يُكتب مرة واحدة",
+      error: "يُرجى عدم تكرار المؤلف نفسه في القائمة.",
     })
     .optional(),
   publishDate: optionalDate("تاريخ النشر"),
@@ -110,7 +110,7 @@ const journalEntryBaseSchema = z.object({
   DOIFactor: textField("DOI", 255).optional(),
   impactFactor: numberField("معامل التأثير", undefined, {
     min: 0,
-    minMsg: "معامل التأثير لا يمكن أن يكون سالباً",
+    minMsg: "يُرجى إدخال معامل التأثير بقيمة غير سالبة.",
   }).optional(),
   financialDetails: financialDetailsSchema,
 });
@@ -125,7 +125,7 @@ const journalEntryUpdateSchema = journalEntryBaseSchema
     _id: objectIdField("معرّف البحث").optional(),
     attachments: z
       .record(z.string(), z.string(), {
-        error: "المرفقات يجب أن تكون كائناً (اسم المرفق: رابط المرفق)",
+        error: "يُرجى إرسال المرفقات ككائن (اسم المرفق: رابط المرفق).",
       })
       .optional(),
   })
@@ -135,7 +135,7 @@ const journalEntryUpdateSchema = journalEntryBaseSchema
 const entriesArray = (entrySchema) =>
   arrayField("قائمة الأبحاث العلمية", undefined, entrySchema, {
     max: MAX_ENTRIES,
-    maxMsg: `لا يمكن إضافة أكثر من ${MAX_ENTRIES} أبحاث علمية في الطلب الواحد`,
+    maxMsg: `يُرجى ألا يزيد عدد الأبحاث العلمية في الطلب عن ${MAX_ENTRIES}.`,
   });
 
 /* إنشاء طلب: الجائزة مطلوبة، والحالة الافتراضية مسودة */
@@ -171,8 +171,7 @@ const assignJudgersSchema = z.object({
     (ids) =>
       new Set(ids.map((id) => String(id).toLowerCase())).size === ids.length,
     {
-      error:
-        "قائمة المحكّمين تحتوي على معرّفات مكررة، تأكد من عدم اختيار نفس المحكّم أكثر من مرة",
+      error: "يُرجى عدم اختيار المحكّم نفسه أكثر من مرة.",
     },
   ),
 });
@@ -183,7 +182,7 @@ const updateJournalEntryStatusSchema = withRejectionReason(
     status: enumOf(ENTRY_STATUSES, "حالة البحث", true),
     reason: reasonSchema,
   }),
-  "سبب رفض البحث مطلوب",
+  "يُرجى إدخال سبب رفض البحث.",
 );
 
 /* تغيير حالة الطلب: أي حالة عدا المسودة */
@@ -195,7 +194,7 @@ const updateApplicationStatusSchema = z.object({
 /* تقديم تظلم: سبب من 10 إلى 1000 حرف */
 const submitGrievanceSchema = z.object({
   reason: textField("سبب التظلم", 1000).min(10, {
-    error: "سبب التظلم مطلوب ويجب ألا يقل عن 10 أحرف",
+    error: "يُرجى إدخال سبب التظلم بما لا يقل عن 10 أحرف.",
   }),
 });
 

@@ -12,6 +12,7 @@ const {
   makeLoadApplicationForUpdate,
 } = require("../../../middleware/loadApplicationForUpdate");
 const GeneralApplication = require("../../../models/superiority/general/application");
+const { makeAwardNotOpenGate } = require("../../../utils/awardStatus");
 const {
   createGeneralApplicationSchema,
   updateGeneralApplicationSchema,
@@ -52,6 +53,7 @@ const router = express.Router();
 router.use(generalLimiter);
 
 const loadApplicationForUpdate = makeLoadApplicationForUpdate(GeneralApplication);
+const awardNotOpenGate = makeAwardNotOpenGate(GeneralApplication);
 
 const allFiles = upload.any();
 
@@ -111,6 +113,7 @@ router.patch(
   auth,
   allowRoles("admin", "supervisor"),
   writeLimiter,
+  awardNotOpenGate,
   parseFormDataBody,
   validate(assignGeneralJudgersSchema),
   assignJudgers,
@@ -121,6 +124,7 @@ router.patch(
   auth,
   allowRoles("judge"),
   writeLimiter,
+  awardNotOpenGate,
   startJudging,
 );
 
@@ -129,6 +133,7 @@ router.patch(
   auth,
   allowRoles("judge"),
   writeLimiter,
+  awardNotOpenGate,
   finishJudging,
 );
 
@@ -172,6 +177,7 @@ router.post(
   auth,
   allowRoles("judge"),
   writeLimiter,
+  awardNotOpenGate,
   parseFormDataBody,
   validate(createGeneralEvaluationSchema),
   createEvaluation,
@@ -181,6 +187,7 @@ router.put(
   auth,
   allowRoles("judge"),
   writeLimiter,
+  awardNotOpenGate,
   parseFormDataBody,
   validate(updateGeneralEvaluationSchema),
   updateEvaluation,
@@ -190,6 +197,7 @@ router.patch(
   auth,
   allowRoles("supervisor"),
   writeLimiter,
+  awardNotOpenGate,
   parseFormDataBody,
   validate(updateJudgmentStatusSchema),
   updateJudgmentStatus,
@@ -199,6 +207,7 @@ router.delete(
   auth,
   allowRoles("supervisor"),
   writeLimiter,
+  awardNotOpenGate,
   deleteEvaluation,
 );
 router.get(

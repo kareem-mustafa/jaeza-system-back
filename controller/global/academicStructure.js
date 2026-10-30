@@ -6,13 +6,8 @@ const University = require("../../models/global/University");
 const College = require("../../models/global/College");
 const Department = require("../../models/global/Department");
 const User = require("../../models/global/User");
+const { GLOBAL_ERRORS } = require("../../config/formRules");
 
-const UNIVERSITY_NOT_FOUND = "الجامعة غير موجودة";
-const COLLEGE_NOT_FOUND = "الكلية غير موجودة";
-const DEPARTMENT_NOT_FOUND = "القسم غير موجود";
-const DUPLICATE_UNIVERSITY = "هذه الجامعة مضافة بالفعل";
-const DUPLICATE_COLLEGE = "هذه الكلية مضافة بالفعل";
-const DUPLICATE_DEPARTMENT = "هذا القسم مضاف بالفعل لنفس الكلية";
 
 const isValidId = (id) => mongoose.isValidObjectId(id);
 
@@ -68,10 +63,10 @@ const resolveAcademicRefs = async ({
 
   if (hasUniversity) {
     if (!isValidId(university)) {
-      return { error: { status: 400, message: "معرف الجامعة غير صالح" } };
+      return { error: { status: 400, code: "INVALID_ID" } };
     }
     if (!universityDoc) {
-      return { error: { status: 404, message: UNIVERSITY_NOT_FOUND } };
+      return { error: { status: 404, code: "UNIVERSITY_NOT_FOUND" } };
     }
   }
 
@@ -83,18 +78,16 @@ const resolveAcademicRefs = async ({
 
   if (hasCollege) {
     if (!isValidId(college)) {
-      return { error: { status: 400, message: "معرّف الكلية غير صالح" } };
+      return { error: { status: 400, code: "INVALID_ID" } };
     }
     if (!collegeDoc) {
-      return { error: { status: 404, message: COLLEGE_NOT_FOUND } };
+      return { error: { status: 404, code: "COLLEGE_NOT_FOUND" } };
     }
     if (
       effectiveUniversityId &&
       String(collegeDoc.university) !== effectiveUniversityId
     ) {
-      return {
-        error: { status: 400, message: "الكلية المحددة لا تتبع هذه الجامعة" },
-      };
+      return { error: { status: 400, code: "COLLEGE_NOT_IN_UNIVERSITY" } };
     }
   }
 
@@ -106,18 +99,16 @@ const resolveAcademicRefs = async ({
 
   if (hasDepartment) {
     if (!isValidId(department)) {
-      return { error: { status: 400, message: "معرف القسم غير صالح" } };
+      return { error: { status: 400, code: "INVALID_ID" } };
     }
     if (!departmentDoc) {
-      return { error: { status: 404, message: DEPARTMENT_NOT_FOUND } };
+      return { error: { status: 404, code: "DEPARTMENT_NOT_FOUND" } };
     }
     if (
       effectiveCollegeId &&
       String(departmentDoc.college) !== effectiveCollegeId
     ) {
-      return {
-        error: { status: 400, message: "القسم المحدد لا يتبع هذه الكلية" },
-      };
+      return { error: { status: 400, code: "DEPARTMENT_NOT_IN_COLLEGE" } };
     }
 
     return {
@@ -154,7 +145,7 @@ const createDefaultCollege = async (universityId) => {
 };
 
 // لو الكلية أو القسم الافتراضي فشلوا الجامعة بتتمسح
-const addUniversity = async (req, res) => {
+const addUniversity = async (req, res, next) => {
   try {
     const { title } = req.body;
 
@@ -162,9 +153,7 @@ const addUniversity = async (req, res) => {
       title: titleRegex(title),
     }).lean();
     if (duplicate) {
-      return res
-        .status(409)
-        .json({ success: false, message: DUPLICATE_UNIVERSITY });
+      return res.status(409).json({ success: false, code: "DUPLICATE_UNIVERSITY", ...GLOBAL_ERRORS.DUPLICATE_UNIVERSITY });
     }
 
     const university = await University.create({ title });
@@ -185,24 +174,13 @@ const addUniversity = async (req, res) => {
     });
   } catch (error) {
     if (error?.code === 11000) {
-      return res
-        .status(409)
-        .json({ success: false, message: DUPLICATE_UNIVERSITY });
+      return res.status(409).json({ success: false, code: "DUPLICATE_UNIVERSITY", ...GLOBAL_ERRORS.DUPLICATE_UNIVERSITY });
     }
-    if (error?.name === "ValidationError") {
-      const first = Object.values(error.errors || {})[0];
-      return res
-        .status(400)
-        .json({ success: false, message: first?.message || "بيانات غير صالحة" });
-    }
-    console.error("academicStructure addUniversity:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const updateUniversity = async (req, res) => {
+const updateUniversity = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { title } = req.body;
@@ -212,14 +190,10 @@ const updateUniversity = async (req, res) => {
       University.findOne({ title: titleRegex(title), _id: { $ne: id } }).lean(),
     ]);
     if (!current) {
-      return res
-        .status(404)
-        .json({ success: false, message: UNIVERSITY_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "UNIVERSITY_NOT_FOUND", ...GLOBAL_ERRORS.UNIVERSITY_NOT_FOUND });
     }
     if (duplicate && !sameTitle(current.title, title)) {
-      return res
-        .status(409)
-        .json({ success: false, message: DUPLICATE_UNIVERSITY });
+      return res.status(409).json({ success: false, code: "DUPLICATE_UNIVERSITY", ...GLOBAL_ERRORS.DUPLICATE_UNIVERSITY });
     }
 
     const university = await University.findByIdAndUpdate(
@@ -237,20 +211,9 @@ const updateUniversity = async (req, res) => {
     });
   } catch (error) {
     if (error?.code === 11000) {
-      return res
-        .status(409)
-        .json({ success: false, message: DUPLICATE_UNIVERSITY });
+      return res.status(409).json({ success: false, code: "DUPLICATE_UNIVERSITY", ...GLOBAL_ERRORS.DUPLICATE_UNIVERSITY });
     }
-    if (error?.name === "ValidationError") {
-      const first = Object.values(error.errors || {})[0];
-      return res
-        .status(400)
-        .json({ success: false, message: first?.message || "بيانات غير صالحة" });
-    }
-    console.error("academicStructure updateUniversity:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
@@ -258,7 +221,7 @@ const updateUniversity = async (req, res) => {
  * ممنوع حذف جامعة فيها كليات أو أقسام حقيقية (غير الافتراضية) أو مرتبطة بمستخدمين.
  * الحذف أقسام ← كليات ← جامعة، عشان لو فشل في النص مفيش حاجة تبقى يتيمة.
  */
-const deleteUniversity = async (req, res) => {
+const deleteUniversity = async (req, res, next) => {
   try {
     const { id } = req.params;
 
@@ -268,16 +231,11 @@ const deleteUniversity = async (req, res) => {
       User.exists({ university: id }),
     ]);
     if (!university) {
-      return res
-        .status(404)
-        .json({ success: false, message: UNIVERSITY_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "UNIVERSITY_NOT_FOUND", ...GLOBAL_ERRORS.UNIVERSITY_NOT_FOUND });
     }
 
     if (colleges.some((c) => !isOtherCollege(c.title))) {
-      return res.status(409).json({
-        success: false,
-        message: "لا يمكن حذف الجامعة لوجود كليات مسجلة بها",
-      });
+      return res.status(409).json({ success: false, code: "UNIVERSITY_HAS_COLLEGES", ...GLOBAL_ERRORS.UNIVERSITY_HAS_COLLEGES });
     }
 
     const collegeIds = colleges.map((c) => c._id);
@@ -288,18 +246,12 @@ const deleteUniversity = async (req, res) => {
         .select("title")
         .lean();
       if (departments.some((d) => !isOtherDepartment(d.title))) {
-        return res.status(409).json({
-          success: false,
-          message: "لا يمكن حذف الكلية لوجود أقسام مسجلة بها",
-        });
+        return res.status(409).json({ success: false, code: "COLLEGE_HAS_DEPARTMENTS", ...GLOBAL_ERRORS.COLLEGE_HAS_DEPARTMENTS });
       }
     }
 
     if (hasUsers) {
-      return res.status(409).json({
-        success: false,
-        message: "لا يمكن حذف الجامعة لارتباطها بمستخدمين",
-      });
+      return res.status(409).json({ success: false, code: "UNIVERSITY_HAS_USERS", ...GLOBAL_ERRORS.UNIVERSITY_HAS_USERS });
     }
 
     if (collegeIds.length) {
@@ -314,42 +266,31 @@ const deleteUniversity = async (req, res) => {
       .status(200)
       .json({ success: true, message: "تم حذف الجامعة بنجاح" });
   } catch (error) {
-    console.error("academicStructure deleteUniversity:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const getUniversities = async (req, res) => {
+const getUniversities = async (req, res, next) => {
   try {
     const universities = await University.find().sort({ title: 1 }).lean();
     return res.status(200).json({ success: true, data: universities });
   } catch (error) {
-    console.error("academicStructure getUniversities:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const getUniversityById = async (req, res) => {
+const getUniversityById = async (req, res, next) => {
   try {
     const { id } = req.params;
 
     const university = await University.findById(id).lean();
     if (!university) {
-      return res
-        .status(404)
-        .json({ success: false, message: UNIVERSITY_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "UNIVERSITY_NOT_FOUND", ...GLOBAL_ERRORS.UNIVERSITY_NOT_FOUND });
     }
 
     return res.status(200).json({ success: true, data: university });
   } catch (error) {
-    console.error("academicStructure getUniversityById:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
@@ -370,7 +311,7 @@ const loadAcademicStructure = async () => {
   return { universities, colleges, departmentsByCollege };
 };
 
-const getAcademicStructureTree = async (req, res) => {
+const getAcademicStructureTree = async (req, res, next) => {
   try {
     const { universities, colleges, departmentsByCollege } =
       await loadAcademicStructure();
@@ -399,14 +340,11 @@ const getAcademicStructureTree = async (req, res) => {
 
     return res.status(200).json({ success: true, data });
   } catch (error) {
-    console.error("academicStructure getAcademicStructureTree:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const getCollegeDepartmentTree = async (req, res) => {
+const getCollegeDepartmentTree = async (req, res, next) => {
   try {
     const { universities, colleges, departmentsByCollege } =
       await loadAcademicStructure();
@@ -432,26 +370,18 @@ const getCollegeDepartmentTree = async (req, res) => {
       universities: universities.map((u) => ({ _id: u._id, title: u.title })),
     });
   } catch (error) {
-    console.error(
-      "academicStructure getCollegeDepartmentTree:",
-      error?.message,
-    );
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
 // لو القسم الافتراضي فشل الكلية بتتمسح
-const addCollege = async (req, res) => {
+const addCollege = async (req, res, next) => {
   try {
     const { university, title } = req.body;
 
     const resolved = await resolveAcademicRefs({ university });
     if (resolved.error) {
-      return res
-        .status(resolved.error.status)
-        .json({ success: false, message: resolved.error.message });
+      return res.status(resolved.error.status).json({ success: false, code: resolved.error.code, ...GLOBAL_ERRORS[resolved.error.code] });
     }
 
     const duplicate = await College.findOne({
@@ -459,9 +389,7 @@ const addCollege = async (req, res) => {
       title: titleRegex(title),
     }).lean();
     if (duplicate) {
-      return res
-        .status(409)
-        .json({ success: false, message: DUPLICATE_COLLEGE });
+      return res.status(409).json({ success: false, code: "DUPLICATE_COLLEGE", ...GLOBAL_ERRORS.DUPLICATE_COLLEGE });
     }
 
     const college = await College.create({ university, title });
@@ -483,24 +411,13 @@ const addCollege = async (req, res) => {
     });
   } catch (error) {
     if (error?.code === 11000) {
-      return res
-        .status(409)
-        .json({ success: false, message: DUPLICATE_COLLEGE });
+      return res.status(409).json({ success: false, code: "DUPLICATE_COLLEGE", ...GLOBAL_ERRORS.DUPLICATE_COLLEGE });
     }
-    if (error?.name === "ValidationError") {
-      const first = Object.values(error.errors || {})[0];
-      return res
-        .status(400)
-        .json({ success: false, message: first?.message || "بيانات غير صالحة" });
-    }
-    console.error("academicStructure addCollege:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const updateCollege = async (req, res) => {
+const updateCollege = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { university, title } = req.body;
@@ -510,14 +427,10 @@ const updateCollege = async (req, res) => {
       resolveAcademicRefs({ university }),
     ]);
     if (!current) {
-      return res
-        .status(404)
-        .json({ success: false, message: COLLEGE_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "COLLEGE_NOT_FOUND", ...GLOBAL_ERRORS.COLLEGE_NOT_FOUND });
     }
     if (resolved.error) {
-      return res
-        .status(resolved.error.status)
-        .json({ success: false, message: resolved.error.message });
+      return res.status(resolved.error.status).json({ success: false, code: resolved.error.code, ...GLOBAL_ERRORS[resolved.error.code] });
     }
 
     if (
@@ -530,9 +443,7 @@ const updateCollege = async (req, res) => {
         _id: { $ne: id },
       }).lean();
       if (duplicate) {
-        return res
-          .status(409)
-          .json({ success: false, message: DUPLICATE_COLLEGE });
+        return res.status(409).json({ success: false, code: "DUPLICATE_COLLEGE", ...GLOBAL_ERRORS.DUPLICATE_COLLEGE });
       }
     }
 
@@ -552,20 +463,9 @@ const updateCollege = async (req, res) => {
     });
   } catch (error) {
     if (error?.code === 11000) {
-      return res
-        .status(409)
-        .json({ success: false, message: DUPLICATE_COLLEGE });
+      return res.status(409).json({ success: false, code: "DUPLICATE_COLLEGE", ...GLOBAL_ERRORS.DUPLICATE_COLLEGE });
     }
-    if (error?.name === "ValidationError") {
-      const first = Object.values(error.errors || {})[0];
-      return res
-        .status(400)
-        .json({ success: false, message: first?.message || "بيانات غير صالحة" });
-    }
-    console.error("academicStructure updateCollege:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
@@ -573,7 +473,7 @@ const updateCollege = async (req, res) => {
  * ممنوع حذف كلية فيها أقسام حقيقية (غير الافتراضي) أو مرتبطة بمستخدمين.
  * الأقسام بتتمسح قبل الكلية عشان مفيش حاجة تبقى يتيمة لو حصل خطأ.
  */
-const deleteCollege = async (req, res) => {
+const deleteCollege = async (req, res, next) => {
   try {
     const { id } = req.params;
 
@@ -583,22 +483,15 @@ const deleteCollege = async (req, res) => {
       User.exists({ college: id }),
     ]);
     if (!college) {
-      return res
-        .status(404)
-        .json({ success: false, message: COLLEGE_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "COLLEGE_NOT_FOUND", ...GLOBAL_ERRORS.COLLEGE_NOT_FOUND });
     }
 
     if (departments.some((d) => !isOtherDepartment(d.title))) {
-      return res
-        .status(409)
-        .json({ success: false, message: "لا يمكن حذف الكلية لوجود أقسام مسجلة بها" });
+      return res.status(409).json({ success: false, code: "COLLEGE_HAS_DEPARTMENTS", ...GLOBAL_ERRORS.COLLEGE_HAS_DEPARTMENTS });
     }
 
     if (hasUsers) {
-      return res.status(409).json({
-        success: false,
-        message: "لا يمكن حذف الكلية لارتباطها بمستخدمين",
-      });
+      return res.status(409).json({ success: false, code: "COLLEGE_HAS_USERS", ...GLOBAL_ERRORS.COLLEGE_HAS_USERS });
     }
 
     if (departments.length) {
@@ -612,14 +505,11 @@ const deleteCollege = async (req, res) => {
       .status(200)
       .json({ success: true, message: "تم حذف الكلية بنجاح" });
   } catch (error) {
-    console.error("academicStructure deleteCollege:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const getColleges = async (req, res) => {
+const getColleges = async (req, res, next) => {
   try {
     const { universityId } = req.query;
     const hasFilter = isProvided(universityId);
@@ -632,21 +522,16 @@ const getColleges = async (req, res) => {
         .lean(),
     ]);
     if (!university) {
-      return res
-        .status(404)
-        .json({ success: false, message: UNIVERSITY_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "UNIVERSITY_NOT_FOUND", ...GLOBAL_ERRORS.UNIVERSITY_NOT_FOUND });
     }
 
     return res.status(200).json({ success: true, data: colleges });
   } catch (error) {
-    console.error("academicStructure getColleges:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const getCollegeById = async (req, res) => {
+const getCollegeById = async (req, res, next) => {
   try {
     const { id } = req.params;
 
@@ -654,29 +539,22 @@ const getCollegeById = async (req, res) => {
       .populate("university", "title")
       .lean();
     if (!college) {
-      return res
-        .status(404)
-        .json({ success: false, message: COLLEGE_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "COLLEGE_NOT_FOUND", ...GLOBAL_ERRORS.COLLEGE_NOT_FOUND });
     }
 
     return res.status(200).json({ success: true, data: college });
   } catch (error) {
-    console.error("academicStructure getCollegeById:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const addDepartment = async (req, res) => {
+const addDepartment = async (req, res, next) => {
   try {
     const { college, title } = req.body;
 
     const resolved = await resolveAcademicRefs({ college });
     if (resolved.error) {
-      return res
-        .status(resolved.error.status)
-        .json({ success: false, message: resolved.error.message });
+      return res.status(resolved.error.status).json({ success: false, code: resolved.error.code, ...GLOBAL_ERRORS[resolved.error.code] });
     }
 
     const duplicate = await Department.findOne({
@@ -684,9 +562,7 @@ const addDepartment = async (req, res) => {
       title: titleRegex(title),
     }).lean();
     if (duplicate) {
-      return res
-        .status(409)
-        .json({ success: false, message: DUPLICATE_DEPARTMENT });
+      return res.status(409).json({ success: false, code: "DUPLICATE_DEPARTMENT", ...GLOBAL_ERRORS.DUPLICATE_DEPARTMENT });
     }
 
     const department = await Department.create({ college, title });
@@ -700,24 +576,13 @@ const addDepartment = async (req, res) => {
     });
   } catch (error) {
     if (error?.code === 11000) {
-      return res
-        .status(409)
-        .json({ success: false, message: DUPLICATE_DEPARTMENT });
+      return res.status(409).json({ success: false, code: "DUPLICATE_DEPARTMENT", ...GLOBAL_ERRORS.DUPLICATE_DEPARTMENT });
     }
-    if (error?.name === "ValidationError") {
-      const first = Object.values(error.errors || {})[0];
-      return res
-        .status(400)
-        .json({ success: false, message: first?.message || "بيانات غير صالحة" });
-    }
-    console.error("academicStructure addDepartment:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const updateDepartment = async (req, res) => {
+const updateDepartment = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { college, title } = req.body;
@@ -727,14 +592,10 @@ const updateDepartment = async (req, res) => {
       resolveAcademicRefs({ college }),
     ]);
     if (!current) {
-      return res
-        .status(404)
-        .json({ success: false, message: DEPARTMENT_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "DEPARTMENT_NOT_FOUND", ...GLOBAL_ERRORS.DEPARTMENT_NOT_FOUND });
     }
     if (resolved.error) {
-      return res
-        .status(resolved.error.status)
-        .json({ success: false, message: resolved.error.message });
+      return res.status(resolved.error.status).json({ success: false, code: resolved.error.code, ...GLOBAL_ERRORS[resolved.error.code] });
     }
 
     if (
@@ -747,9 +608,7 @@ const updateDepartment = async (req, res) => {
         _id: { $ne: id },
       }).lean();
       if (duplicate) {
-        return res
-          .status(409)
-          .json({ success: false, message: DUPLICATE_DEPARTMENT });
+        return res.status(409).json({ success: false, code: "DUPLICATE_DEPARTMENT", ...GLOBAL_ERRORS.DUPLICATE_DEPARTMENT });
       }
     }
 
@@ -769,38 +628,23 @@ const updateDepartment = async (req, res) => {
     });
   } catch (error) {
     if (error?.code === 11000) {
-      return res
-        .status(409)
-        .json({ success: false, message: DUPLICATE_DEPARTMENT });
+      return res.status(409).json({ success: false, code: "DUPLICATE_DEPARTMENT", ...GLOBAL_ERRORS.DUPLICATE_DEPARTMENT });
     }
-    if (error?.name === "ValidationError") {
-      const first = Object.values(error.errors || {})[0];
-      return res
-        .status(400)
-        .json({ success: false, message: first?.message || "بيانات غير صالحة" });
-    }
-    console.error("academicStructure updateDepartment:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const deleteDepartment = async (req, res) => {
+const deleteDepartment = async (req, res, next) => {
   try {
     const { id } = req.params;
 
     if (await User.exists({ department: id })) {
-      return res
-        .status(409)
-        .json({ success: false, message: "لا يمكن حذف القسم لارتباطه بمستخدمين" });
+      return res.status(409).json({ success: false, code: "DEPARTMENT_HAS_USERS", ...GLOBAL_ERRORS.DEPARTMENT_HAS_USERS });
     }
 
     const department = await Department.findByIdAndDelete(id);
     if (!department) {
-      return res
-        .status(404)
-        .json({ success: false, message: DEPARTMENT_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "DEPARTMENT_NOT_FOUND", ...GLOBAL_ERRORS.DEPARTMENT_NOT_FOUND });
     }
 
     logActivity(req, { action: "deleteDepartment", details: department });
@@ -809,14 +653,11 @@ const deleteDepartment = async (req, res) => {
       .status(200)
       .json({ success: true, message: "تم حذف القسم بنجاح" });
   } catch (error) {
-    console.error("academicStructure deleteDepartment:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const getDepartments = async (req, res) => {
+const getDepartments = async (req, res, next) => {
   try {
     const { collegeId } = req.query;
     const hasFilter = isProvided(collegeId);
@@ -829,21 +670,16 @@ const getDepartments = async (req, res) => {
         .lean(),
     ]);
     if (!college) {
-      return res
-        .status(404)
-        .json({ success: false, message: COLLEGE_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "COLLEGE_NOT_FOUND", ...GLOBAL_ERRORS.COLLEGE_NOT_FOUND });
     }
 
     return res.status(200).json({ success: true, data: departments });
   } catch (error) {
-    console.error("academicStructure getDepartments:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const getDepartmentById = async (req, res) => {
+const getDepartmentById = async (req, res, next) => {
   try {
     const { id } = req.params;
 
@@ -851,21 +687,16 @@ const getDepartmentById = async (req, res) => {
       .populate("college", "title")
       .lean();
     if (!department) {
-      return res
-        .status(404)
-        .json({ success: false, message: DEPARTMENT_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "DEPARTMENT_NOT_FOUND", ...GLOBAL_ERRORS.DEPARTMENT_NOT_FOUND });
     }
 
     return res.status(200).json({ success: true, data: department });
   } catch (error) {
-    console.error("academicStructure getDepartmentById:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 
-const getDepartmentsByCollege = async (req, res) => {
+const getDepartmentsByCollege = async (req, res, next) => {
   try {
     const { collegeId } = req.params;
 
@@ -874,20 +705,12 @@ const getDepartmentsByCollege = async (req, res) => {
       Department.find({ college: collegeId }).sort({ title: 1 }).lean(),
     ]);
     if (!college) {
-      return res
-        .status(404)
-        .json({ success: false, message: COLLEGE_NOT_FOUND });
+      return res.status(404).json({ success: false, code: "COLLEGE_NOT_FOUND", ...GLOBAL_ERRORS.COLLEGE_NOT_FOUND });
     }
 
     return res.status(200).json({ success: true, data: departments });
   } catch (error) {
-    console.error(
-      "academicStructure getDepartmentsByCollege:",
-      error?.message,
-    );
-    return res
-      .status(500)
-      .json({ success: false, message: "حدث خطأ في الخادم" });
+    return next(error);
   }
 };
 

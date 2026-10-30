@@ -45,6 +45,8 @@ const evaluationHumanSectorSchema = new Schema(
   { timestamps: true },
 );
 
+evaluationHumanSectorSchema.index({ application: 1, judgmentId: 1 }, { unique: true });
+
 module.exports = model(
   "AppreciationEvaluationHumanSector",
   evaluationHumanSectorSchema,

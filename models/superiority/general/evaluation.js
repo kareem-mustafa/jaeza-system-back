@@ -24,6 +24,15 @@ const evaluationSchema = new Schema(
       fundedResearch: { type: Number, min: 0, max: 6 },
       communityActivities: { type: Number, min: 0, max: 5 },
     },
+    // تفصيل اختياري لكل بحث؛ عند غيابه تُستخدم درجات القسم الإجمالية كما هي.
+    researchScores: [
+      {
+        _id: false,
+        researchId: { type: Types.ObjectId },
+        quartileScore: { type: Number, min: 0, max: 4 },
+        researcherRoleScore: { type: Number, min: 0, max: 0.5 },
+      },
+    ],
     finalScore: { type: Number, min: 0, max: 100 },
   },
   { _id: false },

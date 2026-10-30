@@ -3,14 +3,26 @@ const internationalPublishingSchema = require("../../../subschemas/international
 const humanCouncilResearchEntrySchema = require("../../../subschemas/humanCouncilResearchEntry");
 const humanInternationalResearchEntrySchema = require("../../../subschemas/humanInternationalResearchEntry");
 const scientificActivitySchema = require("../../../subschemas/scientificActivity");
+const {
+  SUPERIORITY_STATUS_VALUES,
+} = require("../../../utils/applicationStatus");
 
+/* كل عنصر = تغيير حالة واحد: من إيه، لإيه، امتى، وبواسطة مين */
+const statusHistorySchema = new Schema(
+  {
+    changedBy: { type: Types.ObjectId, ref: "User" },
+    from: { type: String, enum: SUPERIORITY_STATUS_VALUES, required: true },
+    to: { type: String, enum: SUPERIORITY_STATUS_VALUES, required: true },
+    changedAt: { type: Date, default: Date.now },
+  },
+  { _id: false },
+);
 const applicationHumanSectorSchema = new Schema(
   {
     _id: { type: Types.ObjectId, auto: true },
     referenceCode: { type: String, default: null },
     awardId: { type: Types.ObjectId, ref: "Award" },
     applicantId: { type: Types.ObjectId, ref: "User" },
-    preciseSpecialization: { type: String, default: null },
     judgmentIds: [{ type: Types.ObjectId, ref: "User" }],
     judgmentsBy: [{ type: Types.ObjectId, ref: "User" }],
     status: {
@@ -25,6 +37,7 @@ const applicationHumanSectorSchema = new Schema(
       ],
       default: "draft",
     },
+    statusHistory: { type: [statusHistorySchema], default: [] },
     finalAvgScore: { type: Number, min: 0, max: 100 },
     internationalPublishing: internationalPublishingSchema,
     councilApprovedResearch: [humanCouncilResearchEntrySchema],
@@ -39,8 +52,21 @@ const applicationHumanSectorSchema = new Schema(
 // يمنع index من تطبيق uniqueness على null values (المسودات).
 applicationHumanSectorSchema.index(
   { referenceCode: 1 },
-  { unique: true, partialFilterExpression: { referenceCode: { $type: "string" } } },
+  {
+    unique: true,
+    partialFilterExpression: { referenceCode: { $type: "string" } },
+  },
 );
+applicationHumanSectorSchema.index({ status: 1 });
+applicationHumanSectorSchema.index({ judgmentIds: 1, status: 1 });
+applicationHumanSectorSchema.index({
+  applicantId: 1,
+  status: 1,
+  createdAt: -1,
+});
+applicationHumanSectorSchema.index({ awardId: 1, status: 1 });
+applicationHumanSectorSchema.index({ createdAt: -1 });
+applicationHumanSectorSchema.index({ judgmentIds: 1, createdAt: -1 });
 
 module.exports = model(
   "SuperiorityApplicationHumanSector",

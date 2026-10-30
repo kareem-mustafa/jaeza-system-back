@@ -1,9 +1,9 @@
 // كنترولر المؤلفين: كل مستخدم بيدير قايمة مؤلفينه (إضافة وتعديل وحذف وعرض)، والإدارة والمحكّم المعيّن يشوفوا مؤلفات صاحب الطلب.
 
 const { logActivity } = require("../../middleware/activityLogger");
+const { GLOBAL_ERRORS } = require("../../config/formRules");
 const {
   formatZodError,
-  buildSummaryMessage,
 } = require("../../middleware/validate");
 const Author = require("../../models/global/Author");
 const Application = require("../../models/scientificPublishing/Application");
@@ -12,11 +12,6 @@ const {
   authorSchema,
   normalizeAffiliation,
 } = require("../../validators/catalogValidators");
-
-const MSG = {
-  NOT_FOUND: "المؤلف غير موجود",
-  SERVER_ERROR: "حدث خطأ في الخادم",
-};
 
 /* الأدوار اللي تشوف مؤلفات أي صاحب طلب */
 const FULL_ACCESS_ROLES = new Set(["admin", "supervisor"]);
@@ -62,7 +57,7 @@ const resolveOwner = async (user, requestedOwner) => {
   return { ownerId: ownId, isOtherOwner: false };
 };
 
-const createAuthor = async (req, res) => {
+const createAuthor = async (req, res, next) => {
   try {
     const payload = normalizeAffiliation({ ...req.body });
     const author = await Author.create({ ...payload, owner: req.user._id });
@@ -76,20 +71,9 @@ const createAuthor = async (req, res) => {
     });
   } catch (error) {
     if (error?.code === 11000) {
-      return res
-        .status(409)
-        .json({ success: false, message: "المؤلف ده (بنفس الرقم القومي) مضاف عندك قبل كده" });
+      return res.status(409).json({ success: false, code: "AUTHOR_DUPLICATE", ...GLOBAL_ERRORS.AUTHOR_DUPLICATE });
     }
-    if (error?.name === "ValidationError") {
-      const first = Object.values(error.errors || {})[0];
-      return res
-        .status(400)
-        .json({ success: false, message: first?.message || "بيانات غير صالحة" });
-    }
-    console.error("authors createAuthor:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: MSG.SERVER_ERROR });
+    return next(error);
   }
 };
 
@@ -98,16 +82,14 @@ const createAuthor = async (req, res) => {
  * بيدمج البيانات الجديدة مع القديمة ويفحص الشكل النهائي بـ authorSchema،
  * عشان قواعد الانتماء لجامعة قنا تتطبق.
  */
-const updateAuthor = async (req, res) => {
+const updateAuthor = async (req, res, next) => {
   try {
     const author = await Author.findOne({
       _id: req.params.id,
       owner: req.user._id,
     });
     if (!author) {
-      return res
-        .status(404)
-        .json({ success: false, message: MSG.NOT_FOUND });
+      return res.status(404).json({ success: false, code: "RESOURCE_NOT_FOUND", ...GLOBAL_ERRORS.RESOURCE_NOT_FOUND });
     }
 
     const current = author.toObject();
@@ -120,7 +102,8 @@ const updateAuthor = async (req, res) => {
       const formatted = formatZodError(result.error);
       return res.status(400).json({
         success: false,
-        message: buildSummaryMessage(formatted),
+        code: "INVALID_DATA",
+        ...GLOBAL_ERRORS.INVALID_DATA,
         ...formatted,
       });
     }
@@ -145,25 +128,14 @@ const updateAuthor = async (req, res) => {
     });
   } catch (error) {
     if (error?.code === 11000) {
-      return res
-        .status(409)
-        .json({ success: false, message: "المؤلف ده (بنفس الرقم القومي) مضاف عندك قبل كده" });
+      return res.status(409).json({ success: false, code: "AUTHOR_DUPLICATE", ...GLOBAL_ERRORS.AUTHOR_DUPLICATE });
     }
-    if (error?.name === "ValidationError") {
-      const first = Object.values(error.errors || {})[0];
-      return res
-        .status(400)
-        .json({ success: false, message: first?.message || "بيانات غير صالحة" });
-    }
-    console.error("authors updateAuthor:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: MSG.SERVER_ERROR });
+    return next(error);
   }
 };
 
 /* حذف مؤلف (بتاعك بس). ممنوع لو مستخدم في أي طلب */
-const deleteAuthor = async (req, res) => {
+const deleteAuthor = async (req, res, next) => {
   try {
     const { id } = req.params;
 
@@ -174,12 +146,10 @@ const deleteAuthor = async (req, res) => {
       }),
     ]);
     if (!author) {
-      return res
-        .status(404)
-        .json({ success: false, message: MSG.NOT_FOUND });
+      return res.status(404).json({ success: false, code: "RESOURCE_NOT_FOUND", ...GLOBAL_ERRORS.RESOURCE_NOT_FOUND });
     }
     if (inUse) {
-      return res.status(409).json({ success: false, message: "لا يمكن حذف مؤلف مستخدم في طلب تقديم" });
+      return res.status(409).json({ success: false, code: "AUTHOR_IN_USE", ...GLOBAL_ERRORS.AUTHOR_IN_USE });
     }
 
     await author.deleteOne();
@@ -190,10 +160,7 @@ const deleteAuthor = async (req, res) => {
       .status(200)
       .json({ success: true, message: "تم حذف المؤلف بنجاح" });
   } catch (error) {
-    console.error("authors deleteAuthor:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: MSG.SERVER_ERROR });
+    return next(error);
   }
 };
 
@@ -201,7 +168,7 @@ const deleteAuthor = async (req, res) => {
  * قايمة المؤلفين مع بحث وفلتر قنا وصفحات.
  * ?owner= بيعرض مؤلفات صاحب طلب (لو مسموح)، وبيتخفى منها الرقم القومي ومبيتبحثش بيه.
  */
-const getMyAuthors = async (req, res) => {
+const getMyAuthors = async (req, res, next) => {
   try {
     const { search, belongsToQU, page, limit, owner } = req.query;
 
@@ -241,32 +208,24 @@ const getMyAuthors = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("authors getMyAuthors:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: MSG.SERVER_ERROR });
+    return next(error);
   }
 };
 
 /* مؤلف واحد (بتاعك بس) */
-const getAuthor = async (req, res) => {
+const getAuthor = async (req, res, next) => {
   try {
     const author = await Author.findOne({
       _id: req.params.id,
       owner: req.user._id,
     }).lean();
     if (!author) {
-      return res
-        .status(404)
-        .json({ success: false, message: MSG.NOT_FOUND });
+      return res.status(404).json({ success: false, code: "RESOURCE_NOT_FOUND", ...GLOBAL_ERRORS.RESOURCE_NOT_FOUND });
     }
 
     return res.status(200).json({ success: true, data: author });
   } catch (error) {
-    console.error("authors getAuthor:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: MSG.SERVER_ERROR });
+    return next(error);
   }
 };
 

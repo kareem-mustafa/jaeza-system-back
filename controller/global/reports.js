@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { GLOBAL_ERRORS } = require("../../config/formRules");
 const fs = require("fs");
 const crypto = require("crypto");
 const multer = require("multer");
@@ -23,10 +24,6 @@ const reportPopulate = [
   { path: "awardId", select: "title status" },
 ];
 
-const SERVER_ERROR = "حدث خطأ في الخادم";
-
-const fail = (res, status, message) =>
-  res.status(status).json({ success: false, message });
 
 const getRequesterId = (req) => String(req.user._id || req.user.id);
 
@@ -102,7 +99,7 @@ const canAccessReport = async (report, user) => {
 const listReports = async (req, res, extra = {}) => {
   const scope = await getScopeFilter(req);
   if (scope === null) {
-    return fail(res, 403, "غير مسموح لك بعرض التقارير");
+    return res.status(403).json({ success: false, code: "REPORTS_FORBIDDEN", ...GLOBAL_ERRORS.REPORTS_FORBIDDEN });
   }
 
   const filter = mergeFilters(scope, extra);
@@ -145,41 +142,39 @@ const listReports = async (req, res, extra = {}) => {
   });
 };
 
-const getReportById = async (req, res) => {
+const getReportById = async (req, res, next) => {
   try {
     const { id } = req.params;
     if (!mongoose.isValidObjectId(id)) {
-      return fail(res, 400, "معرف التقرير غير صالح");
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
     const report = await Report.findById(id).populate(reportPopulate).lean();
-    if (!report) return fail(res, 404, "التقرير غير موجود");
+    if (!report) return res.status(404).json({ success: false, code: "REPORT_NOT_FOUND", ...GLOBAL_ERRORS.REPORT_NOT_FOUND });
 
     if (!(await canAccessReport(report, req.user))) {
-      return fail(res, 403, "غير مسموح لك بعرض هذا التقرير");
+      return res.status(403).json({ success: false, code: "REPORT_FORBIDDEN", ...GLOBAL_ERRORS.REPORT_FORBIDDEN });
     }
 
     return res.status(200).json({ success: true, data: report });
   } catch (error) {
-    console.error("reports getReportById:", req.params.id, error?.message);
-    return fail(res, 500, SERVER_ERROR);
+    return next(error);
   }
 };
 
-const getAllReports = async (req, res) => {
+const getAllReports = async (req, res, next) => {
   try {
     return await listReports(req, res);
   } catch (error) {
-    console.error("reports getAllReports:", error?.message);
-    return fail(res, 500, SERVER_ERROR);
+    return next(error);
   }
 };
 
-const getReportsByJudge = async (req, res) => {
+const getReportsByJudge = async (req, res, next) => {
   try {
     const { judgeId } = req.params;
     if (!mongoose.isValidObjectId(judgeId)) {
-      return fail(res, 400, "معرف المحكم غير صالح");
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
     const applicationIds = await getApplicationIdsWhereJudgedBy(judgeId);
@@ -189,65 +184,61 @@ const getReportsByJudge = async (req, res) => {
 
     return await listReports(req, res, extra);
   } catch (error) {
-    console.error("reports getReportsByJudge:", req.params.judgeId, error?.message);
-    return fail(res, 500, SERVER_ERROR);
+    return next(error);
   }
 };
 
-const getReportsByUser = async (req, res) => {
+const getReportsByUser = async (req, res, next) => {
   try {
     const { userId } = req.params;
     if (!mongoose.isValidObjectId(userId)) {
-      return fail(res, 400, "معرف المستخدم غير صالح");
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
     return await listReports(req, res, { applicantId: userId });
   } catch (error) {
-    console.error("reports getReportsByUser:", req.params.userId, error?.message);
-    return fail(res, 500, SERVER_ERROR);
+    return next(error);
   }
 };
 
-const getReportsByApplication = async (req, res) => {
+const getReportsByApplication = async (req, res, next) => {
   try {
     const { applicationId } = req.params;
     if (!mongoose.isValidObjectId(applicationId)) {
-      return fail(res, 400, "معرف الطلب غير صالح");
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
     return await listReports(req, res, { applicationId });
   } catch (error) {
-    console.error("reports getReportsByApplication:", req.params.applicationId, error?.message);
-    return fail(res, 500, SERVER_ERROR);
+    return next(error);
   }
 };
 
-const getReportsByAward = async (req, res) => {
+const getReportsByAward = async (req, res, next) => {
   try {
     const { awardId } = req.params;
     if (!mongoose.isValidObjectId(awardId)) {
-      return fail(res, 400, "معرف الجائزة غير صالح");
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
     return await listReports(req, res, { awardId });
   } catch (error) {
-    console.error("reports getReportsByAward:", req.params.awardId, error?.message);
-    return fail(res, 500, SERVER_ERROR);
+    return next(error);
   }
 };
 
-const deleteReportById = async (req, res) => {
+const deleteReportById = async (req, res, next) => {
   try {
     const { id } = req.params;
     if (!mongoose.isValidObjectId(id)) {
-      return fail(res, 400, "معرف التقرير غير صالح");
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
     const report = await Report.findById(id);
-    if (!report) return fail(res, 404, "التقرير غير موجود");
+    if (!report) return res.status(404).json({ success: false, code: "REPORT_NOT_FOUND", ...GLOBAL_ERRORS.REPORT_NOT_FOUND });
 
     if (!(await canAccessReport(report, req.user))) {
-      return fail(res, 403, "غير مسموح لك بحذف هذا التقرير");
+      return res.status(403).json({ success: false, code: "REPORT_FORBIDDEN_DELETE", ...GLOBAL_ERRORS.REPORT_FORBIDDEN_DELETE });
     }
 
     const diskPath = report.filename
@@ -270,8 +261,7 @@ const deleteReportById = async (req, res) => {
       fileDeleted,
     });
   } catch (error) {
-    console.error("reports deleteReportById:", req.params.id, error?.message);
-    return fail(res, 500, SERVER_ERROR);
+    return next(error);
   }
 };
 
@@ -293,32 +283,32 @@ const signedReportUpload = multer({
   fileFilter: (req, file, cb) =>
     file.mimetype === "application/pdf"
       ? cb(null, true)
-      : cb(new UploadError("يجب أن يكون التقرير الموقّع بصيغة PDF")),
+      : cb(new UploadError("REPORT_FILE_TYPE_INVALID")),
 });
 
 const prepareSignedReportUpload = async (req, res, next) => {
   try {
     const { applicationId } = req.params;
     if (!mongoose.isValidObjectId(applicationId)) {
-      return fail(res, 400, "معرف الطلب غير صالح");
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
     const application = await findApplicationById(
       applicationId,
       "applicantId judgmentIds awardId referenceCode",
     );
-    if (!application) return fail(res, 404, "الطلب غير موجود");
+    if (!application) return res.status(404).json({ success: false, code: "APPLICATION_NOT_FOUND", ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND });
 
     const requesterId = getRequesterId(req);
     const isAssignedJudge = (application.judgmentIds || []).some(
       (id) => String(id) === requesterId,
     );
     if (req.user.role === "judge" && !isAssignedJudge) {
-      return fail(res, 403, "غير مسموح لك برفع تقرير لهذا الطلب");
+      return res.status(403).json({ success: false, code: "REPORT_FORBIDDEN_UPLOAD", ...GLOBAL_ERRORS.REPORT_FORBIDDEN_UPLOAD });
     }
 
     if (!application.awardId) {
-      return fail(res, 400, "الطلب غير مرتبط بجائزة");
+      return res.status(400).json({ success: false, code: "APPLICATION_HAS_NO_AWARD", ...GLOBAL_ERRORS.APPLICATION_HAS_NO_AWARD });
     }
 
     const [award, hasGeneratedReport] = await Promise.all([
@@ -329,12 +319,12 @@ const prepareSignedReportUpload = async (req, res, next) => {
       }),
     ]);
 
-    if (!award) return fail(res, 404, "الجائزة غير موجودة");
-    if (!award.type) return fail(res, 400, "بيانات الجائزة غير مكتملة");
+    if (!award) return res.status(404).json({ success: false, code: "AWARD_NOT_FOUND", ...GLOBAL_ERRORS.AWARD_NOT_FOUND });
+    if (!award.type) return res.status(400).json({ success: false, code: "AWARD_DATA_INCOMPLETE", ...GLOBAL_ERRORS.AWARD_DATA_INCOMPLETE });
 
     // النسخة الموقّعة لا تُرفع إلا بعد توليد التقرير الأساسي
     if (!hasGeneratedReport) {
-      return fail(res, 409, "يجب توليد التقرير قبل رفع النسخة الموقّعة");
+      return res.status(409).json({ success: false, code: "REPORT_NOT_GENERATED", ...GLOBAL_ERRORS.REPORT_NOT_GENERATED });
     }
 
     const refCode =
@@ -357,14 +347,14 @@ const prepareSignedReportUpload = async (req, res, next) => {
   }
 };
 
-const uploadApplicationReport = async (req, res) => {
+const uploadApplicationReport = async (req, res, next) => {
   const file = Array.isArray(req.files) ? req.files[0] : req.file;
 
   try {
     const meta = req._signedReport;
-    if (!meta) return fail(res, 400, "بيانات رفع التقرير غير مكتملة");
+    if (!meta) return res.status(400).json({ success: false, code: "REPORT_UPLOAD_META_MISSING", ...GLOBAL_ERRORS.REPORT_UPLOAD_META_MISSING });
     if (!file) {
-      return fail(res, 400, "ملف التقرير الموقّع مطلوب (الحقل: file)");
+      return res.status(400).json({ success: false, code: "REPORT_FILE_REQUIRED", ...GLOBAL_ERRORS.REPORT_FILE_REQUIRED });
     }
 
     const finalPath = Report.reportDiskPath(meta.fileName);
@@ -436,7 +426,7 @@ const uploadApplicationReport = async (req, res) => {
   } catch (error) {
     if (file?.path) await safeUnlink(file.path);
     console.error("reports uploadApplicationReport:", error?.message);
-    return fail(res, 500, "حدث خطأ أثناء رفع التقرير الموقّع");
+    return res.status(500).json({ success: false, code: "REPORT_UPLOAD_FAILED", ...GLOBAL_ERRORS.REPORT_UPLOAD_FAILED });
   }
 };
 

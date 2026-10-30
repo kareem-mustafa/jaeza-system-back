@@ -7,6 +7,7 @@ const { upload, verifyUploadedFiles } = require("../../../utils/multer");
 const parseFormDataBody = require("../../../middleware/parseFormDataBody");
 const { makeLoadApplicationForUpdate } = require("../../../middleware/loadApplicationForUpdate");
 const AppreciationApplication = require("../../../models/appreciation/general/application");
+const { makeAwardNotOpenGate } = require("../../../utils/awardStatus");
 const {
   createAppreciationApplicationSchema,
   updateAppreciationApplicationSchema,
@@ -47,6 +48,7 @@ const router = express.Router();
 router.use(generalLimiter);
 
 const loadApplicationForUpdate = makeLoadApplicationForUpdate(AppreciationApplication);
+const awardNotOpenGate = makeAwardNotOpenGate(AppreciationApplication);
 const allFiles = upload.any();
 
 router.post(
@@ -86,6 +88,7 @@ router.patch(
   auth,
   allowRoles("admin", "supervisor"),
   writeLimiter,
+  awardNotOpenGate,
   parseFormDataBody,
   validate(assignAppreciationJudgersSchema),
   assignJudgers,
@@ -96,6 +99,7 @@ router.patch(
   auth,
   allowRoles("judge"),
   writeLimiter,
+  awardNotOpenGate,
   parseFormDataBody,
   startJudging,
 );
@@ -105,6 +109,7 @@ router.patch(
   auth,
   allowRoles("judge"),
   writeLimiter,
+  awardNotOpenGate,
   parseFormDataBody,
   finishJudging,
 );
@@ -130,6 +135,7 @@ router.post(
   auth,
   allowRoles("judge"),
   writeLimiter,
+  awardNotOpenGate,
   parseFormDataBody,
   validate(createAppreciationEvaluationSchema),
   createEvaluation,
@@ -140,6 +146,7 @@ router.put(
   auth,
   allowRoles("judge"),
   writeLimiter,
+  awardNotOpenGate,
   parseFormDataBody,
   validate(updateAppreciationEvaluationSchema),
   updateEvaluation,
@@ -150,12 +157,13 @@ router.patch(
   auth,
   allowRoles("supervisor", "admin"),
   writeLimiter,
+  awardNotOpenGate,
   parseFormDataBody,
   validate(updateAppreciationJudgmentStatusSchema),
   updateJudgmentStatus,
 );
 
-router.delete("/:id/evaluations/:evaluationId", auth, allowRoles("judge", "admin", "supervisor"), writeLimiter, deleteEvaluation);
+router.delete("/:id/evaluations/:evaluationId", auth, allowRoles("judge", "admin", "supervisor"), writeLimiter, awardNotOpenGate, deleteEvaluation);
 
 router.get("/:id/evaluation/pdf", auth, allowRoles("judge"), judgeEvaluationPdf);
 router.get("/:id/evaluation/supervisor/pdf", auth, allowRoles("admin", "supervisor"), supervisorEvaluationPdf);

@@ -9,9 +9,10 @@ const path = require("path");
 const crypto = require("crypto");
 const puppeteer = require("puppeteer");
 const mongoose = require("mongoose");
+const { GLOBAL_ERRORS } = require("../config/formRules");
 
 const Report = require("../models/global/Report");
-const { applicantPopulate, judgePopulate, academicTitle } = require("../utils/academicRefs");
+const { applicantPopulate, judgePopulate, academicTitle, withApplicantFirst } = require("../utils/academicRefs");
 const { safeUnlink } = require("../utils/files");
 const { STATUS } = require("../utils/applicationStatus");
 const { calculatePublicationTierScore, calculateResearchRoleScore } = require("../utils/superiority/human/humanCScoring");
@@ -49,18 +50,6 @@ const CATEGORY_BY_SECTOR = {
 
 const REPLACED_STATUS = "مستبدل";
 const SUPERVISOR_ROLES = ["supervisor", "admin"];
-
-const MSG = {
-  ID_REQUIRED: "معرّف الطلب (applicationId) مطلوب.",
-  INVALID_ID: "صيغة الـ ID غير صحيحة",
-  NOT_FOUND: "الطلب غير موجود.",
-  FORBIDDEN: "غير مسموح لك بإنشاء تقرير لهذا الطلب",
-  UNSUPPORTED_PRIZE: "هذا النوع من الجوائز غير مدعوم في الاستمارة",
-  PRIZE_MISMATCH: "نوع الجائزة لا يطابق هذه الاستمارة",
-  EVALUATION_MODEL_MISSING: "موديل التقييم غير مسجل",
-  OUTPUT_DIR_MISSING: "مسار حفظ التقرير غير معرّف لهذه الجائزة/القطاع",
-  SERVER_ERROR: "حدث خطأ أثناء إنشاء التقرير",
-};
 
 const modelName = (prizeKey, kind, sector) => `${prizeKey}${kind}${sector}Sector`;
 const tryModel = (name) => mongoose.models[name] || null;
@@ -303,16 +292,48 @@ const adminTitles = (app, a) => [
 
 const communityNotes = ({ app, a, single }) => orDash(communityLines(app, a, { single }));
 
+// خريطة تفصيل درجات الأبحاث (عند إرسالها من المحكّم)
+const researchScoresMap = (evaluation) =>
+  new Map(
+    (evaluation?.researchScores || []).map((item) => [
+      String(item?.researchId),
+      item,
+    ]),
+  );
+
 const NOTES = {
   hindexScore: ({ app }) => [`H-index = ${app.internationalPublishing?.hIndex ?? 0}`],
   citationsScore: ({ app }) => [`عدد الاستشهادات = ${app.internationalPublishing?.citations ?? 0}`],
   councilApprovedResearchScore: ({ app }) =>
     orDash((app.councilApprovedResearch || []).map((r) => researchLine(r, TIER_LABEL[r.tier]))),
-  researchRoleScore: ({ app }) => {
+  researchRoleScore: ({ app, evaluation }) => {
+    const scores = researchScoresMap(evaluation);
+    if (scores.size) {
+      return orDash(
+        intlResearch(app).map((research) => {
+          const score = scores.get(String(research?._id));
+          return `${researchLine(research)} — ${score?.researcherRoleScore ?? 0} درجة`;
+        }),
+      );
+    }
     const list = intlResearch(app);
     return [`باحث أول / مراسل في ${list.filter(isFirstOrCorresponding).length} من ${list.length} بحث`];
   },
-  quartileScore: ({ app }) => orDash(intlResearch(app).map((j) => researchLine(j, quartiles(j)))),
+  quartileScore: ({ app, evaluation }) => {
+    const scores = researchScoresMap(evaluation);
+    return orDash(
+      intlResearch(app).map((research) => {
+        const score = scores.get(String(research?._id));
+        const extra = [
+          quartiles(research),
+          score ? `الدرجة: ${score.quartileScore}` : "",
+        ]
+          .filter(Boolean)
+          .join(" | ");
+        return researchLine(research, extra);
+      }),
+    );
+  },
   publicationTierScore: ({ app }) =>
     orDash(intlResearch(app).map((r) => researchLine(r, TIER_LABEL[r.tier]))),
   awardsGrantsPatents: ({ a }) =>
@@ -490,15 +511,17 @@ const summarizeBlock6 = (app, a) => {
 
   return lines.length ? lines : [EMPTY];
 };
-const notesFor = (dottedPath, app, single = false) => {
+const notesFor = (dottedPath, app, single = false, evaluation) => {
   const buildNotes = NOTES[dottedPath.split(".").pop()];
-  return buildNotes ? buildNotes({ app, a: app.scientificActivity || {}, single }) : [];
+  return buildNotes
+    ? buildNotes({ app, a: app.scientificActivity || {}, single, evaluation })
+    : [];
 };
 
 // ───────── Helpers عامة ─────────
 
-const httpError = (status, message) => Object.assign(new Error(message), { status });
-const fail = (res, status, message) => res.status(status).json({ success: false, message });
+const httpError = (status, code) =>
+  Object.assign(new Error(GLOBAL_ERRORS[code]?.message || code), { status, code });
 
 const round2 = (n) => Math.round(n * 100) / 100;
 const sid = (value) => String(value?._id ?? value?.id ?? value ?? "");
@@ -789,6 +812,22 @@ const deepAverage = (objects) => {
       result[key] = round2(values.reduce((sum, v) => sum + v, 0) / values.length);
     } else if (values.every((v) => v && typeof v === "object" && !Array.isArray(v))) {
       result[key] = deepAverage(values);
+    } else if (values.every((v) => Array.isArray(v))) {
+      // متوسط العناصر المرتبطة بنفس المعرّف (مثل researchScores لكل بحث)
+      const groups = new Map();
+      for (const list of values) {
+        for (const item of list) {
+          if (!item || typeof item !== "object") continue;
+          const id = String(item.researchId ?? item._id ?? "");
+          if (!id) continue;
+          if (!groups.has(id)) groups.set(id, []);
+          groups.get(id).push(item);
+        }
+      }
+      result[key] = [...groups.values()].map((items) => ({
+        researchId: items[0].researchId ?? items[0]._id,
+        ...deepAverage(items),
+      }));
     }
   }
   return result;
@@ -807,13 +846,13 @@ const buildRows = ({ layout, evaluation, maxOf, app, single = false, noScoreItem
       label: `${ARABIC_LETTERS[index]}- ${section.title}`,
       score: scoreAt(section.total),
       max: maxOf(section.total),
-      notes: notesFor(section.total, app, single),
+      notes: notesFor(section.total, app, single, evaluation),
     },
     ...section.rows.map((rowPath) => ({
       label: LABELS[rowPath.split(".").pop()] || rowPath,
       score: scoreAt(rowPath),
       max: maxOf(rowPath),
-      notes: notesFor(rowPath, app, single),
+      notes: notesFor(rowPath, app, single, evaluation),
     })),
   ]);
 };
@@ -894,7 +933,7 @@ const loadFromDb = async ({ applicationId, prizeKey }) => {
           .lean(),
         Evaluation
           ? Evaluation.find({ application: applicationId })
-              .select("statusOfJudgment evaluation judgmentId")
+              .select("statusOfJudgment evaluation judgmentId updatedAt")
               .populate("judgmentId", "fullName name")
               .lean()
           : [],
@@ -904,8 +943,8 @@ const loadFromDb = async ({ applicationId, prizeKey }) => {
   );
 
   const found = results.find(Boolean);
-  if (!found) throw httpError(404, MSG.NOT_FOUND);
-  if (!found.Evaluation) throw httpError(500, MSG.EVALUATION_MODEL_MISSING);
+  if (!found) throw httpError(404, "APPLICATION_NOT_FOUND");
+  if (!found.Evaluation) throw httpError(500, "INTERNAL_ERROR");
 
   const { app, sector, evals, Evaluation } = found;
   const evaluationSchema = Evaluation.schema.path("evaluation").schema;
@@ -929,7 +968,7 @@ const resolveViewer = ({ isSupervisor, user, userId, app, active }) => {
 
   const mine = active.find((e) => sid(e.judgmentId) === userId);
   const assigned = (app.judgmentIds || []).find((j) => sid(j) === userId);
-  if (!mine && !assigned) throw httpError(403, MSG.FORBIDDEN);
+  if (!mine && !assigned) throw httpError(403, "REPORT_GENERATE_FORBIDDEN");
 
   const judgeName = personName(mine?.judgmentId) || personName(assigned) || personName(user);
   return {
@@ -943,20 +982,28 @@ const resolveViewer = ({ isSupervisor, user, userId, app, active }) => {
 const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOverride }) => {
   const userId = sid(user?._id || user?.id);
   const isSupervisor = SUPERVISOR_ROLES.includes(user?.role);
-  if (!isSupervisor && user?.role !== "judge") throw httpError(403, MSG.FORBIDDEN);
-  if (!mongoose.Types.ObjectId.isValid(applicationId)) throw httpError(400, MSG.INVALID_ID);
+  if (!isSupervisor && user?.role !== "judge") throw httpError(403, "REPORT_GENERATE_FORBIDDEN");
+  if (!mongoose.Types.ObjectId.isValid(applicationId)) throw httpError(400, "INVALID_ID");
 
   // الخط غير مضمّن في الداتا، فنبدأ تحميله بالتوازي مع الـqueries
   const fontCssPromise = loadFontCss();
 
   const { app, sector, evals, maxOf } = await loadFromDb({ applicationId, prizeKey });
 
-  if (app.status === STATUS.DRAFT) throw httpError(403, MSG.FORBIDDEN);
+  if (app.status === STATUS.DRAFT) throw httpError(403, "REPORT_GENERATE_FORBIDDEN");
 
   const award = app.awardId || {};
+  if (Array.isArray(app.internationalResearchEvaluation) && app.applicantId) {
+    const applicant = await mongoose.model("User").findById(app.applicantId).select("fullName email NID scientificDegree university college department").lean().catch(() => null);
+    if (applicant) {
+      for (const entry of app.internationalResearchEvaluation) {
+        withApplicantFirst(entry, applicant);
+      }
+    }
+  }
   const prize = PRIZES[award.type?.title];
-  if (!prize) throw httpError(400, MSG.UNSUPPORTED_PRIZE);
-  if (prize.key !== prizeKey) throw httpError(400, MSG.PRIZE_MISMATCH);
+  if (!prize) throw httpError(400, "PRIZE_UNSUPPORTED");
+  if (prize.key !== prizeKey) throw httpError(400, "PRIZE_FORM_MISMATCH");
 
   // المحكّم "المستبدل" يُستبعد من المتوسط
   const active = evals.filter((e) => e.statusOfJudgment !== REPLACED_STATUS);
@@ -1014,14 +1061,30 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
     signatures,
   });
 
-  // slot = اسم الملف بدون الامتداد، ويحدد السجل الذي سيُحدَّث (واحد لكل مشرف/محكّم)
+  // slot = اسم الملف بدون الامتداد: «{رقم الطلب}-{نوع التقرير}»
+  // لا timestamps ولا hashes؛ إعادة التوليد تستبدل الملف نفسه.
   const ref = safeSegment(app.referenceCode || app._id || applicationId);
   const kind = isSupervisor ? "supervisor" : "judge";
   const slot = isSupervisor
-    ? `evaluation-${ref}-supervisor`
-    : `evaluation-${ref}-judge-${safeSegment(judgeName) || safeSegment(userId)}`;
+    ? `${ref}-supervisor`
+    : `${ref}-judge-${safeSegment(judgeName) || safeSegment(userId)}`;
 
-  return { html, waitForNetwork: !fontCss, filename: `${slot}.pdf`, meta: { app, sector, kind, slot } };
+  // أحدث وقت لتغيّر الطلب أو التقييمات — يُقارن بوقت الملف لإعادة استخدامه
+  const applicantUpdated = (applicantInfo && typeof applicantInfo === "object" && applicantInfo.updatedAt)
+    ? new Date(applicantInfo.updatedAt).getTime()
+    : 0;
+  const stamp = Math.max(
+    new Date(app.updatedAt || 0).getTime(),
+    ...active.map((e) => new Date(e.updatedAt || 0).getTime()),
+    applicantUpdated,
+  );
+
+  return {
+    html,
+    waitForNetwork: !fontCss,
+    filename: `${slot}.pdf`,
+    meta: { app, sector, kind, slot, prizeKey, stamp },
+  };
 };
 
 // ───────── Puppeteer: متصفح واحد مشترك ─────────
@@ -1171,7 +1234,7 @@ const renderPdf = (html, waitForNetwork) =>
     try {
       await page.setViewport({ width: PAGE_W, height: PAGE_H });
       await page.setContent(html, {
-        waitUntil: waitForNetwork ? "networkidle2" : "load",
+        waitUntil: waitForNetwork ? "networkidle2" : "domcontentloaded",
         timeout: 60000,
       });
       await page.evaluate("document.fonts.ready");
@@ -1210,6 +1273,21 @@ const renderPdfCached = (html, waitForNetwork) => {
 
 const createEvaluationPdfBuffer = async (params) => {
   const { html, waitForNetwork, filename, meta } = await buildEvaluationHtml(params);
+
+  // لو الملف موجود ولم يتغيّر الطلب ولا التقييمات بعده → نعيده بدل إعادة التوليد
+  const relDir = OUTPUT_DIRS[layoutKey(meta.prizeKey, meta.sector)];
+  if (relDir && meta.stamp) {
+    const existingPath = path.join(PROJECT_ROOT, relDir, `${meta.slot}.pdf`);
+    try {
+      const stat = await fs.promises.stat(existingPath);
+      if (stat.mtimeMs >= meta.stamp) {
+        return { buffer: await fs.promises.readFile(existingPath), filename, meta };
+      }
+    } catch {
+      // لا يوجد ملف سابق → نولّد واحدًا
+    }
+  }
+
   return { buffer: await renderPdfCached(html, waitForNetwork), filename, meta };
 };
 
@@ -1229,9 +1307,16 @@ const writePdfFile = async ({ buffer, outputDir, slot }) => {
   try {
     return await write(`${slot}.pdf`);
   } catch (err) {
-    // ملف مغلق (ويندوز): نحفظ باسم بديل
+    // ملف مغلق (ويندوز): نحفظ باسم بديل قصير (-2، -3، ...) بدون timestamp
     if (err.code !== "EBUSY" && err.code !== "EPERM") throw err;
-    return write(`${slot}_${Date.now()}.pdf`);
+    for (let counter = 2; ; counter += 1) {
+      const candidate = `${slot}-${counter}.pdf`;
+      try {
+        return await write(candidate);
+      } catch (inner) {
+        if (inner.code !== "EBUSY" && inner.code !== "EPERM") throw inner;
+      }
+    }
   }
 };
 
@@ -1248,8 +1333,8 @@ const upsertReportRecord = async ({ application, storedFileName, slot, outputDir
     filename: storedFileName,
   };
 
-  // الاسم الأساسي أو النسخة البديلة (_timestamp)
-  const slotPattern = new RegExp(`(^|/)${escapeRegex(slot)}(_\\d+)?\\.pdf$`);
+  // الاسم الأساسي أو النسخة البديلة (-2، -3، ...)
+  const slotPattern = new RegExp(`(^|/)${escapeRegex(slot)}(-\\d+)?\\.pdf$`);
   const existing = await Report.find({
     applicationId: application._id,
     fileType: { $ne: "upload" },
@@ -1277,7 +1362,7 @@ const upsertReportRecord = async ({ application, storedFileName, slot, outputDir
 
 const saveEvaluationPdf = async ({ buffer, meta, prizeKey, createdBy }) => {
   const relDir = OUTPUT_DIRS[layoutKey(prizeKey, meta.sector)];
-  if (!relDir) throw httpError(500, MSG.OUTPUT_DIR_MISSING);
+  if (!relDir) throw httpError(500, "INTERNAL_ERROR");
 
   const outputDir = path.join(PROJECT_ROOT, relDir);
   const standardPath = path.join(outputDir, `${meta.slot}.pdf`);
@@ -1307,7 +1392,9 @@ const saveEvaluationPdf = async ({ buffer, meta, prizeKey, createdBy }) => {
 const generateEvaluationReportPDF = async (req, res, prizeKey) => {
   try {
     const { applicationId } = req.params;
-    if (!applicationId) return fail(res, 400, MSG.ID_REQUIRED);
+    if (!applicationId) {
+      return res.status(400).json({ success: false, code: "APPLICATION_ID_REQUIRED", ...GLOBAL_ERRORS.APPLICATION_ID_REQUIRED });
+    }
 
     const { buffer, filename, meta } = await createEvaluationPdfBuffer({
       applicationId,
@@ -1327,9 +1414,11 @@ const generateEvaluationReportPDF = async (req, res, prizeKey) => {
     });
     return res.send(buffer);
   } catch (err) {
-    if (err.status) return fail(res, err.status, err.message);
+    if (err.status && err.code) {
+      return res.status(err.status).json({ success: false, code: err.code, ...GLOBAL_ERRORS[err.code] });
+    }
     console.error("خطأ في إنشاء استمارة التقييم:", err?.message);
-    return fail(res, 500, MSG.SERVER_ERROR);
+    return res.status(500).json({ success: false, code: "REPORT_GENERATE_FAILED", ...GLOBAL_ERRORS.REPORT_GENERATE_FAILED });
   }
 };
 

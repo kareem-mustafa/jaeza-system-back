@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { GLOBAL_ERRORS } = require("../../config/formRules");
 const Notification = require("../../models/global/Notification");
 const FcmRegistration = require("../../models/global/FcmRegistration");
 const { messaging } = require("../../config/firebase-admin");
@@ -6,18 +7,14 @@ const { messaging } = require("../../config/firebase-admin");
 // رابط الفرونت اللي بتفتح عليه الإشعار؛ قابل للتغيير في الـ.env
 const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:4200";
 
-const UNAUTHORIZED = "يجب تسجيل الدخول أولاً";
-const SERVER_ERROR = "حدث خطأ في الخادم";
 
 /* تسجيل جهاز المستخدم لاستقبال إشعارات FCM */
-const registerFcmToken = async (req, res) => {
+const registerFcmToken = async (req, res, next) => {
   try {
     const { fid } = req.body;
 
     if (!fid) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرّف الجهاز (FCM token) مطلوب" });
+      return res.status(400).json({ success: false, code: "FCM_TOKEN_REQUIRED", ...GLOBAL_ERRORS.FCM_TOKEN_REQUIRED });
     }
 
     const userId = req.user._id;
@@ -42,10 +39,7 @@ const registerFcmToken = async (req, res) => {
       data: registration,
     });
   } catch (error) {
-    console.error("notifications registerFcmToken:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: SERVER_ERROR });
+    return next(error);
   }
 };
 
@@ -259,14 +253,12 @@ const pushByUser = async ({
 };
 
 /* إلغاء تسجيل جهاز المستخدم */
-const unregisterFcmToken = async (req, res) => {
+const unregisterFcmToken = async (req, res, next) => {
   try {
     const { fid } = req.body;
 
     if (!fid) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرّف الجهاز (FCM token) مطلوب" });
+      return res.status(400).json({ success: false, code: "FCM_TOKEN_REQUIRED", ...GLOBAL_ERRORS.FCM_TOKEN_REQUIRED });
     }
 
     const result = await FcmRegistration.deleteOne({
@@ -280,10 +272,7 @@ const unregisterFcmToken = async (req, res) => {
       deleted: result.deletedCount,
     });
   } catch (error) {
-    console.error("notifications unregisterFcmToken:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: SERVER_ERROR });
+    return next(error);
   }
 };
 
@@ -295,13 +284,11 @@ const unregisterFcmToken = async (req, res) => {
 
 const getRequesterId = (req) => req.user && req.user._id;
 
-const listNotifications = async (req, res) => {
+const listNotifications = async (req, res, next) => {
   try {
     const userId = getRequesterId(req);
     if (!userId) {
-      return res
-        .status(401)
-        .json({ success: false, message: UNAUTHORIZED });
+      return res.status(401).json({ success: false, code: "UNAUTHENTICATED", ...GLOBAL_ERRORS.UNAUTHENTICATED });
     }
 
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
@@ -330,20 +317,15 @@ const listNotifications = async (req, res) => {
       pages: Math.max(1, Math.ceil(total / limit)),
     });
   } catch (error) {
-    console.error("notifications listNotifications:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: SERVER_ERROR });
+    return next(error);
   }
 };
 
-const getUnreadCount = async (req, res) => {
+const getUnreadCount = async (req, res, next) => {
   try {
     const userId = getRequesterId(req);
     if (!userId) {
-      return res
-        .status(401)
-        .json({ success: false, message: UNAUTHORIZED });
+      return res.status(401).json({ success: false, code: "UNAUTHENTICATED", ...GLOBAL_ERRORS.UNAUTHENTICATED });
     }
 
     const count = await Notification.countDocuments({
@@ -353,28 +335,21 @@ const getUnreadCount = async (req, res) => {
 
     return res.status(200).json({ success: true, count });
   } catch (error) {
-    console.error("notifications getUnreadCount:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: SERVER_ERROR });
+    return next(error);
   }
 };
 
-const markAsSeen = async (req, res) => {
+const markAsSeen = async (req, res, next) => {
   try {
     const userId = getRequesterId(req);
     if (!userId) {
-      return res
-        .status(401)
-        .json({ success: false, message: UNAUTHORIZED });
+      return res.status(401).json({ success: false, code: "UNAUTHENTICATED", ...GLOBAL_ERRORS.UNAUTHENTICATED });
     }
 
     const { id } = req.params;
 
     if (!mongoose.isValidObjectId(id)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرّف الإشعار غير صالح" });
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
     // userId جوّه الفلتر: حتى لو حد عرف id إشعار حد تاني مش هيتعدّل
@@ -385,27 +360,20 @@ const markAsSeen = async (req, res) => {
     ).lean();
 
     if (!notification) {
-      return res
-        .status(404)
-        .json({ success: false, message: "الإشعار غير موجود" });
+      return res.status(404).json({ success: false, code: "NOTIFICATION_NOT_FOUND", ...GLOBAL_ERRORS.NOTIFICATION_NOT_FOUND });
     }
 
     return res.status(200).json({ success: true, data: notification });
   } catch (error) {
-    console.error("notifications markAsSeen:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: SERVER_ERROR });
+    return next(error);
   }
 };
 
-const markAllAsSeen = async (req, res) => {
+const markAllAsSeen = async (req, res, next) => {
   try {
     const userId = getRequesterId(req);
     if (!userId) {
-      return res
-        .status(401)
-        .json({ success: false, message: UNAUTHORIZED });
+      return res.status(401).json({ success: false, code: "UNAUTHENTICATED", ...GLOBAL_ERRORS.UNAUTHENTICATED });
     }
 
     const result = await Notification.updateMany(
@@ -419,15 +387,12 @@ const markAllAsSeen = async (req, res) => {
       modifiedCount: result.modifiedCount,
     });
   } catch (error) {
-    console.error("notifications markAllAsSeen:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: SERVER_ERROR });
+    return next(error);
   }
 };
 
 /* Handler لـ POST /send-notification-to-user، بيفحص البيانات وبيمررها لـ sendNotificationToUser */
-const sendNotificationByAdmin = async (req, res) => {
+const sendNotificationByAdmin = async (req, res, next) => {
   try {
     const {
       userId,
@@ -441,30 +406,19 @@ const sendNotificationByAdmin = async (req, res) => {
     } = req.body;
 
     if (!userId || !title || !message || !type) {
-      return res.status(400).json({
-        success: false,
-        message: "userId و title و message و type مطلوبون",
-      });
+      return res.status(400).json({ success: false, code: "NOTIFICATION_FIELDS_REQUIRED", ...GLOBAL_ERRORS.NOTIFICATION_FIELDS_REQUIRED });
     }
     if (!mongoose.isValidObjectId(userId)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف المستخدم غير صالح" });
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
     if (!mongoose.isValidObjectId(type)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف نوع الجائزة غير صالح" });
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
     if (category && !mongoose.isValidObjectId(category)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف الفئة غير صالح" });
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
     if (awardId && !mongoose.isValidObjectId(awardId)) {
-      return res
-        .status(400)
-        .json({ success: false, message: "معرف الجائزة غير صالح" });
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
     const result = await sendNotificationToUser({
@@ -487,16 +441,7 @@ const sendNotificationByAdmin = async (req, res) => {
       },
     });
   } catch (error) {
-    if (error?.name === "ValidationError") {
-      const first = Object.values(error.errors || {})[0];
-      return res
-        .status(400)
-        .json({ success: false, message: first?.message || "بيانات غير صالحة" });
-    }
-    console.error("notifications sendNotificationByAdmin:", error?.message);
-    return res
-      .status(500)
-      .json({ success: false, message: SERVER_ERROR });
+    return next(error);
   }
 };
 

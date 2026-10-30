@@ -17,13 +17,13 @@ const KEY_REGEX = /^([^[\]]+)((?:\[[^[\]]+\])*)$/; // name[a][0][b]
 const KEY_PART_REGEX = /\[([^[\]]+)\]/g;
 
 const MSG = {
-  FORBIDDEN_KEY: (key) => `اسم الحقل غير مسموح: "${key}"`,
-  INVALID_KEY: (key) => `صيغة اسم الحقل غير صحيحة: "${key}"`,
-  CONFLICT: (key) => `تعارض في الحقول المرسلة: "${key}"`,
-  TOO_DEEP: "عمق البيانات المرسلة أكبر من المسموح",
-  TOO_MANY_KEYS: "عدد الحقول المرسلة أكبر من المسموح",
-  TOO_MANY_ITEMS: "عدد عناصر القائمة أكبر من المسموح",
-  INDEX_TOO_LARGE: `رقم العنصر أكبر من المسموح (${MAX_ARRAY_INDEX})`,
+  FORBIDDEN_KEY: (key) => `اسم الحقل غير مسموح: "${key}".`,
+  INVALID_KEY: (key) => `صيغة اسم الحقل غير صحيحة: "${key}".`,
+  CONFLICT: (key) => `تعارض في الحقول المرسلة: "${key}".`,
+  TOO_DEEP: "عمق البيانات المرسلة أكبر من المسموح.",
+  TOO_MANY_KEYS: "عدد الحقول المرسلة أكبر من المسموح.",
+  TOO_MANY_ITEMS: "عدد عناصر القائمة أكبر من المسموح.",
+  INDEX_TOO_LARGE: `رقم العنصر أكبر من المسموح (${MAX_ARRAY_INDEX}).`,
 };
 
 const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);

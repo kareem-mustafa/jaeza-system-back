@@ -4,9 +4,9 @@ const { z } = require("zod");
 const { nonEmptyString, objectIdField } = require("./zodMessages");
 
 /* العنوان مطلوب وبحد أقصى 200 حرف (نفس الحد لكل الجامعات والكليات والأقسام) */
-const titleField = nonEmptyString("العنوان", "العنوان مطلوب", {
+const titleField = nonEmptyString("العنوان", "يُرجى إدخال العنوان.", {
   max: 200,
-  maxMsg: "العنوان طويل جداً، يجب ألا يزيد عن 200 حرف",
+  maxMsg: "يُرجى ألا يزيد العنوان عن 200 حرف.",
 });
 
 const universityIdField = objectIdField("معرّف الجامعة");

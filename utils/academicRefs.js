@@ -50,6 +50,60 @@ const authorDisplayName = (author) => {
   return author.nameAr || author.nameEn || String(author._id || "");
 };
 
+// يحوّل بيانات مقدّم الطلب (User) إلى عنصر مؤلف للعرض.
+const applicantAuthor = (applicant) => {
+  if (!applicant || typeof applicant !== "object") return null;
+  const name =
+    applicant.fullName || applicant.nameAr || applicant.nameEn || "";
+  if (!name && !applicant.email) return null;
+
+  return {
+    _id: applicant._id ?? null,
+    nameAr: name,
+    nameEn: name,
+    email: applicant.email || "",
+    nationalId: applicant.NID || applicant.nationalId || "",
+    university: applicant.university ?? null,
+    college: applicant.college ?? null,
+    department: applicant.department ?? null,
+    job: applicant.scientificDegree || "",
+    academicDegree: applicant.scientificDegree || "",
+    belongsToQU: true,
+    isApplicant: true,
+  };
+};
+
+const isSameAuthorAsApplicant = (author, applicant) => {
+  if (!author || !applicant) return false;
+  if (typeof author === "object" && author.isApplicant === true) return true;
+
+  const applicantId = String(applicant._id || applicant.id || "");
+  const authorId = String(author?._id || author);
+  if (applicantId && authorId === applicantId) return true;
+
+  const email = String(applicant.email || "").toLowerCase();
+  if (email && String(author?.email || "").toLowerCase() === email) return true;
+
+  const nationalId = String(applicant.NID || applicant.nationalId || "");
+  if (nationalId && String(author?.nationalId || "") === nationalId) return true;
+
+  return false;
+};
+
+// يضع مقدّم الطلب أول المؤلفين مع isApplicant، ويستبعد أي نسخة مكررة منه.
+const withApplicantFirst = (entry, applicant) => {
+  if (!entry) return entry;
+  const applicantEntry = applicantAuthor(applicant);
+  if (!applicantEntry) return entry;
+
+  const list = Array.isArray(entry.researchAuthors) ? entry.researchAuthors : [];
+  entry.researchAuthors = [
+    applicantEntry,
+    ...list.filter((author) => !isSameAuthorAsApplicant(author, applicant)),
+  ];
+  return entry;
+};
+
 module.exports = {
   ACADEMIC_POPULATE,
   ACADEMIC_NESTED_POPULATE,
@@ -63,4 +117,7 @@ module.exports = {
   academicRef,
   academicTitle,
   authorDisplayName,
+  applicantAuthor,
+  isSameAuthorAsApplicant,
+  withApplicantFirst,
 };

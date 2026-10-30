@@ -29,7 +29,6 @@ async function seedHumanTestData() {
     const app = await Application.create({
       awardId: AWARD_ID,
       applicantId: APPLICANT_ID,
-      preciseSpecialization: "ال教育 (التربية والعلوم sociales)",
       status: "pending",
       judgmentIds: [JUDGE_ID],
       internationalPublishing: {

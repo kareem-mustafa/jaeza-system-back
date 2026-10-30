@@ -1,5 +1,5 @@
 const { z } = require("zod");
-const { numberField, enumOf } = require("../zodMessages");
+const { numberField, enumOf, objectIdField } = require("../zodMessages");
 const { EVALUATION_LIMITS: L } = require("../../utils/encouraging/general/generalSectorGrades");
 
 /* الحالة اللي التقييم بيتسجّل بيها أول ما المحكّم يقدّمه (لحد ما الـ supervisor يبتدي) */
@@ -12,9 +12,9 @@ const JUDGMENT_STATUSES = ["مقبول", "مرفوض", "مستبدل"];
 const scoreField = (label, max) =>
   numberField(label, undefined, {
     min: 0,
-    minMsg: `${label} لا يمكن أن يكون سالباً`,
+    minMsg: `يُرجى إدخال ${label} بقيمة غير سالبة.`,
     max,
-    maxMsg: `${label} أكبر من الحد الأقصى المسموح (${max})`,
+    maxMsg: `يُرجى ألا تزيد ${label} عن ${max}.`,
   }).optional();
 
 /* النشر العلمي: h-index + الاقتباسات */
@@ -69,11 +69,24 @@ const scientificActivitySchema = z
   })
   .optional();
 
+/* تفصيل درجة كل بحث: اختياري، وحدوده القصوى لكل بحث على حدة */
+const researchScoreSchema = z.object({
+  researchId: objectIdField("معرّف البحث"),
+  quartileScore: scoreField("درجة الربع للبحث", 6),
+  researcherRoleScore: scoreField("درجة دور الباحث في البحث", 1),
+});
+
 /* تقييم المحكّم كامل (الإجماليات بتتحسب في السيرفر ومش بتُقرأ من العميل) */
 const evaluationPayloadSchema = z.object({
   scipScore: scipScoreSchema,
   internationalResearchEvaluationScore: internationalSchema,
   scientificActivity: scientificActivitySchema,
+  researchScores: z
+    .array(researchScoreSchema, {
+      error: "يُرجى إرسال درجات الأبحاث كقائمة.",
+    })
+    .max(50, { error: "يُرجى ألا يزيد عدد الأبحاث عن 50 بحثًا." })
+    .optional(),
 });
 
 /* المحكّم ما بييبعتش حالة الحكم — بتتسجّل "قيد المراجعة" تلقائيًا لحد قرار الـ supervisor */

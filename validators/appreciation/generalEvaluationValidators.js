@@ -19,9 +19,9 @@ const JUDGMENT_STATUSES = ["مقبول", "مرفوض", "مستبدل"];
 const scoreField = (label, max) =>
   numberField(label, undefined, {
     min: 0,
-    minMsg: `${label} لا يمكن أن يكون سالباً`,
+    minMsg: `يُرجى إدخال ${label} بقيمة غير سالبة.`,
     max,
-    maxMsg: `${label} أكبر من الحد الأقصى المسموح (${max})`,
+    maxMsg: `يُرجى ألا تزيد ${label} عن ${max}.`,
   }).optional();
 
 /* أ) النشر الدولي: h-index + الاقتباسات */
@@ -85,6 +85,11 @@ const evaluationPayloadSchema = z.object({
   scipScore: scipScoreSchema,
   scientificActivity: scientificActivitySchema,
   communityActivity: communityActivitySchema,
+  researchScores: z.array(z.object({
+    researchId: z.any().optional(),
+    quartileScore: z.number().min(0).optional(),
+    researcherRoleScore: z.number().min(0).optional(),
+  })).optional(),
 });
 
 /* لا يُرسل المحكّم حالة الحكم — تُسجّل "قيد المراجعة" تلقائيًا حتى قرار الـsupervisor */

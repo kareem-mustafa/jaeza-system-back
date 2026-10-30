@@ -150,7 +150,7 @@ const emailTemplate = ({
       </div>
       <div class="footer">
         © ${new Date().getFullYear()} ${BRAND_NAME} — جامعة قنا<br/>
-        هذه رسالة تلقائية، يرجى عدم الرد عليها
+        هذه رسالة تلقائية، ويُرجى عدم الرد عليها.
       </div>
     </div>
   </div>
@@ -175,7 +175,7 @@ const deliver = async ({ to, subject, html, text }) => {
   // وضع القياس فقط: يوقف الإرسال الفعلي حتى لا يرسل النظام رسائل بريد حقيقية
   if (process.env.DISABLE_EMAIL === "true") return;
   if (!process.env.EMAIL_ADMIN || !process.env.EMAIL_PASSWORD) {
-    throw new Error("إعدادات البريد الإلكتروني غير مكتملة");
+    throw new Error("إعدادات البريد الإلكتروني غير مكتملة.");
   }
   await transport.sendMail({
     from: `"${BRAND_NAME}" <${process.env.EMAIL_ADMIN}>`,
@@ -201,7 +201,7 @@ const assertResendAllowed = async (userId, type) => {
   const remaining = Math.ceil(OTP_RESEND_COOLDOWN_SECONDS - elapsedSeconds);
   if (remaining > 0) {
     throw new OtpError(
-      `برجاء الانتظار ${remaining} ثانية قبل طلب رمز جديد`,
+      `يُرجى الانتظار ${remaining} ثانية قبل طلب رمز جديد.`,
       429,
     );
   }
@@ -241,7 +241,7 @@ const issueOtp = async ({
       to: email,
       subject,
       html: emailTemplate({ title, body, accentColor, otp: code }),
-      text: `${title}\n\n${code}\n\nصالح لمدة ${OTP_TTL_MINUTES} دقائق فقط، ولا تشاركه مع أي شخص.`,
+      text: `${title}\n\n${code}\n\nالرمز صالح لمدة ${OTP_TTL_MINUTES} دقائق فقط، ويُرجى عدم مشاركته مع أي شخص.`,
     });
   } catch (err) {
     console.error(`${type} mail failed:`, err.message);
@@ -257,10 +257,10 @@ const sendOTP = (to, userId) =>
     type: OTP_TYPES.EMAIL_VERIFICATION,
     subject: `رمز التحقق الخاص بك - ${BRAND_NAME}`,
     title: "رمز التحقق من البريد الإلكتروني",
-    failureMessage: "فشل إرسال رمز التحقق إلى البريد الإلكتروني",
+    failureMessage: "تعذّر إرسال رمز التحقق إلى البريد الإلكتروني. يُرجى المحاولة مرة أخرى.",
     body: `
       <p>نشكر لكم تسجيلكم في <b>${BRAND_NAME}</b> الخاصة بجوائز جامعة قنا.</p>
-      <p>برجاء استخدام رمز التحقق التالي لاستكمال عملية التسجيل:</p>
+      <p>يُرجى استخدام رمز التحقق التالي لاستكمال عملية التسجيل:</p>
     `,
   });
 
@@ -272,11 +272,11 @@ const sendPasswordResetOTP = (to, userId) =>
     subject: `رمز إعادة تعيين كلمة المرور - ${BRAND_NAME}`,
     title: "رمز إعادة تعيين كلمة المرور",
     accentColor: "#dc2626",
-    failureMessage: "فشل إرسال رمز إعادة التعيين",
+    failureMessage: "تعذّر إرسال رمز إعادة التعيين. يُرجى المحاولة مرة أخرى.",
     body: `
       <p>ورد إلينا طلب بإعادة تعيين كلمة المرور الخاصة بحسابكم في <b>${BRAND_NAME}</b>.</p>
-      <p>برجاء استخدام الرمز التالي للتحقق من ملكية البريد الإلكتروني واستكمال الإجراء:</p>
-      <div class="note">في حال عدم تقديمكم لهذا الطلب، يرجى تجاهل هذه الرسالة، وسيبقى حسابكم آمنًا.</div>
+      <p>يُرجى استخدام الرمز التالي للتحقق من ملكية البريد الإلكتروني واستكمال الإجراء:</p>
+      <div class="note">في حال عدم تقديمكم لهذا الطلب، يُرجى تجاهل هذه الرسالة، وسيبقى حسابكم آمنًا.</div>
     `,
   });
 

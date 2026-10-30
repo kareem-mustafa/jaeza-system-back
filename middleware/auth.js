@@ -1,18 +1,18 @@
 const jwt = require("jsonwebtoken");
 const { promisify } = require("util");
+const { GLOBAL_ERRORS } = require("../config/formRules");
 
 if (!process.env.JWT_SECRET) {
   throw new Error("JWT_SECRET is not configured");
 }
 
-const unauthorized = (res, message) =>
-  res.status(401).json({ success: false, message });
-
 async function auth(req, res, next) {
   const { authorization } = req.headers;
 
   if (!authorization) {
-    return unauthorized(res, "يجب تسجيل الدخول أولاً");
+    return res
+      .status(401)
+      .json({ success: false, code: "UNAUTHENTICATED", ...GLOBAL_ERRORS.UNAUTHENTICATED });
   }
 
   // يدعم "Bearer <token>" أو التوكن خام
@@ -21,7 +21,9 @@ async function auth(req, res, next) {
     : authorization.trim();
 
   if (!token) {
-    return unauthorized(res, "يجب تسجيل الدخول أولاً");
+    return res
+      .status(401)
+      .json({ success: false, code: "UNAUTHENTICATED", ...GLOBAL_ERRORS.UNAUTHENTICATED });
   }
 
   try {
@@ -30,7 +32,9 @@ async function auth(req, res, next) {
     });
 
     if (!decoded.id) {
-      return unauthorized(res, "التوكن غير صالح");
+      return res
+        .status(401)
+        .json({ success: false, code: "TOKEN_INVALID", ...GLOBAL_ERRORS.TOKEN_INVALID });
     }
 
     req.user = {
@@ -54,33 +58,38 @@ async function auth(req, res, next) {
       req.user.role !== "admin" &&
       providedIds.some((id) => String(id) !== String(req.user._id))
     ) {
-      return res
-        .status(403)
-        .json({
-          success: false,
-          message: "غير مسموح لك بالوصول إلى هذا الحساب",
-        });
+      return res.status(403).json({
+        success: false,
+        code: "FORBIDDEN_ACCOUNT_ACCESS",
+        ...GLOBAL_ERRORS.FORBIDDEN_ACCOUNT_ACCESS,
+      });
     }
 
     next();
   } catch (err) {
     if (err.name === "TokenExpiredError") {
-      return unauthorized(res, "انتهت صلاحية الجلسة، سجّل الدخول مرة أخرى");
+      return res
+        .status(401)
+        .json({ success: false, code: "SESSION_EXPIRED", ...GLOBAL_ERRORS.SESSION_EXPIRED });
     }
-    return unauthorized(res, "التوكن غير صالح");
+    return res
+      .status(401)
+      .json({ success: false, code: "TOKEN_INVALID", ...GLOBAL_ERRORS.TOKEN_INVALID });
   }
 }
 
 const allowRoles = (...roles) => {
   return (req, res, next) => {
     if (!req.user) {
-      return res.status(401).json({ success: false, message: "غير مصرح" });
+      return res
+        .status(401)
+        .json({ success: false, code: "UNAUTHENTICATED", ...GLOBAL_ERRORS.UNAUTHENTICATED });
     }
 
     if (!roles.includes(req.user.role)) {
       return res
         .status(403)
-        .json({ success: false, message: "الصلاحية غير كافية" });
+        .json({ success: false, code: "FORBIDDEN", ...GLOBAL_ERRORS.FORBIDDEN });
     }
 
     next();
