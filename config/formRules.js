@@ -600,23 +600,6 @@ const researchEntryFields = ({
     ...dateField(LABELS.publishDate),
     requiredOnSubmit: true,
   },
-  [researchPath("isSpecialized")]: {
-    type: "boolean",
-    label: LABELS.isSpecialized,
-    requiredOnSubmit: true,
-  },
-  [researchPath("councilRatingBand")]: {
-    ...enumField(LABELS.councilRatingBand, COUNCIL_RATING_BANDS, HINTS.councilRatingBand),
-    requiredOnSubmit: true,
-  },
-  [researchPath("quartile")]: {
-    ...enumField(LABELS.quartile, ["q1", "q2", "q3", "q4"], HINTS.quartile),
-    requiredOnSubmit: true,
-  },
-  [researchPath("researcherRole")]: {
-    ...enumField(LABELS.researcherRole, ["وحيد", "مراسل", "مشارك"], HINTS.researcherRole),
-    requiredOnSubmit: true,
-  },
   [researchPath("journal_ISSN")]: {
     ...textField(LABELS.journal_ISSN, LIMITS.issn),
     requiredOnSubmit: true,
@@ -823,6 +806,36 @@ const superiority = {
           },
         },
       },
+    },
+  },
+};
+
+/* ─────────────── فورم التفوق — قطاع العلوم الإنسانية والتربوية والتجارية ───────────────
+ * نفس قواعد التفوق العام (`superiority`) مع الحقول الخاصة بالقطاع الإنساني فقط.
+ * هذه الحقول لا توجد في قواعد التفوق العام.
+ */
+const superiorityHuman = {
+  key: "superiorityHuman",
+  title: SUPERIORITY_TITLE,
+  maxEntries: MAX_GENERAL_RESEARCH_ENTRIES,
+  fields: {
+    ...superiority.fields,
+    [researchPath("isSpecialized")]: {
+      type: "boolean",
+      label: LABELS.isSpecialized,
+      requiredOnSubmit: true,
+    },
+    [researchPath("councilRatingBand")]: {
+      ...enumField(LABELS.councilRatingBand, COUNCIL_RATING_BANDS, HINTS.councilRatingBand),
+      requiredOnSubmit: true,
+    },
+    [researchPath("quartile")]: {
+      ...enumField(LABELS.quartile, ["q1", "q2", "q3", "q4"], HINTS.quartile),
+      requiredOnSubmit: true,
+    },
+    [researchPath("researcherRole")]: {
+      ...enumField(LABELS.researcherRole, RESEARCHER_ROLES, HINTS.researcherRole),
+      requiredOnSubmit: true,
     },
   },
 };
@@ -1577,6 +1590,7 @@ const appreciationEvaluation = {
 const FORMS = {
   scientificPublishing,
   superiority,
+  superiorityHuman,
   auth,
   profile,
   usersManagement,
