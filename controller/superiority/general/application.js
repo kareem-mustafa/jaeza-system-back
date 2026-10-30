@@ -699,13 +699,6 @@ const validateRequiredActivityFiles = (scientificActivity, internationalPublishi
     if (!work || hasItemFile(work)) return;
     add(`scientificActivity.publishedWorks.${idx}`, `مؤلف علمي رقم ${idx + 1}`);
   });
-
-  const publishing = internationalPublishing || {};
-  const publishingEntered = Number(publishing.hIndex) > 0 || Number(publishing.citations) > 0;
-  if (publishingEntered && !hasItemFile(publishing)) {
-    add("internationalPublishing", "النشر العلمي الدولي");
-  }
-
   return { errors, errorsByField };
 };
 
