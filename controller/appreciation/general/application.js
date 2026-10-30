@@ -174,9 +174,6 @@ const validateRequiredActivityFiles = (scientificActivity, internationalPublishi
   }
   const publishedWorks = Array.isArray(scientificActivity?.publishedWorks) ? scientificActivity.publishedWorks : [];
   publishedWorks.forEach((work, idx) => { if (!work || work.pdf || work.image) return; add(`scientificActivity.publishedWorks.${idx}`, `مؤلف علمي رقم ${idx + 1}`); });
-  const publishing = internationalPublishing || {};
-  const publishingEntered = Number(publishing.hIndex) > 0 || Number(publishing.citations) > 0;
-  if (publishingEntered && !(publishing.pdf || publishing.image)) add("internationalPublishing", "النشر العلمي الدولي");
   return { errors, errorsByField };
 };
 
