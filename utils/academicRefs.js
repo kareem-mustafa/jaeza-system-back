@@ -90,6 +90,58 @@ const isSameAuthorAsApplicant = (author, applicant) => {
   return false;
 };
 
+// يجمع كل معرّفات مقدّم الطلب (User id) من القيم المختلفة.
+const applicantIds = (applicantId, applicantUser) => {
+  const ids = new Set();
+  const collect = (value) => {
+    if (!value) return;
+    if (typeof value === "object") {
+      const id = value._id ?? value.id;
+      if (id) ids.add(String(id));
+      return;
+    }
+    ids.add(String(value));
+  };
+
+  collect(applicantId);
+  if (applicantUser) collect(applicantUser._id ?? applicantUser.id);
+  return ids;
+};
+
+// هل العنصر هو صف مقدّم الطلب (isApplicant أو نفس User id)؟
+const isApplicantAuthorEntry = (author, applicantIdSet) => {
+  if (author && typeof author === "object" && author.isApplicant === true) {
+    return true;
+  }
+
+  const authorId = String(
+    author && typeof author === "object" ? author._id ?? author.id ?? "" : author ?? "",
+  ).trim();
+  return Boolean(authorId && applicantIdSet.has(authorId));
+};
+
+// يستبعد صفوف مقدّم الطلب من قائمة مؤلفين (بدون تعديل الأصل).
+const stripApplicantAuthors = (authors, applicantId, applicantUser) => {
+  if (!Array.isArray(authors)) return [];
+  const ids = applicantIds(applicantId, applicantUser);
+  return authors.filter((author) => !isApplicantAuthorEntry(author, ids));
+};
+
+// يطبّق الاستبعاد على كل بحث/عنصر قبل فحص الملكية وقبل الحفظ.
+const dropApplicantFromAuthors = (entries, applicantId, applicantUser) => {
+  if (!Array.isArray(entries)) return entries;
+  for (const entry of entries) {
+    if (Array.isArray(entry?.researchAuthors)) {
+      entry.researchAuthors = stripApplicantAuthors(
+        entry.researchAuthors,
+        applicantId,
+        applicantUser,
+      );
+    }
+  }
+  return entries;
+};
+
 // يضع مقدّم الطلب أول المؤلفين مع isApplicant، ويستبعد أي نسخة مكررة منه.
 const withApplicantFirst = (entry, applicant) => {
   if (!entry) return entry;
@@ -119,5 +171,7 @@ module.exports = {
   authorDisplayName,
   applicantAuthor,
   isSameAuthorAsApplicant,
+  stripApplicantAuthors,
+  dropApplicantFromAuthors,
   withApplicantFirst,
 };

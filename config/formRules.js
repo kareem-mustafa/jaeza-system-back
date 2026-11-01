@@ -550,6 +550,7 @@ const researchEntryFields = ({
   withDraftFlag = false,
   withScopus = false,
   impactFactorRequired = false,
+  withHumanV2Fields = false,
 } = {}) => ({
   [researchPath("journalTitle")]: {
     ...textField(LABELS.journalTitle, LIMITS.longTitle),
@@ -600,6 +601,25 @@ const researchEntryFields = ({
     ...dateField(LABELS.publishDate),
     requiredOnSubmit: true,
   },
+  ...(withHumanV2Fields && {
+    [researchPath("isSpecialized")]: {
+      type: "boolean",
+      label: LABELS.isSpecialized,
+      requiredOnSubmit: true,
+    },
+    [researchPath("councilRatingBand")]: {
+      ...enumField(LABELS.councilRatingBand, COUNCIL_RATING_BANDS, HINTS.councilRatingBand),
+      requiredOnSubmit: true,
+    },
+    [researchPath("quartile")]: {
+      ...enumField(LABELS.quartile, ["q1", "q2", "q3", "q4"], HINTS.quartile),
+      requiredOnSubmit: true,
+    },
+    [researchPath("researcherRole")]: {
+      ...enumField(LABELS.researcherRole, RESEARCHER_ROLES, HINTS.researcherRole),
+      requiredOnSubmit: true,
+    },
+  }),
   [researchPath("journal_ISSN")]: {
     ...textField(LABELS.journal_ISSN, LIMITS.issn),
     requiredOnSubmit: true,
@@ -820,23 +840,7 @@ const superiorityHuman = {
   maxEntries: MAX_GENERAL_RESEARCH_ENTRIES,
   fields: {
     ...superiority.fields,
-    [researchPath("isSpecialized")]: {
-      type: "boolean",
-      label: LABELS.isSpecialized,
-      requiredOnSubmit: true,
-    },
-    [researchPath("councilRatingBand")]: {
-      ...enumField(LABELS.councilRatingBand, COUNCIL_RATING_BANDS, HINTS.councilRatingBand),
-      requiredOnSubmit: true,
-    },
-    [researchPath("quartile")]: {
-      ...enumField(LABELS.quartile, ["q1", "q2", "q3", "q4"], HINTS.quartile),
-      requiredOnSubmit: true,
-    },
-    [researchPath("researcherRole")]: {
-      ...enumField(LABELS.researcherRole, RESEARCHER_ROLES, HINTS.researcherRole),
-      requiredOnSubmit: true,
-    },
+    ...researchEntryFields({ impactFactorRequired: true, withHumanV2Fields: true }),
   },
 };
 

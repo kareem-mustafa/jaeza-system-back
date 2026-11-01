@@ -27,6 +27,8 @@ const {
   APPLICANT_PROFILE_FIELDS,
   JUDGE_PROFILE_FIELDS,
   withApplicantFirst,
+  stripApplicantAuthors,
+  dropApplicantFromAuthors,
 } = require("../../utils/academicRefs");
 const {
   STATUS,
@@ -360,6 +362,9 @@ const validateAuthorsBelongTo = async (entries, applicantId, applicantUser) => {
   const errors = [];
   const errorsByField = {};
   const toId = (authorId) => String(authorId || "").trim();
+
+  // صف مقدّم الطلب (isApplicant / User id) ليس مؤلفًا محفوظًا؛ يُضاف أولًا وقت القراءة فقط.
+  dropApplicantFromAuthors(entries, applicantId, applicantUser);
 
   const referencedIds = new Set();
   for (const entry of entries) {
@@ -872,9 +877,15 @@ const createApplication = async (req, res, next) => {
       return res.status(400).json({ success: false, code: "INCOMPLETE_PENDING", ...GLOBAL_ERRORS.INCOMPLETE_PENDING, ...withFieldErrors({ errors: dataCheck.errors, errorsByField: dataCheck.errorsByField }) });
     }
 
+    // استبعاد صف المتقدم بعد فحص الحقول المطلوبة وقبل فحص الملكية.
+    const entriesForAuthorsCheck = entries.map((entry) => ({
+      ...entry,
+      researchAuthors: stripApplicantAuthors(entry.researchAuthors, applicantId, req.user),
+    }));
+
     const [award, authorsCheck] = await Promise.all([
       getAwardInfo(awardId),
-      validateAuthorsBelongTo(entries, applicantId, req.user),
+      validateAuthorsBelongTo(entriesForAuthorsCheck, applicantId, req.user),
     ]);
     if (!award) {
       discardUploadsLater(uploadedFiles);
@@ -897,7 +908,7 @@ const createApplication = async (req, res, next) => {
       statusHistory: isPending
         ? [{ from: STATUS.DRAFT, to: STATUS.PENDING, changedBy: applicantId }]
         : [],
-      internationalResearchEvaluation: entries,
+      internationalResearchEvaluation: entriesForAuthorsCheck,
     });
 
     const attachmentDocs = buildAttachmentDocs(application, filesByEntry, applicantId);
@@ -1039,10 +1050,26 @@ const updateApplication = async (req, res, next) => {
       ? plan.entries.map((entry) => entry.doc)
       : application.internationalResearchEvaluation;
     const shouldCheckAuthors = Boolean(plan) || isSubmission;
+    // فحص الملكية على نسخة مستبعد منها صف المتقدم؛ الأصل يبقى حتى ينتهي
+    // فحص الحقول المطلوبة (المتقدم يُحسب كأول مؤلف).
+    const entriesForAuthorsCheck = shouldCheckAuthors
+      ? entriesToCheck.map((entry) => ({
+          ...(typeof entry.toObject === "function" ? entry.toObject() : entry),
+          researchAuthors: stripApplicantAuthors(
+            entry.researchAuthors,
+            application.applicantId,
+            req.user,
+          ),
+        }))
+      : [];
     const [award, authorsCheck] = await Promise.all([
       isSubmission ? getAwardInfo(application.awardId) : null,
       shouldCheckAuthors
-        ? validateAuthorsBelongTo(entriesToCheck, String(application.applicantId), req.user)
+        ? validateAuthorsBelongTo(
+            entriesForAuthorsCheck,
+            String(application.applicantId),
+            req.user,
+          )
         : Promise.resolve({ errors: [], errorsByField: {} }),
     ]);
 
@@ -1108,6 +1135,20 @@ const updateApplication = async (req, res, next) => {
         changedAt: new Date(),
         changedBy: requesterId,
       });
+    }
+
+    // بعد نجاح فحص الحقول المطلوبة: استبعاد صف المتقدم قبل الحفظ.
+    if (shouldCheckAuthors) {
+      application.internationalResearchEvaluation.forEach((entry, idx) => {
+        const cleaned = entriesForAuthorsCheck[idx];
+        if (cleaned) entry.researchAuthors = cleaned.researchAuthors;
+      });
+    } else {
+      dropApplicantFromAuthors(
+        application.internationalResearchEvaluation,
+        application.applicantId,
+        req.user,
+      );
     }
 
     // --- الحفظ ومزامنة المرفقات بالتوازي (وعند فشل أي منهما تُسترجع النسخة الاحتياطية) ---

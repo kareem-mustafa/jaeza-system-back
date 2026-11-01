@@ -23,7 +23,7 @@ const {
   mergeItemFiles,
 } = require("../../../utils/generalSectorFiles");
 const {
-  renameSuperiorityGeneralFiles,
+  renameUploadedFiles,
   renameApplicationFiles,
 } = require("../../../utils/applicationFileNaming");
 const {
@@ -34,6 +34,8 @@ const {
   APPLICANT_PROFILE_FIELDS,
   JUDGE_PROFILE_FIELDS,
   withApplicantFirst,
+  stripApplicantAuthors,
+  dropApplicantFromAuthors,
 } = require("../../../utils/academicRefs");
 const {
   STATUS,
@@ -867,6 +869,9 @@ const validateAuthorsBelongTo = async (entries, applicantId, applicantUser) => {
   const errors = [];
   const errorsByField = {};
 
+  // صف مقدّم الطلب (isApplicant / User id) ليس مؤلفًا محفوظًا؛ يُضاف أولًا وقت القراءة فقط.
+  dropApplicantFromAuthors(entries, applicantId, applicantUser);
+
   const referencedIds = new Set();
   for (const entry of entries) {
     for (const authorId of entry.researchAuthors || []) {
@@ -1261,7 +1266,7 @@ const createApplication = async (req, res, next) => {
     const awardPromise = getAward(awardId, { withTitles: isPending });
     awardPromise.catch(() => {});
 
-    await renameSuperiorityGeneralFiles(uploadedFiles);
+    await renameUploadedFiles(uploadedFiles);
     const filesByEntry = groupResearchFilesByIndex(uploadedFiles);
     const itemUsedUrls = applyItemFiles(req.body, uploadedFiles);
 
@@ -1284,10 +1289,6 @@ const createApplication = async (req, res, next) => {
       attachments: {},
     }));
 
-    // فحص المؤلفين بالتوازي (وخطؤه بيطلع عند الـ await تحت)
-    const authorsPromise = validateAuthorsBelongTo(entries, applicantId, req.user);
-    authorsPromise.catch(() => {});
-
     const award = await awardPromise;
     if (!award) return stop(404, "AWARD_NOT_FOUND");
     if (award.status !== AWARD_OPEN_STATUS) return stop(400, "AWARD_NOT_OPEN");
@@ -1306,7 +1307,19 @@ const createApplication = async (req, res, next) => {
       return stop(400, "INCOMPLETE_PENDING", validation);
     }
 
-    const authorsCheck = await authorsPromise;
+    // بعد فحص الحقول المطلوبة (المتقدم محسوب فيها كأول مؤلف) نستبعد صف المتقدم
+    // قبل فحص الملكية، لأن User id ليس من مؤلفات صاحب الطلب المحفوظة.
+    const entriesForAuthorsCheck = entries.map((entry) => ({
+      ...entry,
+      researchAuthors: stripApplicantAuthors(entry.researchAuthors, applicantId, req.user),
+    }));
+    dropApplicantFromAuthors(councilEntries, applicantId, req.user);
+
+    const authorsCheck = await validateAuthorsBelongTo(
+      entriesForAuthorsCheck,
+      applicantId,
+      req.user,
+    );
     if (authorsCheck.errors.length > 0) {
       return stop(400, "INCOMPLETE_PENDING", authorsCheck);
     }
@@ -1321,7 +1334,7 @@ const createApplication = async (req, res, next) => {
         : [],
       internationalPublishing,
       scientificActivity,
-      internationalResearchEvaluation: entries,
+      internationalResearchEvaluation: entriesForAuthorsCheck,
       councilApprovedResearch: councilEntries,
     });
     await application.save();
@@ -1339,7 +1352,10 @@ const createApplication = async (req, res, next) => {
 
     discardUnusedUploads(
       uploadedFiles,
-      new Set([...itemUsedUrls, ...entries.flatMap((e) => Object.values(e.attachments))]),
+      new Set([
+        ...itemUsedUrls,
+        ...entriesForAuthorsCheck.flatMap((e) => Object.values(e.attachments)),
+      ]),
     );
     await saveSuggestedGrades(application);
 
@@ -1406,7 +1422,7 @@ const updateApplication = async (req, res, next) => {
     }
 
     // --- خطة التعديل ---
-    await renameSuperiorityGeneralFiles(uploadedFiles);
+    await renameUploadedFiles(uploadedFiles);
     const filesByEntry = groupResearchFilesByIndex(uploadedFiles);
     const itemUsedUrls = applyItemFiles(req.body, uploadedFiles);
 
@@ -1476,9 +1492,20 @@ const updateApplication = async (req, res, next) => {
     }
 
     // --- فحوصات البيانات ---
+    // فحص الملكية على نسخة مستبعد منها صف المتقدم، مع إبقاء الأصل حتى
+    // ينتهي فحص الحقول المطلوبة (المتقدم يُحسب كأول مؤلف).
+    let entriesForAuthorsCheck = null;
     if (hasEntries || isSubmission) {
+      entriesForAuthorsCheck = application.internationalResearchEvaluation.map((entry) => ({
+        ...(typeof entry.toObject === "function" ? entry.toObject() : entry),
+        researchAuthors: stripApplicantAuthors(
+          entry.researchAuthors,
+          application.applicantId,
+          req.user,
+        ),
+      }));
       const authorsCheck = await validateAuthorsBelongTo(
-        application.internationalResearchEvaluation,
+        entriesForAuthorsCheck,
         application.applicantId,
         req.user,
       );
@@ -1511,6 +1538,25 @@ const updateApplication = async (req, res, next) => {
     if (validation.errors.length > 0) {
       return stop(400, "INCOMPLETE_PENDING", validation);
     }
+
+    // بعد نجاح فحص الحقول المطلوبة: استبعاد صف المتقدم قبل الحفظ.
+    if (entriesForAuthorsCheck) {
+      application.internationalResearchEvaluation.forEach((entry, idx) => {
+        const cleaned = entriesForAuthorsCheck[idx];
+        if (cleaned) entry.researchAuthors = cleaned.researchAuthors;
+      });
+    } else {
+      dropApplicantFromAuthors(
+        application.internationalResearchEvaluation,
+        application.applicantId,
+        req.user,
+      );
+    }
+    dropApplicantFromAuthors(
+      application.councilApprovedResearch,
+      application.applicantId,
+      req.user,
+    );
 
     await application.save();
 

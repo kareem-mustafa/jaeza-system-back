@@ -122,3 +122,66 @@ test('الأنشطة المجتمعية: قائمة المناصب + قاعدة 
   assert.equal(position.requiredWhen.value, rules.administrativePositionParent);
   assert.equal(community.fields.pdf.alwaysVisible, true);
 });
+
+// ---------------------------------------------------------------------------
+// حقول قطاع العلوم الإنسانية (Human V2) — لا تتسرّب إلى التفوق العام أو النشر العلمي
+// ---------------------------------------------------------------------------
+
+const HUMAN_ONLY_RESEARCH_FIELDS = [
+  'internationalResearchEvaluation.*.isSpecialized',
+  'internationalResearchEvaluation.*.councilRatingBand',
+  'internationalResearchEvaluation.*.quartile',
+  'internationalResearchEvaluation.*.researcherRole',
+];
+
+test('superiority و scientificPublishing لا تحتويان حقول Human V2 الأربعة', () => {
+  const forms = getFormRules().forms;
+
+  for (const key of ['superiority', 'scientificPublishing']) {
+    for (const field of HUMAN_ONLY_RESEARCH_FIELDS) {
+      assert.equal(
+        forms[key].fields[field],
+        undefined,
+        `${key} يجب ألا تعرّف الحقل ${field}`
+      );
+    }
+  }
+});
+
+test('superiorityHuman تحتوي حقول Human V2 الأربعة وكلها requiredOnSubmit', () => {
+  const fields = getFormRules().forms.superiorityHuman.fields;
+
+  for (const field of HUMAN_ONLY_RESEARCH_FIELDS) {
+    assert.ok(fields[field], `superiorityHuman يجب أن تعرّف الحقل ${field}`);
+    assert.equal(
+      fields[field].requiredOnSubmit,
+      true,
+      `${field} يجب أن يكون requiredOnSubmit`
+    );
+  }
+});
+
+test('superiorityHuman نسخة من superiority مع فروق حقول Human V2 فقط', () => {
+  const forms = getFormRules().forms;
+  const base = forms.superiority;
+  const human = forms.superiorityHuman;
+
+  assert.equal(human.key, 'superiorityHuman');
+  assert.equal(human.title, base.title);
+  assert.equal(human.maxEntries, base.maxEntries);
+
+  const humanOnly = new Set(HUMAN_ONLY_RESEARCH_FIELDS);
+  const baseKeys = Object.keys(base.fields).sort();
+  const humanKeys = Object.keys(human.fields)
+    .filter((key) => !humanOnly.has(key))
+    .sort();
+
+  assert.deepEqual(humanKeys, baseKeys, 'مفاتيح الحقول يجب أن تتطابق');
+  for (const key of baseKeys) {
+    assert.deepEqual(
+      human.fields[key],
+      base.fields[key],
+      `الحقل ${key} يجب أن يطابق نسخته في superiority`
+    );
+  }
+});

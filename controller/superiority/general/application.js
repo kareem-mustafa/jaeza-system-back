@@ -37,6 +37,8 @@ const {
   APPLICANT_PROFILE_FIELDS,
   JUDGE_PROFILE_FIELDS,
   withApplicantFirst,
+  stripApplicantAuthors,
+  dropApplicantFromAuthors,
 } = require("../../../utils/academicRefs");
 const {
   STATUS,
@@ -777,6 +779,9 @@ const validateAuthorsBelongTo = async (entries, applicantId, applicantUser) => {
   const errors = [];
   const errorsByField = {};
 
+  // صف مقدّم الطلب (isApplicant / User id) ليس مؤلفًا محفوظًا؛ يُضاف أولًا وقت القراءة فقط.
+  dropApplicantFromAuthors(entries, applicantId, applicantUser);
+
   const referencedIds = new Set();
   for (const entry of entries) {
     for (const authorId of entry.researchAuthors || []) {
@@ -1188,10 +1193,6 @@ const createApplication = async (req, res, next) => {
       attachments: researchAttachmentsFromFiles(filesByEntry.get(idx)),
     }));
 
-    // فحص المؤلفين بالتوازي (وخطؤه بيطلع عند الـ await تحت)
-    const authorsPromise = validateAuthorsBelongTo(entries, applicantId, req.user);
-    authorsPromise.catch(() => {});
-
     const award = await awardPromise;
     if (!award) {
       discardUploadsLater(uploadedFiles);
@@ -1219,7 +1220,17 @@ const createApplication = async (req, res, next) => {
       }) });
     }
 
-    const authorsCheck = await authorsPromise;
+    // استبعاد صف المتقدم بعد فحص الحقول المطلوبة وقبل فحص الملكية.
+    const entriesForAuthorsCheck = entries.map((entry) => ({
+      ...entry,
+      researchAuthors: stripApplicantAuthors(entry.researchAuthors, applicantId, req.user),
+    }));
+
+    const authorsCheck = await validateAuthorsBelongTo(
+      entriesForAuthorsCheck,
+      applicantId,
+      req.user,
+    );
     if (authorsCheck.errors.length > 0) {
       discardUploadsLater(uploadedFiles);
       return res.status(400).json({ success: false, code: "INCOMPLETE_PENDING", ...GLOBAL_ERRORS.INCOMPLETE_PENDING, ...withFieldErrors(authorsCheck) });
@@ -1235,7 +1246,7 @@ const createApplication = async (req, res, next) => {
         : [],
       internationalPublishing,
       scientificActivity,
-      internationalResearchEvaluation: entries,
+      internationalResearchEvaluation: entriesForAuthorsCheck,
     });
     await application.save();
     persisted = true;
@@ -1252,7 +1263,10 @@ const createApplication = async (req, res, next) => {
 
     discardUnusedUploads(
       uploadedFiles,
-      new Set([...itemUsedUrls, ...entries.flatMap((e) => Object.values(e.attachments))]),
+      new Set([
+        ...itemUsedUrls,
+        ...entriesForAuthorsCheck.flatMap((e) => Object.values(e.attachments)),
+      ]),
     );
     runInBackground("saveSuggestedGrades", () => saveSuggestedGrades(application));
 
@@ -1378,9 +1392,20 @@ const updateApplication = async (req, res, next) => {
     }
 
     // --- فحوصات البيانات ---
+    // فحص الملكية على نسخة مستبعد منها صف المتقدم، مع إبقاء الأصل حتى
+    // ينتهي فحص الحقول المطلوبة (المتقدم يُحسب كأول مؤلف).
+    let entriesForAuthorsCheck = null;
     if (hasEntries || isSubmission) {
+      entriesForAuthorsCheck = application.internationalResearchEvaluation.map((entry) => ({
+        ...(typeof entry.toObject === "function" ? entry.toObject() : entry),
+        researchAuthors: stripApplicantAuthors(
+          entry.researchAuthors,
+          application.applicantId,
+          req.user,
+        ),
+      }));
       const authorsCheck = await validateAuthorsBelongTo(
-        application.internationalResearchEvaluation,
+        entriesForAuthorsCheck,
         application.applicantId,
         req.user,
       );
@@ -1411,6 +1436,20 @@ const updateApplication = async (req, res, next) => {
       return res.status(400).json({ success: false, code: "INCOMPLETE_PENDING", ...GLOBAL_ERRORS.INCOMPLETE_PENDING, ...withFieldErrors({
         ...validation,
       }) });
+    }
+
+    // بعد نجاح فحص الحقول المطلوبة: استبعاد صف المتقدم قبل الحفظ.
+    if (entriesForAuthorsCheck) {
+      application.internationalResearchEvaluation.forEach((entry, idx) => {
+        const cleaned = entriesForAuthorsCheck[idx];
+        if (cleaned) entry.researchAuthors = cleaned.researchAuthors;
+      });
+    } else {
+      dropApplicantFromAuthors(
+        application.internationalResearchEvaluation,
+        application.applicantId,
+        req.user,
+      );
     }
 
     await application.save();

@@ -1,5 +1,6 @@
 // كنترولر المؤلفين: كل مستخدم بيدير قايمة مؤلفينه (إضافة وتعديل وحذف وعرض)، والإدارة والمحكّم المعيّن يشوفوا مؤلفات صاحب الطلب.
 
+const mongoose = require("mongoose");
 const { logActivity } = require("../../middleware/activityLogger");
 const { GLOBAL_ERRORS } = require("../../config/formRules");
 const {
@@ -7,6 +8,12 @@ const {
 } = require("../../middleware/validate");
 const Author = require("../../models/global/Author");
 const Application = require("../../models/scientificPublishing/Application");
+const SuperiorityHumanApplication = require("../../models/superiority/human/application");
+const SuperiorityGeneralApplication = require("../../models/superiority/general/application");
+const AppreciationHumanApplication = require("../../models/appreciation/human/application");
+const AppreciationGeneralApplication = require("../../models/appreciation/general/application");
+const EncouragingHumanApplication = require("../../models/encouraging/human/application");
+const EncouragingGeneralApplication = require("../../models/encouraging/general/application");
 const { STATUS } = require("../../utils/applicationStatus");
 const {
   authorSchema,
@@ -27,7 +34,100 @@ const SEARCH_FIELDS_OTHER = ["nameAr", "nameEn", "email"];
 /* حقول مبتتحدّثش من الـ document القديم عند التعديل */
 const NON_EDITABLE_FIELDS = ["_id", "owner", "createdAt", "updatedAt", "__v"];
 
+/* الجلب بالمعرّفات يرجع حقول العرض فقط */
+const DISPLAY_AUTHOR_FIELDS = "_id nameAr nameEn";
+const MAX_LOOKUP_IDS = 200;
+
+/* كل موديلات الطلبات اللي ممكن تشير لمؤلف */
+const APPLICATION_MODELS = [
+  Application,
+  SuperiorityHumanApplication,
+  SuperiorityGeneralApplication,
+  AppreciationHumanApplication,
+  AppreciationGeneralApplication,
+  EncouragingHumanApplication,
+  EncouragingGeneralApplication,
+];
+
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/* ids ممكن تيجي "a,b,c" أو array من query */
+const parseAuthorIds = (raw) => {
+  const parts = Array.isArray(raw) ? raw : String(raw ?? "").split(",");
+  const ids = [];
+  const seen = new Set();
+  for (const part of parts) {
+    const value = String(part ?? "").trim();
+    if (!value || seen.has(value)) continue;
+    seen.add(value);
+    ids.push(value);
+  }
+  return ids;
+};
+
+/* يستخرج معرّفات المؤلفين المطلوبة من طلبات يشوفها المستخدم */
+const referencedAuthorIdsForViewer = async (user, ids) => {
+  const canLookupOthers = FULL_ACCESS_ROLES.has(user.role) || user.role === "judge";
+  if (!canLookupOthers) return new Set();
+
+  const filter = {
+    $or: [
+      { "internationalResearchEvaluation.researchAuthors": { $in: ids } },
+      { "councilApprovedResearch.researchAuthors": { $in: ids } },
+    ],
+    status: { $ne: STATUS.DRAFT },
+  };
+  if (user.role === "judge") filter.judgmentIds = user._id;
+
+  const applications = await Promise.all(
+    APPLICATION_MODELS.map((model) =>
+      model
+        .find(filter)
+        .select(
+          "internationalResearchEvaluation.researchAuthors councilApprovedResearch.researchAuthors",
+        )
+        .lean(),
+    ),
+  );
+
+  const wanted = new Set(ids);
+  const referenced = new Set();
+
+  for (const docs of applications) {
+    for (const application of docs) {
+      for (const group of [
+        application.internationalResearchEvaluation,
+        application.councilApprovedResearch,
+      ]) {
+        for (const entry of group || []) {
+          for (const author of entry?.researchAuthors || []) {
+            const authorId = String(author?._id || author || "");
+            if (wanted.has(authorId)) referenced.add(authorId);
+          }
+        }
+      }
+    }
+  }
+
+  return referenced;
+};
+
+/* مؤلفات بالمعرّفات: صاحبها يشوف مؤلفاته، والإدارة/المحكّم يشوفوا المشار إليها في طلب مسموح */
+const findAuthorsByIds = async (user, ids) => {
+  const own = await Author.find({ _id: { $in: ids }, owner: user._id })
+    .select(DISPLAY_AUTHOR_FIELDS)
+    .lean();
+  const allowed = new Set(own.map((doc) => String(doc._id)));
+
+  const referenced = await referencedAuthorIdsForViewer(user, ids);
+  for (const id of referenced) allowed.add(id);
+
+  if (allowed.size === 0) return [];
+
+  return Author.find({ _id: { $in: [...allowed] } })
+    .select(DISPLAY_AUTHOR_FIELDS)
+    .lean();
+};
 
 /*
  * هل المستخدم يقدر يشوف مؤلفات صاحب الطلب ده؟
@@ -170,7 +270,30 @@ const deleteAuthor = async (req, res, next) => {
  */
 const getMyAuthors = async (req, res, next) => {
   try {
-    const { search, belongsToQU, page, limit, owner } = req.query;
+    const { search, belongsToQU, page, limit, owner, ids } = req.query;
+
+    // ?ids=a,b,c — جلب أسماء محفوظة (كل مؤلف تابع للمستخدم أو مشار إليه في طلب مسموح).
+    if (ids !== undefined) {
+      const authorIds = parseAuthorIds(ids);
+
+      if (authorIds.length > MAX_LOOKUP_IDS) {
+        return res.status(400).json({
+          success: false,
+          code: "INVALID_DATA",
+          ...GLOBAL_ERRORS.INVALID_DATA,
+          message: "عدد المعرّفات أكبر من الحد المسموح.",
+        });
+      }
+
+      if (authorIds.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
+        return res
+          .status(400)
+          .json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
+      }
+
+      const authors = await findAuthorsByIds(req.user, authorIds);
+      return res.status(200).json({ success: true, data: authors });
+    }
 
     const { ownerId, isOtherOwner } = await resolveOwner(req.user, owner);
     const filter = { owner: ownerId };

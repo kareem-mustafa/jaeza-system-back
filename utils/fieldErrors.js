@@ -97,6 +97,18 @@ const withFieldErrors = (extra, fallbackCode) => {
 module.exports = {
   normalizeFieldErrors,
   withFieldErrors,
+  /** أخطاء Mongoose → الشكل الموحّد: تأخذ { path → message } وتُرجع [{ code, field, message, hint }]. */
+  fromMongooseErrors: (errorsByField, code = "VALIDATION_ERROR") =>
+    Object.entries(errorsByField || {}).map(([field, message]) => {
+      const text = String(message || "").trim();
+      const normalizedField = field === "root" ? "" : field;
+      return {
+        code,
+        field: normalizedField,
+        message: text,
+        hint: hintFor(normalizedField, text),
+      };
+    }),
   hintFor,
   DEFAULT_HINT,
 };

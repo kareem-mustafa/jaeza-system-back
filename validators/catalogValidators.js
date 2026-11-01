@@ -228,6 +228,18 @@ const listAuthorsQuerySchema = z.object({
     })
     .optional(),
   owner: objectId.optional(),
+  /* جلب أسماء مؤلفين بمعرّفاتهم: "id1,id2" أو array من query */
+  ids: z
+    .union([
+      z
+        .string({ error: "يُرجى إرسال معرّفات المؤلفين كنص مفصول بفواصل." })
+        .trim()
+        .max(4000, { error: "يُرجى ألا يزيد طول معرّفات المؤلفين عن 4000 حرف." }),
+      z.array(z.string().trim(), {
+        error: "يُرجى إرسال معرّفات المؤلفين كقائمة.",
+      }),
+    ])
+    .optional(),
   page: z.coerce
     .number({ error: "يُرجى إرسال رقم الصفحة كرقم." })
     .int({ error: "يُرجى إرسال رقم الصفحة كعدد صحيح." })
