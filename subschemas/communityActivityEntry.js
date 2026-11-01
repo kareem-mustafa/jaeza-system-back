@@ -2,6 +2,7 @@
 const { Schema } = require("mongoose");
 const {
   COMMUNITY_ACTIVITY_TITLES,
+  ADMINISTRATIVE_POSITIONS,
 } = require("../utils/communityActivities");
 
 const communityActivityEntrySchema = new Schema({
@@ -13,7 +14,11 @@ const communityActivityEntrySchema = new Schema({
     },
   ],
   // المنصب الإداري المختار (يظهر بس لما النوع = «مناصب إدارية»)
-  administrativePosition: { type: String, default: null },
+  administrativePosition: {
+    type: String,
+    enum: ADMINISTRATIVE_POSITIONS,
+    default: null,
+  },
   count: { type: Number },
   pdf: { type: String },
 });

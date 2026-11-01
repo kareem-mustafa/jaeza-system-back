@@ -41,6 +41,9 @@ const awardSchema = new mongoose.Schema(
     title: { type: String, required: false, trim: true },
     description: { type: String, required: true, trim: true },
 
+    /* دورة الجائزة كما تُكتب في الاستمارة (مثال: 2025-2026) — نص اختياري */
+    year: { type: String, trim: true, default: null },
+
     startDate: { type: Date, required: [true, "تاريخ البداية مطلوب"] },
     endDate: { type: Date, required: [true, "تاريخ النهاية مطلوب"] },
 

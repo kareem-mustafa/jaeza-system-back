@@ -108,7 +108,7 @@ const notifyAwardPublished = async (award) => {
 /* إضافة جائزة (والإشعار بيتبعت بس لو مش مسودة) */
 const addAward = async (req, res, next) => {
   try {
-    const { category, type, title, description, startDate, endDate } =
+    const { category, type, title, description, startDate, endDate, year } =
       req.body;
     const status = req.body.status || AWARD_STATUS.DRAFT;
 
@@ -135,6 +135,7 @@ const addAward = async (req, res, next) => {
       description,
       startDate,
       endDate,
+      year,
       status,
     });
 
@@ -158,7 +159,7 @@ const addAward = async (req, res, next) => {
 const updateAward = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { category, type, title, description, startDate, endDate } =
+    const { category, type, title, description, startDate, endDate, year } =
       req.body;
 
     if (!isValidId(id)) {
@@ -191,6 +192,8 @@ const updateAward = async (req, res, next) => {
     const update = {
       $set: { type, title, description, startDate, endDate },
     };
+    // دورة الجائزة النصية تُحدَّث فقط لو اتبعتت، عشان متتمسحش بالخطأ
+    if (year !== undefined) update.$set.year = year ?? null;
     if (result.category) {
       update.$set.category = result.category;
     } else {

@@ -1,3 +1,6 @@
+// عنصر بحث معتمد من المجلس الأعلى للجامعات (قطاع العلوم الإنسانية).
+// الحقول مطابقة لاستمارة التقديرية/التشجيعية + مرفقات البحث الاختيارية.
+
 const { Schema } = require("mongoose");
 
 const humanCouncilResearchEntrySchema = new Schema(
@@ -14,12 +17,16 @@ const humanCouncilResearchEntrySchema = new Schema(
     DOIFactor: { type: String },
     impactFactor: { type: Number },
     isSpecialized: { type: Boolean },
+    // فئة تقييم المجلس الأعلى: 7 / 5-6 / 3-4 / 1-2
     councilRatingBand: {
       type: String,
       enum: ["7", "5-6", "3-4", "1-2"],
     },
+    // بحث مفهرس Scopus بدون فئة مجلس (3 درجات)
+    isScopusIndexed: { type: Boolean },
+    attachments: { type: Schema.Types.Mixed, default: {} },
   },
-  { _id: false },
+  { timestamps: true },
 );
 
 module.exports = humanCouncilResearchEntrySchema;

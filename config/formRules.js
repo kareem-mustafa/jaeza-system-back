@@ -1094,6 +1094,52 @@ const ENCOURAGING_REQUIRED_ITEM_FILES = [
   ["scientificActivity.fundedResearch.isCenterOrLab", "عمل في مركز أو معمل بحثي"],
 ];
 
+/* ───────── جوائز العلوم الإنسانية (التشجيعية + التقديرية) ───────── */
+
+/* حقول البحث المطلوبة عند التقديم — نفس الحقول في الاستمارتين */
+const HUMAN_REQUIRED_TEXT_FIELDS = [
+  ["journalTitle", LABELS.journalTitle],
+  ["journalUrl", LABELS.journalUrl],
+  ["researchTitle", LABELS.researchTitle],
+  ["researchUrl", LABELS.researchUrl],
+  ["publishDate", LABELS.publishDate],
+  ["journal_ISSN", LABELS.journal_ISSN],
+  ["pageCountFrom", LABELS.pageCountFrom, true],
+  ["pageCountTo", LABELS.pageCountTo, true],
+  ["DOIFactor", LABELS.DOIFactor],
+];
+
+/* بنود النشاط التي يلزمها ملف إثبات — نفسها في الاستمارتين */
+const HUMAN_REQUIRED_ITEM_FILES = [
+  ["scientificActivity.awardsGrantsPatents.isGlobal.award", "جوائز عالمية"],
+  ["scientificActivity.awardsGrantsPatents.isGlobal.grants", "منح عالمية"],
+  ["scientificActivity.awardsGrantsPatents.isGlobal.patents", "براءات اختراع عالمية"],
+  ["scientificActivity.awardsGrantsPatents.isRegional.award", "جوائز إقليمية"],
+  ["scientificActivity.awardsGrantsPatents.isRegional.grants", "منح إقليمية"],
+  ["scientificActivity.awardsGrantsPatents.isLocal.award", "جوائز محلية"],
+  ["scientificActivity.scientificBodyMembership.isInternational", "عضوية هيئة علمية دولية"],
+  ["scientificActivity.scientificBodyMembership.isSpecial", "عضوية جمعية علمية متخصصة"],
+  ["scientificActivity.scientificBodyMembership.isLocal", "عضوية هيئة علمية محلية"],
+  ["scientificActivity.conferenceParticipation.isInternationalConference", "مؤتمر دولي"],
+  ["scientificActivity.conferenceParticipation.isLocalConference", "مؤتمر محلي"],
+  ["scientificActivity.conferenceParticipation.isParticipatingConference", "مشاركة في مؤتمر"],
+  [
+    "scientificActivity.conferenceParticipation.isInternationalArtsExhibition",
+    "معرض فني دولي",
+  ],
+  ["scientificActivity.conferenceParticipation.isLocalArtsExhibition", "معرض فني محلي"],
+  ["scientificActivity.thesisSupervision.isSupervised", "الإشراف على رسائل علمية"],
+  ["scientificActivity.reviewActivities.isInternational", "تحكيم مجلات دولية"],
+  ["scientificActivity.reviewActivities.isLocal", "تحكيم مجلات محلية"],
+  ["scientificActivity.reviewActivities.isThesis", "تحكيم رسائل علمية"],
+  ["scientificActivity.reviewActivities.isBook", "تحكيم كتب"],
+  ["scientificActivity.reviewActivities.isPromotionCommittee", "لجان ترقيات"],
+  ["scientificActivity.fundedResearch.isMain", "باحث رئيسي في بحث ممول"],
+  ["scientificActivity.fundedResearch.isParticipant", "مشارك في بحث ممول"],
+  ["scientificActivity.fundedResearch.isCenterOrLab", "عمل في مركز أو معمل بحثي"],
+  ["scientificActivity.fundedResearch.isUni", "بحث ممول من الجامعة"],
+];
+
 /* ───────── فورم الحساب وكلمة المرور (تسجيل / دخول / استعادة) ───────── */
 const auth = {
   key: "auth",
@@ -2554,6 +2600,8 @@ module.exports = {
   SUPERIORITY_REQUIRED_ITEM_FILES,
   ENCOURAGING_REQUIRED_TEXT_FIELDS,
   ENCOURAGING_REQUIRED_ITEM_FILES,
+  HUMAN_REQUIRED_TEXT_FIELDS,
+  HUMAN_REQUIRED_ITEM_FILES,
   FORMS,
   normalizeRulePath,
   fieldRule,

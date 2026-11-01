@@ -1,52 +1,37 @@
-//تقييم جائزة التشجيعية فى قطاعات العلوم الانسانية 
-const { Schema, model, Types } = require("mongoose");
+// تقييم المحكّم — جائزة الجامعة التشجيعية، قطاع العلوم الإنسانية.
+const { Schema, model } = require("mongoose");
+const config = require("../../../utils/encouraging/human/scoringConfig");
+const {
+  buildEvaluationSchema,
+} = require("../../humanAwards/evaluationSchemaFactory");
 
-const evaluationSchema = new Schema(
-  {
-    councilApprovedResearchScore: { type: Number, min: 0, max: 45 },
-    internationalResearchEvaluationScore: {
-      total: { type: Number, min: 0, max: 15 },
-      researchRoleScore: { type: Number, min: 0, max: 3 },
-      publicationTierScore: { type: Number, min: 0, max: 12 },
-    },
-    scientificActivity: {
-      total: { type: Number, min: 0, max: 40 },
-      awardsGrantsPatents: { type: Number, min: 0, max: 5 },
-      scientificBodyMembership: { type: Number, min: 0, max: 10 },
-      conferenceParticipation: { type: Number, min: 0, max: 5 },
-      publishedWorks_reviewActivities_thesisSupervision: {
-        type: Number,
-        min: 0,
-        max: 10,
-      },
-      fundedResearch: { type: Number, min: 0, max: 5 },
-      communityActivities: { type: Number, min: 0, max: 5 },
-    },
-    finalScore: { type: Number, min: 0, max: 100 },
-  },
-  { _id: false },
-);
+const evaluationSchema = buildEvaluationSchema(config);
 
 const evaluationHumanSectorSchema = new Schema(
   {
-    _id: { type: Types.ObjectId, auto: true },
-    awardId: { type: Types.ObjectId, ref: "Award" },
-    applicantId: { type: Types.ObjectId, ref: "User" },
-    judgmentId: { type: Types.ObjectId, ref: "User" },
+    _id: { type: Schema.Types.ObjectId, auto: true },
+    awardId: { type: Schema.Types.ObjectId, ref: "Award" },
+    applicantId: { type: Schema.Types.ObjectId, ref: "User" },
+    judgmentId: { type: Schema.Types.ObjectId, ref: "User" },
     application: {
-      type: Types.ObjectId,
+      type: Schema.Types.ObjectId,
       ref: "EncouragingApplicationHumanSector",
     },
     evaluation: evaluationSchema,
     statusOfJudgment: {
       type: String,
-      enum: ["مقبول", "مرفوض", "مستبدل"],
+      enum: ["قيد المراجعة", "مقبول", "مرفوض", "مستبدل"],
+      default: "قيد المراجعة",
     },
+    lockedByJudgeAt: { type: Date, default: null },
   },
   { timestamps: true },
 );
 
-evaluationHumanSectorSchema.index({ application: 1, judgmentId: 1 }, { unique: true });
+evaluationHumanSectorSchema.index(
+  { application: 1, judgmentId: 1 },
+  { unique: true },
+);
 
 module.exports = model(
   "EncouragingEvaluationHumanSector",

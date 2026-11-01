@@ -911,11 +911,365 @@ const buildHumanRows = ({ evaluation, app }) => {
   return { rows, sectionA, sectionB, total };
 };
 
+/* ───────── جوائز العلوم الإنسانية (التشجيعية والتقديرية) ───────── */
+
+// قسمة درجة النشر بين أبحاث المجلس والأبحاث الدولية:
+// نستخدم درجات المحكّم لكل بحث لو موجودة، وإلا نستخدم نسبة الدرجات المقترحة.
+const humanPublishingSplit = ({ app, evaluation, prizeKey }) => {
+  const total =
+    typeof evaluation?.councilApprovedResearchScore === "number"
+      ? evaluation.councilApprovedResearchScore
+      : null;
+  if (total === null) return { council: null, intl: null };
+
+  const councilIds = new Set(
+    (app.councilApprovedResearch || []).map((entry) => String(entry?._id)),
+  );
+  const intlIds = new Set(
+    (app.internationalResearchEvaluation || []).map((entry) => String(entry?._id)),
+  );
+
+  const scores = Array.isArray(evaluation?.researchScores)
+    ? evaluation.researchScores
+    : [];
+  // درجات المحكّم لكل بحث تصلح للتقسيم فقط لما تكون درجات نشر فعلية (التقديرية)،
+  // أما في التشجيعية فهي درجات نوع البحث ولا تصلح لتقسيم درجة النشر.
+  let scoresArePublishing = false;
+  try {
+    const cfg =
+      prizeKey === "Encouraging"
+        ? require("./encouraging/human/scoringConfig")
+        : require("./appreciation/human/scoringConfig");
+    scoresArePublishing = cfg.researchDetail?.target === "publishing";
+  } catch {
+    scoresArePublishing = false;
+  }
+  if (scores.length && scoresArePublishing) {
+    let council = 0;
+    let intl = 0;
+    for (const item of scores) {
+      const id = String(item?.researchId);
+      if (councilIds.has(id)) council += Number(item.researchScore) || 0;
+      else if (intlIds.has(id)) intl += Number(item.researchScore) || 0;
+    }
+    const sum = council + intl;
+    if (sum > 0) {
+      return {
+        council: round2((council * total) / sum),
+        intl: round2((intl * total) / sum),
+      };
+    }
+  }
+
+  try {
+    // تقسيم احتياطي من الدرجات المقترحة (محسوبة على آخر 5 سنوات فقط)
+    const grades =
+      prizeKey === "Encouraging"
+        ? require("./encouraging/human/humanGrades")
+        : require("./appreciation/human/humanGrades");
+    const { scoreDetails } = grades.calculateGrades(app);
+    const detail = scoreDetails.find(
+      (item) => item.key === "councilApprovedResearchScore",
+    );
+    const council = Number(detail?.councilScore) || 0;
+    const intl = Number(detail?.internationalScore) || 0;
+    const sum = council + intl;
+    if (sum > 0) {
+      return {
+        council: round2((total * council) / sum),
+        intl: round2((total * intl) / sum),
+      };
+    }
+  } catch {
+    // لو الحساب فشل لأي سبب نعرض الإجمالي في صف المجلس
+  }
+
+  return { council: total, intl: 0 };
+};
+
+const councilNotes = (app) =>
+  orDash(
+    (app.councilApprovedResearch || []).map((entry) => {
+      const extra = [
+        entry?.isSpecialized === true
+          ? "متخصصة"
+          : entry?.isSpecialized === false
+            ? "غير متخصصة"
+            : "",
+        entry?.councilRatingBand ? `فئة المجلس: ${entry.councilRatingBand}` : "",
+        entry?.isScopusIndexed ? "Scopus" : "",
+      ]
+        .filter(Boolean)
+        .join("، ");
+      return researchLine(entry, extra);
+    }),
+  );
+
+const intlHumanNotes = (app) =>
+  orDash(
+    (app.internationalResearchEvaluation || []).map((entry) => {
+      const extra = [
+        entry?.quartile ? `الربع: ${entry.quartile.toUpperCase()}` : "",
+        entry?.researcherRole ? `الدور: ${entry.researcherRole}` : "",
+        entry?.isSpecialized === true
+          ? "متخصصة"
+          : entry?.isSpecialized === false
+            ? "غير متخصصة"
+            : "",
+        entry?.isScopusIndexed ? "Scopus" : "",
+      ]
+        .filter(Boolean)
+        .join("، ");
+      return researchLine(entry, extra);
+    }),
+  );
+
+const humanAdminLines = (a) =>
+  (a?.communityActivities || [])
+    .filter((entry) =>
+      (Array.isArray(entry?.title) ? entry.title : []).includes("مناصب إدارية"),
+    )
+    .map((entry) => entry?.administrativePosition)
+    .filter(Boolean);
+
+const translationLines = (a) => {
+  const count = a?.academicActivities?.bookTranslation?.count || 0;
+  return count ? [`ترجمة كتب: ${count}`] : [];
+};
+
+const notesForActivityItem = (key, { app, a }) => {
+  if (key === "communityActivities") {
+    return orDash([
+      ...communityLines(app, a),
+      ...humanAdminLines(a).map((title) => `منصب إداري — ${title}`),
+    ]);
+  }
+  const fn = NOTES[key];
+  const lines = fn ? fn({ app, a }).filter((note) => note !== EMPTY) : [];
+  return orDash(lines);
+};
+
+// التشجيعية (Z2): أ = 45، ب = 15، ج = 40
+const buildEncouragingHumanRows = ({ evaluation, app }) => {
+  const cfg = require("./encouraging/human/scoringConfig");
+  const ev = evaluation || {};
+  const sa = ev.scientificActivity || {};
+  const a = app.scientificActivity || {};
+  const split = humanPublishingSplit({
+    app,
+    evaluation: ev,
+    prizeKey: "Encouraging",
+  });
+
+  const researchEval = ev.internationalResearchEvaluationScore;
+  const typeScore =
+    typeof researchEval?.researchTypeScore === "number"
+      ? researchEval.researchTypeScore
+      : null;
+  const roleScore =
+    typeof researchEval?.researchRoleScore === "number"
+      ? researchEval.researchRoleScore
+      : null;
+  const researchEvalTotal =
+    typeof researchEval?.total === "number"
+      ? researchEval.total
+      : typeScore !== null || roleScore !== null
+        ? round2((typeScore || 0) + (roleScore || 0))
+        : null;
+
+  const itemRows = cfg.activityItems.map((item, index) => ({
+    label: `${index + 1}. ${
+      cfg.scoreInfo?.[`scientificActivity.${item.key}`]?.label || item.key
+    }`,
+    score: typeof sa[item.key] === "number" ? sa[item.key] : null,
+    max: item.max,
+    notes:
+      item.key === "publishedWorks_reviewActivities_thesisSupervision"
+        ? orDash([
+            ...notesForActivityItem(item.key, { app, a }),
+            ...translationLines(a),
+          ])
+        : notesForActivityItem(item.key, { app, a }),
+  }));
+
+  const rows = [
+    {
+      isSection: true,
+      label: "أ- النشر العلمي (45)",
+      score:
+        typeof ev.councilApprovedResearchScore === "number"
+          ? ev.councilApprovedResearchScore
+          : null,
+      max: cfg.limits.publishing,
+      notes: [],
+    },
+    {
+      label:
+        "1. أبحاث منشورة في مجلات مقيمة من المجلس الأعلى للجامعات (آخر 5 سنوات)",
+      score: split.council,
+      max: null,
+      notes: councilNotes(app),
+    },
+    {
+      label: "2. أبحاث منشورة في مجلات دولية (آخر 5 سنوات)",
+      score: split.intl,
+      max: null,
+      notes: intlHumanNotes(app),
+    },
+    {
+      isSection: true,
+      label: "ب- التقييم العلمي للبحوث الدولية (15)",
+      score: researchEvalTotal,
+      max: cfg.limits.researchEvaluation.total,
+      notes: [],
+    },
+    {
+      label: "1. درجة نوع البحث (Scopus = 3، مجلس 4-7 = 2، مجلس 1-3 = 1)",
+      score: typeScore,
+      max: cfg.limits.researchEvaluation.researchTypeScore,
+      notes: orDash([
+        ...councilNotes(app).filter((note) => note !== EMPTY),
+        ...intlHumanNotes(app).filter((note) => note !== EMPTY),
+      ]),
+    },
+    {
+      label: "2. دور الباحث (أول ومراسل في نفس البحث = 0.5)",
+      score: roleScore,
+      max: cfg.limits.researchEvaluation.researchRoleScore,
+      notes: orDash([
+        `عدد الأبحاث التي المتقدم فيها باحث أول ومراسل: ${[
+          ...(app.councilApprovedResearch || []),
+          ...(app.internationalResearchEvaluation || []),
+        ].filter(
+          require("./humanAwards/scoringCore").isFirstAndCorresponding,
+        ).length}`,
+      ]),
+    },
+    {
+      isSection: true,
+      label: "ج- النشاط العلمي والمجتمعي (40)",
+      score: typeof sa.total === "number" ? sa.total : null,
+      max: cfg.limits.activity.total,
+      notes: [],
+    },
+    ...itemRows,
+  ];
+
+  const total =
+    typeof ev.finalScore === "number"
+      ? ev.finalScore
+      : rows.some((row) => row.isSection && typeof row.score === "number")
+        ? round2(
+            rows
+              .filter((row) => row.isSection)
+              .reduce((sum, row) => sum + (row.score || 0), 0),
+          )
+        : null;
+
+  return { rows, total };
+};
+
+// التقديرية (Y2): أ = 40، ب = 35، ج = 25
+const buildAppreciationHumanRows = ({ evaluation, app }) => {
+  const cfg = require("./appreciation/human/scoringConfig");
+  const ev = evaluation || {};
+  const sa = ev.scientificActivity || {};
+  const ca = ev.communityActivities || {};
+  const a = app.scientificActivity || {};
+  const split = humanPublishingSplit({
+    app,
+    evaluation: ev,
+    prizeKey: "Appreciation",
+  });
+
+  const itemRows = cfg.activityItems.map((item, index) => ({
+    label: `${index + 1}. ${
+      cfg.scoreInfo?.[`scientificActivity.${item.key}`]?.label || item.key
+    }`,
+    score: typeof sa[item.key] === "number" ? sa[item.key] : null,
+    max: item.max,
+    notes: notesForActivityItem(item.key, { app, a }),
+  }));
+
+  const rows = [
+    {
+      isSection: true,
+      label: "أ- النشر العلمي (40)",
+      score:
+        typeof ev.councilApprovedResearchScore === "number"
+          ? ev.councilApprovedResearchScore
+          : null,
+      max: cfg.limits.publishing,
+      notes: [],
+    },
+    {
+      label:
+        "1. أبحاث منشورة في مجلات مقيمة من المجلس الأعلى للجامعات (آخر 5 سنوات)",
+      score: split.council,
+      max: null,
+      notes: councilNotes(app),
+    },
+    {
+      label: "2. أبحاث منشورة في مجلات دولية (آخر 5 سنوات)",
+      score: split.intl,
+      max: null,
+      notes: intlHumanNotes(app),
+    },
+    {
+      isSection: true,
+      label: "ب- الأنشطة العلمية والمجتمعية (35)",
+      score: typeof sa.total === "number" ? sa.total : null,
+      max: cfg.limits.activity.total,
+      notes: [],
+    },
+    ...itemRows,
+    {
+      isSection: true,
+      label: "ج- الأنشطة الإدارية والمجتمعية (25)",
+      score: typeof ca.total === "number" ? ca.total : null,
+      max: cfg.limits.community.total,
+      notes: [],
+    },
+    {
+      label: "1. الأنشطة المجتمعية",
+      score:
+        typeof ca.communityActivitiesSub === "number"
+          ? ca.communityActivitiesSub
+          : null,
+      max: cfg.limits.community.communityActivitiesSub,
+      notes: orDash(communityLines(app, a)),
+    },
+    {
+      label: "2. المناصب الإدارية",
+      score:
+        typeof ca.administrativePositions === "number"
+          ? ca.administrativePositions
+          : null,
+      max: cfg.limits.community.administrativePositions,
+      notes: orDash(humanAdminLines(a)),
+    },
+  ];
+
+  const total =
+    typeof ev.finalScore === "number"
+      ? ev.finalScore
+      : rows.some((row) => row.isSection && typeof row.score === "number")
+        ? round2(
+            rows
+              .filter((row) => row.isSection)
+              .reduce((sum, row) => sum + (row.score || 0), 0),
+          )
+        : null;
+
+  return { rows, total };
+};
+
 const APPLICATION_POPULATE = {
   path: "awardId",
-  select: "title type category startDate",
+  select: "title type category startDate year",
   populate: [{ path: "type", select: "title" }, { path: "category", select: "title" }],
 };
+
 
 // الطلب والتقييمات بالتوازي لكل قطاع (القطاع الخاطئ يُعاد في null/[] سريعًا)
 const loadFromDb = async ({ applicationId, prizeKey }) => {
@@ -993,10 +1347,13 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
   if (app.status === STATUS.DRAFT) throw httpError(403, "REPORT_GENERATE_FORBIDDEN");
 
   const award = app.awardId || {};
-  if (Array.isArray(app.internationalResearchEvaluation) && app.applicantId) {
+  if (app.applicantId) {
     const applicant = await mongoose.model("User").findById(app.applicantId).select("fullName email NID scientificDegree university college department").lean().catch(() => null);
     if (applicant) {
-      for (const entry of app.internationalResearchEvaluation) {
+      for (const entry of app.internationalResearchEvaluation || []) {
+        withApplicantFirst(entry, applicant);
+      }
+      for (const entry of app.councilApprovedResearch || []) {
         withApplicantFirst(entry, applicant);
       }
     }
@@ -1022,8 +1379,25 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
   const year = award.startDate ? new Date(award.startDate).getFullYear() : "";
   const fontCss = await fontCssPromise;
 
-  const isHumanSuperiority = sector === "Human" && prizeKey === "Superiority";
-  const human = isHumanSuperiority ? buildHumanRows({ evaluation, app }) : null;
+  const humanBuilder =
+    sector !== "Human"
+      ? null
+      : prizeKey === "Superiority"
+        ? buildHumanRows
+        : prizeKey === "Encouraging"
+          ? buildEncouragingHumanRows
+          : prizeKey === "Appreciation"
+            ? buildAppreciationHumanRows
+            : null;
+  const human = humanBuilder ? humanBuilder({ evaluation, app }) : null;
+  const reportTitle =
+    sector === "Human" && prizeKey === "Superiority"
+      ? "استمارة تقييم لنيل جائزة الجامعة للتفوق لعام ( )"
+      : sector === "Human" && prizeKey === "Encouraging"
+        ? `استمارة تقييم لنيل جائزة الجامعة التشجيعية للعلوم الإنسانية والتربوية والتجارية لعام (${award.year || "2025-2026"})`
+        : sector === "Human" && prizeKey === "Appreciation"
+          ? `استمارة تقييم لنيل جائزة الجامعة التقديرية للعلوم الإنسانية والتربوية والتجارية لعام (${award.year || ""})`
+          : undefined;
   const rows = human
     ? human.rows
     : buildRows({
@@ -1042,9 +1416,9 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
   const html = buildReportHtml({
     fontCss,
     prizeShort: prize.short,
-    reportTitle: sector === "Human" && prizeKey === "Superiority" ? "استمارة تقييم لنيل جائزة الجامعة للتفوق لعام ( )" : undefined,
+    reportTitle,
     categoryTitle: sector === "Human" ? CATEGORY_BY_SECTOR[sector] : (award.category?.title || CATEGORY_BY_SECTOR[sector]),
-    cycleName: award.title?.trim() || [award.type?.title, year].filter(Boolean).join(" — "),
+    cycleName: award.title?.trim() || [award.type?.title, award.year || year].filter(Boolean).join(" — "),
     today: formatArabicDate(new Date()),
     applicantName: personName(applicantInfo),
     applicantCollege: applicantInfo.college ? academicTitle(applicantInfo.college) : "",
@@ -1422,12 +1796,24 @@ const generateEvaluationReportPDF = async (req, res, prizeKey) => {
   }
 };
 
+// ───────── نقاط الدخول لكل جائزة (كل جائزة من endpoint خاص) ─────────
+
+const generateEncouragingHumanReportPDF = (req, res) =>
+  generateEvaluationReportPDF(req, res, "Encouraging");
+
+const generateAppreciationHumanReportPDF = (req, res) =>
+  generateEvaluationReportPDF(req, res, "Appreciation");
+
 module.exports = {
   generateEvaluationReportPDF,
+  generateEncouragingHumanReportPDF,
+  generateAppreciationHumanReportPDF,
   createEvaluationPdfBuffer,
   buildEvaluationHtml,
   buildReportHtml,
   buildHumanRows,
+  buildEncouragingHumanRows,
+  buildAppreciationHumanRows,
   saveEvaluationPdf,
   PRIZES,
   OUTPUT_DIRS,

@@ -53,6 +53,8 @@ app.use("/api/superiority/general/applications", require("./routes/superiority/g
 app.use("/api/encouraging/general/applications", require("./routes/encouraging/general/application"));
 app.use("/api/appreciation/general/applications", require("./routes/appreciation/general/application"));
 app.use("/api/superiority/human/applications", require("./routes/superiority/human/application"));
+app.use("/api/encouraging/human/applications", require("./routes/encouraging/human/application"));
+app.use("/api/appreciation/human/applications", require("./routes/appreciation/human/application"));
 app.use("/api/notifications", require("./routes/global/notifications"));
 app.use("/api/config", require("./routes/global/config"));
 
