@@ -47,7 +47,7 @@ const {
 const { statusLabel } = require("../../../utils/applicationStatus");
 const { getEffectiveStatus } = require("../../../utils/effectiveStatus");
 const { isInvalidPageRange } = require("../../../validators/superiority/humanApplicationValidators");
-const { upsertSuggestedGrades } = require("../../../utils/superiority/human/generalSectorGrades");
+const { upsertSuggestedGrades } = require("../../../utils/superiority/human/humanSectorGrades");
 const { withFieldErrors, fromMongooseErrors } = require("../../../utils/fieldErrors");
 const {
   SUPERIORITY_REQUIRED_TEXT_FIELDS: REQUIRED_TEXT_FIELDS,

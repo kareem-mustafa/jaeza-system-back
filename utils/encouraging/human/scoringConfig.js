@@ -11,12 +11,13 @@ const config = {
 
   limits: {
     publishing: 45,
-    // ب) التقييم العلمي للبحوث الدولية (15) = نوع البحث 12 + دور الباحث 3
+    // ب) التقييم العلمي للبحوث الدولية (15) = كل بحث بدرجة جدول الربع
+    //    كاملة (وحيد/متخصص/Q1 = 7) — دور الباحث داخل الجدول نفسه
     researchEvaluation: {
       total: 15,
-      researchTypeScore: 12,
-      researchRoleScore: 3,
-      rolePoints: 0.5,
+      researchTypeScore: 15,
+      researchRoleScore: 0,
+      rolePoints: 0,
     },
     // ج) النشاط العلمي والمجتمعي (40)
     activity: { total: 40 },
@@ -24,11 +25,12 @@ const config = {
     finalScore: 100,
   },
 
-  // تفصيل درجة كل بحث: القسم ب (3 / 2 / 1) + 0.5 لدور الباحث
+  // تفصيل درجة كل بحث: جدول الربع/المجلس كامل (بحد 7) — زي التقديرية
   researchDetail: {
     target: "researchEvaluation",
-    maxResearchScore: 3,
-    maxRoleScore: 0.5,
+    kind: "table",
+    maxResearchScore: 7,
+    maxRoleScore: 0,
   },
 
   weights: {
@@ -82,12 +84,12 @@ const config = {
       hint: "جدول أبحاث المجلس الأعلى + جدول الأبحاث الدولية، لآخر 5 سنوات، بحد أقصى 45",
     },
     "internationalResearchEvaluationScore.researchTypeScore": {
-      label: "التقييم العلمي للبحوث — نوع المجلة",
-      hint: "Scopus=3، مجلس 4-7=2، مجلس 1-3=1، بحد أقصى 12",
+      label: "التقييم العلمي للبحوث — جدول الربع",
+      hint: "لكل بحث درجة جدول الربع كاملة (Q1/وحيد/متخصص = 7) — بحد أقصى 15 للقسم",
     },
     "internationalResearchEvaluationScore.researchRoleScore": {
-      label: "دور الباحث (أول + مراسل)",
-      hint: "نصف درجة لكل بحث يكون فيه المتقدم باحثًا أول ومراسلًا في نفس الوقت، بحد أقصى 3",
+      label: "دور الباحث",
+      hint: "دور الباحث محسوب داخل جدول الربع (وحيد/مراسل/مشارك)",
     },
     "internationalResearchEvaluationScore.total": {
       label: "إجمالي التقييم العلمي للبحوث الدولية",

@@ -1,0 +1,21 @@
+node_modules
+npm-debug.log
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+tests
+*.md
+Dockerfile
+.dockerignore
+
+# بيانات المستخدمين وبيانات الاعتماد — لا تدخل صورة الـDocker
+uploads
+generated-files
+*jayza-notifications-firebase-adminsdk*
+*firebase-adminsdk*.json
+*serviceAccountKey*.json
+
+server_err.txt
+server_out.txt

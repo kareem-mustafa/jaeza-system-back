@@ -216,6 +216,6 @@ router.get(
 );
 router.get(
   "/:applicationId/supervisor-pdf",
-  auth, allowRoles("supervisor"), supervisorEvaluationPdf
+  auth, allowRoles("admin", "supervisor"), supervisorEvaluationPdf
 );
 module.exports = router;

@@ -18,7 +18,7 @@ const { JUDGE_PROGRESS_STATUS } = require("../../../utils/superiority/general/ju
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
 const REPLACED_STATUS = "مستبدل";
 const REJECTED_STATUS = "مرفوض";
-const EXCLUDED_JUDGMENT_STATUSES = [REPLACED_STATUS, REPLACED_STATUS];
+const EXCLUDED_JUDGMENT_STATUSES = [REJECTED_STATUS, REPLACED_STATUS];
 
 const ACTIVITY_KEYS = [
   "awardsGrantsPatents",
@@ -229,6 +229,10 @@ const updateJudgmentStatus = withErrorHandling(async (req, res) => {
   if (!application) {
     return res.status(404).json({ success: false, code: "APPLICATION_NOT_FOUND", ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND });
   }
+  // بعد إعلان النتيجة (تم التقييم) مفيش تغيير على حالة التحكيم
+  if (application.status === STATUS.EVALUATED) {
+    return res.status(403).json({ success: false, code: "EVALUATION_LOCKED", ...GLOBAL_ERRORS.EVALUATION_LOCKED });
+  }
 
   const evaluation = await Evaluation.findOneAndUpdate(
     { _id: evaluationId, application: application._id },
@@ -251,6 +255,10 @@ const deleteEvaluation = withErrorHandling(async (req, res) => {
   const application = await Application.findById(id);
   if (!application) {
     return res.status(404).json({ success: false, code: "APPLICATION_NOT_FOUND", ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND });
+  }
+  // بعد إعلان النتيجة (تم التقييم) مفيش حذف تقييمات
+  if (application.status === STATUS.EVALUATED) {
+    return res.status(403).json({ success: false, code: "EVALUATION_LOCKED", ...GLOBAL_ERRORS.EVALUATION_LOCKED });
   }
 
   const evaluation = await Evaluation.findOneAndDelete({ _id: evaluationId, application: application._id });

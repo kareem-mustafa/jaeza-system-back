@@ -2047,6 +2047,10 @@ const updateApplicationStatus = async (req, res, next) => {
     if (newStatus === STATUS.EVALUATED && req.user.role === "judge") {
       return fail(res, 403, "JUDGE_EVALUATED_ADMIN_ONLY");
     }
+    // ولا يرجّع طلب «تم التقييم» لورا
+    if (previousStatus === STATUS.EVALUATED && req.user.role === "judge") {
+      return fail(res, 403, "EVALUATION_LOCKED");
+    }
 
     if (!statusValues.includes(newStatus)) return fail(res, 400, "INVALID_STATUS");
     if (newStatus === STATUS.DRAFT) return fail(res, 400, "CANNOT_SET_DRAFT");

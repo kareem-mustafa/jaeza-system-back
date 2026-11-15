@@ -339,6 +339,14 @@ const createEvaluationController = (deps) => {
         ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND,
       });
     }
+    // بعد إعلان النتيجة (تم التقييم) مفيش تغيير على حالة التحكيم
+    if (application.status === STATUS.EVALUATED) {
+      return res.status(403).json({
+        success: false,
+        code: "EVALUATION_LOCKED",
+        ...GLOBAL_ERRORS.EVALUATION_LOCKED,
+      });
+    }
 
     const evaluation = await Evaluation.findOneAndUpdate(
       { _id: evaluationId, application: application._id },
@@ -378,6 +386,14 @@ const createEvaluationController = (deps) => {
         success: false,
         code: "APPLICATION_NOT_FOUND",
         ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND,
+      });
+    }
+    // بعد إعلان النتيجة (تم التقييم) مفيش حذف تقييمات
+    if (application.status === STATUS.EVALUATED) {
+      return res.status(403).json({
+        success: false,
+        code: "EVALUATION_LOCKED",
+        ...GLOBAL_ERRORS.EVALUATION_LOCKED,
       });
     }
 

@@ -276,11 +276,17 @@ const calculateHumanGrades = (application, config) => {
   if (config.limits.researchEvaluation) {
     const limits = config.limits.researchEvaluation;
     const allResearch = [...councilEntries, ...internationalEntries];
+    // نمط "table": كل بحث بدرجة جدوله كاملة (زي التقديرية)؛ النمط الافتراضي 3/2/1
+    const councilSet = new Set(councilEntries);
+    const entryScoreOf =
+      config.researchDetail?.kind === "table"
+        ? (entry) =>
+            councilSet.has(entry)
+              ? councilEntryScore(entry, tables)
+              : internationalEntryScore(entry, tables)
+        : (entry) => researchTypeScoreOf(entry, tables);
     const researchTypeScore = cap(
-      allResearch.reduce(
-        (sum, entry) => sum + researchTypeScoreOf(entry, tables),
-        0,
-      ),
+      allResearch.reduce((sum, entry) => sum + entryScoreOf(entry), 0),
       limits.researchTypeScore,
     );
     const researchRoleScore = cap(
@@ -302,7 +308,10 @@ const calculateHumanGrades = (application, config) => {
     details.push(
       {
         key: "internationalResearchEvaluationScore.researchTypeScore",
-        formula: "Scopus=3, Council 4-7=2, Council 1-3=1 (max 12)",
+        formula:
+          config.researchDetail?.kind === "table"
+            ? "Each research gets its full council/quartile table score (max 7 each), section cap per limits"
+            : "Scopus=3, Council 4-7=2, Council 1-3=1 (max 12)",
         quantity: allResearch.length,
         score: researchTypeScore,
         limit: limits.researchTypeScore,
@@ -403,18 +412,23 @@ const calculateHumanGrades = (application, config) => {
     limit: config.limits.finalScore,
   });
 
-  const researchScores = [...councilEntries, ...internationalEntries].map((entry) => ({
-    researchId: entry?._id,
-    researchScore:
-      config.researchDetail.target === "publishing"
-        ? councilEntries.includes(entry)
+  const researchScores = [...councilEntries, ...internationalEntries].map((entry) => {
+    const councilSet = new Set(councilEntries);
+    const perResearch =
+      config.researchDetail.target === "publishing" ||
+      config.researchDetail?.kind === "table"
+        ? councilSet.has(entry)
           ? councilEntryScore(entry, tables)
           : internationalEntryScore(entry, tables)
-        : researchTypeScoreOf(entry, tables),
-    researcherRoleScore: isFirstAndCorresponding(entry)
-      ? config.researchDetail.maxRoleScore
-      : 0,
-  }));
+        : researchTypeScoreOf(entry, tables);
+    return {
+      researchId: entry?._id,
+      researchScore: perResearch,
+      researcherRoleScore: isFirstAndCorresponding(entry)
+        ? config.researchDetail.maxRoleScore
+        : 0,
+    };
+  });
 
   return { evaluation, scoreDetails: details, researchScores };
 };

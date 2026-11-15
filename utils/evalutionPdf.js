@@ -1124,7 +1124,10 @@ const buildEncouragingHumanRows = ({ evaluation, app }) => {
       notes: [],
     },
     {
-      label: "1. درجة نوع البحث (Scopus = 3، مجلس 4-7 = 2، مجلس 1-3 = 1)",
+      label:
+        cfg.researchDetail?.kind === "table"
+          ? "1. درجة جدول الربع لكل بحث (Q1/وحيد/متخصص = 7 — الدور داخل الجدول)"
+          : "1. درجة نوع البحث (Scopus = 3، مجلس 4-7 = 2، مجلس 1-3 = 1)",
       score: typeScore,
       max: cfg.limits.researchEvaluation.researchTypeScore,
       notes: orDash([
@@ -1132,19 +1135,23 @@ const buildEncouragingHumanRows = ({ evaluation, app }) => {
         ...intlHumanNotes(app).filter((note) => note !== EMPTY),
       ]),
     },
-    {
-      label: "2. دور الباحث (أول ومراسل في نفس البحث = 0.5)",
-      score: roleScore,
-      max: cfg.limits.researchEvaluation.researchRoleScore,
-      notes: orDash([
-        `عدد الأبحاث التي المتقدم فيها باحث أول ومراسل: ${[
-          ...(app.councilApprovedResearch || []),
-          ...(app.internationalResearchEvaluation || []),
-        ].filter(
-          require("./humanAwards/scoringCore").isFirstAndCorresponding,
-        ).length}`,
-      ]),
-    },
+    ...(cfg.limits.researchEvaluation.researchRoleScore > 0
+      ? [
+          {
+            label: "2. دور الباحث (أول ومراسل في نفس البحث = 0.5)",
+            score: roleScore,
+            max: cfg.limits.researchEvaluation.researchRoleScore,
+            notes: orDash([
+              `عدد الأبحاث التي المتقدم فيها باحث أول ومراسل: ${[
+                ...(app.councilApprovedResearch || []),
+                ...(app.internationalResearchEvaluation || []),
+              ].filter(
+                require("./humanAwards/scoringCore").isFirstAndCorresponding,
+              ).length}`,
+            ]),
+          },
+        ]
+      : []),
     {
       isSection: true,
       label: "ج- النشاط العلمي والمجتمعي (40)",

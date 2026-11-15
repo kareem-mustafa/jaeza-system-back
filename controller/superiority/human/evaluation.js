@@ -5,6 +5,8 @@ const {
   calculateGrades,
   upsertSuggestedGrades,
   decorateScoreDetails,
+  computeHumanScores,
+  buildEvaluationDoc,
   HUMAN_LIMITS_V2: H,
 } = require("../../../utils/superiority/human/humanSectorGrades");
 const { JUDGE_PROFILE_FIELDS, ACADEMIC_NESTED_POPULATE } = require("../../../utils/academicRefs");
@@ -12,25 +14,6 @@ const { STATUS } = require("../../../utils/applicationStatus");
 const { GLOBAL_ERRORS } = require("../../../config/formRules");
 const { JUDGMENT_PENDING_STATUS } = require("../../../validators/superiority/humanEvaluationValidators");
 const { JUDGE_PROGRESS_STATUS } = require("../../../utils/superiority/general/judgeProgress");
-const {
-  calculateCouncilResearchScoreV2,
-  calculateInternationalResearchScoreV2,
-  calculateAwardsScoreV2,
-  calculateThesisScoreV2,
-  calculateBodyMembershipScoreV2,
-  calculateConferenceScoreV2,
-  calculateCombinedGroupBreakdownV2,
-  calculateStudentCommunityActivitiesScoreV2,
-  calculatePromotionCommitteeScore,
-  calculateQualityScore,
-  calculateAdminPositionsScore,
-  calculateCaravansConsultationsScore,
-  calculateCommunityProgramsScore,
-  calculateCharitableAssociationsScore,
-  calculatePublicServiceWorksScore,
-  calculateNationalProjectsScore,
-  calculateStudyProgramsScore,
-} = require("../../../utils/superiority/human/humanCScoring");
 
 // ───────── الثوابت ─────────
 
@@ -40,34 +23,6 @@ const REPLACED_STATUS = "مستبدل";
 const REJECTED_STATUS = "مرفوض";
 // التقييمات دي بتتستبعد من المتوسط وعدّاد المحكّمين
 const EXCLUDED_JUDGMENT_STATUSES = [REJECTED_STATUS, REPLACED_STATUS];
-
-// قسم ب (الأنشطة): بنود 1-5 لكل بند سقفه 7
-const PART1_KEYS = [
-  "awardsGrantsPatents",
-  "scientificBodyMembership",
-  "conferenceParticipation",
-  "thesisSupervision",
-  "combinedGroupScore",
-];
-// مكونات بلوك 5: بتتخزن للعرض بس وما بتدخلش في المجموع
-const BLOCK5_COMPONENT_KEYS = [
-  "publicationsScore",
-  "reviewActivitiesScore",
-  "translationWorksScore",
-  "fundedResearchScore",
-];
-// بلوك 6 (الأنشطة الإدارية والمجتمعية): المجموع كله مقصوص عند 10
-const BLOCK6_KEYS = [
-  "studyPrograms",
-  "nationalProjects",
-  "caravansConsultations",
-  "communityPrograms",
-  "charitableAssociations",
-  "publicServiceWorks",
-  "qualityActivities",
-  "studentCommunityActivities",
-  "administrativePositions",
-];
 
 // الحقول الكافية لحساب المتوسط والعدّادات (من غير تحميل التقييم كامل)
 const SUMMARY_FIELDS = "judgmentId statusOfJudgment evaluation.finalScore";
@@ -91,7 +46,6 @@ const toNum = (value) => {
   return Number.isFinite(n) ? n : 0;
 };
 const round2 = (value) => Math.round(value * 100) / 100;
-const clamp = (value, max) => Math.min(Math.max(toNum(value), 0), max);
 
 const withErrorHandling = (handler) => async (req, res, next) => {
   try {
@@ -123,93 +77,10 @@ const canViewGrades = (application, user) =>
 
 // ───────── الحسابات ─────────
 
-// بيحسب كل الدرجات server-side من بيانات الطلب (قيم الـ client بتتتجاهل).
-// الاستمارة الجديدة: أ = أبحاث المجلس (20) + الأبحاث الدولية (35)، ب = الأنشطة (45).
-const calculateHumanScores = (application, now) => {
-  if (!application) return {};
-  const sa = application.scientificActivity || {};
-  const communityActivities = sa.communityActivities || [];
-  const scores = {};
-
-  // ب - بنود 1-5 (السقف الفردي 7)
-  scores.awardsGrantsPatents = calculateAwardsScoreV2(sa.awardsGrantsPatents, H);
-  scores.scientificBodyMembership = calculateBodyMembershipScoreV2(sa.scientificBodyMembership);
-  scores.conferenceParticipation = calculateConferenceScoreV2(sa.conferenceParticipation, H);
-  scores.thesisSupervision = calculateThesisScoreV2(sa.thesisSupervision?.isSupervised?.count, H);
-
-  // بند 5: مؤلفات + تحكيم + ترجمة + مشروعات ممولة + لجان ترقيات (مقصوص عند 7)
-  const combined = calculateCombinedGroupBreakdownV2(sa);
-  const promotionScore = calculatePromotionCommitteeScore(communityActivities);
-  scores.combinedGroupScore = clamp(combined.raw + promotionScore, H.combinedGroupScore.total);
-  scores.publicationsScore = combined.publicationsScore;
-  scores.reviewActivitiesScore = combined.reviewActivitiesScore;
-  scores.translationWorksScore = combined.translationWorksScore;
-  scores.fundedResearchScore = combined.fundedResearchScore;
-
-  // ب - بند 6 (كل بند بسقفه، والمجموع بيتقص عند 10 في buildEvaluation)
-  scores.studyPrograms = calculateStudyProgramsScore(communityActivities);
-  scores.nationalProjects = calculateNationalProjectsScore(communityActivities);
-  scores.caravansConsultations = calculateCaravansConsultationsScore(communityActivities);
-  scores.communityPrograms = calculateCommunityProgramsScore(communityActivities);
-  scores.charitableAssociations = calculateCharitableAssociationsScore(communityActivities);
-  scores.publicServiceWorks = calculatePublicServiceWorksScore(communityActivities);
-  scores.qualityActivities = calculateQualityScore(communityActivities); // مدير 3 / رئيس معيار 2 / عضو 1
-  scores.administrativePositions = calculateAdminPositionsScore(sa.administrativePositions); // 5 / 4 / 3
-  scores.studentCommunityActivities = calculateStudentCommunityActivitiesScoreV2(communityActivities, H);
-  scores.universityActivities = 0; // الورقة مفيهاش درجة ليها
-
-  return {
-    councilApprovedResearchScore: calculateCouncilResearchScoreV2(application.councilApprovedResearch, now),
-    internationalResearchEvaluationScore: {
-      total: calculateInternationalResearchScoreV2(application.internationalResearchEvaluation, now),
-    },
-    scientificActivity: scores,
-  };
-};
-
-// بيبني تقييم كامل (الدرجات مقصوصة على الحدود + الإجماليات)
-const buildEvaluation = ({
-  councilApprovedResearchScore = 0,
-  internationalResearchEvaluationScore = {},
-  scientificActivity = {},
-} = {}) => {
-  // أ: أبحاث المجلس (20) + الأبحاث الدولية (35) = 55
-  const council = clamp(councilApprovedResearchScore, H.councilResearch.total);
-  const international = {
-    total: clamp(internationalResearchEvaluationScore.total, H.internationalResearch.total),
-  };
-
-  // ب: بنود 1-5 (7 لكل بند) + بلوك 6 (المجموع مقصوص عند 10) = 45
-  const activity = {};
-
-  let part1Sum = 0;
-  for (const key of PART1_KEYS) {
-    activity[key] = clamp(scientificActivity[key], H[key].total);
-    part1Sum += activity[key];
-  }
-
-  for (const key of BLOCK5_COMPONENT_KEYS) {
-    activity[key] = clamp(scientificActivity[key], Infinity);
-  }
-
-  let block6Sum = 0;
-  for (const key of BLOCK6_KEYS) {
-    activity[key] = clamp(scientificActivity[key], H[key].total);
-    block6Sum += activity[key];
-  }
-  activity.universityActivities = 0;
-
-  const scientificActivityTotal = clamp(part1Sum + Math.min(block6Sum, H.block6.total), H.sectionB.total);
-  const finalScore = clamp(council + international.total + scientificActivityTotal, H.finalScore);
-
-  return {
-    councilApprovedResearchScore: council,
-    internationalResearchEvaluationScore: international,
-    scientificActivity: activity,
-    scientificActivityTotal, // مجموع قسم ب (الأنشطة)، الاسم محفوظ للتوافق مع الـ PDF
-    finalScore,
-  };
-};
+// الإدراك الوحيد للحساب في utils/superiority/human/humanSectorGrades.js (استمارة أ = 55 / ب = 45)
+// — التفويض هنا للتوافق مع الاختبارات والمصدّرات.
+const calculateHumanScores = computeHumanScores;
+const buildEvaluation = buildEvaluationDoc;
 
 const isCountedEvaluation = (evaluation) => !EXCLUDED_JUDGMENT_STATUSES.includes(evaluation?.statusOfJudgment);
 

@@ -81,7 +81,14 @@ router.get("/all", auth, allowRoles("admin", "supervisor"), getAllApplications);
 router.get("/judge", auth, allowRoles("judge"), getJudgeApplications);
 router.get("/:id", auth, getApplication);
 
-router.delete("/:id", auth, allowRoles("applicant", "judge", "admin", "supervisor"), writeLimiter, deleteApplication);
+router.delete(
+  "/:id",
+  auth,
+  allowRoles("applicant", "judge", "admin", "supervisor"),
+  writeLimiter,
+  loadApplicationForUpdate,
+  deleteApplication,
+);
 
 router.patch(
   "/:id/judges",
@@ -117,8 +124,9 @@ router.patch(
 router.patch(
   "/:id/status",
   auth,
-  allowRoles("admin", "supervisor", "applicant"),
+  allowRoles("admin", "supervisor"),
   writeLimiter,
+  loadApplicationForUpdate,
   parseFormDataBody,
   validate(updateAppreciationApplicationStatusSchema),
   updateApplicationStatus,
@@ -163,7 +171,14 @@ router.patch(
   updateJudgmentStatus,
 );
 
-router.delete("/:id/evaluations/:evaluationId", auth, allowRoles("judge", "admin", "supervisor"), writeLimiter, awardNotOpenGate, deleteEvaluation);
+router.delete(
+  "/:id/evaluations/:evaluationId",
+  auth,
+  allowRoles("admin", "supervisor"),
+  writeLimiter,
+  awardNotOpenGate,
+  deleteEvaluation,
+);
 
 router.get("/:id/evaluation/pdf", auth, allowRoles("judge"), judgeEvaluationPdf);
 router.get("/:id/evaluation/supervisor/pdf", auth, allowRoles("admin", "supervisor"), supervisorEvaluationPdf);

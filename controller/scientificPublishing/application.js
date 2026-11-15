@@ -1564,6 +1564,15 @@ const updateApplicationStatus = async (req, res, next) => {
     const { status: newStatus, reason } = req.body;
     const previousStatus = application.status;
 
+    // المحكّم لا يغيّر حالة الطلب إلى «تم التقييم» (للإدارة والمشرف فقط)
+    if (newStatus === STATUS.EVALUATED && req.user.role === "judge") {
+      return res.status(403).json({ success: false, code: "JUDGE_EVALUATED_ADMIN_ONLY", ...GLOBAL_ERRORS.JUDGE_EVALUATED_ADMIN_ONLY });
+    }
+    // ولا يرجّع طلب «تم التقييم» لورا
+    if (previousStatus === STATUS.EVALUATED && req.user.role === "judge") {
+      return res.status(403).json({ success: false, code: "EVALUATION_LOCKED", ...GLOBAL_ERRORS.EVALUATION_LOCKED });
+    }
+
     if (!Object.values(STATUS).includes(newStatus)) return res.status(400).json({ success: false, code: "INVALID_STATUS", ...GLOBAL_ERRORS.INVALID_STATUS });
     if (newStatus === STATUS.DRAFT) {
       return res.status(400).json({ success: false, code: "CANNOT_SET_DRAFT", ...GLOBAL_ERRORS.CANNOT_SET_DRAFT });

@@ -145,5 +145,10 @@ vite.config.ts.timestamp-*
 server_err.txt
 server_out.txt
 
+# بيانات اعتماد Firebase (لا تُرفع أبدًا)
+*jayza-notifications-firebase-adminsdk*
+*firebase-adminsdk*.json
+*serviceAccountKey*.json
+
 generated-files/
 uploads/

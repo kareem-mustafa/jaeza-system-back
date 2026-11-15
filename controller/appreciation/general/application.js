@@ -326,12 +326,35 @@ const updateApplication = async (req, res, next) => {
 };
 
 const deleteApplication = async (req, res, next) => {
-  const application = req._existingApplication;
+  try {
+    const application = req._existingApplication || await Application.findById(req.params.id);
     if (!application) return res.status(404).json({ success: false, code: "APPLICATION_NOT_FOUND", ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND });
-  if (application.status === STATUS.PENDING) return res.status(403).json({ success: false, code: "CANNOT_DELETE_SUBMITTED", ...GLOBAL_ERRORS.CANNOT_DELETE_SUBMITTED });
-  await Application.deleteOne({ _id: application._id });
-  await Attachment.deleteMany({ applicationId: application._id });
-  return res.status(200).json({ success: true, message: "تم حذف الطلب" });
+
+    const requesterId = getRequesterId(req);
+    const isOwner = isOwnerOf(application, requesterId);
+    if (!isOwner && !isPrivileged(req.user?.role)) return res.status(403).json({ success: false, code: "FORBIDDEN_DELETE", ...GLOBAL_ERRORS.FORBIDDEN_DELETE });
+    // المالك يحذف المسودة فقط — الطلب المقدَّم للإدارة عبر قرار منفصل
+    if (isOwner && !isPrivileged(req.user?.role) && application.status !== STATUS.DRAFT) {
+      return res.status(403).json({ success: false, code: "FORBIDDEN_DELETE_SUBMITTED", ...GLOBAL_ERRORS.FORBIDDEN_DELETE_SUBMITTED });
+    }
+
+    const attachments = await Attachment.find({ applicationId: application._id }).lean();
+    const urlsToDelete = new Set(attachments.map((att) => att.url).filter(Boolean));
+
+    await application.deleteOne();
+    await Attachment.deleteMany({ applicationId: application._id });
+    // تنظيف الدرجات والتقييمات المرتبطة (في الخلفية — فشلها مبيأثرش على الرد)
+    const Grades = require("../../../models/appreciation/general/grades");
+    const Evaluation = require("../../../models/appreciation/general/evaluation");
+    Promise.all([
+      Grades.deleteMany({ application: application._id }).catch((err) => console.error("deleteApplication: فشل تنظيف الدرجات", err.message)),
+      Evaluation.deleteMany({ application: application._id }).catch((err) => console.error("deleteApplication: فشل تنظيف التقييمات", err.message)),
+    ]);
+    for (const url of urlsToDelete) {
+      safeUnlinkByUrl(url).catch(() => {});
+    }
+    return res.status(200).json({ success: true, message: "تم حذف الطلب وكل الملفات المرتبطة به" });
+  } catch (err) { return next(err); }
 };
 
 const getApplication = async (req, res, next) => {
@@ -343,7 +366,8 @@ const getApplication = async (req, res, next) => {
     return res.status(404).json({ success: false, code: "APPLICATION_NOT_FOUND", ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND });
   }
   const canView = isOwnerOf(application, String(req.user?._id || req.user?.id)) || isPrivileged(req.user?.role) || (req.user?.role === "judge" && isAssignedJudge(application, String(req.user?._id || req.user?.id)));
-  if (!canView && application.status === STATUS.DRAFT && !isPrivileged(req.user?.role)) return res.status(403).json({ success: false, code: "FORBIDDEN_VIEW", ...GLOBAL_ERRORS.FORBIDDEN_VIEW });
+  // نفس قواعد المصنع: صاحبه دايمًا | الإدارة والمحكّم المعيّن لأي طلب مش مسودة
+  if (!canView || (application.status === STATUS.DRAFT && !isPrivileged(req.user?.role))) return res.status(403).json({ success: false, code: "FORBIDDEN_VIEW", ...GLOBAL_ERRORS.FORBIDDEN_VIEW });
   const docs = await Attachment.find({ applicationId: application._id }).lean();
   return res.status(200).json({ success: true, data: await toApiApplication(application, docs, req.user) });
 };
@@ -364,21 +388,68 @@ const getAllApplications = async (req, res, next) => {
 };
 
 const updateApplicationStatus = async (req, res, next) => {
-  if (!isValidId(req.params.id)) {
-    return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
+  try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
+    }
+    const application = req._existingApplication || await Application.findById(req.params.id);
+    if (!application) {
+      return res.status(404).json({ success: false, code: "APPLICATION_NOT_FOUND", ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND });
+    }
+    // تغيير حالة الطلب للإدارة والمشرف فقط — التقديم بيتم من استمارة
+    // صاحب الطلب (PUT /:id مع isSubmission) مش من هنا
+    if (!isPrivileged(req.user?.role)) {
+      return res.status(403).json({ success: false, code: "CANNOT_CHANGE_STATUS_HERE", ...GLOBAL_ERRORS.CANNOT_CHANGE_STATUS_HERE });
+    }
+    if (req.body.status === STATUS.EVALUATED && req.user?.role === "judge") {
+      return res.status(403).json({ success: false, code: "JUDGE_EVALUATED_ADMIN_ONLY", ...GLOBAL_ERRORS.JUDGE_EVALUATED_ADMIN_ONLY });
+    }
+
+    const previousStatus = application.status;
+    const newStatus = req.body.status;
+
+    if (!SUPERIORITY_STATUS_VALUES.includes(newStatus)) {
+      return res.status(400).json({ success: false, code: "INVALID_STATUS", ...GLOBAL_ERRORS.INVALID_STATUS });
+    }
+    if (newStatus === STATUS.DRAFT) {
+      return res.status(400).json({ success: false, code: "CANNOT_SET_DRAFT", ...GLOBAL_ERRORS.CANNOT_SET_DRAFT });
+    }
+    // الطلب لسه مسودة: التقديم من استمارة صاحب الطلب، مش من هنا
+    if (previousStatus === STATUS.DRAFT) {
+      return res.status(400).json({ success: false, code: "CANNOT_CHANGE_UNSUBMITTED", ...GLOBAL_ERRORS.CANNOT_CHANGE_UNSUBMITTED });
+    }
+    if (previousStatus === newStatus) {
+      return res.status(400).json({ success: false, code: "APPLICATION_SAME_STATUS", ...GLOBAL_ERRORS.APPLICATION_SAME_STATUS });
+    }
+
+    const reason = String(req.body.reason || "").trim();
+    application.status = newStatus;
+    application.statusReason = reason ? reason : null;
+    application.statusHistory.push({ from: previousStatus, to: newStatus, changedBy: getRequesterId(req) });
+    await application.save();
+
+    // إشعار صاحب الطلب في الخلفية (فشله مبيأثرش على الرد)
+    const awardPromise = getAward(application.awardId);
+    const applicantId = String(application.applicantId?._id || application.applicantId);
+    Promise.all([awardPromise])
+      .then(([award]) =>
+        sendNotificationToUser({
+          userId: applicantId,
+          title: "تحديث حالة طلبك",
+          message: `تم تغيير حالة طلبك على جائزة "${award?.title || ""}" إلى "${statusLabel(newStatus)}"${reason ? ` — السبب: ${reason}` : ""}`,
+          notificationType: "APPLICATION_STATUS_CHANGED",
+          category: award?.category,
+          type: award?.type,
+          awardId: application.awardId,
+          link: "applicant/my-applications",
+        }),
+      )
+      .catch((err) => console.error("updateApplicationStatus: فشل إرسال الإشعارات", err.message));
+
+    return res.status(200).json({ success: true, data: await toApiApplication(application, await Attachment.find({ applicationId: application._id }).lean(), req.user) });
+  } catch (err) {
+    return next(err);
   }
-  const application = req._existingApplication || await Application.findById(req.params.id);
-  if (!application) {
-    return res.status(404).json({ success: false, code: "APPLICATION_NOT_FOUND", ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND });
-  }
-  if (!isPrivileged(req.user?.role) && !isOwnerOf(application, String(req.user?._id || req.user?.id))) return res.status(403).json({ success: false, code: "FORBIDDEN_EDIT", ...GLOBAL_ERRORS.FORBIDDEN_EDIT });
-  // تعيين «تم التقييم» متاح للإدارة فقط (نفس القاعدة في بقية الجوائز غير العلمية)
-  if (req.body.status === STATUS.EVALUATED && req.user?.role === "judge") return res.status(403).json({ success: false, code: "JUDGE_EVALUATED_ADMIN_ONLY", ...GLOBAL_ERRORS.JUDGE_EVALUATED_ADMIN_ONLY });
-  if (req.body.status === STATUS.DRAFT && application.status !== STATUS.DRAFT) return res.status(400).json({ success: false, code: "CANNOT_REVERT_DRAFT", ...GLOBAL_ERRORS.CANNOT_REVERT_DRAFT });
-  if (req.body.status && req.body.status !== application.status && !(application.status === STATUS.DRAFT && req.body.status === STATUS.PENDING)) return res.status(400).json({ success: false, code: "CANNOT_CHANGE_STATUS_HERE", ...GLOBAL_ERRORS.CANNOT_CHANGE_STATUS_HERE });
-  application.status = req.body.status || application.status;
-  await application.save();
-  return res.status(200).json({ success: true, data: await toApiApplication(application, await Attachment.find({ applicationId: application._id }).lean(), req.user) });
 };
 
 const getApplicationByUserId = async (req, res, next) => {
@@ -437,13 +508,61 @@ const assignJudgers = async (req, res, next) => {
     const { judgeIds, reason } = req.body;
     if (!Array.isArray(judgeIds)) return res.status(400).json({ success: false, code: "INVALID_JUDGES_LIST", ...GLOBAL_ERRORS.INVALID_JUDGES_LIST });
     const uniqueJudgeIds = [...new Set(judgeIds.map(String))];
-    if (uniqueJudgeIds.length < 1 || uniqueJudgeIds.length > JUDGES_COUNT) return res.status(400).json({ success: false, code: "APPLICATION_SAME_STATUS", ...GLOBAL_ERRORS.APPLICATION_SAME_STATUS });
     if (!uniqueJudgeIds.every(isValidId)) return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
+    if (uniqueJudgeIds.includes(String(application.applicantId?._id || application.applicantId))) {
+      return res.status(400).json({ success: false, code: "CANNOT_ASSIGN_APPLICANT", ...GLOBAL_ERRORS.CANNOT_ASSIGN_APPLICANT });
+    }
+    if (uniqueJudgeIds.length < 1 || uniqueJudgeIds.length > JUDGES_COUNT) {
+      return res.status(400).json({ success: false, code: "JUDGES_COUNT_INVALID", ...GLOBAL_ERRORS.JUDGES_COUNT_INVALID, errorsByField: { judgeIds: GLOBAL_ERRORS.JUDGES_COUNT_INVALID?.message } });
+    }
+    // محكّمون فعليون ونشطون فقط (نفس قاعدة المصنع)
+    const judgesCount = await User.countDocuments({ _id: { $in: uniqueJudgeIds }, role: "judge", isActive: true });
+    if (judgesCount !== uniqueJudgeIds.length) return res.status(400).json({ success: false, code: "INVALID_JUDGES", ...GLOBAL_ERRORS.INVALID_JUDGES });
+
     const previousJudges = new Set((application.judgmentIds || []).map(String));
-    const replacedJudgeIds = [...previousJudges].filter(id => !uniqueJudgeIds.includes(id));
+    const replacedJudgeIds = [...previousJudges].filter((id) => !uniqueJudgeIds.includes(id));
+    if (replacedJudgeIds.length > 0 && !String(reason || "").trim()) {
+      return res.status(400).json({ success: false, code: "REPLACEMENT_REASON_REQUIRED", ...GLOBAL_ERRORS.REPLACEMENT_REASON_REQUIRED, errorsByField: { reason: GLOBAL_ERRORS.REPLACEMENT_REASON_REQUIRED?.message } });
+    }
+
     application.judgmentIds = uniqueJudgeIds;
-    application.judgeProgress = uniqueJudgeIds.map(id => ({ judgeId: id, status: "not_started", startedAt: null, finishedAt: null }));
+    if (replacedJudgeIds.length > 0) {
+      const replacedBy = getRequesterId(req);
+      const replacedAt = new Date();
+      const history = Array.isArray(application.replacedJudges) ? application.replacedJudges : [];
+      replacedJudgeIds.forEach((judgeId) => {
+        history.push({ judge: judgeId, replacedAt, replacedBy, reason: reason || null });
+      });
+      application.replacedJudges = history;
+
+      // تقييم المستبدَل يتحوّل لـ«مستبدل» عشان ميدخلش في المتوسط
+      const Evaluation = require("../../../models/appreciation/general/evaluation");
+      await Evaluation.updateMany(
+        { application: application._id, judgmentId: { $in: replacedJudgeIds } },
+        { $set: { statusOfJudgment: "مستبدل" } },
+      );
+    }
+    // الحفاظ على تقدّم المحكّمين الحاليين وإضافة الجدد
+    const previousProgress = new Map((application.judgeProgress || []).map((item) => [String(item.judgeId?._id || item.judgeId), item]));
+    application.judgeProgress = uniqueJudgeIds.map((judgeId) => previousProgress.get(judgeId) || { judgeId, status: JUDGE_PROGRESS_STATUS.NOT_STARTED, startedAt: null, finishedAt: null });
     await application.save();
+    await upsertSuggestedGrades(application).catch((err) => console.error("assignJudgers: فشل حفظ الدرجات", err.message));
+
+    // إشعار المحكّمين الجدد
+    const newlyAssigned = uniqueJudgeIds.filter((id) => !previousJudges.has(id));
+    if (newlyAssigned.length > 0) {
+      const award = await getAward(application.awardId);
+      sendNotificationToUsers({
+        userIds: newlyAssigned,
+        title: "تم تعيينك محكمًا",
+        message: `تم تعيينك محكمًا على طلب في جائزة "${award?.title || ""}"`,
+        notificationType: "JUDGES_ASSIGNED",
+        category: award?.category?._id || award?.category,
+        type: award?.type?._id || award?.type,
+        awardId: application.awardId,
+        link: `admin/applications/${application._id}?mode=view`,
+      }).catch((err) => console.error("assignJudgers: فشل الإشعارات", err.message));
+    }
     return res.status(200).json({ success: true, data: await toApiApplication(application, await Attachment.find({ applicationId: application._id }).lean(), req.user) });
   } catch (err) { return next(err); }
 };

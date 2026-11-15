@@ -44,8 +44,19 @@ const syncAwardStatuses = async () => {
   );
 };
 
+/*
+ * كل 12 ساعة كانت تعني تأخير فتح/غلق الجائزة حتى نصف يوم كامل.
+ * الافتراضي دلوقتي كل ساعة (العمليتين خفيفتين)، ويمكن ضبطه بمتغير البيئة
+ * AWARD_SYNC_CRON بصيغة node-cron (مثال: 0 ثم 12 ساعة للسلوك القديم).
+ */
+const DEFAULT_CRON = "0 * * * *";
+
 const startAwardScheduler = () => {
-  cron.schedule("0 */12 * * *", () => {
+  const pattern = process.env.AWARD_SYNC_CRON || DEFAULT_CRON;
+  if (!cron.validate(pattern)) {
+    console.error(`awardStatusScheduler: AWARD_SYNC_CRON غير صالح (${pattern}) — استخدام الافتراضي ${DEFAULT_CRON}`);
+  }
+  cron.schedule(cron.validate(pattern) ? pattern : DEFAULT_CRON, () => {
     syncAwardStatuses().catch((error) =>
       console.error("awardStatusScheduler syncAwardStatuses:", error?.message),
     );

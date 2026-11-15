@@ -27,17 +27,26 @@ const { startAwardScheduler } = require("./utils/cron-jobs/awardStatusScheduler"
 // وضع القياس فقط: بيوقف الـcron عشان مايعملش كتابة في الداتابيز أثناء البنش
 if (process.env.DISABLE_CRON !== "true") startAwardScheduler();
 
-app.use(express.json({ limit: "50mb" }));
-app.use(express.urlencoded({ extended: true }));
+// حجم جسم JSON: الملفات بتترفع عبر FormData/multer، فـ2mb كافية للـJSON.
+// يمكن ضبطها بمتغير البيئة JSON_BODY_LIMIT لو احتجت أكتر.
+app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || "2mb" }));
+app.use(express.urlencoded({ extended: true, limit: process.env.JSON_BODY_LIMIT || "2mb" }));
+// CORS: قائمة نطاقات مسموحة عبر CORS_ORIGINS (مفصولة بفواصل).
+// من غير المتغير يفضل السلوك الحالي (*) عشان ما نكسرش deployments موجودة.
+const corsOrigins = String(process.env.CORS_ORIGINS || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 app.use(
   cors({
-    origin: "*",
+    origin: corsOrigins.length > 0 ? corsOrigins : "*",
     methods: ["GET", "POST", "PUT", "DELETE", "PATCH"],
   }),
 );
-app.use("/uploads", express.static(path.join(__dirname, "uploads")));
-app.use("/generated-files", express.static(path.join(__dirname, "generated-files")));
 app.use(activityLogger);
+// ملفات المستخدمين والتقارير: بث محمي (مصادقة + فحص صلاحية) بدل static مكشوف
+const { mountProtectedStatic } = require("./middleware/protectedStatic");
+mountProtectedStatic(app);
 app.use("/api/", require("./routes/global/auth"));
 app.use("/api/prizes", require("./routes/global/prize"));
 app.use("/api/authors", require("./routes/global/author"));

@@ -135,11 +135,18 @@ router.patch(
   updateJournalEntryStatus,
 );
 
+// بوابة الجائزة المفتوحة للمحكّم فقط — الإدارة تقدر تعدّل الحالة وقت ما تحتاج
+const judgeAwardNotOpenGate = async (req, res, next) => {
+  if (req.user?.role !== "judge") return next();
+  return awardNotOpenGate(req, res, next);
+};
+
 router.patch(
   "/:id/status",
   auth,
   allowRoles("admin", "judge", "supervisor"),
   writeLimiter,
+  judgeAwardNotOpenGate,
   parseFormDataBody,
   validate(updateApplicationStatusSchema),
   updateApplicationStatus,
