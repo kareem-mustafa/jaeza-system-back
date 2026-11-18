@@ -18,11 +18,16 @@ const {
 const {
   groupResearchFilesByIndex,
   researchAttachmentsFromFiles,
+  normalizeItemFieldPath,
   sanitizeAttachmentKey,
   collectItemFileRefs,
   collectEmbeddedFileUrls,
   mergeItemFiles,
 } = require("../../utils/generalSectorFiles");
+const {
+  researcherRoleOf,
+  researchFieldValue,
+} = require("../../utils/researchEnums");
 const {
   renameUploadedFiles,
   renameApplicationFiles,
@@ -672,6 +677,8 @@ const validateAdministrativePositions = (scientificActivity) => {
   return { errors, errorsByField };
 };
 
+const { validateResearchSection } = require("../../utils/researchSubmitRules");
+
 const validatePendingApplicationData = (
   rawEntries,
   {
@@ -679,117 +686,7 @@ const validatePendingApplicationData = (
     arrayName = "internationalResearchEvaluation",
     requireNonEmpty = true,
   } = {},
-) => {
-  const entries = Array.isArray(rawEntries) ? rawEntries : [];
-  const { requireRequiredFields } = VALIDATION_MODES[mode] || VALIDATION_MODES.submit;
-
-  // الطلب لازم يحتوي بحثًا واحدًا على الأقل في أي من القائمتين،
-  // لذلك الفحص المجمّع بيتعمل في الكنترولر وكل قائمة بتتفحص لوحدها.
-  if (requireRequiredFields && requireNonEmpty && entries.length === 0) {
-    const field = arrayName;
-    const message = "يجب إضافة بحث واحد على الأقل";
-    return {
-      errors: [
-        {
-          code: "AT_LEAST_ONE_ENTRY",
-          field,
-          message,
-          hint: "يُرجى إضافة بحث واحد على الأقل قبل تقديم الطلب.",
-        },
-      ],
-      errorsByField: { [field]: message },
-    };
-  }
-
-  const errors = [];
-  const errorsByField = {};
-
-  entries.forEach((entry, idx) => {
-    const missing = [];
-    const requireAt = (path, label, valid, feminine = false, hint) => {
-      if (valid) return;
-      const message = `${label} ${feminine ? "مطلوبة" : "مطلوب"}`;
-      missing.push(label);
-      if (!errorsByField[path]) {
-        errorsByField[path] = message;
-        errors.push({
-          code: "FIELD_REQUIRED",
-          field: path,
-          message,
-          hint: hint || `أدخل ${label} ثم أعد المحاولة.`,
-        });
-      }
-    };
-
-    if (requireRequiredFields) {
-      for (const [field, label, feminine] of REQUIRED_TEXT_FIELDS) {
-        requireAt(
-          entryPathAt(arrayName, idx, field),
-          label,
-          isFilled(entry[field]),
-          feminine,
-          FORM_HINTS[field],
-        );
-      }
-    }
-
-    // فحص الصيغة في كل الأوضاع
-    if (isInvalidPageRange(entry.pageCountFrom, entry.pageCountTo)) {
-      const path = entryPathAt(arrayName, idx, "pageCountTo");
-      errorsByField[path] = GLOBAL_ERRORS.INVALID_PAGE_RANGE.message;
-      errors.push({
-        code: "INVALID_PAGE_RANGE",
-        field: path,
-        message: GLOBAL_ERRORS.INVALID_PAGE_RANGE.message,
-        hint: "يُرجى التأكد من أن رقم الصفحة الابتدائية لا يتجاوز رقم الصفحة النهائية.",
-      });
-    }
-
-    if (requireRequiredFields) {
-      const role = entry.researcherRole;
-      const isSingleAuthor = role === "وحيد";
-      const isCouncil = arrayName === "councilApprovedResearch";
-      if (!isSingleAuthor && !isCouncil) {
-        requireAt(
-          entryPathAt(arrayName, idx, "researchAuthors"),
-          "مؤلف واحد على الأقل",
-          Array.isArray(entry.researchAuthors) && entry.researchAuthors.length > 0,
-          true,
-          FORM_HINTS.researchAuthors,
-        );
-      }
-      requireAt(
-        entryPathAt(arrayName, idx, "impactFactor"),
-        "معامل التأثير",
-        entry.impactFactor !== null && entry.impactFactor !== undefined,
-        false,
-        FORM_HINTS.impactFactor,
-      );
-
-      if (entry.wosClassification?.active) {
-        requireAt(
-          entryPathAt(arrayName, idx, "wosClassification", "wosQuartile"),
-          "تصنيف WOS",
-          hasText(entry.wosClassification.wosQuartile),
-          false,
-          FORM_HINTS.wosQuartile,
-        );
-      }
-    }
-
-    if (missing.length > 0) {
-      errors.push({
-        code: "ENTRY_INCOMPLETE",
-        field: `${arrayName}.${idx}`,
-        message: `البحث رقم ${idx + 1}: الحقول التالية ناقصة — ${missing.join("، ")}`,
-        hint: "يُرجى مراجعة الحقول المعلّمة بالأحمر في هذا البحث.",
-      });
-    }
-  });
-
-  return { errors, errorsByField };
-};
-
+) => validateResearchSection({ entries: rawEntries, arrayName, mode, requireNonEmpty });
 const ITEM_FILE_FIELDS = ["pdf", "image"];
 const hasItemFile = (item) => ITEM_FILE_FIELDS.some((field) => hasText(item?.[field]));
 
@@ -975,14 +872,16 @@ const applyItemFiles = (body, uploadedFiles) => {
   for (const file of uploadedFiles) {
     const match = /^(pdf|image)__(.+)$/.exec(file.fieldname);
     if (!match) continue;
-    const [, field, path] = match;
+    const [, field, rawPath] = match;
+    // الواجهة ترسل المسار بأقواس مربعة؛ القديم كان بنقطتين — نوحّدهما.
+    const itemPath = normalizeItemFieldPath(rawPath);
 
-    const segments = splitPath(path);
+    const segments = splitPath(itemPath);
     if (!ITEM_FILE_ROOTS.has(segments[0])) continue;
     if (segments.some((segment) => UNSAFE_PATH_SEGMENTS.has(segment))) continue;
 
     const url = fileToUrl(file);
-    const current = getByPath(body, path);
+    const current = getByPath(body, itemPath);
 
     if (current && typeof current === "object") {
       current[field] = url;
@@ -992,7 +891,7 @@ const applyItemFiles = (body, uploadedFiles) => {
 
     if (isIndexSegment(segments[segments.length - 1])) continue;
 
-    setByPath(body, path, { [field]: url });
+    setByPath(body, itemPath, { [field]: url });
     usedUrls.add(url);
   }
 

@@ -23,6 +23,12 @@ const {
   MAX_GENERAL_RESEARCH_ENTRIES,
   JUDGES_COUNT,
 } = require("../../utils/applicationStatus");
+const {
+  normalizeResearcherRole,
+  normalizeJournalRole,
+  normalizeQuartile,
+  normalizeIsSpecialized,
+} = require("../../utils/researchEnums");
 
 const APPLICANT_STATUSES = [STATUS.DRAFT, STATUS.PENDING];
 const REVIEW_STATUSES = SUPERIORITY_CHANGEABLE_STATUSES;
@@ -55,8 +61,11 @@ const humanCouncilEntrySchema = z.object({
     min: 0,
     minMsg: "يُرجى إدخال معامل التأثير بقيمة غير سالبة.",
   }).optional(),
-  isSpecialized: boolField("متخصصة"),
+  isSpecialized: z.preprocess(normalizeIsSpecialized, boolField("متخصصة")),
   councilRatingBand: enumOf(COUNCIL_RATING_BANDS, "تقييم المجلس الأعلى"),
+  researcherRole: z
+    .preprocess(normalizeResearcherRole, enumOf(RESEARCHER_ROLES, "دور الباحث"))
+    .optional(),
 });
 
 const humanInternationalEntrySchema = z.object({
@@ -83,9 +92,12 @@ const humanInternationalEntrySchema = z.object({
     min: 0,
     minMsg: "يُرجى إدخال معامل التأثير بقيمة غير سالبة.",
   }).optional(),
-  isSpecialized: boolField("متخصصة"),
-  quartile: enumOf(HUMAN_QUARTILES, "الربع"),
-  researcherRole: enumOf(RESEARCHER_ROLES, "دور الباحث"),
+  isSpecialized: z.preprocess(normalizeIsSpecialized, boolField("متخصصة")),
+  quartile: z.preprocess(normalizeQuartile, enumOf(HUMAN_QUARTILES, "الربع")),
+  researcherRole: z.preprocess(
+    normalizeResearcherRole,
+    enumOf(RESEARCHER_ROLES, "دور الباحث"),
+  ),
 });
 
 /*
@@ -96,7 +108,9 @@ const researchEntryBaseSchema = z.object({
   journalTitle: textField("عنوان المجلة", 500).optional(),
   journalUrl: optionalUrl("رابط المجلة"),
   wosClassification: classificationSchema("wosQuartile", "WOS"),
-  journalRole: enumOf(JOURNAL_ROLES, "دور الباحث").optional(),
+  journalRole: z
+    .preprocess(normalizeJournalRole, enumOf(JOURNAL_ROLES, "دور الباحث"))
+    .optional(),
   researchTitle: textField("عنوان البحث", 500).optional(),
   researchUrl: optionalUrl("رابط البحث"),
   researchAuthors: arrayField(
@@ -118,10 +132,14 @@ const researchEntryBaseSchema = z.object({
     min: 0,
     minMsg: "يُرجى إدخال معامل التأثير بقيمة غير سالبة.",
   }).optional(),
-  quartile: enumOf(HUMAN_QUARTILES, "الربع").optional(),
-  researcherRole: enumOf(RESEARCHER_ROLES, "دور الباحث").optional(),
+  quartile: z.preprocess(normalizeQuartile, enumOf(HUMAN_QUARTILES, "الربع")).optional(),
+  researcherRole: z
+    .preprocess(normalizeResearcherRole, enumOf(RESEARCHER_ROLES, "دور الباحث"))
+    .optional(),
   councilRatingBand: enumOf(COUNCIL_RATING_BANDS, "تقييم المجلس الأعلى").optional(),
-  isSpecialized: boolField("متخصصة").optional(),
+  isSpecialized: z
+    .preprocess(normalizeIsSpecialized, boolField("متخصصة"))
+    .optional(),
 });
 
 const researchEntryCreateSchema =
@@ -168,6 +186,9 @@ const itemFlag = () =>
         min: 0,
         minMsg: "يُرجى إدخال العدد بقيمة غير سالبة.",
       }).optional(),
+      // يرسلهما الكنترولر من الملفات المرفوعة؛ نسمح بمرورهما (والقيمة الفارغة تمسح المحفوظ).
+      pdf: textField("ملف الإثبات", 500).optional(),
+      image: textField("صورة الإثبات", 500).optional(),
     })
     .optional();
 

@@ -1,3 +1,4 @@
+const { researchEvaluationsSchema } = require("../shared/researchEvaluationsSchema");
 const { z } = require("zod");
 const { numberField, enumOf } = require("../zodMessages");
 const { EVALUATION_LIMITS: L } = require("../../utils/superiority/human/evaluationLimits");
@@ -55,6 +56,7 @@ const evaluationPayloadSchema = z.object({
   councilApprovedResearchScore: councilApprovedResearchScoreSchema,
   internationalResearchEvaluationScore: internationalSchema,
   scientificActivity: scientificActivitySchema,
+  researchEvaluations: researchEvaluationsSchema,
 });
 
 /* المحكّم ما بييبعتش حالة الحكم — بتتسجّل "قيد المراجعة" تلقائيًا */

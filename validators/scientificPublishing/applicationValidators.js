@@ -18,6 +18,7 @@ const {
   applicationStatusEnum,
   classificationSchema,
 } = require("../zodMessages");
+const { normalizeJournalRole } = require("../../utils/researchEnums");
 const {
   STATUS,
   APPLICATION_STATUS_VALUES,
@@ -87,7 +88,9 @@ const journalEntryBaseSchema = z.object({
   isDrafted: boolField("قيمة 'مسودة'").optional(),
   wosClassification: classificationSchema("wosQuartile", "WOS"),
   scopusClassification: classificationSchema("scopusQuartile", "Scopus"),
-  journalRole: enumOf(JOURNAL_ROLES, "دور الباحث").optional(),
+  journalRole: z
+    .preprocess(normalizeJournalRole, enumOf(JOURNAL_ROLES, "دور الباحث"))
+    .optional(),
   researchTitle: textField("عنوان البحث", 500).optional(),
   researchUrl: optionalUrl("رابط البحث"),
   researchAuthors: arrayField(

@@ -1,4 +1,5 @@
 ﻿const { Schema, model, Types } = require("mongoose");
+const { researchEvaluationsField } = require("../../humanAwards/researchEvaluationsField");
 
 // الاستمارة الجديدة: أ (النشر العلمي) = 55، ب (الأنشطة) = 45، الإجمالي = 100.
 // الحقول القديمة (researchRoleScore / publicationTierScore) محفوظة اختيارية
@@ -41,7 +42,8 @@ const evaluationSchema = new Schema(
     },
     // مجموع قسم ب (الأنشطة)، مقصوص عند 45. الاسم قديم ومحفوظ للتوافق مع الـ PDF
     scientificActivityTotal: { type: Number, min: 0, max: 45 },
-    finalScore: { type: Number, min: 0, max: 100 },
+    
+    researchEvaluations: researchEvaluationsField(),
   },
   { _id: false },
 );

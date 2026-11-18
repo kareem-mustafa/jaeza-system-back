@@ -1,3 +1,4 @@
+const { researchEvaluationsSchema } = require("../shared/researchEvaluationsSchema");
 const { z } = require("zod");
 const { numberField, enumOf, objectIdField } = require("../zodMessages");
 const { EVALUATION_LIMITS: L } = require("../../utils/encouraging/general/generalSectorGrades");
@@ -87,6 +88,7 @@ const evaluationPayloadSchema = z.object({
     })
     .max(50, { error: "يُرجى ألا يزيد عدد الأبحاث عن 50 بحثًا." })
     .optional(),
+  researchEvaluations: researchEvaluationsSchema,
 });
 
 /* المحكّم ما بييبعتش حالة الحكم — بتتسجّل "قيد المراجعة" تلقائيًا لحد قرار الـ supervisor */

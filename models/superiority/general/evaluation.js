@@ -1,5 +1,6 @@
 //تقييم التقديم على جائزة التفوق فى قطاعات العلوم العامة
 const { Schema, model, Types } = require("mongoose");
+const { researchEvaluationsField } = require("../../humanAwards/researchEvaluationsField");
 
 const evaluationSchema = new Schema(
   {
@@ -33,7 +34,8 @@ const evaluationSchema = new Schema(
         researcherRoleScore: { type: Number, min: 0, max: 0.5 },
       },
     ],
-    finalScore: { type: Number, min: 0, max: 100 },
+    
+    researchEvaluations: researchEvaluationsField(),
   },
   { _id: false },
 );

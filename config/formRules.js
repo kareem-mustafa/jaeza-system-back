@@ -1,4 +1,4 @@
-﻿/**
+/**
  * مصدر الحقيقة الوحيد لقواعد فورمات جائزتي النشر العلمي والتفوق.
  *
  * - الباك اند يستورد من هنا: حدود الملفات والمحكّمين والأبحاث، وتسميات الحقول،
@@ -486,13 +486,12 @@ const fileField = (label, hint) => ({
   hint: hint || FILE_RULES.hint,
 });
 
-/* بند نشاط: مفعّل + عدد + ملف إثبات (PDF) + صورة إثبات */
+/* بند نشاط: مفعّل + ملف إثبات (PDF) + صورة إثبات */
 const flagField = (label) => ({
   type: "object",
   label,
   fields: {
     active: booleanField(ACTIVE_LABEL),
-    count: numberField(LABELS.count, { min: 0, integer: true, hint: HINTS.count }),
     pdf: fileField(LABELS.pdf),
     image: fileField(LABELS.image),
   },
@@ -639,7 +638,7 @@ const researchEntryFields = ({
   },
   [researchPath("impactFactor")]: {
     ...numberField(LABELS.impactFactor, { min: 0, hint: HINTS.impactFactor }),
-    ...(impactFactorRequired && { requiredOnSubmit: true }),
+    requiredOnSubmit: true,
   },
 });
 
@@ -820,7 +819,6 @@ const superiority = {
                 value: ADMINISTRATIVE_POSITION_PARENT,
               },
             }),
-            count: numberField(LABELS.count, { min: 0, integer: true, hint: HINTS.count }),
             /* ملف الإثبات: ظاهر ومتاح لكل أنواع الأنشطة */
             pdf: { ...fileField(LABELS.pdf), alwaysVisible: true },
           },
@@ -992,7 +990,6 @@ const encouraging = {
                 value: ADMINISTRATIVE_POSITION_PARENT,
               },
             }),
-            count: numberField(LABELS.count, { min: 0, integer: true, hint: HINTS.count }),
             /* ملف الإثبات: ظاهر ومتاح لكل أنواع الأنشطة */
             pdf: { ...fileField(LABELS.pdf), alwaysVisible: true },
           },
@@ -1590,8 +1587,8 @@ const appreciation = {
       type: "object",
       label: LABELS.internationalPublishing,
       fields: {
-        hIndex: { type: "number", label: LABELS.hIndex, min: 0, integer: true, hint: HINTS.hIndex },
-        citations: { type: "number", label: LABELS.citations, min: 0, integer: true, hint: HINTS.citations },
+        hIndex: { type: "number", label: LABELS.hIndex, min: 0, integer: true, hint: HINTS.hIndex, requiredOnSubmit: true },
+        citations: { type: "number", label: LABELS.citations, min: 0, integer: true, hint: HINTS.citations, requiredOnSubmit: true },
         image: { type: "file", label: LABELS.image },
       },
     },

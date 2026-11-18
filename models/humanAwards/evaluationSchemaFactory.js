@@ -2,6 +2,7 @@
 // موديل Grades وموديل Evaluation (نفس السقوف ونفس البنود في الاثنين).
 
 const { Schema } = require("mongoose");
+const { researchEvaluationsField } = require("./researchEvaluationsField");
 
 const buildEvaluationSchema = (config) => {
   const L = config.limits;
@@ -55,6 +56,7 @@ const buildEvaluationSchema = (config) => {
   }
 
   fields.finalScore = { type: Number, min: 0, max: L.finalScore };
+  fields.researchEvaluations = researchEvaluationsField();
 
   fields.researchScores = [
     {

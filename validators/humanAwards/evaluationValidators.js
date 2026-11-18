@@ -1,3 +1,4 @@
+const { researchEvaluationsSchema } = require("../shared/researchEvaluationsSchema");
 // مخططات Zod المشتركة لتقييم المحكّم في جائزتي التشجيعية والتقديرية
 // (قطاع العلوم الإنسانية). السقوف تُقرأ من scoringConfig كل جائزة.
 
@@ -92,7 +93,8 @@ const buildEvaluationValidators = (config) => {
       })
       .max(50, { error: "يُرجى ألا يزيد عدد الأبحاث عن 50 بحثًا." })
       .optional(),
-  });
+    researchEvaluations: researchEvaluationsSchema,
+});
 
   /* المحكّم ما بيبعتش حالة الحكم — بتتسجّل "قيد المراجعة" تلقائيًا */
   const createEvaluationSchema = z.object({

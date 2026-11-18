@@ -1,3 +1,4 @@
+const { sanitizeResearchEvaluations } = require("../../researchEvaluationRows");
 // المصدر الوحيد لدرجات التفوق في القطاع الإنساني (استمارة أ = 55 / ب = 45 — ملف "عناصر التحكيم").
 //
 // المسؤوليات:
@@ -118,6 +119,7 @@ const buildEvaluationDoc = ({
   councilApprovedResearchScore = 0,
   internationalResearchEvaluationScore = {},
   scientificActivity = {},
+  researchEvaluations,
 } = {}) => {
   // أ: أبحاث المجلس (20) + الأبحاث الدولية (35) = 55
   const council = clamp(councilApprovedResearchScore, HUMAN_LIMITS_V2.councilResearch.total);
@@ -148,12 +150,15 @@ const buildEvaluationDoc = ({
   const scientificActivityTotal = clamp(part1Sum + Math.min(block6Sum, HUMAN_LIMITS_V2.block6.total), HUMAN_LIMITS_V2.sectionB.total);
   const finalScore = clamp(council + international.total + scientificActivityTotal, HUMAN_LIMITS_V2.finalScore);
 
+  const researchEvaluationRows = sanitizeResearchEvaluations(researchEvaluations);
+
   return {
     councilApprovedResearchScore: council,
     internationalResearchEvaluationScore: international,
     scientificActivity: activity,
     scientificActivityTotal, // مجموع قسم ب (الأنشطة)، الاسم محفوظ للتوافق مع الـ PDF
     finalScore,
+    ...(researchEvaluationRows ? { researchEvaluations: researchEvaluationRows } : {}),
   };
 };
 

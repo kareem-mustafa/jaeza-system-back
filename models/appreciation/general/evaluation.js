@@ -1,5 +1,6 @@
 //التقييم لجائزة التقديرية فى قطاعات العلوم العامة
 const { Schema, model, Types } = require("mongoose");
+const { researchEvaluationsField } = require("../../humanAwards/researchEvaluationsField");
 
 const evaluationSchema = new Schema(
   {
@@ -23,7 +24,8 @@ const evaluationSchema = new Schema(
       communityActivitySub: { type: Number, min: 0, max: 15 },
       administrativePositions: { type: Number, min: 0, max: 5 },
     },
-    finalScore: { type: Number, min: 0, max: 100 },
+    
+    researchEvaluations: researchEvaluationsField(),
   },
   { _id: false },
 );

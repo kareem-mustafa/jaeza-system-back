@@ -1,5 +1,6 @@
 // تقييم التقديم على جائزة الجامعة التشجيعية في قطاعات العلوم العامة
 const { Schema, model, Types } = require("mongoose");
+const { researchEvaluationsField } = require("../../humanAwards/researchEvaluationsField");
 const { EVALUATION_LIMITS: L } = require("../../../utils/encouraging/general/evaluationLimits");
 
 const evaluationSchema = new Schema(
@@ -68,7 +69,8 @@ const evaluationSchema = new Schema(
         researcherRoleScore: { type: Number, min: 0, max: 1 },
       },
     ],
-    finalScore: { type: Number, min: 0, max: L.finalScore },
+    
+    researchEvaluations: researchEvaluationsField(),
   },
   { _id: false },
 );

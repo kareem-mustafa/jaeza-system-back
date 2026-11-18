@@ -1,3 +1,4 @@
+const { sanitizeResearchEvaluations } = require("../researchEvaluationRows");
 // المحرّك الوحيد لحساب درجات جائزتي التشجيعية والتقديرية (العلوم الإنسانية).
 // الاستمارتان تختلفان في السقوف والبنود فقط، وكل اختلاف يأتي من ملف config
 // الخاص بالجائزة. لا توجد أي نسخة ثانية من جداول الدرجات أو منطق الحساب هنا.
@@ -565,6 +566,11 @@ const normalizeEvaluation = (input = {}, application, config) => {
   );
 
   if (perResearch) evaluation.researchScores = perResearch.researchScores;
+
+  const researchEvaluationRows = sanitizeResearchEvaluations(input.researchEvaluations);
+  if (researchEvaluationRows) {
+    evaluation.researchEvaluations = researchEvaluationRows;
+  }
   return evaluation;
 };
 

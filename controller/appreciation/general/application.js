@@ -12,6 +12,10 @@ const {
   deleteMulterFiles,
 } = require("../../../utils/files");
 const { renameApplicationFiles } = require("../../../utils/applicationFileNaming");
+const {
+  normalizeItemFieldPath,
+  mergeItemFiles,
+} = require("../../../utils/generalSectorFiles");
 const { applicantPopulate, judgePopulate, APPLICANT_PROFILE_FIELDS, JUDGE_PROFILE_FIELDS } = require("../../../utils/academicRefs");
 const { STATUS, SUPERIORITY_STATUS_VALUES, AWARD_OPEN_STATUS, statusLabel, isEditableStatus, JUDGES_COUNT } = require("../../../utils/applicationStatus");
 const { getEffectiveStatus } = require("../../../utils/effectiveStatus");
@@ -283,6 +287,34 @@ const updateApplication = async (req, res, next) => {
       return res.status(403).json({ success: false, code: "CANNOT_EDIT_AFTER_REVIEW", ...GLOBAL_ERRORS.CANNOT_EDIT_AFTER_REVIEW });
     }
 
+    // ملفات عناصر الأنشطة: نوحّد المسار (أقواس/نقطتين) ونضعها في الـbody قبل الفحص،
+    // مع الإبقاء على الملفات المحفوظة سابقًا إن لم يُرسل بديل.
+    for (const file of uploadedFiles) {
+      const match = /^(pdf|image)__(.+)$/.exec(file.fieldname);
+      if (!match) continue;
+      const [, field, rawPath] = match;
+      const itemPath = normalizeItemFieldPath(rawPath);
+      const url = fileToUrl(file);
+      const current = getByPath(req.body, itemPath);
+      if (current && typeof current === "object") {
+        current[field] = url;
+      } else {
+        setByPath(req.body, itemPath, { [field]: url });
+      }
+    }
+    if (scientificActivity !== undefined) {
+      mergeItemFiles(
+        application.scientificActivity?.toObject?.() ?? application.scientificActivity,
+        scientificActivity,
+      );
+    }
+    if (internationalPublishing !== undefined) {
+      mergeItemFiles(
+        application.internationalPublishing?.toObject?.() ?? application.internationalPublishing,
+        internationalPublishing,
+      );
+    }
+
     const isSubmission = previousStatus === STATUS.DRAFT && requestedStatus === STATUS.PENDING;
     if (isSubmission) {
       const award = await getAward(application.awardId);
@@ -302,14 +334,6 @@ const updateApplication = async (req, res, next) => {
         deleteMulterFiles(uploadedFiles);
         return res.status(400).json({ success: false, code: "INCOMPLETE_PENDING", ...GLOBAL_ERRORS.INCOMPLETE_PENDING, ...withFieldErrors({ errors, errorsByField }) });
       }
-    }
-
-    for (const file of uploadedFiles) {
-      const match = /^(pdf|image)__(.+)$/.exec(file.fieldname);
-      if (!match) continue;
-      const [, field, path] = match; const url = fileToUrl(file);
-      const current = getByPath(req.body, path);
-      if (current && typeof current === "object") { current[field] = url; } else { setByPath(req.body, path, { [field]: url }); }
     }
 
     if (scientificActivity !== undefined) application.scientificActivity = scientificActivity;

@@ -23,6 +23,7 @@ const {
   MAX_ENCOURAGING_RESEARCH_ENTRIES,
   JUDGES_COUNT,
 } = require("../../utils/applicationStatus");
+const { normalizeJournalRole } = require("../../utils/researchEnums");
 
 const APPLICANT_STATUSES = [STATUS.DRAFT, STATUS.PENDING];
 const REVIEW_STATUSES = ENCOURAGING_CHANGEABLE_STATUSES;
@@ -36,7 +37,9 @@ const researchEntryBaseSchema = z.object({
   journalUrl: optionalUrl("رابط المجلة"),
   // جائزة الجامعة التشجيعية: تصنيف WOS فقط (بدون Scopus)
   wosClassification: classificationSchema("wosQuartile", "WOS"),
-  journalRole: enumOf(JOURNAL_ROLES, "دور الباحث").optional(),
+  journalRole: z
+    .preprocess(normalizeJournalRole, enumOf(JOURNAL_ROLES, "دور الباحث"))
+    .optional(),
   /*
    * دور الباحث في التشجيعية تراكمي: 0.5 باحث أول + 0.5 باحث مراسل لنفس البحث.
    * researcherRoles يقبل الدورين معًا، والأعلام للتوافق مع فورم يرسل checkbox منفصلين،
@@ -47,7 +50,7 @@ const researchEntryBaseSchema = z.object({
   researcherRoles: arrayField(
     "أدوار الباحث",
     undefined,
-    enumOf(JOURNAL_ROLES, "دور الباحث"),
+    z.preprocess(normalizeJournalRole, enumOf(JOURNAL_ROLES, "دور الباحث")),
     { max: 2, maxMsg: "يُرجى اختيار دورين كحد أقصى للبحث الواحد." },
   ).optional(),
   researchTitle: textField("عنوان البحث", 500).optional(),

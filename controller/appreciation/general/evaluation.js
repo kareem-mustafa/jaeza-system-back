@@ -1,3 +1,4 @@
+const { sanitizeResearchEvaluations } = require("../../../utils/researchEvaluationRows");
 const mongoose = require("mongoose");
 const Application = require("../../../models/appreciation/general/application");
 const Evaluation = require("../../../models/appreciation/general/evaluation");
@@ -68,7 +69,7 @@ const canViewEvaluations = (application, user) => isPrivileged(user.role) || isA
 const canViewGrades = (application, user) => canViewEvaluations(application, user) || isOwnerOf(application, userIdOf(user));
 
 // Appreciation-specific: no internationalResearchEvaluationScore
-const buildEvaluation = ({ scipScore = {}, scientificActivity = {}, communityActivity = {} } = {}) => {
+const buildEvaluation = ({ scipScore = {}, scientificActivity = {}, communityActivity = {} , researchEvaluations } = {}) => {
   const hindexScore = clamp(scipScore.hindexScore, L.scipScore.hindexScore);
   const citationsScore = clamp(scipScore.citationsScore, L.scipScore.citationsScore);
   const scip = {
@@ -91,11 +92,14 @@ const buildEvaluation = ({ scipScore = {}, scientificActivity = {}, communityAct
     total: clamp((communityActivity.communityActivitySub || 0) + (communityActivity.administrativePositions || 0), L.communityActivity.total),
   };
 
+  const researchEvaluationRows = sanitizeResearchEvaluations(researchEvaluations);
+
   return {
     scipScore: scip,
     scientificActivity: activity,
     communityActivity: community,
     finalScore: clamp(scip.total + activity.total + community.total, L.finalScore),
+    ...(researchEvaluationRows ? { researchEvaluations: researchEvaluationRows } : {}),
   };
 };
 

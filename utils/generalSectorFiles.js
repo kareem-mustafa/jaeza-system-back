@@ -82,6 +82,16 @@ const groupResearchFilesByIndex = (files = [], categories = []) => {
   return grouped;
 };
 
+/*
+ * مسارات ملفات عناصر الأنشطة قد تصل بنقطتين (scientificActivity.a.b)
+ * أو بأقواس مربعة (scientificActivity[a][b]) — نطبعها لنقاط قبل التقسيم.
+ */
+const normalizeItemFieldPath = (raw) =>
+  String(raw || "")
+    .replace(/\[([^\]]+)\]/g, ".$1")
+    .replace(/^\./, "")
+    .replace(/\.$/, "");
+
 /* ملفات بحث (فئة → ملف) → { فئة: رابط } */
 const researchAttachmentsFromFiles = (entryFiles) => {
   const attachments = {};
@@ -206,6 +216,7 @@ const mergeItemFiles = (oldRoot, newRoot) => {
 module.exports = {
   groupResearchFilesByIndex,
   researchAttachmentsFromFiles,
+  normalizeItemFieldPath,
   sanitizeAttachmentKey,
   ITEM_FILE_FIELDS,
   collectItemFileRefs,

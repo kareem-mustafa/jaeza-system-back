@@ -27,6 +27,11 @@ const {
 const {
   ADMINISTRATIVE_POSITIONS,
 } = require("../../utils/communityActivities");
+const {
+  normalizeResearcherRole,
+  normalizeQuartile,
+  normalizeIsSpecialized,
+} = require("../../utils/researchEnums");
 
 const APPLICANT_STATUSES = [STATUS.DRAFT, STATUS.PENDING];
 const REVIEW_STATUSES = ENCOURAGING_CHANGEABLE_STATUSES;
@@ -65,7 +70,9 @@ const buildApplicationValidators = ({ maxEntries = 5 } = {}) => {
       min: 0,
       minMsg: "يُرجى إدخال معامل التأثير بقيمة غير سالبة.",
     }).optional(),
-    isSpecialized: boolField("متخصصة").optional(),
+    isSpecialized: z
+      .preprocess(normalizeIsSpecialized, boolField("متخصصة"))
+      .optional(),
     isScopusIndexed: boolField("مفهرسة Scopus").optional(),
   };
 
@@ -76,8 +83,10 @@ const buildApplicationValidators = ({ maxEntries = 5 } = {}) => {
 
   const internationalEntryBase = z.object({
     ...researchBase,
-    quartile: enumOf(QUARTILES, "الربع").optional(),
-    researcherRole: enumOf(RESEARCHER_ROLES, "دور الباحث").optional(),
+    quartile: z.preprocess(normalizeQuartile, enumOf(QUARTILES, "الربع")).optional(),
+    researcherRole: z
+      .preprocess(normalizeResearcherRole, enumOf(RESEARCHER_ROLES, "دور الباحث"))
+      .optional(),
     researcherRoles: arrayField(
       "أدوار الباحث",
       undefined,

@@ -1,3 +1,4 @@
+const { researchEvaluationsSchema } = require("../shared/researchEvaluationsSchema");
 const { z } = require("zod");
 const { numberField, enumOf } = require("../zodMessages");
 const { EVALUATION_LIMITS: L } = require("../../utils/appreciation/general/evaluationLimits");
@@ -90,6 +91,7 @@ const evaluationPayloadSchema = z.object({
     quartileScore: z.number().min(0).optional(),
     researcherRoleScore: z.number().min(0).optional(),
   })).optional(),
+  researchEvaluations: researchEvaluationsSchema,
 });
 
 /* لا يُرسل المحكّم حالة الحكم — تُسجّل "قيد المراجعة" تلقائيًا حتى قرار الـsupervisor */

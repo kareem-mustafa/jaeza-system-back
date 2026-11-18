@@ -1,3 +1,4 @@
+const { sanitizeResearchEvaluations } = require("../../../utils/researchEvaluationRows");
 const mongoose = require("mongoose");
 const Application = require("../../../models/superiority/general/application");
 const Evaluation = require("../../../models/superiority/general/evaluation");
@@ -91,7 +92,7 @@ const canViewGrades = (application, user) =>
 
 // بيبني تقييم كامل (الدرجات مقصوصة على الحدود + الإجماليات) من مدخلات المحكّم
 const buildEvaluation = (
-  { scipScore = {}, internationalResearchEvaluationScore = {}, scientificActivity = {}, researchScores } = {},
+  { scipScore = {}, internationalResearchEvaluationScore = {}, scientificActivity = {}, researchScores , researchEvaluations } = {},
   application,
 ) => {
   const hindexScore = clamp(scipScore.hindexScore, L.scipScore.hindexScore);
@@ -132,6 +133,11 @@ const buildEvaluation = (
     finalScore: clamp(scip.total + international.total + activity.total, L.finalScore),
   };
   if (perResearch) evaluation.researchScores = perResearch.researchScores;
+
+  const researchEvaluationRows = sanitizeResearchEvaluations(researchEvaluations);
+  if (researchEvaluationRows) {
+    evaluation.researchEvaluations = researchEvaluationRows;
+  }
 
   return evaluation;
 };
