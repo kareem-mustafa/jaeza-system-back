@@ -6,6 +6,10 @@ const scientificActivitySchema = require("../../../subschemas/scientificActivity
 const {
   SUPERIORITY_STATUS_VALUES,
 } = require("../../../utils/applicationStatus");
+const {
+  JUDGE_PROGRESS_STATUS,
+  JUDGE_PROGRESS_STATUS_VALUES,
+} = require("../../../utils/superiority/general/judgeProgress");
 
 /* كل عنصر = تغيير حالة واحد: من إيه، لإيه، امتى، وبواسطة مين */
 const statusHistorySchema = new Schema(
@@ -17,6 +21,33 @@ const statusHistorySchema = new Schema(
   },
   { _id: false },
 );
+
+/* تقدّم كل محكّم: لم يبدأ / بدأ / أنهى */
+const judgeProgressSchema = new Schema(
+  {
+    judgeId: { type: Types.ObjectId, ref: "User", required: true },
+    status: {
+      type: String,
+      enum: JUDGE_PROGRESS_STATUS_VALUES,
+      default: JUDGE_PROGRESS_STATUS.NOT_STARTED,
+    },
+    startedAt: { type: Date, default: null },
+    finishedAt: { type: Date, default: null },
+  },
+  { _id: false },
+);
+
+/* كل محكّم اتستبدل: مين، امتى، مين استبدله، وليه */
+const replacedJudgeSchema = new Schema(
+  {
+    judge: { type: Types.ObjectId, ref: "User", required: true },
+    replacedAt: { type: Date, default: Date.now },
+    replacedBy: { type: Types.ObjectId, ref: "User" },
+    reason: { type: String, default: null },
+  },
+  { _id: false },
+);
+
 const applicationHumanSectorSchema = new Schema(
   {
     _id: { type: Types.ObjectId, auto: true },
@@ -24,7 +55,9 @@ const applicationHumanSectorSchema = new Schema(
     awardId: { type: Types.ObjectId, ref: "Award" },
     applicantId: { type: Types.ObjectId, ref: "User" },
     judgmentIds: [{ type: Types.ObjectId, ref: "User" }],
+    replacedJudges: { type: [replacedJudgeSchema], default: [] },
     judgmentsBy: [{ type: Types.ObjectId, ref: "User" }],
+    judgeProgress: { type: [judgeProgressSchema], default: [] },
     status: {
       type: String,
       enum: [
@@ -37,6 +70,7 @@ const applicationHumanSectorSchema = new Schema(
       ],
       default: "draft",
     },
+    statusReason: { type: String, default: null },
     statusHistory: { type: [statusHistorySchema], default: [] },
     finalAvgScore: { type: Number, min: 0, max: 100 },
     internationalPublishing: internationalPublishingSchema,
