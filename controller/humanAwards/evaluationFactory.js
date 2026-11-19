@@ -54,6 +54,7 @@ const createEvaluationController = (deps) => {
     Evaluation,
     calculateGrades,
     normalizeEvaluation,
+    validateResearchScores,
     upsertSuggestedGrades,
     decorateScoreDetails,
     limits,
@@ -87,6 +88,26 @@ const createEvaluationController = (deps) => {
       // الإجماليات محسوبة من السيرفر دائمًا
       finalScore: normalized.finalScore,
     };
+  };
+
+  /**
+   * يرفض أي درجة بحث تتجاوز حدّها الخاص (بحث المجلس 5، البحث الدولي 7،
+   * درجة دور الباحث 1). التحقق هنا لأن حدود البحث تعتمد على نوعه في الطلب.
+   */
+  const researchScoreErrorsOf = (payload, application) => {
+    if (typeof validateResearchScores !== "function") return [];
+    return validateResearchScores(payload?.researchScores, application) || [];
+  };
+
+  const rejectResearchScoreErrors = (res, errors) => {
+    if (!errors.length) return false;
+    res.status(400).json({
+      success: false,
+      code: "VALIDATION_ERROR",
+      message: "درجات الأبحاث خارج الحدود المسموح بها.",
+      errors,
+    });
+    return true;
   };
 
   const isCountedEvaluation = (evaluation) =>
@@ -123,12 +144,13 @@ const createEvaluationController = (deps) => {
 
   const buildSummary = (application, evaluations) => {
     const { counted, average } = averageOf(evaluations);
-    const { evaluation, scoreDetails } = calculateGrades(application);
+    const { evaluation, scoreDetails, researchScores } = calculateGrades(application);
 
     return {
       suggested: {
         evaluation,
         scoreDetails: decorateScoreDetails(scoreDetails),
+        researchScores,
       },
       finalAvgScore: average,
       evaluationsCount: counted.length,
@@ -158,7 +180,7 @@ const createEvaluationController = (deps) => {
         .json({ success: false, code: "FORBIDDEN_VIEW", ...GLOBAL_ERRORS.FORBIDDEN_VIEW });
     }
 
-    const { evaluation, scoreDetails } = calculateGrades(application);
+    const { evaluation, scoreDetails, researchScores } = calculateGrades(application);
     upsertSuggestedGrades(application).catch((err) =>
       console.error("getSuggestedGrades: فشل حفظ Grades", err.message),
     );
@@ -168,6 +190,7 @@ const createEvaluationController = (deps) => {
       data: {
         evaluation,
         scoreDetails: decorateScoreDetails(scoreDetails),
+        researchScores,
         limits,
         status: application.status,
         referenceCode: application.referenceCode ?? null,
@@ -232,6 +255,15 @@ const createEvaluationController = (deps) => {
         code: "ALREADY_EVALUATED",
         ...GLOBAL_ERRORS.ALREADY_EVALUATED,
       });
+    }
+
+    if (
+      rejectResearchScoreErrors(
+        res,
+        researchScoreErrorsOf(req.body.evaluation, application),
+      )
+    ) {
+      return;
     }
 
     const evaluation = new Evaluation({
@@ -307,6 +339,15 @@ const createEvaluationController = (deps) => {
         code: "EVALUATION_LOCKED",
         ...GLOBAL_ERRORS.EVALUATION_LOCKED,
       });
+    }
+
+    if (
+      rejectResearchScoreErrors(
+        res,
+        researchScoreErrorsOf(req.body.evaluation, application),
+      )
+    ) {
+      return;
     }
 
     evaluation.evaluation = buildEvaluation(req.body.evaluation, application);

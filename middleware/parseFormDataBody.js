@@ -2,8 +2,11 @@
 // وبيحوّل الأرقام والـ booleans من نص، وبيحمي من الأسماء الخطرة والطلبات الضخمة.
 
 const NUMBER_FIELDS = new Set(["impactFactor", "valueNumber", "count", "hIndex", "citations", "publishYear"]);
-const BOOLEAN_FIELDS = new Set(["isDrafted", "active", "isPaidByApplicant", "isSpecialized"]);
-
+const BOOLEAN_FIELDS = new Set([
+  "isDrafted", "active", "isPaidByApplicant", "isSpecialized",
+  "isScopusIndexed", "isFirstAuthor", "isCorrespondingAuthor",
+]);
+const ARRAY_FIELDS = new Set(["researcherRoles", "researchAuthors"]);
 // أسماء ممنوعة (حماية من prototype pollution)
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -77,6 +80,7 @@ const coerceValue = (key, value, depth = 0) => {
   }
 
   if (typeof value !== "string") return value;
+  if (ARRAY_FIELDS.has(key) && value.trim() === "") return [];
   if (BOOLEAN_FIELDS.has(key)) return coerceBoolean(value);
   if (NUMBER_FIELDS.has(key)) return coerceNumber(value);
   return value;

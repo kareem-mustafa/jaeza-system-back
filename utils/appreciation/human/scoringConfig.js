@@ -7,7 +7,6 @@ const tables = require("../../humanAwards/scoringTables");
 const config = {
   key: "appreciation",
   prizeTitle: "جائزة الجامعة التقديرية",
-  gradesModelPath: "../../../models/appreciation/human/grades",
 
   limits: {
     // أ) النشر العلمي الدولي (40) — نفس جداول التشجيعية بدون قسم تقييم علمي منفصل
@@ -27,7 +26,10 @@ const config = {
   // تفصيل درجة كل بحث داخل قسم النشر (الدرجة كاملة من جدول الربع/الدور)
   researchDetail: {
     target: "publishing",
+    // البحث الدولي: أعلى درجة في جدول الأرباع = 7
     maxResearchScore: 7,
+    // بحث المجلس الأعلى: أعلى درجة في جدول تقييم المجلس = 5
+    councilMaxResearchScore: 5,
     maxRoleScore: 1,
   },
 

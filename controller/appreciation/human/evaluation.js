@@ -1,4 +1,4 @@
-﻿// ÙƒÙ†ØªØ±ÙˆÙ„Ø± ØªÙ‚ÙŠÙŠÙ…Ø§Øª Ø¬Ø§Ø¦Ø²Ø© Ø§Ù„Ø¬Ø§Ù…Ø¹Ø© Ø§Ù„ØªÙ‚Ø¯ÙŠØ±ÙŠØ© â€” Ø§Ù„Ø¹Ù„ÙˆÙ… Ø§Ù„Ø¥Ù†Ø³Ø§Ù†ÙŠØ©.
+﻿// كنترولر تقييمات جائزة الجامعة التقديرية — العلوم الإنسانية.
 
 const { createEvaluationController } = require("../../humanAwards/evaluationFactory");
 const Application = require("../../../models/appreciation/human/application");
@@ -6,6 +6,7 @@ const Evaluation = require("../../../models/appreciation/human/evaluation");
 const {
   calculateGrades,
   normalizeEvaluation,
+  validateResearchScores,
   upsertSuggestedGrades,
   decorateScoreDetails,
   EVALUATION_LIMITS,
@@ -19,6 +20,7 @@ module.exports = createEvaluationController({
   Evaluation,
   calculateGrades,
   normalizeEvaluation,
+  validateResearchScores,
   upsertSuggestedGrades,
   decorateScoreDetails,
   limits: EVALUATION_LIMITS,

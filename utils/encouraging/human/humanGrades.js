@@ -10,8 +10,11 @@ const normalizeResearchScores = (input, application) =>
 const normalizeEvaluation = (input, application) =>
   core.normalizeEvaluation(input, application, config);
 const decorateScoreDetails = (details) => core.decorateScoreDetails(details, config);
-const upsertSuggestedGrades = (application) =>
-  core.upsertSuggestedGrades(application, config);
+const upsertSuggestedGrades = (application) => {
+  // Lazy-require to avoid circular dependency (this model file requires us).
+  const GradesModel = require("../../../models/encouraging/human/grades");
+  return core.upsertSuggestedGrades(application, config, { GradesModel });
+};
 
 module.exports = {
   CONFIG: config,

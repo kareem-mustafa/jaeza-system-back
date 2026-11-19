@@ -7,7 +7,6 @@ const tables = require("../../humanAwards/scoringTables");
 const config = {
   key: "encouraging",
   prizeTitle: "جائزة الجامعة التشجيعية",
-  gradesModelPath: "../../../models/encouraging/human/grades",
 
   limits: {
     publishing: 45,

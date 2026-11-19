@@ -58,6 +58,18 @@ const buildEvaluationSchema = (config) => {
   fields.finalScore = { type: Number, min: 0, max: L.finalScore };
   fields.researchEvaluations = researchEvaluationsField();
 
+  // بيانات المحكّم في تذييل الاستمارة (تُحفَظ مع التقييم).
+  fields.reviewer = {
+    name: { type: String, trim: true, maxlength: 500, default: "" },
+    nationalId: { type: String, trim: true, maxlength: 500, default: "" },
+    mobile: { type: String, trim: true, maxlength: 500, default: "" },
+    specialization: { type: String, trim: true, maxlength: 500, default: "" },
+    signature: { type: String, trim: true, maxlength: 500, default: "" },
+  };
+
+  // ملاحظات البنود: مفتاح البند → نص الملاحظة.
+  fields.notes = { type: Schema.Types.Mixed, default: {} };
+
   fields.researchScores = [
     {
       _id: false,
@@ -72,6 +84,7 @@ const buildEvaluationSchema = (config) => {
         min: 0,
         max: config.researchDetail.maxRoleScore,
       },
+      note: { type: String, trim: true, maxlength: 1000, default: "" },
     },
   ];
 

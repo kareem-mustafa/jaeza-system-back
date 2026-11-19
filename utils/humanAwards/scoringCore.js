@@ -58,6 +58,74 @@ const internationalRoleOf = (entry) => {
 const isRecent = (entry, referenceDate) =>
   isWithinRecentWindow(entry?.publishDate, referenceDate);
 
+// ───────── حدود درجات الأبحاث (لكل بحث على حدة) ─────────
+
+const researchLimitsFor = (application, config) => {
+  const councilIds = new Set(
+    (application?.councilApprovedResearch || []).map((entry) =>
+      String(entry?._id),
+    ),
+  );
+  const councilMax =
+    config.researchDetail?.councilMaxResearchScore ??
+    config.researchDetail?.maxResearchScore ??
+    0;
+
+  return (researchId) => ({
+    maxResearchScore: councilIds.has(String(researchId))
+      ? councilMax
+      : config.researchDetail?.maxResearchScore ?? 0,
+    maxRoleScore: config.researchDetail?.maxRoleScore ?? 0,
+  });
+};
+
+/**
+ * يتحقق من درجات الأبحاث المرسلة قبل الحفظ.
+ * يُرجع مصفوفة أخطاء فارغة إذا كانت كل القيم داخل حدود البحث الخاص بها.
+ */
+const validateResearchScores = (input, application, config) => {
+  const errors = [];
+  if (!Array.isArray(input) || input.length === 0) return errors;
+
+  const limitsOf = researchLimitsFor(application, config);
+  const knownIds = new Set(
+    [
+      ...(application?.councilApprovedResearch || []),
+      ...(application?.internationalResearchEvaluation || []),
+    ].map((entry) => String(entry?._id)),
+  );
+
+  input.forEach((item, index) => {
+    const researchId = String(item?.researchId ?? "");
+    if (!researchId || !knownIds.has(researchId)) {
+      errors.push({
+        field: `researchScores.${index}.researchId`,
+        message: "درجة البحث مرتبطة ببحث غير موجود في الطلب.",
+      });
+      return;
+    }
+
+    const limits = limitsOf(researchId);
+    const researchScore = toNum(item?.researchScore);
+    const roleScore = toNum(item?.researcherRoleScore);
+
+    if (researchScore < 0 || researchScore > limits.maxResearchScore) {
+      errors.push({
+        field: `researchScores.${index}.researchScore`,
+        message: `درجة البحث يجب أن تكون بين 0 و${limits.maxResearchScore}.`,
+      });
+    }
+    if (roleScore < 0 || roleScore > limits.maxRoleScore) {
+      errors.push({
+        field: `researchScores.${index}.researcherRoleScore`,
+        message: `درجة دور الباحث يجب أن تكون بين 0 و${limits.maxRoleScore}.`,
+      });
+    }
+  });
+
+  return errors;
+};
+
 const councilEntryScore = (entry, tables) => {
   if (!entry) return 0;
   const row = tables.COUNCIL_TABLE[entry.councilRatingBand];
@@ -257,8 +325,21 @@ const calculateHumanGrades = (application, config) => {
       0,
     ),
   );
+  const roleBonus =
+    config.researchDetail?.target === "publishing"
+      ? round2(
+          internationalEntries.reduce(
+            (sum, entry) =>
+              sum +
+              (isFirstAndCorresponding(entry)
+                ? config.researchDetail.maxRoleScore || 0
+                : 0),
+            0,
+          ),
+        )
+      : 0;
   const publishingTotal = cap(
-    councilScore + internationalScore,
+    councilScore + internationalScore + roleBonus,
     config.limits.publishing,
   );
 
@@ -413,8 +494,8 @@ const calculateHumanGrades = (application, config) => {
     limit: config.limits.finalScore,
   });
 
+  const councilSet = new Set(councilEntries);
   const researchScores = [...councilEntries, ...internationalEntries].map((entry) => {
-    const councilSet = new Set(councilEntries);
     const perResearch =
       config.researchDetail.target === "publishing" ||
       config.researchDetail?.kind === "table"
@@ -425,9 +506,11 @@ const calculateHumanGrades = (application, config) => {
     return {
       researchId: entry?._id,
       researchScore: perResearch,
-      researcherRoleScore: isFirstAndCorresponding(entry)
-        ? config.researchDetail.maxRoleScore
-        : 0,
+      researcherRoleScore:
+        !councilSet.has(entry) && isFirstAndCorresponding(entry)
+          ? config.researchDetail.maxRoleScore
+          : 0,
+      fromCouncil: councilSet.has(entry),
     };
   });
 
@@ -448,21 +531,27 @@ const normalizeResearchScores = (input, application, config) => {
 
   const researchScores = input
     .filter((item) => item && validIds.has(String(item.researchId)))
-    .map((item) => ({
-      researchId: item.researchId,
-      researchScore: cap(
-        toNum(item.researchScore),
-        config.researchDetail.maxResearchScore,
-      ),
-      researcherRoleScore: cap(
-        toNum(item.researcherRoleScore),
-        config.researchDetail.maxRoleScore,
-      ),
-    }));
+    .map((item) => {
+      const limits = researchLimitsFor(application, config)(item.researchId);
+      const note =
+        typeof item.note === "string" ? item.note.trim().slice(0, 1000) : "";
+      return {
+        researchId: item.researchId,
+        researchScore: cap(toNum(item.researchScore), limits.maxResearchScore),
+        researcherRoleScore: cap(
+          toNum(item.researcherRoleScore),
+          limits.maxRoleScore,
+        ),
+        ...(note ? { note } : {}),
+      };
+    });
 
   if (config.researchDetail.target === "publishing") {
     const total = cap(
-      researchScores.reduce((sum, item) => sum + item.researchScore, 0),
+      researchScores.reduce(
+        (sum, item) => sum + item.researchScore + item.researcherRoleScore,
+        0,
+      ),
       config.limits.publishing,
     );
     return {
@@ -567,6 +656,29 @@ const normalizeEvaluation = (input = {}, application, config) => {
 
   if (perResearch) evaluation.researchScores = perResearch.researchScores;
 
+  // بيانات المحكّم وملاحظات البنود تُحفظ كما هي (نصوص فقط).
+  if (input.reviewer && typeof input.reviewer === "object") {
+    const pick = (value) =>
+      typeof value === "string" ? value.trim().slice(0, 500) : "";
+    evaluation.reviewer = {
+      name: pick(input.reviewer.name),
+      nationalId: pick(input.reviewer.nationalId),
+      mobile: pick(input.reviewer.mobile),
+      specialization: pick(input.reviewer.specialization),
+      signature: pick(input.reviewer.signature),
+    };
+  }
+
+  if (input.notes && typeof input.notes === "object" && !Array.isArray(input.notes)) {
+    const notes = {};
+    for (const [key, value] of Object.entries(input.notes)) {
+      if (typeof value !== "string") continue;
+      const text = value.trim().slice(0, 1000);
+      if (text) notes[key] = text;
+    }
+    if (Object.keys(notes).length > 0) evaluation.notes = notes;
+  }
+
   const researchEvaluationRows = sanitizeResearchEvaluations(input.researchEvaluations);
   if (researchEvaluationRows) {
     evaluation.researchEvaluations = researchEvaluationRows;
@@ -588,10 +700,12 @@ const decorateScoreDetails = (details, config) => {
   });
 };
 
-const upsertSuggestedGrades = async (application, config) => {
-  const Grades = require(config.gradesModelPath);
+const upsertSuggestedGrades = async (application, config, { GradesModel } = {}) => {
+  if (!GradesModel) {
+    throw new Error("upsertSuggestedGrades requires a GradesModel option");
+  }
   const { evaluation, scoreDetails } = calculateHumanGrades(application, config);
-  return Grades.findOneAndUpdate(
+  return GradesModel.findOneAndUpdate(
     { application: application._id },
     {
       awardId: application.awardId,
@@ -621,6 +735,8 @@ module.exports = {
   communityScoreOf,
   administrativeScoreOf,
   calculateHumanGrades,
+  researchLimitsFor,
+  validateResearchScores,
   normalizeResearchScores,
   normalizeEvaluation,
   decorateScoreDetails,
