@@ -844,8 +844,11 @@ const applyItemFiles = (body, uploadedFiles) => {
 
   for (const file of uploadedFiles) {
     const match = /^(pdf|image)__(.+)$/.exec(file.fieldname);
-    if (!match) continue;
-    const [, field, rawPath] = match;
+    // الواجهة الأمامية ترسل ملف الإثبات باسم <مسار العنصر>[proof] — نعامله كـ pdf
+    const proofMatch = match ? null : /^(.+)\[proof\]$/.exec(file.fieldname);
+    if (!match && !proofMatch) continue;
+    const field = match ? match[1] : "pdf";
+    const rawPath = match ? match[2] : proofMatch[1];
     // الواجهة ترسل المسار بأقواس مربعة؛ القديم كان بنقطتين — نوحّدهما.
     const itemPath = normalizeItemFieldPath(rawPath);
 

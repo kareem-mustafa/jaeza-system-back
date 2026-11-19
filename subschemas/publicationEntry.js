@@ -8,6 +8,7 @@ const publicationEntrySchema = new Schema({
     enum: ["international", "local", "chapter", "review"],
   },
   pdf: { type: String },
+  image: { type: String },
   link: { type: String },
   publishingHousesName: { type: String },
   publisherName: { type: String },

@@ -16,6 +16,7 @@ const communityActivityEntrySchema = new Schema({
   ],
   count: { type: Number },
   pdf: { type: String },
+  image: { type: String },
 });
 
 module.exports = communityActivityEntrySchema;

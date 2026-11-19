@@ -5,6 +5,7 @@ const itemFlagSchema = new Schema({
   active: { type: Boolean, default: false },
   count: { type: Number },
   pdf: { type: String },
+  image: { type: String },
 });
 
 module.exports = itemFlagSchema;
