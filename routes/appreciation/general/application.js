@@ -133,7 +133,8 @@ router.patch(
 );
 
 // Evaluation routes
-router.get("/:id/evaluations", auth, allowRoles("admin", "supervisor", "judge", "applicant"), getAllEvaluations);
+// قائمة كل التقييمات للأدوار الإدارية فقط — المحكّم لتقييمه هو /evaluations/me
+router.get("/:id/evaluations", auth, allowRoles("admin", "supervisor"), getAllEvaluations);
 router.get("/:id/evaluations/summary", auth, allowRoles("admin", "supervisor", "judge", "applicant"), getEvaluationSummary);
 router.get("/:id/evaluations/me", auth, allowRoles("judge"), getMyEvaluation);
 router.get("/:id/grades/suggested", auth, allowRoles("admin", "supervisor", "judge", "applicant"), getSuggestedGrades);

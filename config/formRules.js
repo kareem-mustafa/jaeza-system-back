@@ -1724,6 +1724,33 @@ Object.assign(appreciationHuman.fields, {
   ...appreciationHumanResearchRules,
 });
 
+/* فورم التشجيعية (القطاع الإنساني) — نسخة من قواعد التقديرية (القطاع الإنساني)
+ * معدّلة على نموذج التشجيعية الإنسانية: بلا حقول الدور القديمة (الباك يحذفها من
+ * المدخلات) والأنشطة المجتمعية بلا حقل العدّ. */
+const {
+  count: encouragingHumanRemovedCount,
+  ...encouragingHumanCommunityActivityFields
+} = appreciationHuman.fields.scientificActivity.fields.communityActivities.fields;
+
+const encouragingHuman = {
+  ...appreciationHuman,
+  key: "encouragingHuman",
+  title: "جائزة الجامعة التشجيعية (العلوم الإنسانية)",
+  fields: {
+    ...appreciationHuman.fields,
+    scientificActivity: {
+      ...appreciationHuman.fields.scientificActivity,
+      fields: {
+        ...appreciationHuman.fields.scientificActivity.fields,
+        communityActivities: {
+          ...appreciationHuman.fields.scientificActivity.fields.communityActivities,
+          fields: encouragingHumanCommunityActivityFields,
+        },
+      },
+    },
+  },
+};
+
 const appreciationEvaluation = {
   key: "appreciationEvaluation",
   title: "تقييم جائزة التقديرية",
@@ -1831,6 +1858,7 @@ const FORMS = {
   applicationReview,
   superiorityEvaluation,
   encouraging,
+  encouragingHuman,
   encouragingEvaluation,
   appreciation,
   appreciationHuman,

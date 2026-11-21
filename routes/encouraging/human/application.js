@@ -1,4 +1,4 @@
-﻿const express = require("express");
+const express = require("express");
 const auth = require("../../../middleware/auth");
 const { allowRoles } = require("../../../middleware/auth");
 const validate = require("../../../middleware/validate");
@@ -6,16 +6,17 @@ const {
   generalLimiter,
   writeLimiter,
 } = require("../../../middleware/rateLimiter");
-const { upload, verifyUploadedFiles } = require("../../../utils/multer");
+const { upload, verifyUploadedFiles } = require("../../../utils/encouraging/human/multer");
 const parseFormDataBody = require("../../../middleware/parseFormDataBody");
 const {
   makeLoadApplicationForUpdate,
 } = require("../../../middleware/loadApplicationForUpdate");
 const Application = require("../../../models/encouraging/human/application");
-const { makeAwardNotOpenGate } = require("../../../utils/awardStatus");
+const { uploadedProofItemPaths } = require("../../../utils/encouraging/human/generalSectorFiles");
+const { makeAwardNotOpenGate } = require("../../../utils/encouraging/human/awardStatus");
 const {
-  createHumanApplicationSchema,
-  updateHumanApplicationSchema,
+  buildCreateHumanApplicationSchema,
+  buildUpdateHumanApplicationSchema,
   assignHumanJudgersSchema,
   updateHumanApplicationStatusSchema,
 } = require("../../../validators/encouraging/humanApplicationValidators");
@@ -58,6 +59,20 @@ router.use(generalLimiter);
 const loadApplicationForUpdate = makeLoadApplicationForUpdate(Application);
 const awardNotOpenGate = makeAwardNotOpenGate(Application);
 
+// المسودة حرة والتقديم صارم: نمرّر حالة الطلب المحمّل إلى مخطط Zod دون أن تظهر
+// في البيانات نفسها (خاصية غير قابلة للعدّ، فيتجاهلها الموديل والـ JSON).
+const markExistingStatusForValidation = (req, _res, next) => {
+  const status = req._existingApplication?.status;
+  if (status && req.body && typeof req.body === "object") {
+    Object.defineProperty(req.body, "__existingStatus", {
+      value: status,
+      enumerable: false,
+      configurable: true,
+    });
+  }
+  next();
+};
+
 const allFiles = upload.any();
 
 router.post(
@@ -68,7 +83,10 @@ router.post(
   allFiles,
   verifyUploadedFiles,
   parseFormDataBody,
-  validate(createHumanApplicationSchema),
+  validate(
+    (req) => buildCreateHumanApplicationSchema(req.user?.role, uploadedProofItemPaths(req.files)),
+    "body",
+  ),
   createApplication,
 );
 
@@ -81,7 +99,11 @@ router.put(
   allFiles,
   verifyUploadedFiles,
   parseFormDataBody,
-  validate(updateHumanApplicationSchema),
+  markExistingStatusForValidation,
+  validate(
+    (req) => buildUpdateHumanApplicationSchema(req.user?.role, uploadedProofItemPaths(req.files)),
+    "body",
+  ),
   updateApplication,
 );
 
@@ -215,10 +237,14 @@ router.delete(
 );
 router.get(
   "/:applicationId/judge-pdf",
-  auth, allowRoles("judge"), judgeEvaluationPdf
+  auth,
+  allowRoles("judge"),
+  judgeEvaluationPdf,
 );
 router.get(
   "/:applicationId/supervisor-pdf",
-  auth, allowRoles("admin", "supervisor"), supervisorEvaluationPdf
+  auth,
+  allowRoles("admin", "supervisor"),
+  supervisorEvaluationPdf,
 );
 module.exports = router;

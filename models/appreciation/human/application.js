@@ -1,16 +1,16 @@
 const { Schema, model, Types } = require("mongoose");
-const internationalPublishingSchema = require("../../../subschemas/internationalPublishing");
-const humanCouncilResearchEntrySchema = require("../../../subschemas/appreciationHumanCouncilResearchEntry");
-const humanInternationalResearchEntrySchema = require("../../../subschemas/appreciationHumanInternationalResearchEntry");
-const scientificActivitySchema = require("../../../subschemas/scientificActivity");
+const internationalPublishingSchema = require("../../../subschemas/appreciation/human/internationalPublishing");
+const humanCouncilResearchEntrySchema = require("../../../subschemas/appreciation/human/councilResearchEntry");
+const humanInternationalResearchEntrySchema = require("../../../subschemas/appreciation/human/internationalResearchEntry");
+const scientificActivitySchema = require("../../../subschemas/appreciation/human/scientificActivity");
 const {
   HUMAN_AWARD_STATUS_VALUES,
   STATUS,
-} = require("../../../utils/applicationStatus");
+} = require("../../../utils/appreciation/human/applicationStatus");
 const {
   JUDGE_PROGRESS_STATUS,
   JUDGE_PROGRESS_STATUS_VALUES,
-} = require("../../../utils/judgeProgress");
+} = require("../../../utils/appreciation/human/judgeProgress");
 
 const statusHistorySchema = new Schema(
   {

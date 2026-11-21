@@ -3,7 +3,7 @@ const { Schema, model } = require("mongoose");
 const config = require("../../../utils/encouraging/human/scoringConfig");
 const {
   buildEvaluationSchema,
-} = require("../../humanAwards/evaluationSchemaFactory");
+} = require("./evaluationSchemaFactory");
 
 const evaluationSchema = buildEvaluationSchema(config);
 

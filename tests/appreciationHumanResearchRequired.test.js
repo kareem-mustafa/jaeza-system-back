@@ -352,43 +352,63 @@ test("appreciation-human submit completeness: every field required per type, bra
   assert.deepEqual(nonScopusResult.errors, [], JSON.stringify(nonScopusResult.errors));
 });
 
-test("encouraging regression stays loose", () => {
-  const looseEntry = { researchTitle: "بحث تشجيعي" };
-  assert.equal(
-    encouragingValidators.createHumanApplicationSchema.safeParse({
-      awardId: applicationId, status: "pending",
-      councilApprovedResearch: [looseEntry],
-      internationalResearchEvaluation: [looseEntry],
-    }).success,
-    true,
-  );
-
-  const oldRequired = {
-    ...councilEntry(),
-    quartile: "q1",
-    researcherRole: "وحيد",
-  };
-  // تُحذف الحقول التي صارت إلزامية حديثًا فقط؛ دور الباحث والربع كانا مطلوبين أصلًا.
-  for (const field of [
-    "researchAuthors", "isSpecialized", "isScopusIndexed", "councilRatingBand",
-    "researcherRoles", "isFirstAuthor", "isCorrespondingAuthor",
-  ]) {
-    delete oldRequired[field];
+test("encouraging-human mirrors appreciation strict rules (exact copy)", () => {
+  // التشجيعية الإنسانية نسخة مطابقة للتقديرية: نفس صرامة الحقول عند التقديم.
+  const incomplete = encouragingValidators.createHumanApplicationSchema.safeParse({
+    awardId: applicationId, status: "pending",
+    councilApprovedResearch: [{ researchTitle: "بحث تشجيعي" }],
+    internationalResearchEvaluation: [{ researchTitle: "بحث تشجيعي" }],
+  });
+  assert.equal(incomplete.success, false);
+  for (const field of ["journalTitle", "researcherRole", "councilRatingBand"]) {
+    assert.ok(
+      issuesFor(incomplete, field).length > 0,
+      `${field} required on submit`,
+    );
   }
-  const looseSubmit = validateResearchSection({
-    entries: [oldRequired],
+
+  // قواعد التقديم الصارمة نفسها (strictResearchFields: true).
+  const strictSubmit = validateResearchSection({
+    entries: [(() => {
+      const entry = internationalEntry();
+      delete entry.researcherRole;
+      return entry;
+    })()],
     arrayName: "internationalResearchEvaluation",
     mode: "submit",
     requireNonEmpty: false,
+    strictResearchFields: true,
   });
-  assert.deepEqual(looseSubmit.errors, [], "encouraging submit rules unchanged");
+  assert.ok(strictSubmit.errors.length > 0, "researcherRole required in strict submit");
+
+  // الربع إلزامي للأبحاث المفهرسة في Scopus فقط، والمسودة حرة (نفس التقديرية).
+  const complete = encouragingValidators.createHumanApplicationSchema.safeParse({
+    awardId: applicationId, status: "pending",
+    councilApprovedResearch: [councilEntry()],
+    internationalResearchEvaluation: [internationalEntry()],
+  });
+  assert.equal(complete.success, true, complete.success ? "" : JSON.stringify(formatZodError(complete.error)));
 
   const encouragingDoc = new EncouragingApplication({
-    internationalResearchEvaluation: [looseEntry],
-    councilApprovedResearch: [looseEntry],
+    awardId: applicationId, status: "pending",
+    internationalResearchEvaluation: [internationalEntry()],
+    councilApprovedResearch: [councilEntry()],
   });
-  const encouragingErrors = encouragingDoc.validateSync();
-  assert.equal(encouragingErrors?.errors?.["internationalResearchEvaluation.0.researchTitle"], undefined);
+  const encouragingErrors = encouragingDoc.validateSync()?.errors || {};
+  assert.deepEqual(Object.keys(encouragingErrors), [], JSON.stringify(encouragingErrors));
+
+  const intlPath = EncouragingApplication.schema.path("internationalResearchEvaluation")
+    .schema;
+  for (const field of ["researcherRoles", "isFirstAuthor", "isCorrespondingAuthor"]) {
+    assert.equal(intlPath.path(field), undefined, `${field} removed from subschema`);
+  }
+
+  const oldDoc = new EncouragingApplication({
+    status: "pending",
+    councilApprovedResearch: [{ researchTitle: "بحث قديم" }],
+  });
+  assert.equal(oldDoc.councilApprovedResearch[0].researchTitle, "بحث قديم", "old stored data still loads/renders");
+  assert.ok(oldDoc.validateSync().errors["councilApprovedResearch.0.journalTitle"]);
 });
 
 test("appreciation-human Mongoose subschema: required on writes, harmless on reads", async () => {

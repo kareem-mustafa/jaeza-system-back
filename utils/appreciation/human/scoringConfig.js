@@ -1,17 +1,17 @@
 // إعدادات وسقوف تقييم جائزة الجامعة التقديرية — قطاع العلوم الإنسانية والتربوية والتجارية.
 // كل جداول الدرجات والأوزان في scoringTables.js، وكل السقوف والبنود هنا.
-// المحرّك نفسه في utils/humanAwards/scoringCore.js (نفسه المستخدم في التشجيعية).
+// المحرّك في نسخة الجائزة الخاصة (scoringCore.js بجانب هذا الملف).
 
-const tables = require("../../humanAwards/scoringTables");
+const tables = require("./scoringTables");
 
 const config = {
   key: "appreciation",
   prizeTitle: "جائزة الجامعة التقديرية",
-  // التقديرية تقرأ دورًا واحدًا فقط من researcherRole (التشجيعية تحتفظ بالسلوك القديم).
+  // الجائزة تقرأ دورًا واحدًا فقط من researcherRole.
   singleResearcherRole: true,
 
   limits: {
-    // أ) النشر العلمي الدولي (40) — نفس جداول التشجيعية بدون قسم تقييم علمي منفصل
+    // أ) النشر العلمي الدولي (40) — بدون قسم تقييم علمي منفصل
     publishing: 40,
     researchEvaluation: null,
     // ب) الأنشطة العلمية والمجتمعية (35)
@@ -131,7 +131,7 @@ const config = {
   // فورك خاص بالتقديرية وفق الورقة الرسمية (Y2):
   // - بند «مركز أو معمل بحثي» غير مسعّر في الـrubric (0 درجة).
   // - الجوائز الإقليمية غير مذكورة في الورقة (عالمي=2 ومحلي=0.5 فقط) → regional=0.
-  // الجداول المشتركة تبقى كما هي للتشجيعية.
+  // الجداول كما هي بدون أي تعديل.
   tables: {
     ...tables,
     FUNDED_POINTS: { ...tables.FUNDED_POINTS, centerOrLab: 0 },

@@ -1,9 +1,9 @@
 // مخططات إدخال طلبات جائزة الجامعة التقديرية — العلوم الإنسانية.
-// كل المنطق في المصنع المشترك (validators/humanAwards/applicationValidators.js)،
+// كل المنطق في المصنع المشترك (validators/appreciation/human/applicationValidators.js)،
 // والفرق هنا في قاعدة التقديم الخاصة بقائمة الترجمات (عنوان + إثبات لكل ترجمة).
 
-const { buildStatusAwareValidators } = require("../humanAwards/applicationValidators");
-const { STATUS } = require("../../utils/applicationStatus");
+const { buildStatusAwareValidators } = require("./human/applicationValidators");
+const { STATUS } = require("../../utils/appreciation/human/applicationStatus");
 
 /* قائمة الترجمات: عند التقديم (pending) كل ترجمة لازم يكون ليها عنوان ومستند إثبات.
  * المسودة حرّة — نفس فلسفة الإلزام وقت التقديم في باقي الجوائز.

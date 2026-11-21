@@ -2,7 +2,7 @@
 // كل الحساب في المحرّك المشترك، والسقوف في scoringConfig.js.
 
 const config = require("./scoringConfig");
-const core = require("../../humanAwards/scoringCore");
+const core = require("./scoringCore");
 
 const calculateGrades = (application) => core.calculateHumanGrades(application, config);
 const normalizeEvaluation = (input, application) =>

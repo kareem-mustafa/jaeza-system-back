@@ -1,6 +1,6 @@
 ﻿// كنترولر تقييمات جائزة الجامعة التقديرية — العلوم الإنسانية.
 
-const { createEvaluationController } = require("../../humanAwards/evaluationFactory");
+const { createEvaluationController } = require("./evaluationFactory");
 const Application = require("../../../models/appreciation/human/application");
 const Evaluation = require("../../../models/appreciation/human/evaluation");
 const {

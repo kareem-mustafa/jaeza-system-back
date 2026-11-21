@@ -26,6 +26,8 @@ const {
 const {
   renameUploadedFiles,
   renameApplicationFiles,
+  replaceUrlsInApplication,
+  restoreCleanFileNames,
 } = require("../../utils/applicationFileNaming");
 const { validateResearchSection } = require("../../utils/researchSubmitRules");
 const {
@@ -1678,6 +1680,45 @@ const updateApplication = async (req, res, next) => {
         ...(plan ? plan.entries.flatMap((e) => Object.values(e.finalAttachments)) : []),
       ]),
     );
+
+    // ── الاسم النظيف بعد الاستبدال ──
+    // رفعة جديدة على خانة عليها ملف قديم بياخد لاحقة (-2/-3) وقت إعادة التسمية
+    // لأن القديم كان لسه موجودًا. بعد حذف القديم نرجّع الملف الجديد لاسمه النظيف
+    // ونحدّث الروابط في المستند وسجلات المرفقات — الخانة بتفضل بملف واحد باسم ثابت.
+    try {
+      const cleanNameMap = await restoreCleanFileNames({
+        files: uploadedFiles,
+        applicationCode: application.referenceCode,
+        applicationId: application._id,
+        freedUrls: [...(plan?.filesToDelete || []), ...itemUrlsToUnlink],
+      });
+      if (cleanNameMap.size > 0) {
+        const urlMap = new Map(
+          [...cleanNameMap.entries()].map(([oldUrl, changed]) => [oldUrl, changed.newUrl]),
+        );
+        replaceUrlsInApplication(application, urlMap);
+        await application.save();
+        await Attachment.bulkWrite(
+          [...cleanNameMap.entries()].map(([oldUrl, changed]) => ({
+            updateOne: {
+              filter: { applicationId: application._id, url: oldUrl },
+              update: { $set: { url: changed.newUrl, fileName: changed.fileName } },
+            },
+          })),
+          { ordered: false },
+        );
+        log.info("application.files.cleanNames", {
+          applicationId: application._id,
+          renamed: cleanNameMap.size,
+        });
+      }
+    } catch (err) {
+      // فشل إرجاع الاسم النظيف مش بيوقف التعديل — الملف شغال باسمه الحالي
+      log.error("application.files.cleanNames", {
+        applicationId: application._id,
+        message: err?.message,
+      });
+    }
     await saveSuggestedGrades(application);
 
     // --- إشعار الأدمن (لو المالك قدّم أو أضاف أبحاث بعد التقديم) ---

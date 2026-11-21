@@ -1,12 +1,12 @@
-﻿// ÙƒÙ†ØªØ±ÙˆÙ„Ø± ØªÙ‚ÙŠÙŠÙ…Ø§Øª Ø¬Ø§Ø¦Ø²Ø© Ø§Ù„Ø¬Ø§Ù…Ø¹Ø© Ø§Ù„ØªØ´Ø¬ÙŠØ¹ÙŠØ© â€” Ø§Ù„Ø¹Ù„ÙˆÙ… Ø§Ù„Ø¥Ù†Ø³Ø§Ù†ÙŠØ©.
+// كنترولر تقييمات جائزة الجامعة التشجيعية — العلوم الإنسانية.
 
-const { createEvaluationController } = require("../../humanAwards/evaluationFactory");
+const { createEvaluationController } = require("./evaluationFactory");
 const Application = require("../../../models/encouraging/human/application");
 const Evaluation = require("../../../models/encouraging/human/evaluation");
 const {
   calculateGrades,
   normalizeEvaluation,
-  upsertSuggestedGrades,
+  validateResearchScores,
   decorateScoreDetails,
   EVALUATION_LIMITS,
 } = require("../../../utils/encouraging/human/humanGrades");
@@ -19,8 +19,9 @@ module.exports = createEvaluationController({
   Evaluation,
   calculateGrades,
   normalizeEvaluation,
-  upsertSuggestedGrades,
+  validateResearchScores,
   decorateScoreDetails,
   limits: EVALUATION_LIMITS,
   judgmentPendingStatus: JUDGMENT_PENDING_STATUS,
+  loggerModule: "encouraging/human/evaluation",
 });

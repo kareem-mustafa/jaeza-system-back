@@ -1,7 +1,7 @@
 // استمارة PDF لجائزة الجامعة التشجيعية — العلوم الإنسانية.
 const {
   generateEncouragingHumanReportPDF,
-} = require("../../../utils/evaluationPdf");
+} = require("../../../utils/encouraging/human/evaluationPdf");
 
 const judgeEvaluationPdf = (req, res) =>
   generateEncouragingHumanReportPDF(req, res);

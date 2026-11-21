@@ -85,8 +85,8 @@ const createEvaluationController = (deps) => {
     normalizeEvaluation(payload || {}, application);
 
   /**
-   * يرفض أي درجة بحث تتجاوز حدّها الخاص (بحث المجلس 5، البحث الدولي 7،
-   * درجة دور الباحث 1). التحقق هنا لأن حدود البحث تعتمد على نوعه في الطلب.
+   * يرفض أي درجة بحث تتجاوز حدّها الخاص (بحث المجلس 5، البحث الدولي 5 + درجة
+   * دور الباحث: وحيد 2/مراسل 1). التحقق هنا لأن حدود البحث تعتمد على نوعه في الطلب.
    */
   const researchScoreErrorsOf = (payload, application) => {
     if (typeof validateResearchScores !== "function") return [];

@@ -1,0 +1,11 @@
+const { Schema } = require("mongoose");
+
+const itemFlagSchema = new Schema({
+  _id: { type: Schema.Types.ObjectId, auto: true },
+  active: { type: Boolean, default: false },
+  count: { type: Number },
+  pdf: { type: String },
+  image: { type: String },
+});
+
+module.exports = itemFlagSchema;

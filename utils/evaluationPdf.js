@@ -22,7 +22,7 @@ const EMPTY = "—";
 // إصدار تصميم الاستمارة: أي PDF اتولّد قبل هذا التاريخ بيتولّد من جديد بالكود الحالي
 // (الملف المتخزن كان بيرجع زي ما هو لأن الكاش بيقارن وقت تعديل البيانات بس).
 // عند أي تغيير في شكل الاستمارة يُرفع هذا التاريخ.
-const REPORT_LAYOUT_EPOCH = Date.parse("2026-11-21T00:00:00Z") || 0;
+const REPORT_LAYOUT_EPOCH = Date.parse("2026-11-21T18:00:00Z") || 0;
 
 // ───────── الإعدادات ─────────
 
@@ -291,63 +291,14 @@ const loadLogoDataUri = () => {
 };
 const LOGO_DATA_URI = loadLogoDataUri();
 
-// ───────── خط Cairo ─────────
-// يُحمّل من Google مرة واحدة ويُخزّن في الذاكرة مضمّنًا كـbase64، فكل PDF بعد ذلك
-// يستخدمه بدون انتظار شبكة. إذا فشل التحميل نحاول مرة أخرى بعد دقيقة.
-
-const FONT_CSS_URL = "https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&display=swap";
-const FONT_UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
-const FONT_FETCH_TIMEOUT_MS = 8000;
-const FONT_RETRY_MS = 60000;
-const FONT_URL_PATTERN = /url\((https:[^)]+)\)/g;
-
-let fontCssPromise = null;
-let fontFailedAt = 0;
-
-const fetchFontCss = async () => {
-  const options = { headers: { "User-Agent": FONT_UA }, signal: AbortSignal.timeout(FONT_FETCH_TIMEOUT_MS) };
-  const fetchOk = async (url) => {
-    const response = await fetch(url, options);
-    if (!response.ok) throw new Error(`HTTP ${response.status} من ${new URL(url).host}`);
-    return response;
-  };
-
-  const css = await (await fetchOk(FONT_CSS_URL)).text();
-  const urls = [...new Set([...css.matchAll(FONT_URL_PATTERN)].map((m) => m[1]))];
-  if (!urls.length) throw new Error("لا توجد ملفات خط في رد Google Fonts");
-
-  const dataUris = new Map(
-    await Promise.all(
-      urls.map(async (url) => {
-        const buffer = Buffer.from(await (await fetchOk(url)).arrayBuffer());
-        return [url, `data:font/woff2;base64,${buffer.toString("base64")}`];
-      }),
-    ),
-  );
-  return css.replace(FONT_URL_PATTERN, (_, url) => `url(${dataUris.get(url)})`);
-};
-
-// لا يرفع خطأ أبدًا: إذا فشل يُعاد بإرجاع "" ويعود الـHTML إلى الـlink العادي
-const loadFontCss = async () => {
-  if (!fontCssPromise && Date.now() - fontFailedAt > FONT_RETRY_MS) {
-    fontCssPromise = fetchFontCss().catch((err) => {
-      console.warn(`⚠️ فشل تحميل خط Cairo: ${err.message}`);
-      fontCssPromise = null;
-      fontFailedAt = Date.now();
-      return "";
-    });
-  }
-  return fontCssPromise ?? "";
-};
-
-loadFontCss(); // تسخين مبكر
-
-// احتياطي في حال فشل تحميل الخط (أبطأ لأن الصفحة تنتظر الشبكة)
-const REMOTE_FONT_LINKS = `
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />`;
+// المتصفح والخط والعرض والكاش في البنية المشتركة (utils/pdfRender.js).
+const {
+  loadFontCss,
+  REMOTE_FONT_LINKS,
+  renderPdfCached,
+  PAGE_W,
+  PAGE_H,
+} = require("./pdfRender");
 
 // يضيف "د/" قبل الاسم إذا لم يكن له لقب
 const docName = (rawName) => {
@@ -412,6 +363,9 @@ const REPORT_STYLES = `
   .last-block { page-break-inside: avoid; break-inside: avoid; }
   .total-table { margin-top: -1px; }
   .total-table tbody tr:first-child td { border-top: 0; }
+  .judges-info-table { margin-top: 14px; font-size: 12px; }
+  .judges-info-table td { text-align: center; vertical-align: middle; }
+  .judges-info-table .ltr { direction: ltr; unicode-bidi: isolate; }
   .sigs {
     display: flex; justify-content: space-around; gap: 20px; margin-top: 38px;
     page-break-inside: avoid; break-inside: avoid;
@@ -446,6 +400,37 @@ const renderSignature = ({ name, title }) => `
     <div class="sig-line"></div>
     <div class="sig-name">${name ? escapeHtml(docName(name)) : ""}</div>
   </div>`;
+
+/* بيانات المحكّم (المطابقة لنموذج الاستمارة الرسمي): اسم/تليفون/رقم قومي/درجة/كلية */
+const judgeInfoRow = (judge) => {
+  if (!judge) return null;
+  const name = personName(judge);
+  if (!name) return null;
+  return {
+    name,
+    phone: judge.phoneNumber || "",
+    nid: judge.NID || "",
+    degree: judge.scientificDegree || "",
+    college: judge.college?.title || "",
+  };
+};
+
+const renderJudgesInfoTable = (rows) => {
+  if (!rows?.length) return "";
+  const head = `<tr><th>اسم المحكم</th><th>رقم التليفون</th><th>الرقم القومي</th><th>الدرجة العلمية</th><th>الكلية</th></tr>`;
+  const body = rows
+    .map(
+      (row) => `<tr>
+        <td>${escapeHtml(row.name)}</td>
+        <td><span class="ltr">${escapeHtml(row.phone)}</span></td>
+        <td><span class="ltr">${escapeHtml(row.nid)}</span></td>
+        <td>${escapeHtml(row.degree)}</td>
+        <td>${escapeHtml(row.college)}</td>
+      </tr>`,
+    )
+    .join("");
+  return `<table class="judges-info-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+};
 
 const buildReportHtml = (d) => `<!DOCTYPE html>
 <html dir="rtl" lang="ar">
@@ -510,6 +495,7 @@ const buildReportHtml = (d) => `<!DOCTYPE html>
         ${renderTotal(d.total)}
       </tbody>
     </table>
+    ${renderJudgesInfoTable(d.judgesInfo)}
     <div class="sigs">${d.signatures.map(renderSignature).join("")}</div>
   </div>
 </body>
@@ -945,12 +931,17 @@ const loadFromDb = async ({ applicationId, prizeKey }) => {
         Application.findById(applicationId)
           .populate(APPLICATION_POPULATE)
           .populate(applicantPopulate("fullName name NID college department"))
-          .populate(judgePopulate("fullName name"))
+          // بيانات المحكّم كاملة لجدول الاستمارة (اسم/تليفون/رقم قومي/درجة/كلية)
+          .populate(judgePopulate("fullName name phoneNumber NID scientificDegree"))
           .lean(),
         Evaluation
           ? Evaluation.find({ application: applicationId })
               .select("statusOfJudgment evaluation judgmentId updatedAt")
-              .populate("judgmentId", "fullName name")
+              .populate({
+                path: "judgmentId",
+                select: "fullName name phoneNumber NID scientificDegree college",
+                populate: { path: "college", select: "title" },
+              })
               .lean()
           : [],
       ]);
@@ -971,13 +962,26 @@ const loadFromDb = async ({ applicationId, prizeKey }) => {
 const safeSegment = (value) =>
   String(value).replace(/[^\w\u0600-\u06FF-]+/g, "_").replace(/^_+|_+$/g, "");
 
-// يحدد مَن يطلب التقرير: المشرف يرى المتوسط، والمحكّم يرى تقييمه هو فقط
+// يحدد مَن يطلب التقرير: المشرف يرى المتوسط، والمحكّم يرى تقييمه هو فقط.
+// judgesInfo = جدول بيانات المحكّمين آخر الاستمارة (صف للمحكّم نفسه، أو صف لكل محكّم للمشرف).
 const resolveViewer = ({ isSupervisor, user, userId, app, active }) => {
   if (isSupervisor) {
+    const seen = new Set();
+    const judgesInfo = [];
+    for (const entry of active) {
+      const judge = entry.judgmentId;
+      const id = judge ? sid(judge._id ?? judge) : "";
+      if (id && seen.has(id)) continue;
+      const row = judgeInfoRow(judge);
+      if (!row) continue;
+      if (id) seen.add(id);
+      judgesInfo.push(row);
+    }
     return {
       evaluation: deepAverage(active.map((e) => e.evaluation)),
       judgesCount: active.length,
       judgeName: "",
+      judgesInfo,
       signatures: [{ name: personName(user), title: HEAD_SIGNATURE_TITLE }],
     };
   }
@@ -986,11 +990,13 @@ const resolveViewer = ({ isSupervisor, user, userId, app, active }) => {
   const assigned = (app.judgmentIds || []).find((j) => sid(j) === userId);
   if (!mine && !assigned) throw httpError(403, "REPORT_GENERATE_FORBIDDEN");
 
+  const judgeDoc = mine?.judgmentId || assigned || user;
   const judgeName = personName(mine?.judgmentId) || personName(assigned) || personName(user);
   return {
     evaluation: mine?.evaluation,
     judgesCount: 1,
     judgeName,
+    judgesInfo: [judgeInfoRow(judgeDoc)].filter(Boolean),
     signatures: [{ name: judgeName, title: JUDGE_SIGNATURE_TITLE }],
   };
 };
@@ -1033,7 +1039,7 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
     app,
     active,
   });
-  const { judgesCount, judgeName, signatures } = viewer;
+  const { judgesCount, judgeName, judgesInfo, signatures } = viewer;
   // تمرّر المعاينة (previewHumanPdf) تقييمًا محسوبًا حالًّا بدل المخزّن حتى لا يحتوي finalScore قديمًا
   const evaluation = evaluationOverride ?? viewer.evaluation;
 
@@ -1055,8 +1061,8 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
   const reportTitle =
     sector === "Human" && prizeKey === "Superiority"
       ? "استمارة تقييم لنيل جائزة الجامعة للتفوق لعام ( )"
-      : sector === "Human" && prizeKey === "Encouraging"
-        ? `استمارة تقييم لنيل جائزة الجامعة التشجيعية للعلوم الإنسانية والتربوية والتجارية لعام (${award.year || "2025-2026"})`
+        : sector === "Human" && prizeKey === "Encouraging"
+          ? `استمارة تقييم لنيل جائزة الجامعة التشجيعية في عام (${award.year || ""}) في العلوم الإنسانية والتربوية والتجارية`
         : sector === "Human" && prizeKey === "Appreciation"
           ? `استمارة تقييم لنيل جائزة الجامعة التقديرية لعام (${award.year || ""}) في العلوم الإنسانية والتربوية والتجارية`
           : undefined;
@@ -1088,6 +1094,7 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
     referenceCode: app.referenceCode || "",
     isSupervisor,
     judgesCount,
+    judgesInfo,
     rows,
     total: {
       score: totalScore,
@@ -1096,13 +1103,14 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
     signatures,
   });
 
-  // slot = اسم الملف بدون الامتداد: «{رقم الطلب}-{نوع التقرير}»
-  // لا timestamps ولا hashes؛ إعادة التوليد تستبدل الملف نفسه.
+  // slot = اسم الملف بدون الامتداد: «{رقم الطلب}-{نوع التقرير}-{اسم المولِّد}»
+  // اسم المحكّم/المشرف جزء من الاسم — كل مستخدم ليه ملفه، وإعادة التوليد/الرفع
+  // لنفس المستخدم تستبدل ملفه هي بس (overwrite لكل مستخدم).
   const ref = safeSegment(app.referenceCode || app._id || applicationId);
   const kind = isSupervisor ? "supervisor" : "judge";
-  const slot = isSupervisor
-    ? `${ref}-supervisor`
-    : `${ref}-judge-${safeSegment(judgeName) || safeSegment(userId)}`;
+  const ownerSegment =
+    safeSegment(isSupervisor ? personName(user) : judgeName) || safeSegment(userId);
+  const slot = `${ref}-${kind}-${ownerSegment || "report"}`;
 
   // أحدث وقت لتغيّر الطلب أو التقييمات — يُقارن بوقت الملف لإعادة استخدامه
   const applicantUpdated = (applicantInfo && typeof applicantInfo === "object" && applicantInfo.updatedAt)
@@ -1121,190 +1129,6 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
     filename: `${slot}.pdf`,
     meta: { app, sector, kind, slot, prizeKey, stamp },
   };
-};
-
-// ───────── Puppeteer: متصفح واحد مشترك ─────────
-
-const CHROME_PATH = [
-  process.env.PUPPETEER_EXECUTABLE_PATH,
-  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-  "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-  "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-]
-  .filter(Boolean)
-  .find((p) => fs.existsSync(p)); // undefined = يختار puppeteer بنفسه (يُنفّذ مرة واحدة عند التحميل)
-
-const BASE_CHROME_ARGS = [
-  "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
-  "--disable-extensions", "--disable-background-networking", "--font-render-hinting=none",
-];
-
-const launchBrowser = async () => {
-  const headless = process.env.PUPPETEER_HEADLESS === "shell" ? "shell" : true;
-  // المحاولة الثانية بدون pipe ومع --no-zygote للبيئات التي تفشل فيها الأولى
-  const attempts = [
-    { headless, pipe: true, args: BASE_CHROME_ARGS },
-    { headless, pipe: false, args: [...BASE_CHROME_ARGS, "--no-zygote"] },
-  ];
-
-  let lastError;
-  for (const options of attempts) {
-    try {
-      return await puppeteer.launch({ ...options, executablePath: CHROME_PATH, timeout: 60000 });
-    } catch (err) {
-      lastError = err;
-      console.warn(`⚠️ فشل تشغيل Chrome (pipe=${options.pipe}): ${err.message}`);
-    }
-  }
-  throw lastError;
-};
-
-let browserPromise = null;
-
-const getBrowser = async () => {
-  if (!browserPromise) {
-    browserPromise = launchBrowser().then(
-      (browser) => {
-        browser.once("disconnected", () => {
-          browserPromise = null;
-        });
-        return browser;
-      },
-      (err) => {
-        browserPromise = null;
-        throw err;
-      },
-    );
-  }
-  const browser = await browserPromise;
-  if (browser.connected) return browser;
-
-  browserPromise = null;
-  return getBrowser();
-};
-
-const closeBrowser = async () => {
-  const pending = browserPromise;
-  browserPromise = null;
-  const browser = await pending?.catch(() => null);
-  await browser?.close().catch(() => {});
-};
-
-// نغلق Chrome عند إيقاف السيرفر (الـguard كي لا يُسجّل الـhot reload الـhooks مرتين)
-if (!process.__evaluationPdfShutdownHooked) {
-  process.__evaluationPdfShutdownHooked = true;
-  const onSignal = (code) => {
-    const forceExit = setTimeout(() => process.exit(code), 5000);
-    closeBrowser().finally(() => {
-      clearTimeout(forceExit);
-      process.exit(code);
-    });
-  };
-  process.once("SIGINT", () => onSignal(130));
-  process.once("SIGTERM", () => onSignal(143));
-}
-
-// تشغيل Chrome مقدمًا (عطّله بـ PDF_PREWARM=0)
-if (process.env.PDF_PREWARM !== "0") getBrowser().catch(() => {});
-
-// ───────── التحكم في التوازي ─────────
-
-const CONCURRENCY = Math.max(
-  1,
-  Number.parseInt(process.env.PDF_CONCURRENCY, 10) || Math.min(4, os.cpus().length),
-);
-const waiting = [];
-let running = 0;
-
-// يحدّ عدد الصفحات المفتوحة في الوقت نفسه، وينتظر الباقي في الطابور
-const withSlot = async (task) => {
-  if (running >= CONCURRENCY) await new Promise((resolve) => waiting.push(resolve));
-  else running += 1;
-
-  try {
-    return await task();
-  } finally {
-    // إذا كان هناك مُنتظر نسلّمه الـslot مباشرة بدون تقليل العدّاد
-    const next = waiting.shift();
-    if (next) next();
-    else running -= 1;
-  }
-};
-
-// ───────── التحويل لـ PDF (صفحة واحدة) + الكاش ─────────
-
-const PAGE_W = 726;
-const PAGE_H = 1061;
-const MIN_ZOOM = 0.75;
-
-const countPages = (buffer) => (buffer.toString("latin1").match(/\/Type\s*\/Page(?!s)/g) || []).length;
-
-const pageToPdf = async (page, zoom) => {
-  await page.evaluate((z) => {
-    document.body.style.zoom = String(z);
-  }, zoom);
-  return Buffer.from(await page.pdf({ printBackground: true, preferCSSPageSize: true }));
-};
-
-// يحاول ضغط الاستمارة في صفحة واحدة (زووم حتى MIN_ZOOM) وإلّا يتركها صفحتين
-const fitToSinglePage = async (page) => {
-  const height = await page.evaluate(() => document.documentElement.scrollHeight);
-  if (height <= PAGE_H) return pageToPdf(page, 1);
-
-  const zoom = Math.floor((PAGE_H / height) * 0.98 * 100) / 100;
-  if (zoom < MIN_ZOOM) return pageToPdf(page, 1);
-
-  const fitted = await pageToPdf(page, zoom);
-  if (countPages(fitted) <= 1) return fitted;
-
-  const smallest = await pageToPdf(page, MIN_ZOOM);
-  return countPages(smallest) <= 1 ? smallest : pageToPdf(page, 1);
-};
-
-// waitForNetwork = true فقط عندما لا يكون الخط مضمّنًا (نحتاج انتظار تحميله من Google)
-const renderPdf = (html, waitForNetwork) =>
-  withSlot(async () => {
-    const browser = await getBrowser();
-    const page = await browser.newPage();
-    try {
-      await page.setViewport({ width: PAGE_W, height: PAGE_H });
-      await page.setContent(html, {
-        waitUntil: waitForNetwork ? "networkidle2" : "domcontentloaded",
-        timeout: 60000,
-      });
-      await page.evaluate("document.fonts.ready");
-      return await fitToSinglePage(page); // الـawait ضروري كي لا تُغلق الصفحة قبل أن ننتهي
-    } finally {
-      await page.close().catch(() => {});
-    }
-  });
-
-// كاش LRU: نفس الـHTML = نفس الـPDF (أي تغيير في البيانات أو التاريخ يغيّر المفتاح).
-// نخزّن الـpromise نفسه، فتشارك الطلبات المتزامنة على التقرير نفسه عملية render واحدة.
-const CACHE_MAX = Math.max(0, Number.parseInt(process.env.PDF_CACHE_MAX, 10) || 50);
-const pdfCache = new Map();
-
-const renderPdfCached = (html, waitForNetwork) => {
-  if (!CACHE_MAX) return renderPdf(html, waitForNetwork);
-
-  const key = crypto.createHash("sha1").update(html).digest("hex");
-
-  const hit = pdfCache.get(key);
-  if (hit) {
-    // نحرّكه إلى آخر الـMap ليكون الأحدث استخدامًا
-    pdfCache.delete(key);
-    pdfCache.set(key, hit);
-    return hit;
-  }
-
-  const pending = renderPdf(html, waitForNetwork).catch((err) => {
-    pdfCache.delete(key);
-    throw err;
-  });
-  pdfCache.set(key, pending);
-  if (pdfCache.size > CACHE_MAX) pdfCache.delete(pdfCache.keys().next().value);
-  return pending;
 };
 
 const createEvaluationPdfBuffer = async (params) => {
@@ -1439,7 +1263,13 @@ const generateEvaluationReportPDF = async (req, res, prizeKey) => {
     });
 
     // الحفظ (ديسك + DB) في الخلفية ولا ينتظر المستخدم
-    saveEvaluationPdf({ buffer, meta, prizeKey }).catch((err) =>
+    // createdBy = الطالب: المحكّم يشوف التقارير اللى هو أنشأها فقط
+    saveEvaluationPdf({
+      buffer,
+      meta,
+      prizeKey,
+      createdBy: req.user._id || req.user.id,
+    }).catch((err) =>
       console.error("فشل حفظ استمارة التقييم:", err?.message),
     );
 

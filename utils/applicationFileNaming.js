@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const { baseUploadsDir } = require("./multer");
-const { encodeOnce, urlToDiskPath } = require("./files");
+const { encodeOnce, urlToDiskPath, safeUnlinkByUrl, diskPathToUrl } = require("./files");
 const { collectEmbeddedFileUrls } = require("./generalSectorFiles");
 
 const TEMP_PREFIX = "tmp";
@@ -286,6 +286,68 @@ const renameUploadedFiles = async (files = [], options = {}) => {
   }
 };
 
+/*
+ * إعادة الاسم النظيف لملفات رُفعت لخانة كان عليها ملف قديم:
+ * وقت إعادة التسمية كان الملف القديم لسه موجودًا على الديسك فالملف الجديد
+ * بياخد لاحقة تعارض (-2/-3). بعد حذف القديم، الملف الجديد ياخد الاسم النظيف
+ * نفسه — الخانة تفضل بملف واحد باسم ثابت (overwrite حقيقي).
+ *
+ * @param {Array} files        ملفات multer بعد إعادة التسمية الأولى
+ * @param {string} applicationCode  الرقم المرجعي (أو null للمسودات)
+ * @param {string} applicationId    معرّف الطلب (مصدر رقم المسودة)
+ * @param {Array} freedUrls    روابط الملفات القديمة المستبدلة (تُحذف أولًا لتحرير الأسماء)
+ * @returns {Map<string,{newUrl:string, fileName:string}>} oldUrl → الرابط الجديد واسم الملف
+ */
+const restoreCleanFileNames = async ({ files = [], applicationCode, applicationId, freedUrls = [] } = {}) => {
+  const urlMap = new Map();
+  if (!files.length) return urlMap;
+
+  // نضمن حذف الملفات القديمة المستبدلة قبل المطالبة بأسمائها النظيفة
+  if (freedUrls.length) {
+    await Promise.allSettled(freedUrls.map((url) => safeUnlinkByUrl(url)));
+  }
+
+  for (const file of files) {
+    if (!file?.path || !file?.fieldname) continue;
+
+    const label = labelForField(file.fieldname);
+    if (!label || label === DEFAULT_LABEL) continue; // مش ملف خانة معروفة
+
+    const currentPath = path.resolve(file.path);
+    const ext = safeExtension(currentPath);
+    const cleanBase = buildReadableBaseName(label, applicationCode, applicationId);
+    const cleanPath = path.join(path.dirname(currentPath), `${cleanBase}${ext}`);
+    if (cleanPath === currentPath) continue;
+
+    // الاسم الحالي لازم يكون نسخة تعارض من الاسم النظيف (base-2، base-3، ...)
+    const currentBase = path.basename(currentPath, ext);
+    if (currentBase !== cleanBase && !currentBase.startsWith(`${cleanBase}-`)) continue;
+
+    let isFree = false;
+    try {
+      isFree = !(await fileExists(cleanPath));
+    } catch {
+      isFree = false;
+    }
+    if (!isFree) continue;
+
+    // نفس ترميز الروابط المخزّنة (fileToUrl/diskPathToUrl) عشان المطابقة في المستند وسجلات المرفقات تظبط
+    const oldUrl = diskPathToUrl(currentPath);
+    try {
+      await fs.promises.rename(currentPath, cleanPath);
+    } catch {
+      continue; // ملف مفتوح (EBUSY/ويندوز) → نسيبه باسمه الحالي
+    }
+    const newUrl = diskPathToUrl(cleanPath);
+    const fileName = path.basename(cleanPath);
+
+    file.path = cleanPath;
+    file.filename = fileName;
+    if (oldUrl !== newUrl) urlMap.set(oldUrl, { newUrl, fileName });
+  }
+  return urlMap;
+};
+
 // تستبدل الروابط القديمة بالجديدة في أي مكان داخل مستند الطلب (تعدّل الـobject نفسه)
 const replaceUrlsInApplication = (application, urlMap) => {
   if (!urlMap?.size) return application;
@@ -375,6 +437,7 @@ module.exports = {
   buildReadableBaseName,
   resolveUniquePath,
   relativeUrl,
+  restoreCleanFileNames,
   renameStoredFile,
   renameUploadedFile,
   renameUploadedFiles,

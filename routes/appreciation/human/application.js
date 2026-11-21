@@ -6,14 +6,14 @@ const {
   generalLimiter,
   writeLimiter,
 } = require("../../../middleware/rateLimiter");
-const { upload, verifyUploadedFiles } = require("../../../utils/multer");
+const { upload, verifyUploadedFiles } = require("../../../utils/appreciation/human/multer");
 const parseFormDataBody = require("../../../middleware/parseFormDataBody");
 const {
   makeLoadApplicationForUpdate,
 } = require("../../../middleware/loadApplicationForUpdate");
 const Application = require("../../../models/appreciation/human/application");
-const { uploadedProofItemPaths } = require("../../../utils/generalSectorFiles");
-const { makeAwardNotOpenGate } = require("../../../utils/awardStatus");
+const { uploadedProofItemPaths } = require("../../../utils/appreciation/human/generalSectorFiles");
+const { makeAwardNotOpenGate } = require("../../../utils/appreciation/human/awardStatus");
 const {
   buildCreateHumanApplicationSchema,
   buildUpdateHumanApplicationSchema,

@@ -5,7 +5,7 @@ const { sanitizeResearchEvaluations } = require("../researchEvaluationRows");
 
 const {
   RECENT_YEARS_WINDOW,
-  isWithinRecentWindow,
+  recentWindowStart,
   submissionDateOf,
 } = require("../shared/recentYears");
 
@@ -55,8 +55,14 @@ const internationalRoleOf = (entry) => {
   return "مشارك";
 };
 
-const isRecent = (entry, referenceDate) =>
-  isWithinRecentWindow(entry?.publishDate, referenceDate);
+// «آخر 5 سنوات» من تاريخ التقديم: الحد الأدنى فقط (تقديم − 5 سنوات) بلا حد علوي —
+// بحث بتاريخ نشر بعد لحظة التقديم بساعات/أيام لا يُستبعد من الدرجات المقترحة
+// (التواريخ المستقبلية الشاذة يتحقق منها المحكّم من المرفقات).
+const isRecent = (entry, referenceDate) => {
+  const date = entry?.publishDate ? new Date(entry.publishDate) : null;
+  if (!date || Number.isNaN(date.getTime())) return false;
+  return date >= recentWindowStart(referenceDate);
+};
 
 // ───────── حدود درجات الأبحاث (لكل بحث على حدة) ─────────
 
@@ -156,6 +162,20 @@ const internationalEntryScore = (entry, tables, roleOf = internationalRoleOf) =>
   if (byRole?.[role]) return byRole[role][String(entry.isSpecialized === true)] ?? 0;
   if (entry.isScopusIndexed === true) return tables.SCOPUS_INDEXED_POINTS;
   return 0;
+};
+
+// المجلات الإقليمية (خيار config: councilFallback): بوجود ربع تُسجّر بجدول الأرباع،
+// وبغير ذلك تُسجّر بجدول المجلس الأعلى (A-i) بدل صفر.
+const internationalEntryScoreFor = (entry, tables, roleOf, config) => {
+  const score = internationalEntryScore(entry, tables, roleOf);
+  if (score > 0) return score;
+  if (
+    config?.researchDetail?.councilFallback === true &&
+    entry?.councilRatingBand
+  ) {
+    return councilEntryScore(entry, tables);
+  }
+  return score;
 };
 
 // قسم «التقييم العلمي للبحوث الدولية» (التشجيعية): 3 Scoups / 2 مجلس 4-7 / 1 مجلس 1-3
@@ -354,7 +374,8 @@ const calculateHumanGrades = (application, config) => {
   );
   const internationalScore = round2(
     internationalEntries.reduce(
-      (sum, entry) => sum + internationalEntryScore(entry, tables, roleOf),
+      (sum, entry) =>
+        sum + internationalEntryScoreFor(entry, tables, roleOf, config),
       0,
     ),
   );
@@ -408,6 +429,20 @@ const calculateHumanGrades = (application, config) => {
       allResearch.reduce((sum, entry) => sum + entryScoreOf(entry), 0),
       limits.researchTypeScore,
     );
+    // عدّاد الأبحاث لكل عمود درجة في الاستمارة (3 / 2 / 1) — يُرجَع للواجهة مع الدرجات المقترحة
+    const typeCounts =
+      config.researchDetail?.kind === "table"
+        ? undefined
+        : allResearch.reduce(
+            (counts, entry) => {
+              const points = researchTypeScoreOf(entry, tables);
+              if (points >= tables.SCOPUS_INDEXED_POINTS) counts.scopus += 1;
+              else if (points === 2) counts.council_4_7 += 1;
+              else if (points === 1) counts.council_1_3 += 1;
+              return counts;
+            },
+            { scopus: 0, council_4_7: 0, council_1_3: 0 },
+          );
     const researchRoleScore = cap(
       allResearch.reduce(
         (sum, entry) =>
@@ -434,6 +469,7 @@ const calculateHumanGrades = (application, config) => {
         quantity: allResearch.length,
         score: researchTypeScore,
         limit: limits.researchTypeScore,
+        ...(typeCounts ? { counts: typeCounts } : {}),
       },
       {
         key: "internationalResearchEvaluationScore.researchRoleScore",
@@ -533,6 +569,15 @@ const calculateHumanGrades = (application, config) => {
 
   const councilSet = new Set(councilEntries);
   const splitRole = config.researchDetail?.splitRoleScore === true;
+  // قسم النشر (target=publishing): لما مجموع درجات الأبحاث الخام يتعدى سقف القسم،
+  // الدرجات المقترحة لكل بحث تتوزّع تناسبيًا حتى يكون مجموعها = إجمالي القسم المقصوص
+  // (بدل أن يظهر مجموع «تطبيق الكل» أعلى من الإجمالي المعروض في الشيت).
+  const targetsPublishing = config.researchDetail?.target === "publishing";
+  const rawPublishingSum = councilScore + internationalScore + roleBonus;
+  const publishingScale =
+    targetsPublishing && rawPublishingSum > 0 && publishingTotal < rawPublishingSum
+      ? publishingTotal / rawPublishingSum
+      : 1;
   const researchScores = [...councilEntries, ...internationalEntries].map((entry) => {
     const fromCouncil = councilSet.has(entry);
     const perResearch =
@@ -540,25 +585,48 @@ const calculateHumanGrades = (application, config) => {
       config.researchDetail?.kind === "table"
         ? fromCouncil
           ? councilEntryScore(entry, tables)
-          : internationalEntryScore(entry, tables, roleOf)
+          : internationalEntryScoreFor(entry, tables, roleOf, config)
         : researchTypeScoreOf(entry, tables);
     // وضع الفصل (التقديرية الإنسانية): درجة البحث + درجة الدور للأبحاث الدولية،
     // ومجموعهما = قيمة الجدول؛ أبحاث المجلس بدرجة بحث فقط.
     const roleScore =
       !fromCouncil && splitRole ? roleComponentOf(entry, tables, roleOf) : 0;
+    const baseResearchScore =
+      fromCouncil || !splitRole ? perResearch : perResearch - roleScore;
+    const baseRoleScore = fromCouncil
+      ? 0
+      : splitRole
+        ? roleScore
+        : firstAndCorresponding(entry)
+          ? config.researchDetail.maxRoleScore
+          : 0;
     return {
       researchId: entry?._id,
-      researchScore: fromCouncil || !splitRole ? perResearch : perResearch - roleScore,
-      researcherRoleScore: fromCouncil
-        ? 0
-        : splitRole
-          ? roleScore
-          : firstAndCorresponding(entry)
-            ? config.researchDetail.maxRoleScore
-            : 0,
+      researchScore: round2(baseResearchScore * publishingScale),
+      researcherRoleScore: round2(baseRoleScore * publishingScale),
       fromCouncil,
     };
   });
+
+  // تصحيح تقريب التوزيع التناسبي: الفرق يوضع على أكبر بحث (داخل حدّه الخاص)
+  if (publishingScale !== 1 && researchScores.length > 0) {
+    const roundedSum = researchScores.reduce(
+      (sum, item) => sum + item.researchScore + item.researcherRoleScore,
+      0,
+    );
+    const residual = round2(publishingTotal - roundedSum);
+    if (residual !== 0) {
+      const limitsOf = researchLimitsFor(application, config);
+      const largest = researchScores.reduce((a, b) =>
+        b.researchScore > a.researchScore ? b : a,
+      );
+      const maxResearchScore = limitsOf(largest.researchId).maxResearchScore;
+      largest.researchScore = cap(
+        largest.researchScore + residual,
+        maxResearchScore,
+      );
+    }
+  }
 
   return { evaluation, scoreDetails: details, researchScores };
 };
@@ -777,6 +845,7 @@ module.exports = {
   isRecent,
   councilEntryScore,
   internationalEntryScore,
+  internationalEntryScoreFor,
   researchTypeScoreOf,
   communityScoreOf,
   administrativeScoreOf,

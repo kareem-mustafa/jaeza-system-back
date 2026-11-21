@@ -13,6 +13,13 @@ const reportSchema = new Schema(
     applicationId: { type: Types.ObjectId, ref: "ScientificPublishingApplication" },
     /* مين اللي أنشأ التقرير — بيستخدم في الصلاحيات (المحكّم يشوف تقريره هو بس) */
     createdBy: { type: Types.ObjectId, ref: "User" },
+    /* دور رافع التقرير الموقّع (admin/supervisor/judge) —
+     * المتقدم يشوف رفعات المشرفين فقط، والمحكّم رفعاته هو */
+    uploaderRole: {
+      type: String,
+      enum: ["admin", "supervisor", "judge"],
+      default: null,
+    },
     type: { type: Types.ObjectId, ref: "Prize", required: true },
     category: { type: Types.ObjectId, ref: "Category" },
     fileType: { type: String, enum: ["upload", "generated"] },

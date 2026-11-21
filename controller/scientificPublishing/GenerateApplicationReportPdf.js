@@ -729,14 +729,14 @@ const upsertReportRecord = async ({ application, storedFileName }) => {
   return primary;
 };
 
-const saveReportPdf = async ({ buffer, application, refCode }) => {
+const saveReportPdf = async ({ buffer, application, refCode, actor }) => {
   const standardPath = path.join(OUTPUT_DIR, standardFileName(refCode));
   const existedBefore = await fileExists(standardPath);
 
   const { fileName, filePath } = await writePdfFile({ buffer, refCode });
 
   try {
-    await upsertReportRecord({ application, storedFileName: `${OUTPUT_REL_DIR}/${fileName}` });
+    await upsertReportRecord({ application, storedFileName: `${OUTPUT_REL_DIR}/${fileName}`, actor });
   } catch (err) {
     // لو السجل فشل نمسح الملف الجديد (إلا لو كان بيستبدل ملف قديم سليم)
     if (!(existedBefore && filePath === standardPath)) await safeUnlink(filePath);
@@ -806,7 +806,7 @@ const generateApplicationReportPDF = async (req, res) => {
     const buffer = await renderPdfCached(html, !fontCss);
 
     // الحفظ (ديسك + DB) في الخلفية والمستخدم مش بيستناه
-    enqueueSave(String(application._id), () => saveReportPdf({ buffer, application, refCode })).catch(
+    enqueueSave(String(application._id), () => saveReportPdf({ buffer, application, refCode, actor: req.user })).catch(
       (err) => console.error("generateApplicationReportPDF [save]:", err?.message),
     );
 

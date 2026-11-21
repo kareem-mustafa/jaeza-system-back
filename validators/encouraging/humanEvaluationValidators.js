@@ -3,6 +3,6 @@
 const config = require("../../utils/encouraging/human/scoringConfig");
 const {
   buildEvaluationValidators,
-} = require("../humanAwards/evaluationValidators");
+} = require("./human/evaluationValidators");
 
 module.exports = buildEvaluationValidators(config);

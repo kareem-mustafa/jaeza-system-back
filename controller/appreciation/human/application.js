@@ -1,8 +1,8 @@
 // كنترولر طلبات جائزة الجامعة التقديرية — قطاع العلوم الإنسانية والتربوية والتجارية.
-// كل المنطق في المصنع المشترك (controller/humanAwards/applicationFactory.js)،
+// كل المنطق في المصنع المشترك (controller/appreciation/human/applicationFactory.js)،
 // وهنا الربط فقط: موديلات الجائزة + الفاليديشن + دالة الدرجات المقترحة.
 
-const { createApplicationController } = require("../../humanAwards/applicationFactory");
+const { createApplicationController } = require("./applicationFactory");
 const Application = require("../../../models/appreciation/human/application");
 const Evaluation = require("../../../models/appreciation/human/evaluation");
 const Grades = require("../../../models/appreciation/human/grades");
@@ -11,10 +11,10 @@ const {
 } = require("../../../utils/appreciation/human/humanGrades");
 const {
   HUMAN_AWARD_STATUS_VALUES,
-} = require("../../../utils/applicationStatus");
+} = require("../../../utils/appreciation/human/applicationStatus");
 const {
   HUMAN_REQUIRED_ITEM_FILES,
-} = require("../../../config/formRules");
+} = require("../../../formRules/appreciation/human");
 
 module.exports = createApplicationController({
   Application,

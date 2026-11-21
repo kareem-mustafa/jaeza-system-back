@@ -33,6 +33,10 @@ const reportsQuerySchema = z.object({
     .min(1, { error: "حدود الصفحة يجب ألا تقل عن 1" })
     .max(100, { error: "حدود الصفحة يجب ألا تزيد عن 100" })
     .optional(),
+  /* فلاتر البحث الاختيارية */
+  awardId: z.string().trim().optional(),
+  uploaderName: z.string().trim().optional(),
+  refNumber: z.string().trim().optional(),
 });
 
 const validateReportsQuery = validate(reportsQuerySchema, "query");
