@@ -11,7 +11,7 @@ const {
   safeUnlinkByUrl,
   deleteMulterFiles,
 } = require("../../../utils/files");
-const { renameApplicationFiles } = require("../../../utils/applicationFileNaming");
+const { renameApplicationFiles, renameUploadedFiles } = require("../../../utils/applicationFileNaming");
 const {
   normalizeItemFieldPath,
   mergeItemFiles,
@@ -21,7 +21,6 @@ const { STATUS, SUPERIORITY_STATUS_VALUES, AWARD_OPEN_STATUS, statusLabel, isEdi
 const { getEffectiveStatus } = require("../../../utils/effectiveStatus");
 const { withFieldErrors } = require("../../../utils/fieldErrors");
 const {
-  APPRECIATION_REQUIRED_TEXT_FIELDS: REQUIRED_TEXT_FIELDS,
   APPRECIATION_REQUIRED_ITEM_FILES: REQUIRED_ITEM_FILES,
   HINTS: FORM_HINTS,
   VALIDATION_MODES,
@@ -29,7 +28,7 @@ const {
   ADMINISTRATIVE_POSITION_PARENT,
   GLOBAL_ERRORS,
 } = require("../../../config/formRules");
-const { JUDGE_PROGRESS_STATUS, JUDGE_PROGRESS_LABELS } = require("../../../utils/superiority/general/judgeProgress");
+const { JUDGE_PROGRESS_STATUS, JUDGE_PROGRESS_LABELS } = require("../../../utils/judgeProgress");
 const { upsertSuggestedGrades } = require("../../../utils/appreciation/general/appreciationSectorGrades");
 
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
@@ -201,7 +200,9 @@ const createApplication = async (req, res, next) => {
       return res.status(400).json({ success: false, code: "INVALID_STATUS", ...GLOBAL_ERRORS.INVALID_STATUS });
     }
     const awardPromise = getAward(awardId);
-    await renameApplicationFiles(uploadedFiles);
+    // معرّف الطلب يتولّد قبل الملفات عشان كل اسم يبقى مرتبط بالطلب من أول رفعة.
+    const draftId = new Application()._id;
+    await renameUploadedFiles(uploadedFiles, { applicationId: draftId });
     const itemUsedUrls = new Set();
     for (const file of uploadedFiles) {
       const match = /^(pdf|image)__(.+)$/.exec(file.fieldname);
@@ -233,6 +234,7 @@ const createApplication = async (req, res, next) => {
     }
 
     application = new Application({
+      _id: draftId,
       referenceCode: null,
       awardId,
       applicantId,
@@ -287,6 +289,12 @@ const updateApplication = async (req, res, next) => {
       return res.status(403).json({ success: false, code: "CANNOT_EDIT_AFTER_REVIEW", ...GLOBAL_ERRORS.CANNOT_EDIT_AFTER_REVIEW });
     }
 
+    // كل ملف جديد ياخد اسم مرتبط بالطلب فور رفعه (رقم الطلب أو رقمه المؤقت).
+    await renameUploadedFiles(uploadedFiles, {
+      applicationCode: application.referenceCode,
+      applicationId: application._id,
+    });
+
     // ملفات عناصر الأنشطة: نوحّد المسار (أقواس/نقطتين) ونضعها في الـbody قبل الفحص،
     // مع الإبقاء على الملفات المحفوظة سابقًا إن لم يُرسل بديل.
     for (const file of uploadedFiles) {
@@ -316,8 +324,9 @@ const updateApplication = async (req, res, next) => {
     }
 
     const isSubmission = previousStatus === STATUS.DRAFT && requestedStatus === STATUS.PENDING;
+    let award = null;
     if (isSubmission) {
-      const award = await getAward(application.awardId);
+      award = await getAward(application.awardId);
       if (!award) {
         deleteMulterFiles(uploadedFiles);
         return res.status(404).json({ success: false, code: "AWARD_NOT_FOUND", ...GLOBAL_ERRORS.AWARD_NOT_FOUND });
@@ -344,6 +353,7 @@ const updateApplication = async (req, res, next) => {
     }
     await application.save();
     await upsertSuggestedGrades(application);
+    if (isSubmission) await issueReferenceCode(application, award);
     const docs = await Attachment.find({ applicationId: application._id }).lean();
     return res.status(200).json({ success: true, data: await toApiApplication(application, docs, req.user) });
   } catch (err) { deleteMulterFiles(uploadedFiles); return next(err); }

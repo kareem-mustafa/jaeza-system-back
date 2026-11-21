@@ -13,7 +13,7 @@ const { JUDGE_PROFILE_FIELDS, ACADEMIC_NESTED_POPULATE } = require("../../../uti
 const { STATUS } = require("../../../utils/applicationStatus");
 const { GLOBAL_ERRORS } = require("../../../config/formRules");
 const { JUDGMENT_PENDING_STATUS } = require("../../../validators/superiority/humanEvaluationValidators");
-const { JUDGE_PROGRESS_STATUS } = require("../../../utils/superiority/general/judgeProgress");
+const { JUDGE_PROGRESS_STATUS } = require("../../../utils/judgeProgress");
 
 // ───────── الثوابت ─────────
 

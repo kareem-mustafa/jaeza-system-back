@@ -12,10 +12,11 @@ const {
   makeLoadApplicationForUpdate,
 } = require("../../../middleware/loadApplicationForUpdate");
 const Application = require("../../../models/appreciation/human/application");
+const { uploadedProofItemPaths } = require("../../../utils/generalSectorFiles");
 const { makeAwardNotOpenGate } = require("../../../utils/awardStatus");
 const {
-  createHumanApplicationSchema,
-  updateHumanApplicationSchema,
+  buildCreateHumanApplicationSchema,
+  buildUpdateHumanApplicationSchema,
   assignHumanJudgersSchema,
   updateHumanApplicationStatusSchema,
 } = require("../../../validators/appreciation/humanApplicationValidators");
@@ -58,6 +59,20 @@ router.use(generalLimiter);
 const loadApplicationForUpdate = makeLoadApplicationForUpdate(Application);
 const awardNotOpenGate = makeAwardNotOpenGate(Application);
 
+// المسودة حرة والتقديم صارم: نمرّر حالة الطلب المحمّل إلى مخطط Zod دون أن تظهر
+// في البيانات نفسها (خاصية غير قابلة للعدّ، فيتجاهلها الموديل والـ JSON).
+const markExistingStatusForValidation = (req, _res, next) => {
+  const status = req._existingApplication?.status;
+  if (status && req.body && typeof req.body === "object") {
+    Object.defineProperty(req.body, "__existingStatus", {
+      value: status,
+      enumerable: false,
+      configurable: true,
+    });
+  }
+  next();
+};
+
 const allFiles = upload.any();
 
 router.post(
@@ -68,7 +83,10 @@ router.post(
   allFiles,
   verifyUploadedFiles,
   parseFormDataBody,
-  validate(createHumanApplicationSchema),
+  validate(
+    (req) => buildCreateHumanApplicationSchema(req.user?.role, uploadedProofItemPaths(req.files)),
+    "body",
+  ),
   createApplication,
 );
 
@@ -81,7 +99,11 @@ router.put(
   allFiles,
   verifyUploadedFiles,
   parseFormDataBody,
-  validate(updateHumanApplicationSchema),
+  markExistingStatusForValidation,
+  validate(
+    (req) => buildUpdateHumanApplicationSchema(req.user?.role, uploadedProofItemPaths(req.files)),
+    "body",
+  ),
   updateApplication,
 );
 
@@ -160,7 +182,7 @@ router.get(
 router.get(
   "/:id/evaluations/summary",
   auth,
-  allowRoles("supervisor", "judge"),
+  allowRoles("admin", "supervisor", "judge"),
   getEvaluationSummary,
 );
 router.get(
@@ -172,7 +194,7 @@ router.get(
 router.get(
   "/:id/evaluations",
   auth,
-  allowRoles("supervisor"),
+  allowRoles("admin", "supervisor"),
   getAllEvaluations,
 );
 router.post(
@@ -198,7 +220,7 @@ router.put(
 router.patch(
   "/:id/evaluations/:evaluationId/status",
   auth,
-  allowRoles("supervisor"),
+  allowRoles("admin", "supervisor"),
   writeLimiter,
   awardNotOpenGate,
   parseFormDataBody,
@@ -208,17 +230,21 @@ router.patch(
 router.delete(
   "/:id/evaluations/:evaluationId",
   auth,
-  allowRoles("supervisor"),
+  allowRoles("admin", "supervisor"),
   writeLimiter,
   awardNotOpenGate,
   deleteEvaluation,
 );
 router.get(
   "/:applicationId/judge-pdf",
-  auth, allowRoles("judge"), judgeEvaluationPdf
+  auth,
+  allowRoles("judge"),
+  judgeEvaluationPdf,
 );
 router.get(
   "/:applicationId/supervisor-pdf",
-  auth, allowRoles("admin", "supervisor"), supervisorEvaluationPdf
+  auth,
+  allowRoles("admin", "supervisor"),
+  supervisorEvaluationPdf,
 );
 module.exports = router;

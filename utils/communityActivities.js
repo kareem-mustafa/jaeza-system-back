@@ -4,16 +4,16 @@
 
 const ADMINISTRATIVE_POSITION_PARENT = "مناصب إدارية";
 
-/* كل أنواع الأنشطة المجتمعية (منها الأنواع التي لها منصب إداري) */
+/* كل أنواع الأنشطة المجتمعية (منها الأنواع التي لها منصب إداري) — بصياغة الـrubric الرسمي */
 const COMMUNITY_ACTIVITY_TITLES = [
   "المشاركة في إعداد وتنفيذ البرامج الدراسية",
   "المشاريع القومية",
   "برامج ذات مردود مجتمعي",
   "القوافل",
   "عضوية لجان علمية بالجامعة أو خارجها",
-  "استشارات وخدمات مجتمعية",
+  "استشارات وخدمات مجتمعية وثقافية",
   "الاشتراك في جمعيات خيرية ومنظمات المجتمع المدني",
-  "مشاركة في أعمال إنسانية",
+  "المشاركة في الأعمال الإنشائية",
   "المشاركة في أعمال الجودة",
   "مدير وحدة الجودة بالكلية",
   "رئيس معيار",
@@ -22,6 +22,18 @@ const COMMUNITY_ACTIVITY_TITLES = [
   "أنشطة طلابية ومجتمعية",
   "عضوية لجان ترقيات",
   ADMINISTRATIVE_POSITION_PARENT
+];
+
+/* صياغات قديمة محفوظة في طلبات سابقة — تبقى صالحة في الـenum ودرجاتها كما هي */
+const LEGACY_COMMUNITY_ACTIVITY_TITLES = [
+  "استشارات وخدمات مجتمعية",
+  "مشاركة في أعمال إنسانية",
+];
+
+/* enum الـschema: الصياغة الرسمية + القديمة (حتى لا تكسر الطلبات المحفوظة) */
+const COMMUNITY_ACTIVITY_TITLE_ENUM = [
+  ...COMMUNITY_ACTIVITY_TITLES,
+  ...LEGACY_COMMUNITY_ACTIVITY_TITLES,
 ];
 
 /* أنواع المناصب الإدارية (تظهر في القائمة الثانية) */
@@ -42,6 +54,8 @@ const requiresAdministrativePosition = (title) =>
 module.exports = {
   ADMINISTRATIVE_POSITION_PARENT,
   COMMUNITY_ACTIVITY_TITLES,
+  LEGACY_COMMUNITY_ACTIVITY_TITLES,
+  COMMUNITY_ACTIVITY_TITLE_ENUM,
   ADMINISTRATIVE_POSITIONS,
   requiresAdministrativePosition,
 };

@@ -1,7 +1,7 @@
 // مصدر الحقيقة الوحيد لأقصى درجات التقييم (جائزة الجامعة التشجيعية - العلوم).
-// لا توجد imports هنا عن قصد: الموديل والـvalidators و`config/formRules.js`
-// (الذي يُرسل للواجهة الأمامية كـmetadata) تستورد جميعها من هذا الملف دون
-// حدوث circular import مع موديلات Mongoose.
+// الموديل والـvalidators و`config/formRules.js` تستورد جميعها من هذا الملف.
+// دوال نافذة السنوات الخمس مستقرة في وحدة محايدة مشتركة؛ تُعاد تصديرها هنا
+// للحفاظ على توافق المستوردين القدامى دون ربط الجائزة بمحرّك الدرجات.
 
 const EVALUATION_LIMITS = {
   // أ) النشر العلمي (35)
@@ -30,59 +30,16 @@ const EVALUATION_LIMITS = {
  * عند تشغيل السيرفر بدل ما يظهر كخطأ حسابي صامت في الدرجات.
  */
 /*
- * نافذة "آخر 5 سنوات" المذكورة في عنواني القسمين (ب) و(ج) وفي بند المؤتمرات.
- * المرجع = تاريخ تقديم الطلب (أول انتقال إلى "pending")، ولو الطلب مسودة نستخدم createdAt.
+ * نافذة «آخر 5 سنوات» وتاريخ التقديم المرجعي يُستوردان من الوحدة المحايدة
+ * utils/shared/recentYears.js حتى لا يعتمد محرّك الدرجات المشترك على هذه
+ * الجائزة. إعادة التصدير هنا للحفاظ على توافق المستوردين القدامى فقط.
  */
-const RECENT_YEARS_WINDOW = 5;
-
-const toValidDate = (value) => {
-  if (value === undefined || value === null || value === "") return null;
-  const date = value instanceof Date ? new Date(value.getTime()) : new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
-};
-
-/* بداية النافذة = نفس اليوم قبل 5 سنوات (setFullYear يتعامل مع 29 فبراير) */
-const recentWindowStart = (
-  referenceDate = new Date(),
-  years = RECENT_YEARS_WINDOW,
-) => {
-  const reference = toValidDate(referenceDate) || new Date();
-  const start = new Date(reference.getTime());
-  start.setFullYear(reference.getFullYear() - years);
-  return start;
-};
-
-/* هل التاريخ داخل [بداية النافذة، تاريخ المرجع]؟ التاريخ الناقص/غير الصالح = false */
-const isWithinRecentWindow = (
-  value,
-  referenceDate = new Date(),
-  years = RECENT_YEARS_WINDOW,
-) => {
-  const date = toValidDate(value);
-  if (!date) return false;
-  const reference = toValidDate(referenceDate) || new Date();
-  return date >= recentWindowStart(reference, years) && date <= reference;
-};
-
-/*
- * تاريخ مرجع التقييم: أول انتقال إلى "pending" من سجل الحالات.
- * - طلب جديد لسه بيتقدّم: السجل بيبقى لسه من غير changedAt → نستخدم الوقت الحالي.
- * - مسودة: مفيش تقديم → createdAt (أو الوقت الحالي).
- */
-const submissionDateOf = (application, fallback = new Date()) => {
-  const history = Array.isArray(application?.statusHistory)
-    ? application.statusHistory
-    : [];
-  const submitted = history.find(
-    (item) => item?.to === "pending" && item?.changedAt,
-  );
-  const submittedAt = submitted ? toValidDate(submitted.changedAt) : null;
-  if (submittedAt) return submittedAt;
-
-  if (application?.status === "pending") return fallback;
-
-  return toValidDate(application?.createdAt) || fallback;
-};
+const {
+  RECENT_YEARS_WINDOW,
+  recentWindowStart,
+  isWithinRecentWindow,
+  submissionDateOf,
+} = require("../../shared/recentYears");
 
 const assertLimits = (limits = EVALUATION_LIMITS) => {
   const sum = (values) => values.reduce((total, value) => total + value, 0);

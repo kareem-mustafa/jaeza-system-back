@@ -1,4 +1,5 @@
 const { sanitizeResearchEvaluations } = require("../../../utils/researchEvaluationRows");
+const { sanitizeReviewer, sanitizeEvaluationNotes } = require("../../../utils/evaluationMetaFields");
 const mongoose = require("mongoose");
 const Application = require("../../../models/encouraging/general/application");
 const Evaluation = require("../../../models/encouraging/general/evaluation");
@@ -90,7 +91,7 @@ const canViewGrades = (application, user) =>
 
 // بيبني تقييم كامل (الدرجات مقصوصة على الحدود + الإجماليات) من مدخلات المحكّم
 const buildEvaluation = (
-  { scipScore = {}, internationalResearchEvaluationScore = {}, scientificActivity = {}, researchScores , researchEvaluations } = {},
+  { scipScore = {}, internationalResearchEvaluationScore = {}, scientificActivity = {}, researchScores , researchEvaluations, reviewer, notes } = {},
   application,
 ) => {
   const hindexScore = clamp(scipScore.hindexScore, L.scipScore.hindexScore);
@@ -136,6 +137,12 @@ const buildEvaluation = (
   if (researchEvaluationRows) {
     evaluation.researchEvaluations = researchEvaluationRows;
   }
+
+  // بيانات المحكّم وملاحظات البنود تُحفظ كما هي (نصوص فقط) ولا تؤثر على الإجماليات
+  const reviewerInfo = sanitizeReviewer(reviewer);
+  if (reviewerInfo) evaluation.reviewer = reviewerInfo;
+  const itemNotes = sanitizeEvaluationNotes(notes);
+  if (itemNotes) evaluation.notes = itemNotes;
 
   return evaluation;
 };

@@ -1,7 +1,8 @@
-//الانشطة المجتمعية
+// عنصر نشاط مجتمعي واحد: النوع (من قائمة موحّدة) + العدّد + إثباته.
+// الـenum يضم الصياغة الرسمية والقديمة حتى لا تكسر الطلبات المحفوظة.
 const { Schema } = require("mongoose");
 const {
-  COMMUNITY_ACTIVITY_TITLES,
+  COMMUNITY_ACTIVITY_TITLE_ENUM,
   ADMINISTRATIVE_POSITIONS,
 } = require("../utils/communityActivities");
 
@@ -10,7 +11,7 @@ const communityActivityEntrySchema = new Schema({
   title: [
     {
       type: String,
-      enum: COMMUNITY_ACTIVITY_TITLES,
+      enum: COMMUNITY_ACTIVITY_TITLE_ENUM,
     },
   ],
   // المنصب الإداري المختار (يظهر بس لما النوع = «مناصب إدارية»)

@@ -1,18 +1,19 @@
-// تسمية الملفات العربية القصيرة + إعادة التسمية عندما يحصل الطلب على رقم.
+// تسمية الملفات العربية القصيرة المرتبطة بالطلب + إعادة التسمية عند إسناد رقمه.
 //
-// صيغة الاسم: «{رقم الطلب}-{تسمية قصيرة}.{الامتداد}» مثل: E-GA-0012-المجلة.pdf
-//  - إذا لم يكن للطلب رقم بعد → اسم مؤقت قصير: «tmp-{تسمية قصيرة}.{الامتداد}».
-//  - إذا وُجد تعارض في الاسم → نضيف لاحقة رقمية قصيرة (-2، -3، ...) عند التعارض فقط.
+// صيغة الاسم: «{معرّف الطلب}-{تسمية قصيرة}.{الامتداد}»
+//  - بعد التقديم:  «E-GA-0012-المجلة.pdf» (الرقم المرجعي للطلب).
+//  - في المسودة:   «tmp-4821-المجلة.pdf» (رقم قصير مشتق من معرّف الطلب).
+//  - التعارض: لاحقة رقمية بسيطة فقط (-2، -3، ...) عند الحاجة.
 //  - تُحفظ الحروف العربية (NFC) من غير أي transliteration، وتُزال المحارف غير الآمنة.
 //
-// يُستخدم في الواجهة الخلفية (superiority + encouraging + scientific publishing).
-// عندما يحصل الطلب على رقم مرجعي نعيد تسمية جميع ملفاته ونحدّث الروابط في قاعدة البيانات.
+// كل الجوائز تستخدم نفس الدالة، في كل ملف يظهر فورًا مرتبطًا بالطلب الذي رُفع له.
 
 const fs = require("fs");
 const path = require("path");
 
 const { baseUploadsDir } = require("./multer");
 const { encodeOnce, urlToDiskPath } = require("./files");
+const { collectEmbeddedFileUrls } = require("./generalSectorFiles");
 
 const TEMP_PREFIX = "tmp";
 const DEFAULT_LABEL = "ملف";
@@ -46,6 +47,14 @@ const ITEM_LABELS = {
   "scientificActivity.academicActivities.thesisSupervision.isSupervised": "إشراف رسائل",
   "scientificActivity.academicActivities.publishedWorks": "مؤلف علمي",
   "scientificActivity.academicActivities.reviewActivities.isInternational": "تحكيم دولي",
+  "scientificActivity.academicActivities.reviewActivities.isThesis": "تحكيم رسائل",
+  "scientificActivity.academicActivities.reviewActivities.isBook": "تحكيم كتاب",
+  /* التقديرية — العلوم الإنسانية: ترجمة/تحقيق كتاب لكل عنصر في القائمة */
+  "scientificActivity.academicActivities.bookTranslations": "ترجمة كتاب",
+  "scientificActivity.academicActivities.fundedResearch.isMain": "بحث ممول رئيسي",
+  "scientificActivity.academicActivities.fundedResearch.isParticipant": "بحث ممول مشارك",
+  "scientificActivity.academicActivities.fundedResearch.isCenterOrLab": "مركز بحثي",
+  "scientificActivity.academicActivities.fundedResearch.isUni": "بحث ممول جامعي",
   "scientificActivity.fundedResearch.isMain": "بحث ممول رئيسي",
   "scientificActivity.fundedResearch.isParticipant": "بحث ممول مشارك",
   "scientificActivity.fundedResearch.isCenterOrLab": "مركز بحثي",
@@ -73,13 +82,32 @@ const ENTRY_ATTACHMENT_FIELD_REGEX =
 // يستبعد أرقام الـindex من المسار: a.0.b -> a.b
 const stripIndexes = (itemPath) => itemPath.replace(/\.\d+(?=\.|$)/g, "");
 
-const itemLabel = (itemPath) => ITEM_LABELS[stripIndexes(itemPath)] || DEFAULT_LABEL;
+/*
+ * يوحّد أقواس الفورم بنقط المسارات، ويحتفظ برقم العنصر داخل التسمية:
+ * scientificActivity.academicActivities.bookTranslations[0] ← "ترجمة كتاب 1".
+ * رقم العنصر جزء من التسمية (مش كلام زيادة) عشان ملفات نفس البند تتفرّق.
+ */
+const itemLabel = (itemPath) => {
+  let normalized = String(itemPath || "")
+    .replace(/\[([^\]]+)\]/g, ".$1")
+    .replace(/^\./, "")
+    .replace(/\.$/, "");
+  // اسم الحقل قد ينتهي بـ .pdf/.image أو بـ [proof] — كلها مش جزء من مسار العنصر.
+  normalized = normalized.replace(/\.(?:pdf|image|proof)$/i, "");
+  const label = ITEM_LABELS[stripIndexes(normalized)] || DEFAULT_LABEL;
+  const indexes = normalized.match(/\.\d+(?=\.|$)/g) || [];
+  return indexes.length
+    ? `${label} ${indexes.map((part) => Number(part.slice(1)) + 1).join(" ")}`
+    : label;
+};
 
 const researchFileLabel = (index, suffix) => `بحث ${Number(index) + 1} ${suffix}`;
 
 // كل عنصر = [regex لاسم الحقل، دالة تبني التسمية من نتيجة الـmatch]
+const PROOF_FIELD_REGEX = /^(.+)\[proof\]$/i;
 const FIELD_LABELERS = [
   [ITEM_FIELD_REGEX, ([, itemPath]) => itemLabel(itemPath)],
+  [PROOF_FIELD_REGEX, ([, itemPath]) => itemLabel(itemPath)],
   [
     RESEARCH_FILE_REGEX,
     ([, index, category]) => researchFileLabel(index, RESEARCH_CATEGORY_LABELS[category] || DEFAULT_LABEL),
@@ -92,8 +120,8 @@ const FIELD_LABELERS = [
 
 /**
  * تسمية الملف من اسم الحقل في الـ multipart.
- * تقبل: pdf__<itemPath> | image__<itemPath> | add<index>_<category> |
- *        internationalResearchEvaluation[i][attachments][key]
+ * تقبل: pdf__<itemPath> | image__<itemPath> | <itemPath>[proof] |
+ *        add<index>_<category> | internationalResearchEvaluation[i][attachments][key]
  */
 const labelForField = (fieldname = "") => {
   const field = String(fieldname);
@@ -123,17 +151,42 @@ const sanitizeFileBaseName = (value) =>
     .slice(0, MAX_BASE_NAME_LENGTH)
     .replace(/[_\-.]+$/, "");
 
+/* رقم بسيط (4 خانات) مشتق من معرّف الطلب — يبقى الاسم قصير ومميّز في المسودة. */
+const draftNumber = (value) => {
+  const text = String(value || "").trim();
+  if (!text) return "0000";
+  const hex = text.replace(/[^0-9a-f]/gi, "").slice(-6);
+  if (hex) return String(parseInt(hex, 16) % 10000).padStart(4, "0");
+  const digits = text.replace(/\D/g, "").slice(-4);
+  return digits ? digits.padStart(4, "0") : "0000";
+};
+
 /**
  * الاسم الأساسي القصير:
  *  - مع رقم الطلب: «{code}-{label}»
- *  - من غير رقم:    «tmp-{label}» (اسم مؤقت يُستبدل عند إسناد الرقم)
+ *  - في المسودة:   «tmp-{رقم بسيط}-{label}» (يُستبدل برقم الطلب عند التقديم)
  */
 const buildReadableBaseName = (label, applicationCode, draftId) => {
   const safeLabel = sanitizeFileBaseName(label) || DEFAULT_LABEL;
   const safeCode = sanitizeFileBaseName(applicationCode);
   if (safeCode) return `${safeCode}-${safeLabel}`;
-  const shortDraft = draftId ? sanitizeFileBaseName(String(draftId)).slice(0, 6) : "draft";
-  return `${TEMP_PREFIX}-${shortDraft}-${safeLabel}`;
+  return `${TEMP_PREFIX}-${draftNumber(draftId)}-${safeLabel}`;
+};
+
+/* يستخرج التسمية القصيرة من اسم ملف قديم (يستخدمه الفهرس عند إعادة التسمية). */
+const labelFromStoredName = (fileName) => {
+  let name = String(fileName || "");
+  try {
+    name = decodeURIComponent(name);
+  } catch {
+    // اسم غير مشفّر أو ترميز تالف — نستخدمه كما هو.
+  }
+  const base = path.basename(name, path.extname(name));
+  const cleaned = base
+    .replace(new RegExp(`^${TEMP_PREFIX}-[A-Za-z0-9]+-`), "")
+    .replace(/^[A-Za-z]+-\d{4}-/, "")
+    .replace(/-(?:[2-9]|\d{2,})$/, "");
+  return sanitizeFileBaseName(cleaned) || DEFAULT_LABEL;
 };
 
 const safeExtension = (filename) => {
@@ -183,7 +236,13 @@ const renameStoredFile = async (currentPath, { label, applicationCode, draftId }
   if (!absolute.startsWith(UPLOADS_ROOT + path.sep)) return null;
 
   const base = buildReadableBaseName(label, applicationCode, draftId);
-  const target = await resolveUniquePath(path.dirname(absolute), base, safeExtension(absolute));
+  const extension = safeExtension(absolute);
+  const desired = path.join(path.dirname(absolute), `${base}${extension}`);
+  // الاسم مظبوط فعلًا (مثل استدعاء إعادة التسمية أكتر من مرة) — ما نضيفش لاحقة لنفس الملف.
+  if (desired === absolute) {
+    return { path: absolute, fileName: path.basename(absolute), url: relativeUrl(absolute) };
+  }
+  const target = await resolveUniquePath(path.dirname(absolute), base, extension);
 
   try {
     await fs.promises.rename(absolute, target);
@@ -199,9 +258,10 @@ const renameStoredFile = async (currentPath, { label, applicationCode, draftId }
  * إعادة تسمية ملف رُفع للتوّ (وقت الرفع).
  * تعدّل file.path و file.filename وتضيف file.attachmentLabel (تعدّل الـfile نفسه).
  */
-const renameUploadedFile = async (file, { label, applicationCode } = {}) => {
+const renameUploadedFile = async (file, { label, applicationCode, applicationId } = {}) => {
   if (!file?.path) return;
-  const draftId = file.filename ? file.filename.slice(0, 8) : (file.originalname || file.filename || "draft").slice(0, 8);
+  // معرّف الطلب هو مصدر الرقم القصير في المسودة؛ filename يبقى fallback للنداءات القديمة.
+  const draftId = applicationId || file.filename || file.originalname;
 
   const result = await renameStoredFile(file.path, { label, applicationCode, draftId });
   if (!result) return;
@@ -221,6 +281,7 @@ const renameUploadedFiles = async (files = [], options = {}) => {
     await renameUploadedFile(file, {
       label: labelForField(file?.fieldname),
       applicationCode: options.applicationCode,
+      applicationId: options.applicationId,
     });
   }
 };
@@ -257,12 +318,21 @@ const replaceUrlsInApplication = (application, urlMap) => {
  * @returns {Promise<{application: object, renamed: number}>}
  */
 const renameApplicationFiles = async ({ application, applicationCode, Attachment, applicationId } = {}) => {
-  if (!application || !applicationCode || !Attachment) return { application, renamed: 0 };
+  if (!application || !applicationCode) return { application, renamed: 0 };
 
-  const docs = await Attachment.find({ applicationId: applicationId || application._id })
-    .select("url label category")
-    .lean();
-  if (!docs.length) return { application, renamed: 0 };
+  const docs = Attachment
+    ? await Attachment.find({ applicationId: applicationId || application._id })
+        .select("url label category")
+        .lean()
+    : [];
+  const docsByUrl = new Map(docs.map((doc) => [doc.url, doc]));
+  const data = typeof application.toObject === "function"
+    ? application.toObject({ flattenMaps: true })
+    : application;
+  // بعض الجوائز بتخزّن الروابط جوه المستند من غير مستند Attachment — لازم تتسمّى كمان.
+  const embeddedUrls = collectEmbeddedFileUrls(data);
+  const urls = [...new Set([...docs.map((doc) => doc.url), ...embeddedUrls].filter(Boolean))];
+  if (!urls.length) return { application, renamed: 0 };
 
   const urlMap = new Map();
   const dbUpdates = [];
@@ -271,26 +341,28 @@ const renameApplicationFiles = async ({ application, applicationCode, Attachment
   // فقد يختاران المسار الخالي نفسه ويكتب الثاني فوق الأول.
   // تُجمَّع تحديثات الـDB في bulkWrite واحد بدل update لكل ملف.
   try {
-    for (const doc of docs) {
-      const result = await renameStoredFile(urlToDiskPath(doc.url), {
-        label: doc.label || doc.category || DEFAULT_LABEL,
-        applicationCode,
-      });
+    for (const url of urls) {
+      const doc = docsByUrl.get(url);
+      const label = doc?.label || doc?.category ||
+        labelFromStoredName(String(url).split("/").pop()) || DEFAULT_LABEL;
+      const result = await renameStoredFile(urlToDiskPath(url), { label, applicationCode });
       if (!result) continue;
 
-      urlMap.set(doc.url, result.url);
-      dbUpdates.push({
-        updateOne: { filter: { _id: doc._id }, update: { $set: { url: result.url, fileName: result.fileName } } },
-      });
+      urlMap.set(url, result.url);
+      if (doc) {
+        dbUpdates.push({
+          updateOne: { filter: { _id: doc._id }, update: { $set: { url: result.url, fileName: result.fileName } } },
+        });
+      }
     }
   } finally {
     // نكتب ما أعيدت تسميته حتى لو فشل ملف في المنتصف، حتى لا يظل الـDB يشير إلى أسماء قديمة
-    if (dbUpdates.length) await Attachment.bulkWrite(dbUpdates, { ordered: false });
+    if (dbUpdates.length && Attachment) await Attachment.bulkWrite(dbUpdates, { ordered: false });
   }
 
-  if (!dbUpdates.length) return { application, renamed: 0 };
+  if (!urlMap.size) return { application, renamed: 0 };
 
-  return { application: replaceUrlsInApplication(application, urlMap), renamed: dbUpdates.length };
+  return { application: replaceUrlsInApplication(application, urlMap), renamed: urlMap.size };
 };
 
 module.exports = {
@@ -298,6 +370,8 @@ module.exports = {
   RESEARCH_CATEGORY_LABELS,
   labelForField,
   sanitizeFileBaseName,
+  draftNumber,
+  labelFromStoredName,
   buildReadableBaseName,
   resolveUniquePath,
   relativeUrl,

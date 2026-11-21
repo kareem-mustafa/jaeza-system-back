@@ -1,4 +1,9 @@
 const { sanitizeResearchEvaluations } = require("../../../utils/researchEvaluationRows");
+const {
+  sanitizeReviewer,
+  sanitizeEvaluationNotes,
+  sanitizeResearchScoreNotes,
+} = require("../../../utils/evaluationMetaFields");
 const mongoose = require("mongoose");
 const Application = require("../../../models/appreciation/general/application");
 const Evaluation = require("../../../models/appreciation/general/evaluation");
@@ -13,7 +18,7 @@ const { JUDGE_PROFILE_FIELDS, ACADEMIC_NESTED_POPULATE } = require("../../../uti
 const { STATUS } = require("../../../utils/applicationStatus");
 const { GLOBAL_ERRORS } = require("../../../config/formRules");
 const { JUDGMENT_PENDING_STATUS } = require("../../../validators/appreciation/generalEvaluationValidators");
-const { JUDGE_PROGRESS_STATUS } = require("../../../utils/superiority/general/judgeProgress");
+const { JUDGE_PROGRESS_STATUS } = require("../../../utils/judgeProgress");
 
 // ───────── الثوابت ─────────
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
@@ -69,7 +74,7 @@ const canViewEvaluations = (application, user) => isPrivileged(user.role) || isA
 const canViewGrades = (application, user) => canViewEvaluations(application, user) || isOwnerOf(application, userIdOf(user));
 
 // Appreciation-specific: no internationalResearchEvaluationScore
-const buildEvaluation = ({ scipScore = {}, scientificActivity = {}, communityActivity = {} , researchEvaluations } = {}) => {
+const buildEvaluation = ({ scipScore = {}, scientificActivity = {}, communityActivity = {} , researchScores, researchEvaluations, reviewer, notes } = {}) => {
   const hindexScore = clamp(scipScore.hindexScore, L.scipScore.hindexScore);
   const citationsScore = clamp(scipScore.citationsScore, L.scipScore.citationsScore);
   const scip = {
@@ -93,13 +98,19 @@ const buildEvaluation = ({ scipScore = {}, scientificActivity = {}, communityAct
   };
 
   const researchEvaluationRows = sanitizeResearchEvaluations(researchEvaluations);
+  const researchScoreNotes = sanitizeResearchScoreNotes(researchScores);
+  const reviewerInfo = sanitizeReviewer(reviewer);
+  const itemNotes = sanitizeEvaluationNotes(notes);
 
   return {
     scipScore: scip,
     scientificActivity: activity,
     communityActivity: community,
     finalScore: clamp(scip.total + activity.total + community.total, L.finalScore),
+    ...(researchScoreNotes ? { researchScores: researchScoreNotes } : {}),
     ...(researchEvaluationRows ? { researchEvaluations: researchEvaluationRows } : {}),
+    ...(reviewerInfo ? { reviewer: reviewerInfo } : {}),
+    ...(itemNotes ? { notes: itemNotes } : {}),
   };
 };
 

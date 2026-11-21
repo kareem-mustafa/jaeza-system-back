@@ -7,7 +7,6 @@ const {
   calculateGrades,
   normalizeEvaluation,
   validateResearchScores,
-  upsertSuggestedGrades,
   decorateScoreDetails,
   EVALUATION_LIMITS,
 } = require("../../../utils/appreciation/human/humanGrades");
@@ -21,8 +20,8 @@ module.exports = createEvaluationController({
   calculateGrades,
   normalizeEvaluation,
   validateResearchScores,
-  upsertSuggestedGrades,
   decorateScoreDetails,
   limits: EVALUATION_LIMITS,
   judgmentPendingStatus: JUDGMENT_PENDING_STATUS,
+  loggerModule: "appreciation/human/evaluation",
 });

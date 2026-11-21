@@ -2,7 +2,6 @@
 // المنطق نفسه للجائزتين؛ الاختلافات (السقوف والفاليديشن والموديلات)
 // تُمرَّر من deps، وهي مبنية أصلًا على scoringConfig الخاص بكل جائزة.
 
-const mongoose = require("mongoose");
 const {
   JUDGE_PROFILE_FIELDS,
   ACADEMIC_NESTED_POPULATE,
@@ -11,9 +10,16 @@ const { STATUS } = require("../../utils/applicationStatus");
 const { GLOBAL_ERRORS } = require("../../config/formRules");
 const {
   JUDGE_PROGRESS_STATUS,
-} = require("../../utils/superiority/general/judgeProgress");
-
-const PRIVILEGED_ROLES = ["admin", "supervisor"];
+} = require("../../utils/judgeProgress");
+const { createModuleLogger } = require("../../utils/logger");
+const {
+  PRIVILEGED_ROLES,
+  isValidId,
+  isPrivileged,
+  idOf,
+  isOwnerOf,
+  isAssignedJudge,
+} = require("./sharedHelpers");
 
 const REPLACED_STATUS = "مستبدل";
 const REJECTED_STATUS = "مرفوض";
@@ -29,10 +35,7 @@ const EVALUATION_JUDGE_POPULATE = {
   populate: ACADEMIC_NESTED_POPULATE,
 };
 
-const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 const userIdOf = (user) => String(user._id || user.id);
-const idOf = (ref) => String(ref?._id || ref);
-const isPrivileged = (role) => PRIVILEGED_ROLES.includes(role);
 
 const toNum = (value) => {
   const n = Number(value);
@@ -55,17 +58,13 @@ const createEvaluationController = (deps) => {
     calculateGrades,
     normalizeEvaluation,
     validateResearchScores,
-    upsertSuggestedGrades,
     decorateScoreDetails,
     limits,
     judgmentPendingStatus,
+    loggerModule = "humanAwards/evaluation",
   } = deps;
 
-  const isAssignedJudge = (application, userId) =>
-    (application.judgmentIds || []).some((judge) => idOf(judge) === userId);
-
-  const isOwnerOf = (application, userId) =>
-    idOf(application.applicantId) === userId;
+  const log = createModuleLogger(loggerModule);
 
   const hasJudgeFinished = (application, judgeId) =>
     (application.judgeProgress || []).some(
@@ -81,14 +80,9 @@ const createEvaluationController = (deps) => {
     canViewEvaluations(application, user) ||
     isOwnerOf(application, userIdOf(user));
 
-  const buildEvaluation = (payload, application) => {
-    const normalized = normalizeEvaluation(payload || {}, application);
-    return {
-      ...normalized,
-      // الإجماليات محسوبة من السيرفر دائمًا
-      finalScore: normalized.finalScore,
-    };
-  };
+  // الإجماليات (finalScore والسقوف) محسوبة ومقصوصة على السيرفر دائمًا
+  const buildEvaluation = (payload, application) =>
+    normalizeEvaluation(payload || {}, application);
 
   /**
    * يرفض أي درجة بحث تتجاوز حدّها الخاص (بحث المجلس 5، البحث الدولي 7،
@@ -99,19 +93,56 @@ const createEvaluationController = (deps) => {
     return validateResearchScores(payload?.researchScores, application) || [];
   };
 
+  // يُحتفظ بمفتاح الحقل كما هو لربطه بالواجهة، ويُضاف وصف عربي مبسّط
+  // حتى لا تظهر مسارات الحقول التقنية للمستخدم.
+  const researchScoreFieldLabel = (field) => {
+    const match = String(field || "").match(/^researchScores\.(\d+)\.(.+)$/);
+    if (!match) return "درجة البحث";
+    const index = Number(match[1]) + 1;
+    if (match[2] === "researchId") return `البحث رقم ${index}`;
+    if (match[2] === "researcherRoleScore") return `درجة دور الباحث في البحث رقم ${index}`;
+    return `درجة البحث رقم ${index}`;
+  };
+
   const rejectResearchScoreErrors = (res, errors) => {
     if (!errors.length) return false;
+    log.warn("evaluation.submit", {
+      code: "VALIDATION_ERROR",
+      fields: errors.length,
+    });
     res.status(400).json({
       success: false,
       code: "VALIDATION_ERROR",
       message: "درجات الأبحاث خارج الحدود المسموح بها.",
-      errors,
+      errors: errors.map((error) => ({
+        ...error,
+        label: researchScoreFieldLabel(error.field),
+        message: `${researchScoreFieldLabel(error.field)}: ${error.message}`,
+      })),
     });
     return true;
   };
 
   const isCountedEvaluation = (evaluation) =>
     !EXCLUDED_JUDGMENT_STATUSES.includes(evaluation?.statusOfJudgment);
+
+  // رد خطأ موحّد من GLOBAL_ERRORS
+  const failJson = (res, statusCode, code) =>
+    res.status(statusCode).json({ success: false, code, ...GLOBAL_ERRORS[code] });
+
+  // يتحقق من الـ id ويجلب الطلب للقراءة فقط (lean)؛ عند الفشل يرسل الرد بنفسه ويرجع null
+  const loadApplicationOrFail = async (res, id) => {
+    if (!isValidId(id)) {
+      failJson(res, 400, "INVALID_ID");
+      return null;
+    }
+    const application = await Application.findById(id).lean();
+    if (!application) {
+      failJson(res, 404, "APPLICATION_NOT_FOUND");
+      return null;
+    }
+    return application;
+  };
 
   const averageOf = (evaluations) => {
     const counted = evaluations.filter(isCountedEvaluation);
@@ -160,19 +191,8 @@ const createEvaluationController = (deps) => {
   };
 
   const getSuggestedGrades = withErrorHandling(async (req, res) => {
-    if (!isValidId(req.params.id)) {
-      return res
-        .status(400)
-        .json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
-    }
-    const application = await Application.findById(req.params.id);
-    if (!application) {
-      return res.status(404).json({
-        success: false,
-        code: "APPLICATION_NOT_FOUND",
-        ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND,
-      });
-    }
+    const application = await loadApplicationOrFail(res, req.params.id);
+    if (!application) return;
 
     if (!canViewGrades(application, req.user)) {
       return res
@@ -180,10 +200,9 @@ const createEvaluationController = (deps) => {
         .json({ success: false, code: "FORBIDDEN_VIEW", ...GLOBAL_ERRORS.FORBIDDEN_VIEW });
     }
 
+    // قراءة فقط: الدرجات المقترحة تُحفظ عند إنشاء الطلب/تحديثه، ولا يجري
+    // أي تعديل على قاعدة البيانات أثناء طلب GET.
     const { evaluation, scoreDetails, researchScores } = calculateGrades(application);
-    upsertSuggestedGrades(application).catch((err) =>
-      console.error("getSuggestedGrades: فشل حفظ Grades", err.message),
-    );
 
     return res.status(200).json({
       success: true,
@@ -202,59 +221,51 @@ const createEvaluationController = (deps) => {
   });
 
   const createEvaluation = withErrorHandling(async (req, res) => {
-    if (!isValidId(req.params.id)) {
-      return res
-        .status(400)
-        .json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
-    }
-    const application = await Application.findById(req.params.id);
-    if (!application) {
-      return res.status(404).json({
-        success: false,
-        code: "APPLICATION_NOT_FOUND",
-        ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND,
-      });
-    }
+    const application = await loadApplicationOrFail(res, req.params.id);
+    if (!application) return;
 
     const requesterId = userIdOf(req.user);
+    // كل رفض لتسجيل تقييم يُسجَّل warn (كود الرفض + سياق آمن)
+    const rejectEvaluation = (statusCode, code) => {
+      log.warn("evaluation.submit", {
+        code,
+        applicationId: application._id,
+        actorId: requesterId,
+      });
+      return res.status(statusCode).json({
+        success: false,
+        code,
+        ...GLOBAL_ERRORS[code],
+      });
+    };
+
     if (
       req.user.role !== "judge" ||
       !isAssignedJudge(application, requesterId)
     ) {
-      return res.status(403).json({
-        success: false,
-        code: "NOT_ASSIGNED_JUDGE",
-        ...GLOBAL_ERRORS.NOT_ASSIGNED_JUDGE,
-      });
+      return rejectEvaluation(403, "NOT_ASSIGNED_JUDGE");
     }
     if (application.status === STATUS.DRAFT) {
-      return res.status(400).json({
-        success: false,
-        code: "CANNOT_EVALUATE_DRAFT",
-        ...GLOBAL_ERRORS.CANNOT_EVALUATE_DRAFT,
-      });
+      return rejectEvaluation(400, "CANNOT_EVALUATE_DRAFT");
     }
     if (
       application.status === STATUS.EVALUATED ||
       hasJudgeFinished(application, requesterId)
     ) {
-      return res.status(403).json({
-        success: false,
-        code: "EVALUATION_LOCKED",
-        ...GLOBAL_ERRORS.EVALUATION_LOCKED,
-      });
+      return rejectEvaluation(403, "EVALUATION_LOCKED");
     }
 
-    const alreadyEvaluated = await Evaluation.exists({
+    // إذا كان المحكّم قد استُبدل سابقًا ثم أُعيد تكليفه، يُزال تقييمه القديم
+    // «المستبدل» حتى يتمكن من إدخال تقييم جديد دون الاصطدام بفهرس uniqueness.
+    const previousEvaluation = await Evaluation.findOne({
       application: application._id,
       judgmentId: requesterId,
     });
-    if (alreadyEvaluated) {
-      return res.status(409).json({
-        success: false,
-        code: "ALREADY_EVALUATED",
-        ...GLOBAL_ERRORS.ALREADY_EVALUATED,
-      });
+    if (previousEvaluation) {
+      if (previousEvaluation.statusOfJudgment !== REPLACED_STATUS) {
+        return rejectEvaluation(409, "ALREADY_EVALUATED");
+      }
+      await Evaluation.deleteOne({ _id: previousEvaluation._id });
     }
 
     if (
@@ -279,16 +290,18 @@ const createEvaluationController = (deps) => {
       await evaluation.save();
     } catch (err) {
       if (err?.code === 11000) {
-        return res.status(409).json({
-          success: false,
-          code: "ALREADY_EVALUATED",
-          ...GLOBAL_ERRORS.ALREADY_EVALUATED,
-        });
+        return rejectEvaluation(409, "ALREADY_EVALUATED");
       }
       throw err;
     }
 
     const evaluations = await refreshApplicationScores(application);
+    log.info("evaluation.submit", {
+      applicationId: application._id,
+      actorId: requesterId,
+      evaluationId: evaluation._id,
+      statusOfJudgment: evaluation.statusOfJudgment,
+    });
     return res.status(201).json({
       success: true,
       data: { evaluation, summary: buildSummary(application, evaluations) },
@@ -298,9 +311,7 @@ const createEvaluationController = (deps) => {
   const updateEvaluation = withErrorHandling(async (req, res) => {
     const { id, evaluationId } = req.params;
     if (!isValidId(id) || !isValidId(evaluationId)) {
-      return res
-        .status(400)
-        .json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
+      return failJson(res, 400, "INVALID_ID");
     }
 
     const [application, evaluation] = await Promise.all([
@@ -308,21 +319,19 @@ const createEvaluationController = (deps) => {
       Evaluation.findOne({ _id: evaluationId, application: id }),
     ]);
     if (!application) {
-      return res.status(404).json({
-        success: false,
-        code: "APPLICATION_NOT_FOUND",
-        ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND,
-      });
+      return failJson(res, 404, "APPLICATION_NOT_FOUND");
     }
     if (!evaluation) {
-      return res.status(404).json({
-        success: false,
-        code: "EVALUATION_NOT_FOUND",
-        ...GLOBAL_ERRORS.EVALUATION_NOT_FOUND,
-      });
+      return failJson(res, 404, "EVALUATION_NOT_FOUND");
     }
 
     if (String(evaluation.judgmentId) !== userIdOf(req.user)) {
+      log.warn("evaluation.edit", {
+        code: "FORBIDDEN_EDIT",
+        applicationId: application._id,
+        evaluationId,
+        actorId: userIdOf(req.user),
+      });
       return res.status(403).json({
         success: false,
         code: "FORBIDDEN_EDIT",
@@ -334,6 +343,12 @@ const createEvaluationController = (deps) => {
       evaluation.lockedByJudgeAt ||
       evaluation.statusOfJudgment !== judgmentPendingStatus
     ) {
+      log.warn("evaluation.edit", {
+        code: "EVALUATION_LOCKED",
+        applicationId: application._id,
+        evaluationId,
+        actorId: userIdOf(req.user),
+      });
       return res.status(403).json({
         success: false,
         code: "EVALUATION_LOCKED",
@@ -354,6 +369,11 @@ const createEvaluationController = (deps) => {
     await evaluation.save();
 
     const evaluations = await refreshApplicationScores(application);
+    log.info("evaluation.edit", {
+      applicationId: application._id,
+      actorId: userIdOf(req.user),
+      evaluationId: evaluation._id,
+    });
     return res.status(200).json({
       success: true,
       data: { evaluation, summary: buildSummary(application, evaluations) },
@@ -362,26 +382,21 @@ const createEvaluationController = (deps) => {
 
   const updateJudgmentStatus = withErrorHandling(async (req, res) => {
     const { id, evaluationId } = req.params;
-    if (!isValidId(evaluationId)) {
-      return res
-        .status(400)
-        .json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
-    }
-    if (!isValidId(id)) {
-      return res
-        .status(400)
-        .json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
+    if (!isValidId(id) || !isValidId(evaluationId)) {
+      return failJson(res, 400, "INVALID_ID");
     }
     const application = await Application.findById(id);
     if (!application) {
-      return res.status(404).json({
-        success: false,
-        code: "APPLICATION_NOT_FOUND",
-        ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND,
-      });
+      return failJson(res, 404, "APPLICATION_NOT_FOUND");
     }
-    // بعد إعلان النتيجة (تم التقييم) مفيش تغيير على حالة التحكيم
+    // بعد إعلان النتيجة (تم التقييم) لا يُسمح بتغيير حالة التحكيم
     if (application.status === STATUS.EVALUATED) {
+      log.warn("evaluation.status-change", {
+        code: "EVALUATION_LOCKED",
+        applicationId: application._id,
+        evaluationId,
+        actorId: userIdOf(req.user),
+      });
       return res.status(403).json({
         success: false,
         code: "EVALUATION_LOCKED",
@@ -403,6 +418,12 @@ const createEvaluationController = (deps) => {
     }
 
     const evaluations = await refreshApplicationScores(application);
+    log.info("evaluation.status-change", {
+      applicationId: application._id,
+      actorId: userIdOf(req.user),
+      evaluationId: evaluation._id,
+      statusOfJudgment: evaluation.statusOfJudgment,
+    });
     return res.status(200).json({
       success: true,
       data: { evaluation, summary: buildSummary(application, evaluations) },
@@ -411,26 +432,21 @@ const createEvaluationController = (deps) => {
 
   const deleteEvaluation = withErrorHandling(async (req, res) => {
     const { id, evaluationId } = req.params;
-    if (!isValidId(evaluationId)) {
-      return res
-        .status(400)
-        .json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
-    }
-    if (!isValidId(id)) {
-      return res
-        .status(400)
-        .json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
+    if (!isValidId(id) || !isValidId(evaluationId)) {
+      return failJson(res, 400, "INVALID_ID");
     }
     const application = await Application.findById(id);
     if (!application) {
-      return res.status(404).json({
-        success: false,
-        code: "APPLICATION_NOT_FOUND",
-        ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND,
-      });
+      return failJson(res, 404, "APPLICATION_NOT_FOUND");
     }
-    // بعد إعلان النتيجة (تم التقييم) مفيش حذف تقييمات
+    // بعد إعلان النتيجة (تم التقييم) لا يُسمح بحذف التقييمات
     if (application.status === STATUS.EVALUATED) {
+      log.warn("evaluation.delete", {
+        code: "EVALUATION_LOCKED",
+        applicationId: application._id,
+        evaluationId,
+        actorId: userIdOf(req.user),
+      });
       return res.status(403).json({
         success: false,
         code: "EVALUATION_LOCKED",
@@ -451,6 +467,11 @@ const createEvaluationController = (deps) => {
     }
 
     const evaluations = await refreshApplicationScores(application);
+    log.info("evaluation.delete", {
+      applicationId: application._id,
+      actorId: userIdOf(req.user),
+      evaluationId: evaluation._id,
+    });
     return res.status(200).json({
       success: true,
       data: {
@@ -461,19 +482,8 @@ const createEvaluationController = (deps) => {
   });
 
   const getAllEvaluations = withErrorHandling(async (req, res) => {
-    if (!isValidId(req.params.id)) {
-      return res
-        .status(400)
-        .json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
-    }
-    const application = await Application.findById(req.params.id);
-    if (!application) {
-      return res.status(404).json({
-        success: false,
-        code: "APPLICATION_NOT_FOUND",
-        ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND,
-      });
-    }
+    const application = await loadApplicationOrFail(res, req.params.id);
+    if (!application) return;
 
     const evaluations = await Evaluation.find({ application: application._id })
       .populate(EVALUATION_JUDGE_POPULATE)
@@ -488,51 +498,23 @@ const createEvaluationController = (deps) => {
 
   const getMyEvaluation = withErrorHandling(async (req, res) => {
     const { id } = req.params;
-    if (!isValidId(id)) {
-      return res
-        .status(400)
-        .json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
-    }
+    const application = await loadApplicationOrFail(res, id);
+    if (!application) return;
 
-    const [applicationExists, evaluation] = await Promise.all([
-      Application.exists({ _id: id }),
-      Evaluation.findOne({
-        application: id,
-        judgmentId: userIdOf(req.user),
-      }).lean(),
-    ]);
-    if (!applicationExists) {
-      return res.status(404).json({
-        success: false,
-        code: "APPLICATION_NOT_FOUND",
-        ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND,
-      });
-    }
+    const evaluation = await Evaluation.findOne({
+      application: id,
+      judgmentId: userIdOf(req.user),
+    }).lean();
     if (!evaluation) {
-      return res.status(404).json({
-        success: false,
-        code: "EVALUATION_NOT_FOUND",
-        ...GLOBAL_ERRORS.EVALUATION_NOT_FOUND,
-      });
+      return failJson(res, 404, "EVALUATION_NOT_FOUND");
     }
 
     return res.status(200).json({ success: true, data: { evaluation } });
   });
 
   const getEvaluationSummary = withErrorHandling(async (req, res) => {
-    if (!isValidId(req.params.id)) {
-      return res
-        .status(400)
-        .json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
-    }
-    const application = await Application.findById(req.params.id);
-    if (!application) {
-      return res.status(404).json({
-        success: false,
-        code: "APPLICATION_NOT_FOUND",
-        ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND,
-      });
-    }
+    const application = await loadApplicationOrFail(res, req.params.id);
+    if (!application) return;
 
     if (!canViewEvaluations(application, req.user)) {
       return res

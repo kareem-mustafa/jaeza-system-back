@@ -34,6 +34,43 @@ const REQUIRED_RESEARCH_FIELDS = [
   ["publishDate", "تاريخ النشر"],
 ];
 
+/* التقديرية فقط: كل حقول بطاقة البحث إلزامية. الحقول الخاصة بكل نوع تُراجَع داخل فرعها فقط. */
+const STRICT_RESEARCH_FIELDS = {
+  councilApprovedResearch: [
+    ["researchAuthors", "قائمة المؤلفين", "array"],
+    ["journalTitle", "عنوان المجلة"],
+    ["journalUrl", "رابط المجلة"],
+    ["researchTitle", "عنوان البحث"],
+    ["researchUrl", "رابط البحث"],
+    ["journal_ISSN", "ISSN"],
+    ["impactFactor", "معامل التأثير", "numeric"],
+    ["pageCountFrom", "الصفحة الابتدائية"],
+    ["pageCountTo", "الصفحة النهائية"],
+    ["DOIFactor", "DOI"],
+    ["publishDate", "تاريخ النشر", "date"],
+    ["isSpecialized", "متخصصة", "boolean"],
+    ["isScopusIndexed", "مفهرسة Scopus", "boolean"],
+    ["councilRatingBand", "تقدير المجلس"],
+  ],
+  internationalResearchEvaluation: [
+    ["researchAuthors", "قائمة المؤلفين", "array"],
+    ["journalTitle", "عنوان المجلة"],
+    ["journalUrl", "رابط المجلة"],
+    ["researchTitle", "عنوان البحث"],
+    ["researchUrl", "رابط البحث"],
+    ["journal_ISSN", "ISSN"],
+    ["impactFactor", "معامل التأثير", "numeric"],
+    ["pageCountFrom", "الصفحة الابتدائية"],
+    ["pageCountTo", "الصفحة النهائية"],
+    ["DOIFactor", "DOI"],
+    ["publishDate", "تاريخ النشر", "date"],
+    ["isSpecialized", "متخصصة", "boolean"],
+    ["quartile", "الربع (Quartile)"],
+    ["researcherRole", "دور الباحث"],
+    ["isScopusIndexed", "مفهرسة Scopus", "boolean"],
+  ],
+};
+
 const ITEM_FILE_FIELDS = ["pdf", "image"];
 
 const hasText = (value) =>
@@ -67,6 +104,7 @@ const validateResearchSection = ({
   mode = "submit",
   requireNonEmpty = true,
   requiresProof,
+  strictResearchFields = false,
 } = {}) => {
   const errors = [];
   const errorsByField = {};
@@ -74,6 +112,10 @@ const validateResearchSection = ({
 
   const list = Array.isArray(entries) ? entries : [];
   const section = sectionConfig(arrayName);
+  const strictFields = strictResearchFields
+    ? STRICT_RESEARCH_FIELDS[arrayName] || STRICT_RESEARCH_FIELDS.internationalResearchEvaluation
+    : null;
+  const requiredFields = strictFields || REQUIRED_RESEARCH_FIELDS;
   const sectionLabel = section.label;
   const proofRequired = requiresProof === undefined ? section.requiresProof : requiresProof;
 
@@ -113,21 +155,30 @@ const validateResearchSection = ({
       });
     };
 
-    for (const [field, label, type] of REQUIRED_RESEARCH_FIELDS) {
+    for (const [field, label, type] of requiredFields) {
       const value = entry?.[field];
-      requireAt(
-        field,
-        label,
-        type === "numeric" ? value !== null && value !== undefined && value !== "" : hasText(value),
-      );
+      // الربع إلزامي فقط للأبحاث المفهرسة في Scopus — نفس قاعدة محقق التقديم (zod).
+      if (field === "quartile" && entry?.isScopusIndexed !== true) continue;
+      let valid;
+      if (type === "numeric") {
+        valid = value !== null && value !== undefined && value !== "";
+      } else if (type === "array") {
+        // القائمة مطلوبة كشكل فقط؛ قد تكون فارغة، وعدد المؤلفين يُفحص حسب الدور أدناه.
+        valid = Array.isArray(value);
+      } else if (type === "date") {
+        valid = hasText(value) && !Number.isNaN(Date.parse(value));
+      } else {
+        valid = hasText(value);
+      }
+      requireAt(field, label, valid);
     }
 
-    if (section.requiresRole) {
+    if (!strictFields && section.requiresRole) {
       requireAt("researcherRole", "دور الباحث", !!normalizeResearcherRole(entry?.researcherRole ?? entry?.journalRole));
       requireAt("quartile", "الربع (Quartile)", hasText(entry?.quartile));
     }
 
-    if (section.ratingField) {
+    if (!strictFields && section.ratingField) {
       requireAt(section.ratingField, "تقدير المجلس", hasText(entry?.[section.ratingField]));
     }
 
@@ -187,6 +238,7 @@ const validateResearchSection = ({
 module.exports = {
   RESEARCH_SECTIONS,
   REQUIRED_RESEARCH_FIELDS,
+  STRICT_RESEARCH_FIELDS,
   validateResearchSection,
   hasItemFile,
 };

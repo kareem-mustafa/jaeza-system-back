@@ -8,7 +8,7 @@ const {
 const {
   JUDGE_PROGRESS_STATUS,
   JUDGE_PROGRESS_STATUS_VALUES,
-} = require("../../../utils/superiority/general/judgeProgress");
+} = require("../../../utils/judgeProgress");
 
 /* ================================================================== */
 /* سجل تغيّر الحالات                                                    */

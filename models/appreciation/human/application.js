@@ -1,23 +1,22 @@
 const { Schema, model, Types } = require("mongoose");
 const internationalPublishingSchema = require("../../../subschemas/internationalPublishing");
-const humanCouncilResearchEntrySchema = require("../../../subschemas/humanCouncilResearchEntry");
-const humanInternationalResearchEntrySchema = require("../../../subschemas/humanInternationalResearchEntry");
+const humanCouncilResearchEntrySchema = require("../../../subschemas/appreciationHumanCouncilResearchEntry");
+const humanInternationalResearchEntrySchema = require("../../../subschemas/appreciationHumanInternationalResearchEntry");
 const scientificActivitySchema = require("../../../subschemas/scientificActivity");
 const {
-  ENCOURAGING_STATUS_VALUES,
+  HUMAN_AWARD_STATUS_VALUES,
   STATUS,
-  MAX_ENCOURAGING_RESEARCH_ENTRIES,
 } = require("../../../utils/applicationStatus");
 const {
   JUDGE_PROGRESS_STATUS,
   JUDGE_PROGRESS_STATUS_VALUES,
-} = require("../../../utils/superiority/general/judgeProgress");
+} = require("../../../utils/judgeProgress");
 
 const statusHistorySchema = new Schema(
   {
     changedBy: { type: Types.ObjectId, ref: "User" },
-    from: { type: String, enum: ENCOURAGING_STATUS_VALUES, required: true },
-    to: { type: String, enum: ENCOURAGING_STATUS_VALUES, required: true },
+    from: { type: String, enum: HUMAN_AWARD_STATUS_VALUES, required: true },
+    to: { type: String, enum: HUMAN_AWARD_STATUS_VALUES, required: true },
     changedAt: { type: Date, default: Date.now },
   },
   { _id: false },
@@ -62,7 +61,7 @@ const applicationHumanSectorSchema = new Schema(
 
     status: {
       type: String,
-      enum: ENCOURAGING_STATUS_VALUES,
+      enum: HUMAN_AWARD_STATUS_VALUES,
       default: STATUS.DRAFT,
     },
     statusReason: { type: String, default: null },
@@ -74,10 +73,6 @@ const applicationHumanSectorSchema = new Schema(
     councilApprovedResearch: [humanCouncilResearchEntrySchema],
     internationalResearchEvaluation: {
       type: [humanInternationalResearchEntrySchema],
-      validate: {
-        validator: (arr) => arr.length <= MAX_ENCOURAGING_RESEARCH_ENTRIES,
-        message: `لا يمكن إضافة أكثر من ${MAX_ENCOURAGING_RESEARCH_ENTRIES} أبحاث علمية`,
-      },
       default: [],
     },
     scientificActivity: scientificActivitySchema,
@@ -85,9 +80,12 @@ const applicationHumanSectorSchema = new Schema(
   { timestamps: true },
 );
 
-applicationHumanSectorSchema.index({ status: 1 });
+// الفهارس: تخدم استعلامات الكنترولر فقط ولا تغيّر السلوك.
+// { status } أصبح بادئة ضمنية في { status, createdAt } فحُذف التكرار.
+applicationHumanSectorSchema.index({ status: 1, createdAt: -1 });
 applicationHumanSectorSchema.index({ judgmentIds: 1, status: 1 });
 applicationHumanSectorSchema.index({ applicantId: 1, status: 1, createdAt: -1 });
+applicationHumanSectorSchema.index({ applicantId: 1, createdAt: -1 });
 applicationHumanSectorSchema.index({ awardId: 1, status: 1 });
 applicationHumanSectorSchema.index(
   { referenceCode: 1 },

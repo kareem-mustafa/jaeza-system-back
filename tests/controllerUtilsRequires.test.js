@@ -42,6 +42,9 @@ describe("controller/superiority/*/application.js: كل اسم من utils معر
 
       for (const match of source.matchAll(DESTRUCTURED_REQUIRE)) {
         const [, body, specifier] = match;
+        // جسم فكّ التعبير لا بد أن يكون قائمة أسماء فقط؛ أي تصريح/دالة داخل الجسم
+        // يعني مطابقة عابرة (زي const { a } = await fn({...})) — نتجاهلها.
+        if (/\bconst\s|\bawait\b|\bfunction\b|=>/.test(body)) continue;
         if (!/(^|\/)utils\//.test(specifier)) continue;
 
         const modulePath = require.resolve(path.resolve(path.dirname(file), specifier));

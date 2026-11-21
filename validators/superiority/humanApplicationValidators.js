@@ -150,7 +150,7 @@ const researchEntryUpdateSchema = researchEntryBaseSchema
     _id: objectIdField("معرّف البحث").optional(),
     attachments: z
       .record(z.string(), z.string(), {
-        error: "يُرجى إرسال المرفقات ككائن (اسم المرفق: رابط المرفق).",
+        error: "يُرجى إرسال المرفقات مع تحديد اسم كل مرفق ورابطه.",
       })
       .optional(),
   })

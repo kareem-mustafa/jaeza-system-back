@@ -366,17 +366,22 @@ const normalizeResearchScores = (input, application) => {
   );
   const researchScores = input
     .filter((item) => item && validIds.has(String(item.researchId)))
-    .map((item) => ({
-      researchId: item.researchId,
-      quartileScore: cap(
-        toNum(item.quartileScore),
-        RESEARCH_SCORE_LIMITS.quartileScore,
-      ),
-      researcherRoleScore: cap(
-        toNum(item.researcherRoleScore),
-        RESEARCH_SCORE_LIMITS.researcherRoleScore,
-      ),
-    }));
+    .map((item) => {
+      const note =
+        typeof item.note === "string" ? item.note.trim().slice(0, 1000) : "";
+      return {
+        researchId: item.researchId,
+        quartileScore: cap(
+          toNum(item.quartileScore),
+          RESEARCH_SCORE_LIMITS.quartileScore,
+        ),
+        researcherRoleScore: cap(
+          toNum(item.researcherRoleScore),
+          RESEARCH_SCORE_LIMITS.researcherRoleScore,
+        ),
+        ...(note ? { note } : {}),
+      };
+    });
 
   return {
     researchScores,

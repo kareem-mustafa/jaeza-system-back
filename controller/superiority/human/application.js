@@ -66,7 +66,7 @@ const {
 const {
   JUDGE_PROGRESS_STATUS,
   JUDGE_PROGRESS_LABELS,
-} = require("../../../utils/superiority/general/judgeProgress");
+} = require("../../../utils/judgeProgress");
 
 // ───────── 0) دوال عامة ─────────
 
@@ -1177,7 +1177,9 @@ const createApplication = async (req, res, next) => {
     const awardPromise = getAward(awardId, { withTitles: isPending });
     awardPromise.catch(() => {});
 
-    await renameUploadedFiles(uploadedFiles);
+    // معرّف الطلب يتولّد قبل الملفات عشان كل اسم يبقى مرتبط بالطلب من أول رفعة.
+    const draftId = new Application()._id;
+    await renameUploadedFiles(uploadedFiles, { applicationId: draftId });
     const filesByEntry = groupResearchFilesByIndex(uploadedFiles);
     const itemUsedUrls = applyItemFiles(req.body, uploadedFiles);
 
@@ -1236,6 +1238,7 @@ const createApplication = async (req, res, next) => {
     }
 
     application = new Application({
+      _id: draftId,
       referenceCode: null,
       awardId,
       applicantId,
@@ -1333,7 +1336,10 @@ const updateApplication = async (req, res, next) => {
     }
 
     // --- خطة التعديل ---
-    await renameUploadedFiles(uploadedFiles);
+    await renameUploadedFiles(uploadedFiles, {
+      applicationCode: application.referenceCode,
+      applicationId: application._id,
+    });
     const filesByEntry = groupResearchFilesByIndex(uploadedFiles);
     const itemUsedUrls = applyItemFiles(req.body, uploadedFiles);
 

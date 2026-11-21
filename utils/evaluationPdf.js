@@ -15,10 +15,14 @@ const Report = require("../models/global/Report");
 const { applicantPopulate, judgePopulate, academicTitle, withApplicantFirst } = require("../utils/academicRefs");
 const { safeUnlink } = require("../utils/files");
 const { STATUS } = require("../utils/applicationStatus");
-const { calculatePublicationTierScore, calculateResearchRoleScore } = require("../utils/superiority/human/humanCScoring");
 
 const PROJECT_ROOT = path.join(__dirname, "../");
 const EMPTY = "—";
+
+// إصدار تصميم الاستمارة: أي PDF اتولّد قبل هذا التاريخ بيتولّد من جديد بالكود الحالي
+// (الملف المتخزن كان بيرجع زي ما هو لأن الكاش بيقارن وقت تعديل البيانات بس).
+// عند أي تغيير في شكل الاستمارة يُرفع هذا التاريخ.
+const REPORT_LAYOUT_EPOCH = Date.parse("2026-11-21T00:00:00Z") || 0;
 
 // ───────── الإعدادات ─────────
 
@@ -69,7 +73,7 @@ const LABELS = {
   thesisSupervision: "الإشراف على الرسائل العلمية",
   publishedWorks: "المؤلفات العلمية المنشورة",
   reviewActivities: "التحكيم العلمي",
-  fundedResearch: "البحوث الممولة",
+  fundedResearch: "الأبحاث الممولة",
   academicActivities: "الأنشطة الأكاديمية (إشراف / مؤلفات / تحكيم)",
   communityActivities: "الأنشطة المجتمعية",
   communityActivitySub: "الأنشطة المجتمعية",
@@ -91,7 +95,7 @@ const LABELS = {
   universityActivities: "الأنشطة الجامعية",
   studentCommunityActivities: "الأنشطة الطلابية والمجتمعية",
   publishedWorks_reviewActivities_fundedResearch_bookTranslation:
-    "المؤلفات والتحكيم والبحوث الممولة وترجمة الكتب",
+    "المؤلفات والتحكيم والأبحاث الممولة وترجمة الكتب",
   publishedWorks_reviewActivities_thesisSupervision: "المؤلفات والتحكيم والإشراف على الرسائل",
 };
 
@@ -118,7 +122,7 @@ const SCIP = {
 };
 const COUNCIL = { title: "الأبحاث المعتمدة من المجلس", total: "councilApprovedResearchScore", rows: [] };
 const intl = (lastRow) => ({
-  title: "التقييم العلمي للبحوث الدولية",
+  title: "التقييم العلمي للأبحاث الدولية",
   total: "internationalResearchEvaluationScore.total",
   rows: [
     "internationalResearchEvaluationScore.researchRoleScore",
@@ -138,10 +142,6 @@ const HUMAN_BLOCKS = [
   { key: "block5", label: "مؤلفات علمية منشورة في دور نشر دولية، والتحكيم الخارجي للرسائل والكتب، والمشاركة في المشروعات البحثية الممولة، وتحقيق وترجمة الكتب", max: HUMAN_LIMITS_V2.combinedGroupScore.total || HUMAN_LIMITS_V2.combinedGroupScore, parts: ["combinedGroupScore"] },
   { key: "block6", label: "المشاركة في إعداد وتنفيذ البرامج الدراسية والمشروعات القومية، والقوافل والاستشارات والخدمات المجتمعية والثقافية، وأنشطة الجودة والمناصب الإدارية", max: HUMAN_LIMITS_V2.block6.total || HUMAN_LIMITS_V2.block6,
     parts: ["studyPrograms", "nationalProjects", "caravansConsultations", "communityPrograms", "charitableAssociations", "publicServiceWorks", "qualityActivities", "studentCommunityActivities", "administrativePositions"] },
-];
-const BLOCK6_UNSCORED_NOTES = [
-  "عضوية لجان علمية بالجامعة او خارجها: — (من غير درجة)",
-  "المشاركة في الانشطة الجامعية المختلفة: — (من غير درجة)",
 ];
 
 const LAYOUTS = {
@@ -183,22 +183,9 @@ const LAYOUTS = {
 
 const ARABIC_LETTERS = ["أ", "ب", "ج", "د", "هـ", "و"];
 
-// ───────── عمود "ملاحظات" ─────────
+// ───────── عمود "ملاحظات" — ملاحظات المحكّم فقط (بدون الملاحظات المحسوبة القديمة) ─────────
 
 const getPath = (obj, dotted) => dotted.split(".").reduce((value, key) => value?.[key], obj);
-const countAt = (obj, dotted) => getPath(obj, dotted)?.count || 0;
-// قد يكون النشاط مباشرة على scientificActivity أو داخل academicActivities
-const activityOf = (a, name) => a?.[name] ?? a?.academicActivities?.[name];
-const activityCount = (a, name, sub) => activityOf(a, name)?.[sub]?.count || 0;
-
-// "label: n، label: n" للقيم الأكبر من صفر فقط
-const joinPairs = (pairs) =>
-  pairs.filter(([, v]) => v > 0).map(([label, v]) => `${label}: ${v}`).join("، ");
-
-const scopeLine = (label, pairs) => {
-  const joined = joinPairs(pairs);
-  return joined ? `${label} — ${joined}` : "";
-};
 
 // لا يُترك عمود الملاحظات فارغًا أبدًا
 const orDash = (lines) => {
@@ -206,317 +193,49 @@ const orDash = (lines) => {
   return clean.length ? clean : [EMPTY];
 };
 
-const TIER_LABEL = {
-  isFromOneToThree: "من 1 إلى 3",
-  isFromFourToSeven: "من 4 إلى 7",
-  isGlobalOrInternational: "عالمي / دولي",
-  isScopusDrafted: "Scopus",
-  isWosDrafted: "Web of Science",
-};
-const SCOPE_LABEL = { international: "دولي", local: "محلي", chapter: "فصل في كتاب", review: "مراجعة" };
-const isFirstOrCorresponding = (research) =>
-  ["باحث اول", "باحث مراسل"].includes(research?.journalRole);
-
 const intlResearch = (app) => {
   const value = app.internationalResearchEvaluation;
   return Array.isArray(value) ? value : value?.journals || [];
 };
 
-const researchLine = (research, extra) =>
-  `${research.researchTitle || EMPTY} — ${research.journalTitle || EMPTY}${extra ? ` (${extra})` : ""}`;
-
-const quartiles = (journal) => {
-  const out = [];
-  if (journal.wosClassification?.active && journal.wosClassification.wosQuartile) {
-    out.push(`WOS: ${journal.wosClassification.wosQuartile.toUpperCase()}`);
-  }
-  if (journal.scopusClassification?.active && journal.scopusClassification.scopusQuartile) {
-    out.push(`Scopus: ${journal.scopusClassification.scopusQuartile.toUpperCase()}`);
-  }
-  return out.join(" | ");
+// ملاحظة المحكّم لكل بحث (researchScores[].note)
+const researchNoteOf = (evaluation, researchId) => {
+  const item = (evaluation?.researchScores || []).find(
+    (score) => String(score?.researchId) === String(researchId),
+  );
+  return (item?.note || "").trim();
 };
 
-const publishedLines = (a) => {
-  const counts = {};
-  (activityOf(a, "publishedWorks") || []).forEach((work) => {
-    counts[work.scope] = (counts[work.scope] || 0) + 1;
-  });
-  const joined = joinPairs(Object.entries(SCOPE_LABEL).map(([key, label]) => [label, counts[key] || 0]));
-  return joined ? [`مؤلفات — ${joined}`] : [];
-};
-
-const reviewLines = (a) => {
-  const joined = joinPairs([
-    ["مجلات", activityCount(a, "reviewActivities", "isInternational")],
-    ["رسائل", activityCount(a, "reviewActivities", "isThesis")],
-    ["كتب", activityCount(a, "reviewActivities", "isBook")],
-  ]);
-  return joined ? [`تحكيم — ${joined}`] : [];
-};
-
-const fundedLines = (a) => {
-  const joined = joinPairs([
-    ["باحث رئيسي", countAt(a, "fundedResearch.isMain")],
-    ["مشارك", countAt(a, "fundedResearch.isParticipant")],
-    ["مركز/معمل", countAt(a, "fundedResearch.isCenterOrLab")],
-    ["جامعة", countAt(a, "fundedResearch.isUni")],
-  ]);
-  return joined ? [`بحوث ممولة — ${joined}`] : [];
-};
-
-const thesisLines = (a) => {
-  const count = activityCount(a, "thesisSupervision", "isSupervised");
-  return count ? [`إشراف على ${count} رسالة`] : [];
-};
-
-const communityEntries = (app, a) =>
-  a?.communityActivities?.length ? a.communityActivities : app.communityActivity || [];
-
-// single = يعرض العناوين كلها كما هي (بدون استبعاد المناصب الإدارية أو عدّاد التكرار)
-const communityLines = (app, a, { single = false } = {}) =>
-  communityEntries(app, a)
-    .map((entry) => {
-      const allTitles = Array.isArray(entry?.title) ? entry.title : [];
-      const titles = single ? allTitles : allTitles.filter((t) => t !== "مناصب إدارية");
-      if (!titles.length) return "";
-      if (single) return titles.join("، ");
-      const count = Number(entry.count) || 1;
-      return titles.join("، ") + (count > 1 ? ` (×${count})` : "");
-    })
-    .filter(Boolean);
-
-const adminTitles = (app, a) => [
-  ...(app.administrativePosition?.title || []),
-  ...(a?.administrativePositions || []).flatMap((entry) => entry?.title || []),
+// نص ملاحظة المحكّم فقط كما كتبها — سطر لكل بحث عليه ملاحظة (بدون تكرار)
+const judgeNotesFor = (evaluation, researches) => [
+  ...new Set(
+    (Array.isArray(researches) ? researches : [])
+      .map((research) => researchNoteOf(evaluation, research?._id))
+      .filter(Boolean),
+  ),
 ];
 
-const communityNotes = ({ app, a, single }) => orDash(communityLines(app, a, { single }));
-
-// خريطة تفصيل درجات الأبحاث (عند إرسالها من المحكّم)
-const researchScoresMap = (evaluation) =>
-  new Map(
-    (evaluation?.researchScores || []).map((item) => [
-      String(item?.researchId),
-      item,
-    ]),
-  );
-
-const NOTES = {
-  hindexScore: ({ app }) => [`H-index = ${app.internationalPublishing?.hIndex ?? 0}`],
-  citationsScore: ({ app }) => [`عدد الاستشهادات = ${app.internationalPublishing?.citations ?? 0}`],
-  councilApprovedResearchScore: ({ app }) =>
-    orDash((app.councilApprovedResearch || []).map((r) => researchLine(r, TIER_LABEL[r.tier]))),
-  researchRoleScore: ({ app, evaluation }) => {
-    const scores = researchScoresMap(evaluation);
-    if (scores.size) {
-      return orDash(
-        intlResearch(app).map((research) => {
-          const score = scores.get(String(research?._id));
-          return `${researchLine(research)} — ${score?.researcherRoleScore ?? 0} درجة`;
-        }),
-      );
-    }
-    const list = intlResearch(app);
-    return [`باحث أول / مراسل في ${list.filter(isFirstOrCorresponding).length} من ${list.length} بحث`];
-  },
-  quartileScore: ({ app, evaluation }) => {
-    const scores = researchScoresMap(evaluation);
-    return orDash(
-      intlResearch(app).map((research) => {
-        const score = scores.get(String(research?._id));
-        const extra = [
-          quartiles(research),
-          score ? `الدرجة: ${score.quartileScore}` : "",
-        ]
-          .filter(Boolean)
-          .join(" | ");
-        return researchLine(research, extra);
-      }),
-    );
-  },
-  publicationTierScore: ({ app }) =>
-    orDash(intlResearch(app).map((r) => researchLine(r, TIER_LABEL[r.tier]))),
-  awardsGrantsPatents: ({ a }) =>
-    orDash([
-      scopeLine("عالمي", [
-        ["جوائز", countAt(a, "awardsGrantsPatents.isGlobal.award")],
-        ["منح", countAt(a, "awardsGrantsPatents.isGlobal.grants")],
-        ["براءات", countAt(a, "awardsGrantsPatents.isGlobal.patents")],
-      ]),
-      scopeLine("إقليمي", [
-        ["جوائز", countAt(a, "awardsGrantsPatents.isRegional.award")],
-        ["منح", countAt(a, "awardsGrantsPatents.isRegional.grants")],
-      ]),
-      scopeLine("محلي", [["جوائز", countAt(a, "awardsGrantsPatents.isLocal.award")]]),
-    ]),
-  scientificBodyMembership: ({ a }) =>
-    orDash([
-      joinPairs([
-        ["دولية", countAt(a, "scientificBodyMembership.isInternational")],
-        ["متخصصة", countAt(a, "scientificBodyMembership.isSpecial")],
-        ["محلية", countAt(a, "scientificBodyMembership.isLocal")],
-      ]),
-    ]),
-  conferenceParticipation: ({ a }) =>
-    orDash([
-      joinPairs([
-        ["مؤتمر دولي", countAt(a, "conferenceParticipation.isInternationalConference")],
-        ["مؤتمر محلي", countAt(a, "conferenceParticipation.isLocalConference")],
-        ["مشاركة/إدارة جلسات", countAt(a, "conferenceParticipation.isParticipatingConference")],
-        ["معرض فني دولي", countAt(a, "conferenceParticipation.isInternationalArtsExhibition")],
-        ["معرض فني محلي", countAt(a, "conferenceParticipation.isLocalArtsExhibition")],
-      ]),
-    ]),
-  thesisSupervision: ({ a }) => orDash(thesisLines(a)),
-  publishedWorks: ({ a }) => orDash(publishedLines(a)),
-  reviewActivities: ({ a }) => orDash(reviewLines(a)),
-  fundedResearch: ({ a }) => orDash(fundedLines(a)),
-  academicActivities: ({ a }) => orDash([...thesisLines(a), ...publishedLines(a), ...reviewLines(a)]),
-  publishedWorks_reviewActivities_fundedResearch_bookTranslation: ({ a }) => {
-    const translations = a?.academicActivities?.bookTranslation?.count || 0;
-    return orDash([
-      ...publishedLines(a),
-      ...reviewLines(a),
-      ...fundedLines(a),
-      translations ? `ترجمة كتب: ${translations}` : "",
-    ]);
-  },
-  publishedWorks_reviewActivities_thesisSupervision: ({ a }) =>
-    orDash([...publishedLines(a), ...reviewLines(a), ...thesisLines(a)]),
-  communityActivities: communityNotes,
-  communityActivitySub: communityNotes,
-  communityActivitiesSub: communityNotes,
-  administrativePositions: ({ app, a }) => orDash(adminTitles(app, a)),
-  combinedGroupScore: ({ a }) =>
-    orDash([
-      ...publishedLines(a),
-      ...reviewLines(a),
-      ...fundedLines(a),
-      (a?.academicActivities?.bookTranslation?.count || 0)
-        ? `ترجمة كتب: ${a.academicActivities.bookTranslation.count}`
-        : "",
-    ]),
+// ملاحظة البند المحفوظة في evaluation.notes (بالمسار الكامل أو بالمفتاح الأخير)
+const itemNoteOf = (evaluation, dottedPath) => {
+  const notes = evaluation?.notes;
+  if (!notes || typeof notes !== "object" || Array.isArray(notes)) return "";
+  const leaf = String(dottedPath.split(".").pop());
+  return String(notes[dottedPath] ?? notes[leaf] ?? "").trim();
 };
 
-const summarizeCouncilResearch = (entries) => {
-  const list = Array.isArray(entries) ? entries : [];
-  if (!list.length) return [];
+// صفوف الأبحاث في القطاع العام: ملاحظات المحكّم لكل بحث دولي
+const RESEARCH_NOTE_ROWS = ["quartileScore", "researchRoleScore", "publicationTierScore"];
 
-  const n = list.length;
-  const indexed = list.filter((entry) => entry && (entry.tier === "isScopusDrafted" || entry.tier === "isWosDrafted")).length;
-  const fromOneToThree = list.filter((entry) => entry && entry.tier === "isFromOneToThree").length;
-  const fromFourToSeven = list.filter((entry) => entry && entry.tier === "isFromFourToSeven").length;
-  const specialized = list.filter((entry) => entry && entry.tier === "isGlobalOrInternational").length;
-
-  const parts = [];
-  if (indexed > 0) parts.push(`دولية مفهرسة: ${indexed}`);
-  if (fromOneToThree > 0) parts.push(`مجلس أعلى 1-3: ${fromOneToThree}`);
-  if (fromFourToSeven > 0) parts.push(`مجلس أعلى 4-7: ${fromFourToSeven}`);
-  if (specialized > 0) parts.push(`إقليمية/دولية متخصصة: ${specialized}`);
-
-  return parts.length
-    ? [`عدد الأبحاث: ${n} — ${parts.join("، ")}`]
-    : [`عدد الأبحاث: ${n}`];
+const notesFor = (dottedPath, app, evaluation) => {
+  const notes = [];
+  const itemNote = itemNoteOf(evaluation, dottedPath);
+  if (itemNote) notes.push(itemNote);
+  if (RESEARCH_NOTE_ROWS.includes(String(dottedPath.split(".").pop()))) {
+    notes.push(...judgeNotesFor(evaluation, intlResearch(app)));
+  }
+  return orDash(notes);
 };
 
-const summarizeIntlResearch = (app) => {
-  const list = intlResearch(app);
-  const total = list.length;
-  const recent = list.filter((entry) =>
-    calculatePublicationTierScore([entry]) > 0 || calculateResearchRoleScore([entry]) > 0
-  );
-  const n = recent.length;
-
-  const indexed = recent.filter((entry) => entry && (entry.tier === "isScopusDrafted" || entry.tier === "isWosDrafted")).length;
-  const fromOneToThree = recent.filter((entry) => entry && entry.tier === "isFromOneToThree").length;
-  const fromFourToSeven = recent.filter((entry) => entry && entry.tier === "isFromFourToSeven").length;
-
-  const parts = [];
-  if (indexed > 0) parts.push(`دولية مفهرسة: ${indexed}`);
-  if (fromOneToThree > 0) parts.push(`مجلس 1-3: ${fromOneToThree}`);
-  if (fromFourToSeven > 0) parts.push(`مجلس 4-7: ${fromFourToSeven}`);
-
-  const lines = [];
-  if (n > 0) {
-    lines.push(parts.length ? `عدد الأبحاث: ${n} — ${parts.join("، ")}` : `عدد الأبحاث: ${n}`);
-  }
-  const oldCount = total - n;
-  if (oldCount > 0) {
-    lines.push(`مستبعد لقدمه (أكثر من 5 سنين): ${oldCount}`);
-  }
-  return lines.length ? lines : [];
-};
-
-const summarizeBlock6 = (app, a) => {
-  const countsByTitle = new Map();
-  for (const entry of communityEntries(app, a)) {
-    const titles = Array.isArray(entry?.title) ? entry.title : [entry?.title].filter(Boolean);
-    const count = Number(entry?.count);
-    const safeCount = Number.isFinite(count) && count > 0 ? count : 1;
-    for (const title of titles) {
-      if (title) countsByTitle.set(title, (countsByTitle.get(title) || 0) + safeCount);
-    }
-  }
-
-  const typeLabels = [
-    ["المشاركة في إعداد وتنفيذ البرامج الدراسية", "برامج دراسية"],
-    ["المشاريع القومية", "مشاريع قومية"],
-    ["القوافل", "قوافل"],
-    ["استشارات وخدمات مجتمعية", "استشارات"],
-    ["برامج ذات مردود مجتمعي", "برامج ذات مردود مجتمعي"],
-    ["الاشتراك في جمعيات خيرية ومنظمات المجتمع المدني", "جمعيات خيرية"],
-    ["مشاركة في أعمال إنسانية", "أعمال إنسانية"],
-    ["مشاركة في أعمال إنشائية", "أعمال إنسانية"],
-    ["أعمال الجودة", "جودة"],
-    ["المشاركة في أعمال الجودة", "جودة"],
-    ["مدير وحدة الجودة بالكلية", "جودة"],
-    ["رئيس معيار", "جودة"],
-    ["عضو بأحد المعايير", "جودة"],
-    ["أنشطة طلابية ومجتمعية", "أنشطة طلابية"],
-  ];
-
-  const typeCounts = new Map();
-  for (const [title, label] of typeLabels) {
-    const count = countsByTitle.get(title);
-    if (count > 0) {
-      typeCounts.set(label, (typeCounts.get(label) || 0) + count);
-    }
-  }
-
-  const lines = [];
-  const summaryParts = [...typeCounts.entries()].map(([label, count]) => `${label}: ${count}`);
-  if (summaryParts.length) {
-    lines.push(summaryParts.join("، "));
-  }
-
-  const adminCounts = new Map();
-  for (const title of adminTitles(app, a).filter(Boolean)) {
-    adminCounts.set(title, (adminCounts.get(title) || 0) + 1);
-  }
-  if (adminCounts.size) {
-    const adminParts = [...adminCounts.entries()].map(([title, count]) =>
-      count > 1 ? `${title} (×${count})` : title
-    );
-    lines.push(`مناصب: ${adminParts.join("، ")}`);
-  }
-
-  const unscored = [];
-  if (countsByTitle.has("الأنشطة الجامعية")) {
-    unscored.push("الأنشطة الجامعية (بدون درجة)");
-  }
-  if (countsByTitle.has("عضوية لجان علمية بالجامعة أو خارجها")) {
-    unscored.push("عضوية لجان علمية بالجامعة أو خارجها (بدون درجة)");
-  }
-  lines.push(...unscored);
-
-  return lines.length ? lines : [EMPTY];
-};
-const notesFor = (dottedPath, app, single = false, evaluation) => {
-  const buildNotes = NOTES[dottedPath.split(".").pop()];
-  return buildNotes
-    ? buildNotes({ app, a: app.scientificActivity || {}, single, evaluation })
-    : [];
-};
 
 // ───────── Helpers عامة ─────────
 
@@ -824,16 +543,25 @@ const deepAverage = (objects) => {
           groups.get(id).push(item);
         }
       }
-      result[key] = [...groups.values()].map((items) => ({
-        researchId: items[0].researchId ?? items[0]._id,
-        ...deepAverage(items),
-      }));
+      result[key] = [...groups.values()].map((items) => {
+        // الملاحظات نصوص فلا تُمتوسط؛ تُجمع صياغاتها المميزة في ملاحظة واحدة
+        const notes = [
+          ...new Set(
+            items.map((item) => String(item?.note ?? "").trim()).filter(Boolean),
+          ),
+        ];
+        return {
+          researchId: items[0].researchId ?? items[0]._id,
+          ...deepAverage(items),
+          ...(notes.length ? { note: notes.join(" | ") } : {}),
+        };
+      });
     }
   }
   return result;
 };
 
-const buildRows = ({ layout, evaluation, maxOf, app, single = false, noScoreItems = [] }) => {
+const buildRows = ({ layout, evaluation, maxOf, app, noScoreItems = [] }) => {
   const scoreAt = (dottedPath) => {
     if (noScoreItems.includes(dottedPath)) return null;
     const value = evaluation ? getPath(evaluation, dottedPath) : null;
@@ -846,13 +574,13 @@ const buildRows = ({ layout, evaluation, maxOf, app, single = false, noScoreItem
       label: `${ARABIC_LETTERS[index]}- ${section.title}`,
       score: scoreAt(section.total),
       max: maxOf(section.total),
-      notes: notesFor(section.total, app, single, evaluation),
+      notes: notesFor(section.total, app, evaluation),
     },
     ...section.rows.map((rowPath) => ({
       label: LABELS[rowPath.split(".").pop()] || rowPath,
       score: scoreAt(rowPath),
       max: maxOf(rowPath),
-      notes: notesFor(rowPath, app, single, evaluation),
+      notes: notesFor(rowPath, app, evaluation),
     })),
   ]);
 };
@@ -876,16 +604,14 @@ const buildHumanRows = ({ evaluation, app }) => {
     const score = evaluation ? Math.min(raw, block.max) : null;
     if (typeof score === "number") blockSum += score;
 
-    let notes;
-    if (block.key === "block6") {
-      notes = summarizeBlock6(app, a);
-    } else {
-      const collected = block.parts.flatMap((k) => {
-        const fn = NOTES[k];
-        return fn ? fn({ app, a, single: false }).filter((n) => n !== EMPTY) : [];
-      });
-      notes = collected.length ? collected : [EMPTY];
-    }
+    // ملاحظات المحكّم للبند (notes map) فقط — من غير الملاحظات المحسوبة القديمة
+    const notes = orDash(
+      [...new Set(
+        [block.key, ...block.parts]
+          .map((key) => itemNoteOf(evaluation, `scientificActivity.${key}`) || itemNoteOf(evaluation, key))
+          .filter(Boolean),
+      )],
+    );
     return { label: `${i + 1}. ${block.label}`, score, max: block.max, notes };
   });
   const sectionB = evaluation ? Math.min(blockSum, 45) : null;
@@ -895,12 +621,12 @@ const buildHumanRows = ({ evaluation, app }) => {
     {
       label: "1. أبحاث منشورة في مجلات مقيمة من المجلس الأعلى للجامعات (اخر 5 سنوات)",
       score: councilScore, max: 20,
-      notes: (app.councilApprovedResearch || []).map((e) => `${e.researchTitle || ""} — ${e.journalTitle || ""} (${e.isSpecialized === true ? "متخصصة" : (e.isSpecialized === false ? "غير متخصصة" : "")}, تقييم المجلس: ${e.councilRatingBand || ""})`).filter(Boolean) || [EMPTY],
+      notes: orDash(judgeNotesFor(evaluation, app.councilApprovedResearch)),
     },
     {
       label: "2. أبحاث منشورة في مجلات دولية (اخر 5 سنوات)",
       score: intlScore, max: 35,
-      notes: (app.internationalResearchEvaluation || []).map((e) => `${e.researchTitle || ""} — ${e.journalTitle || ""} (الربع: ${e.quartile || ""}, الدور: ${e.researcherRole || ""}, ${e.isSpecialized === true ? "متخصصة" : (e.isSpecialized === false ? "غير متخصصة" : "")})`).filter(Boolean) || [EMPTY],
+      notes: orDash(judgeNotesFor(evaluation, app.internationalResearchEvaluation)),
     },
     { isSection: true, label: "ب- الأنشطة العلمية والأنشطة الإدارية والمجتمعية (45)", score: sectionB, max: 45, notes: [] },
     ...blockRows,
@@ -987,68 +713,6 @@ const humanPublishingSplit = ({ app, evaluation, prizeKey }) => {
   return { council: total, intl: 0 };
 };
 
-const councilNotes = (app) =>
-  orDash(
-    (app.councilApprovedResearch || []).map((entry) => {
-      const extra = [
-        entry?.isSpecialized === true
-          ? "متخصصة"
-          : entry?.isSpecialized === false
-            ? "غير متخصصة"
-            : "",
-        entry?.councilRatingBand ? `فئة المجلس: ${entry.councilRatingBand}` : "",
-        entry?.isScopusIndexed ? "Scopus" : "",
-      ]
-        .filter(Boolean)
-        .join("، ");
-      return researchLine(entry, extra);
-    }),
-  );
-
-const intlHumanNotes = (app) =>
-  orDash(
-    (app.internationalResearchEvaluation || []).map((entry) => {
-      const extra = [
-        entry?.quartile ? `الربع: ${entry.quartile.toUpperCase()}` : "",
-        entry?.researcherRole ? `الدور: ${entry.researcherRole}` : "",
-        entry?.isSpecialized === true
-          ? "متخصصة"
-          : entry?.isSpecialized === false
-            ? "غير متخصصة"
-            : "",
-        entry?.isScopusIndexed ? "Scopus" : "",
-      ]
-        .filter(Boolean)
-        .join("، ");
-      return researchLine(entry, extra);
-    }),
-  );
-
-const humanAdminLines = (a) =>
-  (a?.communityActivities || [])
-    .filter((entry) =>
-      (Array.isArray(entry?.title) ? entry.title : []).includes("مناصب إدارية"),
-    )
-    .map((entry) => entry?.administrativePosition)
-    .filter(Boolean);
-
-const translationLines = (a) => {
-  const count = a?.academicActivities?.bookTranslation?.count || 0;
-  return count ? [`ترجمة كتب: ${count}`] : [];
-};
-
-const notesForActivityItem = (key, { app, a }) => {
-  if (key === "communityActivities") {
-    return orDash([
-      ...communityLines(app, a),
-      ...humanAdminLines(a).map((title) => `منصب إداري — ${title}`),
-    ]);
-  }
-  const fn = NOTES[key];
-  const lines = fn ? fn({ app, a }).filter((note) => note !== EMPTY) : [];
-  return orDash(lines);
-};
-
 // التشجيعية (Z2): أ = 45، ب = 15، ج = 40
 const buildEncouragingHumanRows = ({ evaluation, app }) => {
   const cfg = require("./encouraging/human/scoringConfig");
@@ -1077,19 +741,14 @@ const buildEncouragingHumanRows = ({ evaluation, app }) => {
         ? round2((typeScore || 0) + (roleScore || 0))
         : null;
 
+  // ملاحظات المحكّم للبند فقط — من غير الملاحظات المحسوبة القديمة
   const itemRows = cfg.activityItems.map((item, index) => ({
     label: `${index + 1}. ${
       cfg.scoreInfo?.[`scientificActivity.${item.key}`]?.label || item.key
     }`,
     score: typeof sa[item.key] === "number" ? sa[item.key] : null,
     max: item.max,
-    notes:
-      item.key === "publishedWorks_reviewActivities_thesisSupervision"
-        ? orDash([
-            ...notesForActivityItem(item.key, { app, a }),
-            ...translationLines(a),
-          ])
-        : notesForActivityItem(item.key, { app, a }),
+    notes: orDash([itemNoteOf(ev, `scientificActivity.${item.key}`)]),
   }));
 
   const rows = [
@@ -1108,17 +767,17 @@ const buildEncouragingHumanRows = ({ evaluation, app }) => {
         "1. أبحاث منشورة في مجلات مقيمة من المجلس الأعلى للجامعات (آخر 5 سنوات)",
       score: split.council,
       max: null,
-      notes: councilNotes(app),
+      notes: orDash(judgeNotesFor(ev, app.councilApprovedResearch)),
     },
     {
       label: "2. أبحاث منشورة في مجلات دولية (آخر 5 سنوات)",
       score: split.intl,
       max: null,
-      notes: intlHumanNotes(app),
+      notes: orDash(judgeNotesFor(ev, app.internationalResearchEvaluation)),
     },
     {
       isSection: true,
-      label: "ب- التقييم العلمي للبحوث الدولية (15)",
+      label: "ب- التقييم العلمي للأبحاث الدولية (15)",
       score: researchEvalTotal,
       max: cfg.limits.researchEvaluation.total,
       notes: [],
@@ -1131,8 +790,8 @@ const buildEncouragingHumanRows = ({ evaluation, app }) => {
       score: typeScore,
       max: cfg.limits.researchEvaluation.researchTypeScore,
       notes: orDash([
-        ...councilNotes(app).filter((note) => note !== EMPTY),
-        ...intlHumanNotes(app).filter((note) => note !== EMPTY),
+        ...judgeNotesFor(ev, app.councilApprovedResearch),
+        ...judgeNotesFor(ev, app.internationalResearchEvaluation),
       ]),
     },
     ...(cfg.limits.researchEvaluation.researchRoleScore > 0
@@ -1142,12 +801,7 @@ const buildEncouragingHumanRows = ({ evaluation, app }) => {
             score: roleScore,
             max: cfg.limits.researchEvaluation.researchRoleScore,
             notes: orDash([
-              `عدد الأبحاث التي المتقدم فيها باحث أول ومراسل: ${[
-                ...(app.councilApprovedResearch || []),
-                ...(app.internationalResearchEvaluation || []),
-              ].filter(
-                require("./humanAwards/scoringCore").isFirstAndCorresponding,
-              ).length}`,
+              itemNoteOf(ev, "internationalResearchEvaluationScore.researchRoleScore"),
             ]),
           },
         ]
@@ -1189,13 +843,14 @@ const buildAppreciationHumanRows = ({ evaluation, app }) => {
     prizeKey: "Appreciation",
   });
 
+  // ملاحظات المحكّم للبند فقط — من غير الملاحظات المحسوبة القديمة
   const itemRows = cfg.activityItems.map((item, index) => ({
     label: `${index + 1}. ${
       cfg.scoreInfo?.[`scientificActivity.${item.key}`]?.label || item.key
     }`,
     score: typeof sa[item.key] === "number" ? sa[item.key] : null,
     max: item.max,
-    notes: notesForActivityItem(item.key, { app, a }),
+    notes: orDash([itemNoteOf(ev, `scientificActivity.${item.key}`)]),
   }));
 
   const rows = [
@@ -1211,16 +866,16 @@ const buildAppreciationHumanRows = ({ evaluation, app }) => {
     },
     {
       label:
-        "1. أبحاث منشورة في مجلات مقيمة من المجلس الأعلى للجامعات (آخر 5 سنوات)",
+        "1. أبحاث منشورة في مجلات متخصصة مقيمة من المجلس الأعلى للجامعات (آخر 5 سنوات)",
       score: split.council,
       max: null,
-      notes: councilNotes(app),
+      notes: orDash(judgeNotesFor(ev, app.councilApprovedResearch)),
     },
     {
       label: "2. أبحاث منشورة في مجلات دولية (آخر 5 سنوات)",
       score: split.intl,
       max: null,
-      notes: intlHumanNotes(app),
+      notes: orDash(judgeNotesFor(ev, app.internationalResearchEvaluation)),
     },
     {
       isSection: true,
@@ -1244,7 +899,7 @@ const buildAppreciationHumanRows = ({ evaluation, app }) => {
           ? ca.communityActivitiesSub
           : null,
       max: cfg.limits.community.communityActivitiesSub,
-      notes: orDash(communityLines(app, a)),
+      notes: orDash([itemNoteOf(ev, "communityActivities.communityActivitiesSub")]),
     },
     {
       label: "2. المناصب الإدارية",
@@ -1253,7 +908,7 @@ const buildAppreciationHumanRows = ({ evaluation, app }) => {
           ? ca.administrativePositions
           : null,
       max: cfg.limits.community.administrativePositions,
-      notes: orDash(humanAdminLines(a)),
+      notes: orDash([itemNoteOf(ev, "communityActivities.administrativePositions")]),
     },
   ];
 
@@ -1403,7 +1058,7 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
       : sector === "Human" && prizeKey === "Encouraging"
         ? `استمارة تقييم لنيل جائزة الجامعة التشجيعية للعلوم الإنسانية والتربوية والتجارية لعام (${award.year || "2025-2026"})`
         : sector === "Human" && prizeKey === "Appreciation"
-          ? `استمارة تقييم لنيل جائزة الجامعة التقديرية للعلوم الإنسانية والتربوية والتجارية لعام (${award.year || ""})`
+          ? `استمارة تقييم لنيل جائزة الجامعة التقديرية لعام (${award.year || ""}) في العلوم الإنسانية والتربوية والتجارية`
           : undefined;
   const rows = human
     ? human.rows
@@ -1412,7 +1067,6 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
         evaluation,
         maxOf,
         app,
-        single: (prizeKey === "Superiority" || prizeKey === "Encouraging") && sector === "General",
         noScoreItems: sector === "Human" ? ["scientificActivity.universityActivities"] : [],
       });
     // الإجمالي من نفس أ + ب المعروضين فوق (مقصوص عند 100)؛ والغير الإنساني يأخذ finalScore المخزّن
@@ -1455,6 +1109,7 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
     ? new Date(applicantInfo.updatedAt).getTime()
     : 0;
   const stamp = Math.max(
+    REPORT_LAYOUT_EPOCH,
     new Date(app.updatedAt || 0).getTime(),
     ...active.map((e) => new Date(e.updatedAt || 0).getTime()),
     applicantUpdated,

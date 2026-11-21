@@ -1,4 +1,8 @@
-const { researchEvaluationsSchema } = require("../shared/researchEvaluationsSchema");
+const {
+  researchEvaluationsSchema,
+  reviewerSchema,
+  evaluationNotesSchema,
+} = require("../shared/researchEvaluationsSchema");
 const { z } = require("zod");
 const { numberField, enumOf } = require("../zodMessages");
 const { EVALUATION_LIMITS: L } = require("../../utils/appreciation/general/evaluationLimits");
@@ -88,10 +92,11 @@ const evaluationPayloadSchema = z.object({
   communityActivity: communityActivitySchema,
   researchScores: z.array(z.object({
     researchId: z.any().optional(),
-    quartileScore: z.number().min(0).optional(),
-    researcherRoleScore: z.number().min(0).optional(),
+    note: z.string().max(1000).optional(),
   })).optional(),
   researchEvaluations: researchEvaluationsSchema,
+  reviewer: reviewerSchema,
+  notes: evaluationNotesSchema,
 });
 
 /* لا يُرسل المحكّم حالة الحكم — تُسجّل "قيد المراجعة" تلقائيًا حتى قرار الـsupervisor */

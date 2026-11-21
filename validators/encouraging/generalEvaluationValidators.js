@@ -1,4 +1,8 @@
-const { researchEvaluationsSchema } = require("../shared/researchEvaluationsSchema");
+const {
+  researchEvaluationsSchema,
+  reviewerSchema,
+  evaluationNotesSchema,
+} = require("../shared/researchEvaluationsSchema");
 const { z } = require("zod");
 const { numberField, enumOf, objectIdField } = require("../zodMessages");
 const { EVALUATION_LIMITS: L } = require("../../utils/encouraging/general/generalSectorGrades");
@@ -75,6 +79,7 @@ const researchScoreSchema = z.object({
   researchId: objectIdField("معرّف البحث"),
   quartileScore: scoreField("درجة الربع للبحث", 6),
   researcherRoleScore: scoreField("درجة دور الباحث في البحث", 1),
+  note: z.string().max(1000).optional(),
 });
 
 /* تقييم المحكّم كامل (الإجماليات بتتحسب في السيرفر ومش بتُقرأ من العميل) */
@@ -89,6 +94,8 @@ const evaluationPayloadSchema = z.object({
     .max(50, { error: "يُرجى ألا يزيد عدد الأبحاث عن 50 بحثًا." })
     .optional(),
   researchEvaluations: researchEvaluationsSchema,
+  reviewer: reviewerSchema,
+  notes: evaluationNotesSchema,
 });
 
 /* المحكّم ما بييبعتش حالة الحكم — بتتسجّل "قيد المراجعة" تلقائيًا لحد قرار الـ supervisor */

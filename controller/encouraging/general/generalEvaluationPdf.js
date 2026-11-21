@@ -1,5 +1,5 @@
 "use strict";
-const { generateEvaluationReportPDF } = require("../../../utils/evalutionPdf");
+const { generateEvaluationReportPDF } = require("../../../utils/evaluationPdf");
 
 const judgeEvaluationPdf = (req, res) =>
   generateEvaluationReportPDF(req, res, "Encouraging");

@@ -190,6 +190,7 @@ const completeDraftEntry = (researchAuthors) => ({
   impactFactor: 1.5,
   pageCountFrom: '10',
   pageCountTo: '20',
+  quartile: 'q1',
   researcherRole: 'first',
   researchAuthors,
 });

@@ -48,7 +48,7 @@ const itemFlag = () =>
   z
     .object({
       _id: objectIdField("معرّف العنصر").optional(),
-      active: boolField("قيمة 'نشط'").optional(),
+      active: boolField("حالة التفعيل").optional(),
       count: numberField("العدد", undefined, {
         min: 0,
         minMsg: "يُرجى إدخال العدد بقيمة غير سالبة.",
@@ -60,7 +60,7 @@ const itemFlag = () =>
     .optional();
 
 const scopeSchema = (children) =>
-  z.object({ active: boolField("قيمة 'نشط'").optional(), ...children }).optional();
+  z.object({ active: boolField("حالة التفعيل").optional(), ...children }).optional();
 
 const awardsGrantsPatentsSchema = z
   .object({
@@ -140,7 +140,7 @@ const communityActivityEntrySchema = z.object({
   ).optional(),
   count: numberField("العدد", undefined, {
     min: 0,
-    minMsg: "العدد لا يمكن أن يكون سالباً",
+    minMsg: "يُرجى إدخال العدد بقيمة غير سالبة.",
   }).optional(),
   pdf: textField("ملف النشاط", 500).optional(),
 });

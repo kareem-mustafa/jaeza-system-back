@@ -1,4 +1,8 @@
-const { researchEvaluationsSchema } = require("../shared/researchEvaluationsSchema");
+const {
+  researchEvaluationsSchema,
+  reviewerSchema,
+  evaluationNotesSchema,
+} = require("../shared/researchEvaluationsSchema");
 const { z } = require("zod");
 const { numberField, enumOf } = require("../zodMessages");
 const { EVALUATION_LIMITS: L } = require("../../utils/superiority/human/evaluationLimits");
@@ -12,11 +16,15 @@ const scoreField = (label, max) =>
     maxMsg: `يُرجى ألا تزيد ${label} عن ${max}.`,
   }).optional();
 
-/* councilApprovedResearchScore: 0..40 */
+/* councilApprovedResearchScore: رقم مباشر (الشكل الموحد الجديد) أو الكائن المتداخل القديم.
+ * القيمة تُتجاهل دائمًا لأن الدرجات تُحسب من السيرفر في هذه الجائزة. */
 const councilApprovedResearchScoreSchema = z
-  .object({
-    councilApprovedResearchScore: scoreField("درجة البحوث المعتمدة من المجلس", L.councilApprovedResearchScore.total),
-  })
+  .union([
+    scoreField("درجة الأبحاث المعتمدة من المجلس", 100),
+    z.object({
+      councilApprovedResearchScore: scoreField("درجة الأبحاث المعتمدة من المجلس", 100),
+    }),
+  ])
   .optional();
 
 /* تقييم الأبحاث الدولية: دور الباحث + publication tier */
@@ -51,12 +59,29 @@ const scientificActivitySchema = z
   })
   .optional();
 
+/* ملاحظة المحكّم لكل بحث (الدرجات نفسها محسوبة من السيرفر في هذه الجائزة) */
+const researchScoreSchema = z.object({
+  researchId: z
+    .string()
+    .regex(/^[0-9a-fA-F]{24}$/, { error: "معرّف البحث غير صالح." })
+    .optional(),
+  note: z.string().max(1000).optional(),
+});
+
 /* تقييم المحكّم كامل */
 const evaluationPayloadSchema = z.object({
   councilApprovedResearchScore: councilApprovedResearchScoreSchema,
   internationalResearchEvaluationScore: internationalSchema,
   scientificActivity: scientificActivitySchema,
+  researchScores: z
+    .array(researchScoreSchema, {
+      error: "يُرجى إرسال درجات الأبحاث كقائمة.",
+    })
+    .max(50, { error: "يُرجى ألا يزيد عدد الأبحاث عن 50 بحثًا." })
+    .optional(),
   researchEvaluations: researchEvaluationsSchema,
+  reviewer: reviewerSchema,
+  notes: evaluationNotesSchema,
 });
 
 /* المحكّم ما بييبعتش حالة الحكم — بتتسجّل "قيد المراجعة" تلقائيًا */

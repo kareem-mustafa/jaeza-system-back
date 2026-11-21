@@ -9,7 +9,7 @@ const {
 const {
   JUDGE_PROGRESS_STATUS,
   JUDGE_PROGRESS_STATUS_VALUES,
-} = require("../../../utils/superiority/general/judgeProgress");
+} = require("../../../utils/judgeProgress");
 
 /* كل عنصر = تغيير حالة واحد: من إيه، لإيه، امتى، وبواسطة مين */
 const statusHistorySchema = new Schema(

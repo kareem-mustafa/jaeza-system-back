@@ -1,4 +1,5 @@
 const { sanitizeResearchEvaluations } = require("../../../utils/researchEvaluationRows");
+const { sanitizeReviewer, sanitizeEvaluationNotes } = require("../../../utils/evaluationMetaFields");
 const mongoose = require("mongoose");
 const Application = require("../../../models/superiority/general/application");
 const Evaluation = require("../../../models/superiority/general/evaluation");
@@ -13,7 +14,7 @@ const { JUDGE_PROFILE_FIELDS, ACADEMIC_NESTED_POPULATE } = require("../../../uti
 const { STATUS } = require("../../../utils/applicationStatus");
 const { GLOBAL_ERRORS } = require("../../../config/formRules");
 const { JUDGMENT_PENDING_STATUS } = require("../../../validators/superiority/generalEvaluationValidators");
-const { JUDGE_PROGRESS_STATUS } = require("../../../utils/superiority/general/judgeProgress");
+const { JUDGE_PROGRESS_STATUS } = require("../../../utils/judgeProgress");
 
 // ───────── الثوابت ─────────
 
@@ -92,7 +93,7 @@ const canViewGrades = (application, user) =>
 
 // بيبني تقييم كامل (الدرجات مقصوصة على الحدود + الإجماليات) من مدخلات المحكّم
 const buildEvaluation = (
-  { scipScore = {}, internationalResearchEvaluationScore = {}, scientificActivity = {}, researchScores , researchEvaluations } = {},
+  { scipScore = {}, internationalResearchEvaluationScore = {}, scientificActivity = {}, researchScores , researchEvaluations, reviewer, notes } = {},
   application,
 ) => {
   const hindexScore = clamp(scipScore.hindexScore, L.scipScore.hindexScore);
@@ -138,6 +139,12 @@ const buildEvaluation = (
   if (researchEvaluationRows) {
     evaluation.researchEvaluations = researchEvaluationRows;
   }
+
+  // بيانات المحكّم وملاحظات البنود تُحفظ كما هي (نصوص فقط) ولا تؤثر على الإجماليات
+  const reviewerInfo = sanitizeReviewer(reviewer);
+  if (reviewerInfo) evaluation.reviewer = reviewerInfo;
+  const itemNotes = sanitizeEvaluationNotes(notes);
+  if (itemNotes) evaluation.notes = itemNotes;
 
   return evaluation;
 };

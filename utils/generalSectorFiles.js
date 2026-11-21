@@ -1,8 +1,8 @@
-// مساعدات ملفات القطاع العام (التفوق والتشجيعية):
+// مساعدات ملفات الطلبات المشتركة بين الجوائز (القطاع العام + العلوم الإنسانية):
 //  - ملفات الأبحاث: add{index}_{category} (نفس أسلوب النشر العلمي).
 //  - ملفات عناصر الأنشطة المدمجة (pdf/image) تُجمَّع مباشرة كروابط في المستند،
 //    وتُحفظ تفاصيلها في مجموعة Attachment (itemType + itemId).
-// فئات ملفات البحث تختلف بين الجائزتين، فتُمرَّر من موديل كل جائزة.
+// فئات ملفات البحث تختلف بين الجوائز، فتُمرَّر من موديل كل جائزة.
 
 const { fileToUrl } = require("./files");
 
@@ -91,6 +91,31 @@ const normalizeItemFieldPath = (raw) =>
     .replace(/\[([^\]]+)\]/g, ".$1")
     .replace(/^\./, "")
     .replace(/\.$/, "");
+
+/* الجذور المسموح أن تحمل عناصر ملفات (نفس القائمة في applicationFactory) */
+const ITEM_FILE_ROOTS = new Set(["scientificActivity", "internationalPublishing"]);
+
+/*
+ * مسارات عناصر اللي وصل ملف إثباتها باسم <مسار العنصر>[proof] في multipart.
+ * القاعدة اللي بتشترط الإثبات عند التقديم بتتنادى في الـ validate middleware
+ * قبل ما applyItemFiles يحوّل [proof] إلى pdf — فبنرجّع المسارات الجاهزة
+ * عشان القاعدة تعتبر العنصر اللي عليه ملف مرفوع كمُوثَّق.
+ */
+const uploadedProofItemPaths = (files = []) => {
+  const flat = Array.isArray(files) ? files : Object.values(files || {}).flat();
+  const paths = new Set();
+
+  for (const file of flat) {
+    const match = /^(.+)\[proof\]$/i.exec(file?.fieldname || "");
+    if (!match) continue;
+
+    const segments = normalizeItemFieldPath(match[1]).split(".");
+    if (!ITEM_FILE_ROOTS.has(segments[0])) continue;
+    if (segments.some((segment) => UNSAFE_KEY_SEGMENTS.has(segment))) continue;
+    paths.add(segments.join("."));
+  }
+  return paths;
+};
 
 /* ملفات بحث (فئة → ملف) → { فئة: رابط } */
 const researchAttachmentsFromFiles = (entryFiles) => {
@@ -217,6 +242,7 @@ module.exports = {
   groupResearchFilesByIndex,
   researchAttachmentsFromFiles,
   normalizeItemFieldPath,
+  uploadedProofItemPaths,
   sanitizeAttachmentKey,
   ITEM_FILE_FIELDS,
   collectItemFileRefs,

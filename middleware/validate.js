@@ -12,7 +12,7 @@ z.config(z.locales.ar());
 
 const VALID_SOURCES = ["body", "query", "params"];
 
-const ROOT_TYPE_MESSAGE = "يُرجى إرسال البيانات في صيغة كائن JSON صالح.";
+const ROOT_TYPE_MESSAGE = "يُرجى التأكد من صحة البيانات المُرسلة ثم إعادة المحاولة.";
 
 // ───────── الملفات المرفوعة ─────────
 
@@ -57,6 +57,8 @@ const hintForFormat = (issue) => {
 
 // تلميح عربي مشتق من تفاصيل خطأ Zod — الباك هو مصدره والفرونت بيعرضه كما هو
 const hintForIssue = (issue, field = "") => {
+  // هينت مخصّص من المخطط (مثل الحالات المسموحة لدور معيّن) له الأولوية.
+  if (issue.hint) return issue.hint;
   // هينت الحقل المحدد من مصدر القواعد (الأدق: بيوضح الصح + مثال)
   const specific = field ? hintForField(field, issue.message) : "";
   if (specific) return specific;
@@ -64,7 +66,7 @@ const hintForIssue = (issue, field = "") => {
   switch (issue.code) {
     case "too_small":
       return issueKind(issue) === "array"
-        ? `يُرجى إضافة ${issue.minimum} عنصر على الأقل.`
+        ? `يُرجى إضافة ما لا يقل عن ${issue.minimum} من العناصر.`
         : `يُرجى إدخال قيمة لا تقل عن ${issue.minimum}.`;
     case "too_big":
       return issueKind(issue) === "array"
@@ -77,7 +79,9 @@ const hintForIssue = (issue, field = "") => {
     case "invalid_format":
       return hintForFormat(issue);
     case "invalid_type":
-      return `يُرجى إدخال قيمة من نوع ${issue.expected || "صحيح"}.`;
+      const ARABIC_TYPES = { string: "نص", number: "رقم", array: "قائمة", boolean: "قيمة منطقية", object: "بيانات" };
+      const kind = ARABIC_TYPES[issue.expected];
+      return kind ? `يُرجى إدخال قيمة صحيحة (${kind}).` : "يُرجى إدخال قيمة صحيحة.";
     default:
       return HINTS_BY_CODE[issue.code] || "يُرجى مراجعة قيمة الحقل وإعادة المحاولة.";
   }
@@ -116,7 +120,7 @@ const formatZodError = (error) => {
 const buildSummaryMessage = ({ errors }) =>
   errors.length === 1
     ? String(errors[0]?.message || errors[0]).replace(/^\[[^\]]*\]:\s*/, "")
-    : `البيانات المرسلة غير صالحة (${errors.length} أخطاء)`;
+    : "البيانات المُرسلة غير صالحة، يُرجى مراجعة الأخطاء الموضحة أدناه.";
 
 // ───────── الـ middleware ─────────
 
@@ -151,14 +155,19 @@ const validate = (schema, explicitSource) => {
   if (explicitSource && !VALID_SOURCES.includes(explicitSource)) {
     throw new Error(`validate: source غير صالح "${explicitSource}" (المسموح: ${VALID_SOURCES.join(", ")})`);
   }
-  const resolveSource = makeSourceResolver(schema, explicitSource);
+  // مخططات التقديرية تُبنى لكل طلب حسب دور المتصل، فالـ schema قد يكون دالة.
+  const resolveSchema = typeof schema === "function" ? schema : () => schema;
+  const resolveSource = makeSourceResolver(
+    typeof schema === "function" ? null : schema,
+    explicitSource,
+  );
 
   return async (req, res, next) => {
     const source = resolveSource(req);
 
     let result;
     try {
-      result = await schema.safeParseAsync(req[source] ?? {});
+      result = await resolveSchema(req).safeParseAsync(req[source] ?? {});
     } catch (error) {
       cleanupRequestFiles(req);
       return next(error);

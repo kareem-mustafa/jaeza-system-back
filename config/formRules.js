@@ -33,12 +33,13 @@ const { AWARD_STATUS_VALUES } = require("../utils/awardStatus");
 const { EVALUATION_LIMITS } = require("../utils/superiority/general/evaluationLimits");
 const { EVALUATION_LIMITS: ENCOURAGING_EVALUATION_LIMITS } = require("../utils/encouraging/general/evaluationLimits");
 const { EVALUATION_LIMITS: APPRECIATION_EVALUATION_LIMITS } = require("../utils/appreciation/general/evaluationLimits");
+const HUMAN_APPRECIATION_SCORING = require("../utils/appreciation/human/scoringConfig");
 const {
   ADMINISTRATIVE_POSITION_PARENT,
   ADMINISTRATIVE_POSITIONS,
   COMMUNITY_ACTIVITY_TITLES,
 } = require("../utils/communityActivities");
-const { getJudgeProgressRules } = require("../utils/superiority/general/judgeProgress");
+const { getJudgeProgressRules } = require("../utils/judgeProgress");
 const { getJudgmentStatusRules } = require("../utils/superiority/general/judgmentStatus");
 
 /* ───────────────────────── ثوابت عامة ───────────────────────── */
@@ -76,7 +77,9 @@ const LIMITS = {
   receipt: 100,
   fullName: 150,
   authorsPerResearch: 50,
+  // حدود عددية عليا افتراضية لقوائم بعض الجوائز الأخرى (لا تُطبَّق على التقديرية الإنسانية).
   publishedWorks: 100,
+  bookTranslations: 100,
   communityActivities: 100,
   activityTypes: 50,
   awardTitleMin: 3,
@@ -233,6 +236,8 @@ const LABELS = {
   fundedResearch: "البحث الممول",
   communityActivities: "الأنشطة المجتمعية",
   academicActivities: "الأنشطة الأكاديمية",
+  bookTranslations: "تحقيق وترجمة الكتب",
+  bookTitle: "عنوان الكتاب المترجم",
   administrativePositions: "المناصب الإدارية",
   title: "نوع النشاط",
   count: "العدد",
@@ -325,7 +330,7 @@ const HINTS = {
   journalRole: oneOfHint("اختيار", "دورك في البحث", JOURNAL_ROLES),
   researchTitle: `يُرجى كتابة عنوان البحث كاملًا كما هو منشور (حتى ${LIMITS.longTitle} حرف).`,
   researchUrl: urlHint("البحث"),
-  researchAuthors: `يُرجى إضافة مؤلف واحد على الأقل إن كان دورك «مراسل» أو «مشارك»، أو ترك القائمة فارغة إن كنت «وحيد» (حتى ${LIMITS.authorsPerResearch} مؤلفًا).`,
+  researchAuthors: "يُرجى إضافة مؤلف واحد على الأقل إن كان دوركم «مراسلًا» أو «مشاركًا»، أو ترك القائمة فارغة إن كنتم «وحيدًا».",
   publishDate: DATE_HINT,
   journal_ISSN: `يُرجى إدخال رقم ISSN كما هو مكتوب على المجلة (حتى ${LIMITS.issn} حرف).`,
   pageCountFrom: `يُرجى إدخال رقم الصفحة الابتدائية بالأرقام الإنجليزية (حتى ${LIMITS.pageNumber} خانة).`,
@@ -334,7 +339,7 @@ const HINTS = {
   impactFactor: "يُرجى إدخال معامل التأثير كرقم غير سالب (مثال: 2.5).",
   isSpecialized: "يُرجى تحديد ما إذا كانت المجلة متخصصة (نعم) أو عامة (لا).",
   councilRatingBand: oneOfHint("اختيار", "تقييم المجلس الأعلى", ["7", "5-6", "3-4", "1-2"]),
-  quartile: oneOfHint("اختيار", "الربع (Quartile)", ["q1", "q2", "q3", "q4"]),
+  quartile: "يُرجى اختيار الربع (Quartile) من: Q1، Q2، Q3، Q4.",
   researcherRole: oneOfHint("اختيار", "دورك في البحث", ["وحيد", "مراسل", "مشارك"]),
   wosQuartile: oneOfHint("اختيار", "ربع WOS", QUARTILES),
   scopusQuartile: oneOfHint("اختيار", "ربع Scopus", QUARTILES),
@@ -350,15 +355,19 @@ const HINTS = {
   count: "يُرجى إدخال عدد صحيح غير سالب.",
   academicActivities:
     "يُرجى إضافة الإشراف على الرسائل والمؤلفات العلمية والتحكيم الخارجي في مكان واحد، مع رفع إثبات لكل بند.",
+  reviewActivities:
+    "يُرجى تحديد أنشطة التحكيم المنجزة مع إرفاق مستند إثبات لكل بند مفعّل؛ ويُحتسب تحكيم لجان الترقيات درجة كاملة.",
+  bookTranslations: "يُرجى إضافة الكتب المحقّقة أو المترجمة، مع عنوان وملف إثبات لكل كتاب عند التقديم.",
+  bookTitle: "يُرجى إدخال عنوان الكتاب المترجم.",
   administrativePosition: oneOfHint("اختيار", "المنصب الإداري", ADMINISTRATIVE_POSITIONS),
-  title: `يُرجى اختيار نوع النشاط من القائمة (حتى ${LIMITS.activityTypes} نوعًا).`,
+  title: "يُرجى اختيار نوع النشاط من القائمة.",
   pdf: FILE_RULES.hint,
   image: FILE_RULES.hint,
   link: URL_HINT,
   publishingHousesName: `يُرجى كتابة اسم دار النشر (حتى ${LIMITS.text} حرفًا).`,
   publisherName: `يُرجى كتابة اسم الناشر (حتى ${LIMITS.text} حرفًا).`,
   publishYear: `يُرجى إدخال سنة النشر بين ${LIMITS.publishYearMin} و${LIMITS.publishYearMax}.`,
-  scope: oneOfHint("اختيار", "نوع النشر", PUBLICATION_SCOPES),
+  scope: "يُرجى اختيار نوع النشر من: دولي، محلي، فصل من كتاب، مراجعة.",
 
   /* ── الحساب وكلمة المرور ── */
   email: `يُرجى إدخال بريدك الجامعي الذي ينتهي بـ svu.edu.eg أو svnu.edu.eg (مثال: ${PATTERNS.universityEmail.example}).`,
@@ -1113,6 +1122,10 @@ const HUMAN_REQUIRED_TEXT_FIELDS = [
 /* لا مرفقات لإثبات بنود النشاط في جوائز العلوم الإنسانية. */
 const HUMAN_REQUIRED_ITEM_FILES = [];
 
+/* التقديرية — القطاع العام: نفس فلسفة التقديرية الإنسانية، إثباتات الأنشطة
+ * تُفحص في الفاليديشن عند التقديم، ولا توجد بنود نشاط مطلوبة الملف هنا. */
+const APPRECIATION_REQUIRED_ITEM_FILES = [];
+
 /* ───────── فورم الحساب وكلمة المرور (تسجيل / دخول / استعادة) ───────── */
 const auth = {
   key: "auth",
@@ -1582,6 +1595,135 @@ const appreciation = {
   },
 };
 
+/* التقديرية — العلوم الإنسانية: نفس استمارة التقديرية العامة، مع إضافة
+ * قائمة تحقيق/ترجمة الكتب (عنوان + ملف إثبات لكل ترجمة). الحقل اختياري
+ * في المسودة ويصبح من إلزاميات التقديم عبر فاليديشن Zod في القطاع الإنساني. */
+const appreciationHuman = {
+  ...appreciation,
+  key: "appreciationHuman",
+  title: "جائزة الجامعة التقديرية (العلوم الإنسانية)",
+  maxEntries: null,
+  fields: {
+    ...appreciation.fields,
+    scientificActivity: {
+      ...appreciation.fields.scientificActivity,
+      fields: {
+        ...appreciation.fields.scientificActivity.fields,
+        publishedWorks: {
+          type: "array",
+          label: LABELS.publishedWorks,
+          hint: "يُرجى إضافة المؤلفات العلمية المنشورة مع مستند الإثبات لكل مؤلف.",
+          fields: {
+            scope: enumField(LABELS.scope, PUBLICATION_SCOPES, HINTS.scope),
+            publishingHousesName: textField(
+              LABELS.publishingHousesName,
+              LIMITS.text,
+              HINTS.publishingHousesName,
+            ),
+            publisherName: textField(LABELS.publisherName, LIMITS.text, HINTS.publisherName),
+            publishYear: {
+              type: "number",
+              label: LABELS.publishYear,
+              min: LIMITS.publishYearMin,
+              max: LIMITS.publishYearMax,
+              integer: true,
+              hint: HINTS.publishYear,
+            },
+            link: { ...textField(LABELS.link, LIMITS.url, HINTS.link), required: false },
+            pdf: fileField(LABELS.pdf),
+            image: fileField(LABELS.image),
+          },
+        },
+        // بنود التحكيم التي تظهر على استمارة القطاع الإنساني فقط:
+        // التحكيم المحلي (0.5) والتحكيم للجان العلمية «الترقيات» (1).
+        reviewActivities: {
+          type: "object",
+          label: LABELS.reviewActivities,
+          hint: HINTS.reviewActivities,
+          fields: {
+            isInternational: flagField(LABELS.reviewActivities),
+            isLocal: flagField("تحكيم محلي"),
+            isThesis: flagField("تحكيم رسائل علمية"),
+            isBook: flagField("تحكيم كتب"),
+            isPromotionCommittee: flagField("التحكيم للجان العلمية (الترقيات)"),
+          },
+        },
+        academicActivities: {
+          type: "object",
+          label: LABELS.academicActivities,
+          hint: "يُرجى إضافة أعمال تحقيق أو ترجمة الكتب، مع مستند إثبات لكل عمل.",
+          fields: {
+            bookTranslations: {
+              type: "array",
+              label: LABELS.bookTranslations,
+              hint: "أضِف أعمال تحقيق أو ترجمة الكتب مع عنوان الكتاب ومستند الإثبات لكل عمل.",
+              maxItems: LIMITS.bookTranslations,
+              fields: {
+                title: textField(LABELS.bookTitle, LIMITS.text, HINTS.bookTitle),
+                pdf: fileField(LABELS.pdf),
+                image: fileField(LABELS.image),
+              },
+            },
+          },
+        },
+        communityActivities: {
+          type: "array",
+          label: LABELS.communityActivities,
+          hint: "يُرجى إضافة الأنشطة المجتمعية التي شاركت فيها مع توثيقها.",
+          fields: {
+            title: {
+              type: "array",
+              label: LABELS.title,
+              hint: HINTS.title,
+              items: { type: "string", label: LABELS.title },
+            },
+            administrativePosition: {
+              type: "enum",
+              label: LABELS.administrativePosition,
+              options: ADMINISTRATIVE_POSITIONS,
+              hint: HINTS.administrativePosition,
+              required: false,
+            },
+            count: { type: "number", label: LABELS.count, min: 0, hint: HINTS.count },
+            pdf: fileField(LABELS.pdf),
+            image: fileField(LABELS.image),
+          },
+        },
+      },
+    },
+  },
+};
+
+/* ── حقول أبحاث القطاع الإنساني: مطابقة لمحقّق humanAwards الصارم ──
+ * بلا journalRole (لا يُخزَّن لهذه الجائزة) وبلا سقف للمؤلفين (لا حدّ أقصى)،
+ * والربع (quartile) لا يُلزم من القواعد هنا لأنه مطلوب فقط للأبحاث المفهرسة
+ * في Scopus (يفرضه محقق التقديم ومطابق لمنطق الفرونت). */
+const appreciationHumanResearchRules = researchEntryFields({
+  impactFactorRequired: true,
+  withHumanV2Fields: true,
+});
+delete appreciationHumanResearchRules[researchPath("journalRole")];
+delete appreciationHumanResearchRules[researchPath("researchAuthors")].maxItems;
+appreciationHumanResearchRules[researchPath("quartile")] = {
+  ...appreciationHumanResearchRules[researchPath("quartile")],
+  requiredOnSubmit: false,
+};
+// استمارة القطاع الإنساني لا تتضمن بند h-index/الاقتباسات؛ النشر يُحتسب من الأبحاث فقط.
+delete appreciationHuman.fields.internationalPublishing;
+Object.assign(appreciationHuman.fields, {
+  internationalResearchEvaluation: {
+    type: "array",
+    label: LABELS.internationalResearchEvaluation,
+    hint: "يُرجى إضافة أبحاثكم الدولية المفهرسة مع بيانات كل بحث ومستنداته.",
+  },
+  councilApprovedResearch: {
+    type: "array",
+    label: "أبحاث المجلس الأعلى للجامعات",
+    hint: "يُرجى إضافة أبحاث المجلس الأعلى المفهرسة مع بيانات كل بحث ومستنداته.",
+  },
+  ...appreciationHumanResearchRules,
+});
+
 const appreciationEvaluation = {
   key: "appreciationEvaluation",
   title: "تقييم جائزة التقديرية",
@@ -1606,6 +1748,71 @@ const appreciationEvaluation = {
   },
 };
 
+/* فورم تقييم التقديرية (القطاع الإنساني) — يُبنى من إعدادات الدرجات الخاصة
+ * بالجائزة، لا من فورم التقديرية (العلوم) الذي يستخدم حقولًا وسقوفًا أخرى. */
+const humanScoreField = (path, max) => ({
+  type: "number",
+  required: true,
+  min: 0,
+  max,
+  label:
+    HUMAN_APPRECIATION_SCORING.scoreInfo[path]?.label || path,
+  hint: HUMAN_APPRECIATION_SCORING.scoreInfo[path]?.hint || "",
+});
+
+const appreciationHumanEvaluation = {
+  key: "appreciationHumanEvaluation",
+  title: "تقييم جائزة الجامعة التقديرية (العلوم الإنسانية)",
+  maxTotal: HUMAN_APPRECIATION_SCORING.limits.finalScore,
+  groups: [
+    {
+      key: "councilApprovedResearchScore",
+      title: "النشر العلمي الدولي",
+      maxTotal: HUMAN_APPRECIATION_SCORING.limits.publishing,
+    },
+    {
+      key: "scientificActivity",
+      title: "الأنشطة العلمية والمجتمعية",
+      maxTotal: HUMAN_APPRECIATION_SCORING.limits.activity.total,
+    },
+    {
+      key: "communityActivities",
+      title: "الأنشطة الإدارية والمجتمعية",
+      maxTotal: HUMAN_APPRECIATION_SCORING.limits.community.total,
+    },
+  ],
+  fields: {
+    councilApprovedResearchScore: humanScoreField(
+      "councilApprovedResearchScore",
+      HUMAN_APPRECIATION_SCORING.limits.publishing,
+    ),
+    scientificActivity: {
+      type: "object",
+      label: HUMAN_APPRECIATION_SCORING.scoreInfo["scientificActivity.total"].label,
+      fields: Object.fromEntries(
+        HUMAN_APPRECIATION_SCORING.activityItems.map((item) => [
+          item.key,
+          humanScoreField(`scientificActivity.${item.key}`, item.max),
+        ]),
+      ),
+    },
+    communityActivities: {
+      type: "object",
+      label: HUMAN_APPRECIATION_SCORING.scoreInfo["communityActivities.total"].label,
+      fields: {
+        communityActivitiesSub: humanScoreField(
+          "communityActivities.communityActivitiesSub",
+          HUMAN_APPRECIATION_SCORING.limits.community.communityActivitiesSub,
+        ),
+        administrativePositions: humanScoreField(
+          "communityActivities.administrativePositions",
+          HUMAN_APPRECIATION_SCORING.limits.community.administrativePositions,
+        ),
+      },
+    },
+  },
+};
+
 const FORMS = {
   scientificPublishing,
   superiority,
@@ -1626,7 +1833,9 @@ const FORMS = {
   encouraging,
   encouragingEvaluation,
   appreciation,
+  appreciationHuman,
   appreciationEvaluation,
+  appreciationHumanEvaluation,
 };
 
 /* ───────────────────────── رسائل الأخطاء ─────────────────────────
@@ -1803,6 +2012,10 @@ const fieldRule = (path) => {
   const normalized = normalizeRulePath(path);
   if (!normalized) return undefined;
   if (FIELD_INDEX.has(normalized)) return FIELD_INDEX.get(normalized);
+  // مسارات عناصر المصفوفات تُطبَّع إلى `*` (مثل publishedWorks.*.scope)،
+  // بينما الفهرس يخزّن المسار بدون رقم العنصر — نجرّبه قبل الرجوع لآخر جزء.
+  const withoutIndexes = normalized.replace(/\.\*/g, "");
+  if (FIELD_INDEX.has(withoutIndexes)) return FIELD_INDEX.get(withoutIndexes);
   return FIELD_INDEX.get(lastSegment(path));
 };
 
@@ -2575,6 +2788,7 @@ module.exports = {
   ENCOURAGING_REQUIRED_ITEM_FILES,
   HUMAN_REQUIRED_TEXT_FIELDS,
   HUMAN_REQUIRED_ITEM_FILES,
+  APPRECIATION_REQUIRED_ITEM_FILES,
   FORMS,
   normalizeRulePath,
   fieldRule,

@@ -42,7 +42,26 @@ const evaluationSchema = new Schema(
     },
     // مجموع قسم ب (الأنشطة)، مقصوص عند 45. الاسم قديم ومحفوظ للتوافق مع الـ PDF
     scientificActivityTotal: { type: Number, min: 0, max: 45 },
-    
+
+    // ملاحظة المحكّم لكل بحث (الدرجات نفسها محسوبة من السيرفر في هذه الجائزة)
+    researchScores: [
+      {
+        _id: false,
+        researchId: { type: Types.ObjectId },
+        note: { type: String, trim: true, maxlength: 1000, default: "" },
+      },
+    ],
+
+    // بيانات المحكّم في تذييل الاستمارة + ملاحظات البنود (مفتاح البند → نص الملاحظة)
+    reviewer: {
+      name: { type: String, trim: true, maxlength: 500, default: "" },
+      nationalId: { type: String, trim: true, maxlength: 500, default: "" },
+      mobile: { type: String, trim: true, maxlength: 500, default: "" },
+      specialization: { type: String, trim: true, maxlength: 500, default: "" },
+      signature: { type: String, trim: true, maxlength: 500, default: "" },
+    },
+    notes: { type: Schema.Types.Mixed, default: {} },
+
     researchEvaluations: researchEvaluationsField(),
   },
   { _id: false },

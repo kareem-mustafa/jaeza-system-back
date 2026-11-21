@@ -224,7 +224,7 @@ const listAuthorsQuerySchema = z.object({
     .optional(),
   belongsToQU: z
     .enum(["true", "false"], {
-      error: 'يُرجى إرسال قيمة belongsToQU إما "true" أو "false".',
+      error: 'يُرجى تحديد ما إذا كان المؤلف من جامعة قنا، باختيار "نعم" أو "لا".',
     })
     .optional(),
   owner: objectId.optional(),

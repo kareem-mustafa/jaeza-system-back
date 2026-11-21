@@ -7,6 +7,8 @@ const tables = require("../../humanAwards/scoringTables");
 const config = {
   key: "appreciation",
   prizeTitle: "جائزة الجامعة التقديرية",
+  // التقديرية تقرأ دورًا واحدًا فقط من researcherRole (التشجيعية تحتفظ بالسلوك القديم).
+  singleResearcherRole: true,
 
   limits: {
     // أ) النشر العلمي الدولي (40) — نفس جداول التشجيعية بدون قسم تقييم علمي منفصل
@@ -23,19 +25,25 @@ const config = {
     finalScore: 100,
   },
 
-  // تفصيل درجة كل بحث داخل قسم النشر (الدرجة كاملة من جدول الربع/الدور)
+  // تفصيل درجة كل بحث داخل قسم النشر — للأبحاث الدولية تُفصل درجة البحث عن درجة دور الباحث
+  // (درجة البحث = جدول الأرباع بعمود «مشارك»، ودرجة الدور = وحيد 2 / مراسل 1 / مشارك 0،
+  //  ومجموعهما = قيمة خلية جدول الاستمارة). أبحاث المجلس بلا دور للباحث: درجة بحث فقط.
   researchDetail: {
     target: "publishing",
-    // البحث الدولي: أعلى درجة في جدول الأرباع = 7
-    maxResearchScore: 7,
+    // البحث الدولي: أعلى درجة بحث في جدول الأرباع بعمود «مشارك» = 5
+    maxResearchScore: 5,
     // بحث المجلس الأعلى: أعلى درجة في جدول تقييم المجلس = 5
     councilMaxResearchScore: 5,
-    maxRoleScore: 1,
+    // درجة دور الباحث في الأبحاث الدولية فقط
+    maxRoleScore: 2,
+    // فصل درجة الدور عن درجة البحث في القسمة المقترحة والتحقق
+    splitRoleScore: true,
   },
 
+  // الجمعية المحلية مش مسعّرة في الورقة الرسمية (Y2) — هيئة Scopus/WOS=1 ومتخصصة=0.5 فقط
   weights: {
     localAward: 0.5,
-    localBodyMembership: 0.5,
+    localBodyMembership: 0,
   },
 
   activityItems: [
@@ -43,13 +51,13 @@ const config = {
       key: "awardsGrantsPatents",
       kind: "awardsGrantsPatents",
       max: 5,
-      formula: "global=2, regional=1, local=0.5",
+      formula: "global=2, local=0.5",
     },
     {
       key: "scientificBodyMembership",
       kind: "scientificBodyMembership",
       max: 5,
-      formula: "Scopus/WOS membership=1, specialized/local society=0.5",
+      formula: "Scopus/WOS membership=1, specialized society=0.5",
     },
     {
       key: "conferenceParticipation",
@@ -75,19 +83,19 @@ const config = {
   scoreInfo: {
     councilApprovedResearchScore: {
       label: "النشر العلمي الدولي (أبحاث المجلس + الأبحاث الدولية)",
-      hint: "جدول أبحاث المجلس الأعلى + جدول الأبحاث الدولية، لآخر 5 سنوات، بحد أقصى 40",
+      hint: "جدول أبحاث المجلس الأعلى + جدول الأبحاث الدولية (درجة البحث + درجة دور الباحث: وحيد=2، مراسل=1، مشارك=0)، لآخر 5 سنوات، بحد أقصى 40",
     },
     "scientificActivity.awardsGrantsPatents": {
       label: "الجوائز والمنح وبراءات الاختراع",
-      hint: "عالمي=2، إقليمي=1، محلي=0.5، بحد أقصى 5",
+      hint: "عالمي=2، محلي=0.5، بحد أقصى 5",
     },
     "scientificActivity.scientificBodyMembership": {
-      label: "عضوية الهيئات العلمية",
-      hint: "عضوية Scopus/WOS=1، جمعية متخصصة/محلية=0.5، بحد أقصى 5",
+      label: "الانضمام لهيئات النشر أو عضوية الجمعيات العلمية المتخصصة",
+      hint: "هيئة تحرير مجلة دولية في Scopus/WOS=1، جمعية علمية متخصصة=0.5، بحد أقصى 5",
     },
     "scientificActivity.conferenceParticipation": {
-      label: "المشاركة في المؤتمرات والمعارض",
-      hint: "دولي=1، محلي/مشاركة/تنظيم=0.5، بحد أقصى 5",
+      label: "المشاركة في المؤتمرات الدولية وورش العمل والمعارض الفنية",
+      hint: "مؤتمر دولي بإلقاء بحث=1، محلي=0.5، تنظيم/رئاسة جلسات=0.5، المعارض الفنية=0.5، بحد أقصى 5",
     },
     "scientificActivity.thesisSupervision": {
       label: "الإشراف على الرسائل العلمية",
@@ -95,8 +103,8 @@ const config = {
     },
     "scientificActivity.publishedWorks_reviewActivities_fundedResearch_bookTranslation":
       {
-        label: "المؤلفات والتحكيم والبحوث الممولة وترجمة الكتب",
-        hint: "مجموعة مجمعة بحد أقصى 10",
+        label: "المؤلفات العلمية والتحكيم والمشروعات البحثية الممولة وتحقيق وترجمة الكتب",
+        hint: "كتاب دولي=2، محلي=1، فصل=1؛ تحكيم دولي أو لجان ترقيات=1، تحكيم محلي أو رسائل أو كتب=0.5؛ تحقيق وترجمة=3/كتاب؛ مشروع ممول=2/1/0.5؛ بحد أقصى 10",
       },
     "scientificActivity.total": {
       label: "إجمالي الأنشطة العلمية والمجتمعية",
@@ -120,7 +128,15 @@ const config = {
     },
   },
 
-  tables,
+  // فورك خاص بالتقديرية وفق الورقة الرسمية (Y2):
+  // - بند «مركز أو معمل بحثي» غير مسعّر في الـrubric (0 درجة).
+  // - الجوائز الإقليمية غير مذكورة في الورقة (عالمي=2 ومحلي=0.5 فقط) → regional=0.
+  // الجداول المشتركة تبقى كما هي للتشجيعية.
+  tables: {
+    ...tables,
+    FUNDED_POINTS: { ...tables.FUNDED_POINTS, centerOrLab: 0 },
+    AWARDS_POINTS: { ...tables.AWARDS_POINTS, regional: 0 },
+  },
 };
 
 module.exports = config;

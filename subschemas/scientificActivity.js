@@ -9,6 +9,7 @@ const publicationEntrySchema = require("./publicationEntry");
 const reviewActivitiesSchema = require("./reviewActivities");
 const fundedResearchSchema = require("./fundedResearch");
 const bookTranslationSchema = require("./bookTranslation");
+const bookTranslationEntrySchema = require("./bookTranslationEntry");
 const communityActivityEntrySchema = require("./communityActivityEntry");
 const administrativePositionSchema = require("./administrativePosition");
 
@@ -17,7 +18,9 @@ const academicActivitiesSchema = new Schema(
     thesisSupervision: thesisSupervisionSchema,
     publishedWorks: [publicationEntrySchema],
     reviewActivities: reviewActivitiesSchema,
+    // بند العدّ القديم (التشجيعية) + قائمة الترجمات بعناوين (التقديرية — العلوم الإنسانية)
     bookTranslation: bookTranslationSchema,
+    bookTranslations: [bookTranslationEntrySchema],
   },
   { _id: false },
 );

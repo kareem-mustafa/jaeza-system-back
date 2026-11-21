@@ -1,7 +1,9 @@
 // درجات التقييم المقترح — جائزة الجامعة التقديرية، قطاع العلوم الإنسانية.
+// تُكتب دائمًا من السيرفر عبر upsertSuggestedGrades (محسوبة من scoringConfig)،
+// ومخطط evaluation هنا نفسه مخطط تقييم المحكّم لضمان نفس السقوف.
+
 const { Schema, model } = require("mongoose");
 const config = require("../../../utils/appreciation/human/scoringConfig");
-const { calculateGrades } = require("../../../utils/appreciation/human/humanGrades");
 const {
   buildEvaluationSchema,
 } = require("../../humanAwards/evaluationSchemaFactory");
@@ -23,25 +25,5 @@ const gradesSchema = new Schema(
 );
 
 gradesSchema.index({ application: 1 }, { unique: true });
-
-gradesSchema.pre("validate", async function () {
-  await this.populate("application");
-  if (!this.application) return;
-
-  const applicationData =
-    typeof this.application.toObject === "function"
-      ? this.application.toObject()
-      : this.application;
-
-  const { evaluation, scoreDetails } = calculateGrades(applicationData);
-  this.evaluation = evaluation;
-  this.scoreDetails = scoreDetails;
-});
-
-gradesSchema.statics.recalculate = async function (applicationId, extra = {}) {
-  let doc = await this.findOne({ application: applicationId });
-  if (!doc) doc = new this({ application: applicationId, ...extra });
-  return doc.save();
-};
 
 module.exports = model("AppreciationGradesHumanSector", gradesSchema);

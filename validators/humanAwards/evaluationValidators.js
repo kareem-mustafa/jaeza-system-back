@@ -1,4 +1,8 @@
-const { researchEvaluationsSchema } = require("../shared/researchEvaluationsSchema");
+const {
+  researchEvaluationsSchema,
+  reviewerSchema,
+  evaluationNotesSchema,
+} = require("../shared/researchEvaluationsSchema");
 // مخططات Zod المشتركة لتقييم المحكّم في جائزتي التشجيعية والتقديرية
 // (قطاع العلوم الإنسانية). السقوف تُقرأ من scoringConfig كل جائزة.
 
@@ -78,6 +82,7 @@ const buildEvaluationValidators = (config) => {
       "درجة دور الباحث في البحث",
       config.researchDetail.maxRoleScore,
     ),
+    note: z.string().max(1000).optional(),
   });
 
   const evaluationPayloadSchema = z.object({
@@ -91,10 +96,32 @@ const buildEvaluationValidators = (config) => {
       .array(researchScoreSchema, {
         error: "يُرجى إرسال درجات الأبحاث كقائمة.",
       })
-      .max(50, { error: "يُرجى ألا يزيد عدد الأبحاث عن 50 بحثًا." })
       .optional(),
     researchEvaluations: researchEvaluationsSchema,
-});
+    reviewer: reviewerSchema,
+    notes: evaluationNotesSchema,
+  }).refine(
+    (payload) => {
+      if (Array.isArray(payload?.researchScores) && payload.researchScores.length) {
+        return true;
+      }
+      if (payload?.councilApprovedResearchScore !== undefined) return true;
+      if (
+        Object.values(payload?.scientificActivity || {}).some(
+          (value) => value !== undefined,
+        )
+      ) {
+        return true;
+      }
+      return Object.values(payload?.communityActivities || {}).some(
+        (value) => value !== undefined,
+      );
+    },
+    {
+      message: "يُرجى إدخال درجة واحدة على الأقل قبل حفظ التقييم.",
+      path: ["evaluation"],
+    },
+  );
 
   /* المحكّم ما بيبعتش حالة الحكم — بتتسجّل "قيد المراجعة" تلقائيًا */
   const createEvaluationSchema = z.object({

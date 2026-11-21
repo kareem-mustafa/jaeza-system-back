@@ -8,7 +8,7 @@ const isSchema = (value) => typeof value?.safeParse === "function";
 
 // نصوص موحّدة: رسالة ودودة تبدأ بـ«يُرجى» وتنتهي بنقطة.
 const requiredText = (label) => `يُرجى إدخال ${label}.`;
-const typeText = (label, kind) => `يُرجى إرسال ${label} ${kind}.`;
+const typeText = (label, kind) => `يُرجى إدخال ${label} ${kind}.`;
 
 const countAr = (n, [one, two, few, many]) => {
   if (n === 1) return one;
@@ -28,9 +28,9 @@ const typeLabel = (input) => {
     case "number":
       return "رقم";
     case "boolean":
-      return "قيمة منطقية (true/false)";
+      return "قيمة منطقية";
     case "object":
-      return "كائن (object)";
+      return "كائن";
     default:
       return typeof input;
   }
@@ -111,13 +111,16 @@ const textField = (label, max = 255) =>
       error: `يُرجى ألا يزيد ${label} عن ${countAr(max, CHARS)}.`,
     });
 
+const ENUM_VALUE_LABELS = { international: "دولي", local: "محلي", chapter: "فصل من كتاب", review: "مراجعة", q1: "Q1", q2: "Q2", q3: "Q3", q4: "Q4", other: "أخرى" };
+const enumValueLabel = (value) => ENUM_VALUE_LABELS[value] || value;
+
 const enumOf = (values, label) => {
   const requiredMsg = `يُرجى اختيار ${label}.`;
   return z.enum(values, {
     error: (issue) =>
       isMissing(issue?.input)
         ? requiredMsg
-        : `يُرجى اختيار ${label} من القيم المتاحة: ${values.join("، ")}.`,
+        : `يُرجى اختيار ${label} من القيم المتاحة: ${values.map(enumValueLabel).join("، ")}.`,
   });
 };
 
@@ -156,12 +159,12 @@ const numberField = (label, requiredMsg = requiredText(label), opts = {}) => {
 
 const boolField = (label, requiredMsg = requiredText(label)) =>
   z.boolean({
-    error: requiredError(requiredMsg, typeText(label, "بقيمة true أو false")),
+    error: requiredError(requiredMsg, typeText(label, "بقيمة «نعم» أو «لا»")),
   });
 
 const arrayField = (label, ...args) => {
   const hasMsg = !isSchema(args[0]);
-  const requiredMsg = (hasMsg ? args[0] : undefined) ?? `يُرجى إرسال ${label}.`;
+  const requiredMsg = (hasMsg ? args[0] : undefined) ?? `يُرجى إضافة ${label}.`;
   const element = hasMsg ? args[1] : args[0];
   const { min, minMsg, max, maxMsg } = (hasMsg ? args[2] : args[1]) ?? {};
 
@@ -213,7 +216,7 @@ const objectIdField = (label) =>
     .trim()
     .min(1, { error: requiredText(label), abort: true })
     .regex(OBJECT_ID_REGEX, {
-      error: `يُرجى إرسال ${label} صحيحًا مكوّنًا من ${OBJECT_ID_LENGTH} خانة.`,
+      error: "يُرجى اختيار العنصر الصحيح من القائمة.",
     })
     .toLowerCase();
 
@@ -295,7 +298,7 @@ const applicationStatusEnum = (values) => enumOf(values, "حالة الطلب", 
 const classificationSchema = (quartileField, label) =>
   z
     .object({
-      active: boolField("قيمة 'نشط'").optional(),
+      active: boolField("حالة التفعيل").optional(),
       [quartileField]: enumOf(QUARTILES, `تصنيف ${label}`).optional(),
     })
     .optional();

@@ -32,9 +32,20 @@ const evaluationSchema = new Schema(
         researchId: { type: Types.ObjectId },
         quartileScore: { type: Number, min: 0, max: 4 },
         researcherRoleScore: { type: Number, min: 0, max: 0.5 },
+        note: { type: String, trim: true, maxlength: 1000, default: "" },
       },
     ],
-    
+
+    // بيانات المحكّم في تذييل الاستمارة + ملاحظات البنود (مفتاح البند → نص الملاحظة)
+    reviewer: {
+      name: { type: String, trim: true, maxlength: 500, default: "" },
+      nationalId: { type: String, trim: true, maxlength: 500, default: "" },
+      mobile: { type: String, trim: true, maxlength: 500, default: "" },
+      specialization: { type: String, trim: true, maxlength: 500, default: "" },
+      signature: { type: String, trim: true, maxlength: 500, default: "" },
+    },
+    notes: { type: Schema.Types.Mixed, default: {} },
+
     researchEvaluations: researchEvaluationsField(),
   },
   { _id: false },

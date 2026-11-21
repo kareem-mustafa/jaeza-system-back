@@ -14,9 +14,14 @@ const path = require('node:path');
 
 const {
   buildReadableBaseName,
+  draftNumber,
+  labelFromStoredName,
   labelForField,
   resolveUniquePath,
   renameStoredFile,
+  renameUploadedFiles,
+  renameApplicationFiles,
+  relativeUrl,
 } = require('../utils/applicationFileNaming');
 const { baseUploadsDir } = require('../utils/multer');
 
@@ -56,25 +61,31 @@ function writeFile(dir, name, content = 'x') {
 }
 
 // ---------------------------------------------------------------------------
-// buildReadableBaseName
+// buildReadableBaseName / draftNumber
 // ---------------------------------------------------------------------------
 
 describe('buildReadableBaseName', () => {
-  test('من غير رقم طلب', () => {
-    assert.equal(buildReadableBaseName('ملف المجلة'), 'الملف الخاص بـ ملف المجلة');
+  test('المسودة: رقم بسيط من معرّف الطلب (بدون كلام زيادة)', () => {
+    const name = buildReadableBaseName('ملف المجلة', null, 'abc123');
+    assert.equal(name, `tmp-${draftNumber('abc123')}-ملف المجلة`);
+    assert.match(name, /^tmp-\d{4}-.+/);
   });
 
-  test('مع رقم الطلب', () => {
+  test('المسودة من غير معرّف: رقم افتراضي', () => {
+    assert.equal(buildReadableBaseName('ملف المجلة'), 'tmp-0000-ملف المجلة');
+  });
+
+  test('بعد التقديم: يبدأ بالرقم المرجعي للطلب', () => {
     assert.equal(
       buildReadableBaseName('ملف المجلة', 'SPA-0001'),
-      'الملف الخاص بـ ملف المجلة للطلب رقم SPA-0001'
+      'SPA-0001-ملف المجلة'
     );
   });
 
   test('يظل عربيًّا (بلا تحويل إلى اللاتينية)', () => {
     const name = buildReadableBaseName('نشاط مجتمعي', 'SAP-0007');
     assert.match(name, ARABIC_CHARS);
-    assert.ok(name.includes('للطلب رقم SAP-0007'), `الاسم لا يتضمن رقم الطلب: ${name}`);
+    assert.ok(name.startsWith('SAP-0007-'), `الاسم لا يبدأ برقم الطلب: ${name}`);
   });
 
   test('يزيل الحروف الممنوعة في أسماء الملفات', () => {
@@ -84,18 +95,45 @@ describe('buildReadableBaseName', () => {
   });
 });
 
+describe('labelFromStoredName', () => {
+  test('يستخرج التسمية من اسم مسودة قديم أو اسم بعد التقديم', () => {
+    assert.equal(labelFromStoredName('tmp-6099-ملف المجلة.pdf'), 'ملف المجلة');
+    assert.equal(labelFromStoredName('tmp-a1b2c3-ترجمة كتاب 1.pdf'), 'ترجمة كتاب 1');
+    assert.equal(labelFromStoredName('SPA-0001-ملف المجلة-2.pdf'), 'ملف المجلة');
+    assert.equal(
+      labelFromStoredName(encodeURIComponent('tmp-6099-ترجمة كتاب 1.pdf')),
+      'ترجمة كتاب 1'
+    );
+  });
+});
+
 // ---------------------------------------------------------------------------
 // labelForField
 // ---------------------------------------------------------------------------
 
 describe('labelForField', () => {
   const CASES = [
-    ['مرفق بحث بالمفتاح المسطّح', 'add0_journalFile', 'ملف بحث رقم 1 - ملف المجلة'],
+    ['مرفق بحث بالمفتاح المسطّح', 'add0_journalFile', 'بحث 1 المجلة'],
     ['بند نشاط علمي (مؤلف علمي)', 'pdf__scientificActivity.publishedWorks', 'مؤلف علمي'],
+    [
+      'رقم العنصر جزء من التسمية',
+      'pdf__scientificActivity.publishedWorks[2].pdf',
+      'مؤلف علمي 3',
+    ],
+    [
+      'ترجمة كتاب في التقديرية الإنسانية',
+      'pdf__scientificActivity.academicActivities.bookTranslations[0].pdf',
+      'ترجمة كتاب 1',
+    ],
+    [
+      'صيغة proof من الواجهة',
+      'scientificActivity.academicActivities.bookTranslations[1][proof]',
+      'ترجمة كتاب 2',
+    ],
     [
       'مرفق تقييم بحث دولي (يبدأ الفهرس من 0 والرقم المعروض من 1)',
       'internationalResearchEvaluation[2][attachments][invoice]',
-      'ملف بحث رقم 3 - invoice',
+      'بحث 3 invoice',
     ],
   ];
 
@@ -125,19 +163,18 @@ describe('resolveUniquePath', () => {
 
     const p = await resolveUniquePath(dir, 'اسم', '.pdf');
 
-    assert.equal(path.basename(p), 'اسم_1.pdf');
+    assert.equal(path.basename(p), 'اسم-2.pdf');
     assert.ok(!fs.existsSync(p), 'يجب أن يكون المسار المُرجَع فارغًا');
   });
 
-  // جديد: يفترض أن اللاحقة تزيد (_1 ثم _2). إذا نفّذ التنفيذ شيئًا آخر فعدِّل القيمة المتوقعة.
-  test('يكمل العدّ إذا كان الاسم و _1 مأخوذين', async (t) => {
+  test('يكمل العدّ إذا كان الاسم و -2 مأخوذين', async (t) => {
     const dir = makeTempDir(t);
     writeFile(dir, 'اسم.pdf');
-    writeFile(dir, 'اسم_1.pdf');
+    writeFile(dir, 'اسم-2.pdf');
 
     const p = await resolveUniquePath(dir, 'اسم', '.pdf');
 
-    assert.equal(path.basename(p), 'اسم_2.pdf');
+    assert.equal(path.basename(p), 'اسم-3.pdf');
   });
 });
 
@@ -147,9 +184,9 @@ describe('resolveUniquePath', () => {
 
 describe('renameStoredFile', () => {
   const OPTIONS = { label: 'ملف المجلة', applicationCode: 'SPA-0001' };
-  const EXPECTED_BASE = 'الملف الخاص بـ ملف المجلة للطلب رقم SPA-0001';
+  const EXPECTED_BASE = 'SPA-0001-ملف المجلة';
 
-  test('تنفّذ rename على القرص وترجع الاسم العربي', async (t) => {
+  test('تنفّذ rename على القرص وترجع الاسم المرتبط بالطلب', async (t) => {
     const dir = makeUploadsSandbox(t);
     const original = writeFile(dir, 'original.pdf', 'test');
 
@@ -161,6 +198,17 @@ describe('renameStoredFile', () => {
     assert.ok(!fs.existsSync(original), 'يجب أن يُمسح الملف القديم من مكانه');
     assert.equal(fs.readFileSync(result.path, 'utf8'), 'test', 'يجب ألا يتغير المحتوى');
     assert.ok(result.url.startsWith('/uploads/'), `يجب أن يبدأ الرابط بـ /uploads/: ${result.url}`);
+  });
+
+  test('إعادة التسمية مرة تانية لنفس الملف ما تضيفش لاحقة', async (t) => {
+    const dir = makeUploadsSandbox(t);
+    const original = writeFile(dir, 'original.pdf');
+
+    const first = await renameStoredFile(original, OPTIONS);
+    const second = await renameStoredFile(first.path, OPTIONS);
+
+    assert.equal(second.fileName, first.fileName);
+    assert.equal(second.path, first.path);
   });
 
   test('يظل الملف في المجلد نفسه (rename وليس نقلًا)', async (t) => {
@@ -199,9 +247,91 @@ describe('renameStoredFile', () => {
     const result = await renameStoredFile(second, OPTIONS);
 
     assert.ok(result, 'يجب أن تُرجِع نتيجة');
-    assert.equal(result.fileName, `${EXPECTED_BASE}_1.pdf`);
+    assert.equal(result.fileName, `${EXPECTED_BASE}-2.pdf`);
     assert.equal(fs.readFileSync(firstPath, 'utf8'), 'a', 'يجب ألا يُلمس الملف الأول');
     assert.equal(fs.readFileSync(result.path, 'utf8'), 'b', 'يجب أن ينتقل محتوى الملف الثاني سليمًا');
     assert.ok(!fs.existsSync(second), 'يجب أن يُمسح الملف الأصلي من مكانه');
+  });
+
+  test('المسودة تاخد رقم بسيط من معرّف الطلب', async (t) => {
+    const dir = makeUploadsSandbox(t);
+    const original = writeFile(dir, 'original.pdf');
+
+    const result = await renameStoredFile(original, {
+      label: 'ملف المجلة',
+      draftId: 'abc123',
+    });
+
+    assert.equal(result.fileName, `tmp-${draftNumber('abc123')}-ملف المجلة.pdf`);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// renameUploadedFiles
+// ---------------------------------------------------------------------------
+
+describe('renameUploadedFiles', () => {
+  test('يربط كل ملف بالطلب: رقم مؤقت في المسودة ورقم مرجعي بعد التقديم', async (t) => {
+    const dir = makeUploadsSandbox(t);
+    const makeFile = (name, fieldname) => ({
+      fieldname,
+      originalname: name,
+      filename: name,
+      path: writeFile(dir, name),
+      mimetype: 'application/pdf',
+    });
+    const files = [
+      makeFile('a.pdf', 'pdf__scientificActivity.academicActivities.bookTranslations[0].pdf'),
+      makeFile('b.pdf', 'add0_journalFile'),
+    ];
+
+    await renameUploadedFiles(files, { applicationId: 'abc123' });
+    assert.deepEqual(
+      files.map((f) => f.filename),
+      [
+        `tmp-${draftNumber('abc123')}-ترجمة كتاب 1.pdf`,
+        `tmp-${draftNumber('abc123')}-بحث 1 المجلة.pdf`,
+      ]
+    );
+
+    await renameUploadedFiles(files, { applicationCode: 'SPA-0001', applicationId: 'abc123' });
+    assert.deepEqual(
+      files.map((f) => f.filename),
+      ['SPA-0001-ترجمة كتاب 1.pdf', 'SPA-0001-بحث 1 المجلة.pdf']
+    );
+    assert.ok(files.every((f) => fs.existsSync(f.path)), 'الملفات لازم تفضل موجودة بعد إعادة التسمية');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// renameApplicationFiles
+// ---------------------------------------------------------------------------
+
+describe('renameApplicationFiles', () => {
+  test('يعيد تسمية الروابط المدمجة في المستند حتى لو ما كانش Attachment', async (t) => {
+    const dir = makeUploadsSandbox(t);
+    const original = writeFile(dir, 'tmp-6099-ترجمة كتاب 1.pdf', 'pdf');
+    const oldUrl = relativeUrl(original);
+    const application = {
+      _id: 'abc123',
+      scientificActivity: {
+        academicActivities: {
+          bookTranslations: [{ title: 'كتاب', pdf: oldUrl }],
+        },
+      },
+    };
+
+    const result = await renameApplicationFiles({
+      application,
+      applicationCode: 'SPA-0001',
+      Attachment: null,
+    });
+
+    assert.equal(result.renamed, 1);
+    assert.equal(
+      application.scientificActivity.academicActivities.bookTranslations[0].pdf,
+      relativeUrl(path.join(dir, 'SPA-0001-ترجمة كتاب 1.pdf'))
+    );
+    assert.ok(fs.existsSync(path.join(dir, 'SPA-0001-ترجمة كتاب 1.pdf')));
   });
 });

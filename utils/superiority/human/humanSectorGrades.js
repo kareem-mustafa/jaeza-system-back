@@ -1,4 +1,9 @@
 const { sanitizeResearchEvaluations } = require("../../researchEvaluationRows");
+const {
+  sanitizeReviewer,
+  sanitizeEvaluationNotes,
+  sanitizeResearchScoreNotes,
+} = require("../../evaluationMetaFields");
 // المصدر الوحيد لدرجات التفوق في القطاع الإنساني (استمارة أ = 55 / ب = 45 — ملف "عناصر التحكيم").
 //
 // المسؤوليات:
@@ -119,7 +124,10 @@ const buildEvaluationDoc = ({
   councilApprovedResearchScore = 0,
   internationalResearchEvaluationScore = {},
   scientificActivity = {},
+  researchScores,
   researchEvaluations,
+  reviewer,
+  notes,
 } = {}) => {
   // أ: أبحاث المجلس (20) + الأبحاث الدولية (35) = 55
   const council = clamp(councilApprovedResearchScore, HUMAN_LIMITS_V2.councilResearch.total);
@@ -151,6 +159,9 @@ const buildEvaluationDoc = ({
   const finalScore = clamp(council + international.total + scientificActivityTotal, HUMAN_LIMITS_V2.finalScore);
 
   const researchEvaluationRows = sanitizeResearchEvaluations(researchEvaluations);
+  const researchScoreNotes = sanitizeResearchScoreNotes(researchScores);
+  const reviewerInfo = sanitizeReviewer(reviewer);
+  const itemNotes = sanitizeEvaluationNotes(notes);
 
   return {
     councilApprovedResearchScore: council,
@@ -158,7 +169,10 @@ const buildEvaluationDoc = ({
     scientificActivity: activity,
     scientificActivityTotal, // مجموع قسم ب (الأنشطة)، الاسم محفوظ للتوافق مع الـ PDF
     finalScore,
+    ...(researchScoreNotes ? { researchScores: researchScoreNotes } : {}),
     ...(researchEvaluationRows ? { researchEvaluations: researchEvaluationRows } : {}),
+    ...(reviewerInfo ? { reviewer: reviewerInfo } : {}),
+    ...(itemNotes ? { notes: itemNotes } : {}),
   };
 };
 

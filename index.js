@@ -146,11 +146,11 @@ mongoose
     autoIndex: process.env.NODE_ENV !== "production",
   })
   .then(() => {
-    console.log("Connected to MongoDB");
+    console.log("تم الاتصال بقاعدة البيانات بنجاح");
   })
-  .catch((err) => console.error("MongoDB Connection Error:", err));
+  .catch((err) => console.error("تعذّر الاتصال بقاعدة البيانات:", err?.message));
 
 const port = process.env.PORT || 3000;
 server.listen(port, () => {
-  console.log(`Server running on port ${port}`);
+  console.log(`الخادم يعمل على المنفذ ${port}`);
 });

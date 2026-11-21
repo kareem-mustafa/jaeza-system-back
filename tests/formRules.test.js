@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 
 const {
   getFormRules,
+  hintForField,
   VALIDATION_MODES,
   JUDGES_COUNT,
   SCIENTIFIC_PUBLISHING_JUDGES_COUNT,
@@ -159,6 +160,25 @@ test('superiorityHuman تحتوي حقول Human V2 الأربعة وكلها re
       `${field} يجب أن يكون requiredOnSubmit`
     );
   }
+});
+
+test('تقديرية العلوم الإنسانية: حقل ترجمة الكتب موجود بإثباته', () => {
+  const forms = getFormRules().forms;
+  assert.ok(forms.appreciationHuman, 'يجب أن توجد استمارة التقديرية الإنسانية');
+
+  const academic = forms.appreciationHuman.fields.scientificActivity.fields.academicActivities;
+  const bookTranslations = academic.fields.bookTranslations;
+  assert.ok(bookTranslations, 'حقل تحقيق وترجمة الكتب غير موجود');
+  assert.equal(bookTranslations.maxItems, 100);
+  assert.deepEqual(Object.keys(bookTranslations.fields), ['title', 'pdf', 'image']);
+  assert.equal(bookTranslations.fields.title.type, 'text');
+  assert.equal(bookTranslations.fields.pdf.type, 'file');
+  assert.equal(bookTranslations.fields.image.type, 'file');
+});
+
+test('تلميح حقل داخل مصفوفة يستخدم المسار بدون رقم العنصر', () => {
+  const hint = hintForField('scientificActivity.academicActivities.bookTranslations.0.title');
+  assert.equal(hint, 'يُرجى إدخال عنوان الكتاب المترجم.');
 });
 
 test('superiorityHuman نسخة من superiority مع فروق حقول Human V2 فقط', () => {

@@ -160,7 +160,7 @@ router.get(
 router.get(
   "/:id/evaluations/summary",
   auth,
-  allowRoles("supervisor", "judge"),
+  allowRoles("admin", "supervisor", "judge"),
   getEvaluationSummary,
 );
 router.get(
@@ -172,7 +172,7 @@ router.get(
 router.get(
   "/:id/evaluations",
   auth,
-  allowRoles("supervisor"),
+  allowRoles("admin", "supervisor"),
   getAllEvaluations,
 );
 router.post(
@@ -198,7 +198,7 @@ router.put(
 router.patch(
   "/:id/evaluations/:evaluationId/status",
   auth,
-  allowRoles("supervisor"),
+  allowRoles("admin", "supervisor"),
   writeLimiter,
   awardNotOpenGate,
   parseFormDataBody,
@@ -208,7 +208,7 @@ router.patch(
 router.delete(
   "/:id/evaluations/:evaluationId",
   auth,
-  allowRoles("supervisor"),
+  allowRoles("admin", "supervisor"),
   writeLimiter,
   awardNotOpenGate,
   deleteEvaluation,

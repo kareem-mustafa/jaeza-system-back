@@ -71,15 +71,67 @@ const MAX_JUDGES = SCIENTIFIC_PUBLISHING_JUDGES_COUNT;
 const MAX_GENERAL_RESEARCH_ENTRIES = 6;
 
 /*
- * جائزة الجامعة التشجيعية: نفس حالات التفوق (لا تظلم ولا منجزة)،
- * لكن بحد أقصى 5 أبحاث علمية في الطلب.
- * أسماء مستقلة حتى لا يتأثر التفوق بأي تغيير مستقبلي في التشجيعية.
+ * جوائز العلوم الإنسانية (التقديرية + التشجيعية): نفس حالات التفوق
+ *  (لا تظلم ولا منجزة).
+ *  ملاحظة: حد عدد الأبحاث يختلف بحسب الجائزة/القطاع؛ يُعرَّف لكل مسار على حدة.
+ * الاسم العام حتى لا تستهلك جائزة اسم جائزة أخرى (أسماء ENCOURAGING_* بقيت للتوافق).
  */
 const ENCOURAGING_STATUS_VALUES = [...SUPERIORITY_STATUS_VALUES];
 const ENCOURAGING_CHANGEABLE_STATUSES = ENCOURAGING_STATUS_VALUES.filter(
   (s) => s !== STATUS.DRAFT,
 );
 const MAX_ENCOURAGING_RESEARCH_ENTRIES = 5;
+const HUMAN_AWARD_STATUS_VALUES = ENCOURAGING_STATUS_VALUES;
+const HUMAN_AWARD_CHANGEABLE_STATUSES = ENCOURAGING_CHANGEABLE_STATUSES;
+/* تقديرية العلوم الإنسانية: لا يوجد حد أقصى لعدد الأبحاث. */
+const MAX_HUMAN_RESEARCH_ENTRIES = null;
+
+/*
+ * التقديرية (العلوم الإنسانية): الحالات المسموحة لكل دور. المصدر هو enum الموديل نفسه.
+ *  - المتقدّم: مسودة/معلّق فقط (لا يملك حالات المراجعة).
+ *  - المحكّم: «قيد المراجعة» و«معلّق» فقط؛ «تم التقييم» للأدمن وحده (انظر PATCH /:id/status).
+ *  - الأدمن/المشرف: كل حالات الجائزة.
+ */
+const HUMAN_APPLICANT_STATUS_VALUES = [STATUS.DRAFT, STATUS.PENDING];
+const HUMAN_JUDGE_STATUS_VALUES = HUMAN_AWARD_CHANGEABLE_STATUSES.filter(
+  (value) => value !== STATUS.EVALUATED,
+);
+const HUMAN_ADMIN_STATUS_VALUES = [...HUMAN_AWARD_STATUS_VALUES];
+
+/* الانتقالات المسموحة (من → إلى) حسب الدور — نفس ما تلتزم به مسارات الحالة الحالية. */
+const HUMAN_STATUS_TRANSITIONS = {
+  applicant: { [STATUS.DRAFT]: [STATUS.PENDING] },
+  judge: {
+    [STATUS.PENDING]: [STATUS.UNDER_REVIEW],
+    [STATUS.UNDER_REVIEW]: [STATUS.PENDING],
+  },
+  admin: Object.fromEntries(
+    HUMAN_AWARD_STATUS_VALUES.map((from) => [
+      from,
+      HUMAN_ADMIN_STATUS_VALUES.filter((to) => to !== STATUS.DRAFT),
+    ]),
+  ),
+};
+
+/* أدوار الإدارة tut تُعامل كأدمن، وأي دور غير معروف يُعامل كمتقدّم (أقل صلاحية). */
+const humanStatusRoleOf = (role) => {
+  if (role === "admin" || role === "supervisor") return "admin";
+  if (role === "judge" || role === "reviewer") return "judge";
+  return "applicant";
+};
+
+const humanStatusValuesForRole = (role) => {
+  const key = humanStatusRoleOf(role);
+  if (key === "admin") return HUMAN_ADMIN_STATUS_VALUES;
+  if (key === "judge") return HUMAN_JUDGE_STATUS_VALUES;
+  return HUMAN_APPLICANT_STATUS_VALUES;
+};
+
+const canTransitionHumanStatus = (role, from, to) => {
+  if (from === to) return true;
+  const allowed = HUMAN_STATUS_TRANSITIONS[humanStatusRoleOf(role)]?.[from] || [];
+  return allowed.includes(to);
+};
 
 /* أقصى عدد محكّمين لطلب القطاع العام (التفوق) — نفس العدد المطلوب */
 const MAX_GENERAL_JUDGES = JUDGES_COUNT;
@@ -163,6 +215,15 @@ module.exports = {
   MAX_JUDGES,
   MAX_GENERAL_RESEARCH_ENTRIES,
   MAX_ENCOURAGING_RESEARCH_ENTRIES,
+  HUMAN_AWARD_STATUS_VALUES,
+  HUMAN_AWARD_CHANGEABLE_STATUSES,
+  HUMAN_APPLICANT_STATUS_VALUES,
+  HUMAN_JUDGE_STATUS_VALUES,
+  HUMAN_ADMIN_STATUS_VALUES,
+  humanStatusRoleOf,
+  humanStatusValuesForRole,
+  canTransitionHumanStatus,
+  MAX_HUMAN_RESEARCH_ENTRIES,
   MAX_GENERAL_JUDGES,
   AWARD_OPEN_STATUS,
   AWARD_GRIEVANCE_STATUS,

@@ -551,9 +551,9 @@ const discardUnusedUploads = (uploadedFiles, attachmentMaps) => {
  * يسمّي الملفات المرفوعة بالاسم العربي المقروء.
  * تتابعيًا عن قصد: الملفات المتطابقة التسمية قد تتعارض إن أُعيدت تسميتها معًا.
  */
-const renameUploads = async (files) => {
+const renameUploads = async (files, options = {}) => {
   for (const file of files) {
-    await renameUploadedFile(file, { label: labelForField(file?.fieldname) });
+    await renameUploadedFile(file, { label: labelForField(file?.fieldname), ...options });
   }
 };
 
@@ -858,7 +858,9 @@ const createApplication = async (req, res, next) => {
       return res.status(400).json({ success: false, code: "INVALID_STATUS", ...GLOBAL_ERRORS.INVALID_STATUS });
     }
 
-    await renameUploads(uploadedFiles);
+    // معرّف الطلب يتولّد قبل الملفات عشان كل اسم يبقى مرتبط بالطلب من أول رفعة.
+    const draftId = new Application()._id;
+    await renameUploads(uploadedFiles, { applicationId: draftId });
 
     const filesByEntry = groupFilesByEntryIndex(uploadedFiles);
     const entries = (
@@ -901,6 +903,7 @@ const createApplication = async (req, res, next) => {
     }
 
     const application = new Application({
+      _id: draftId,
       referenceCode: null,
       awardId,
       applicantId,
@@ -1019,7 +1022,10 @@ const updateApplication = async (req, res, next) => {
     }
 
     // --- خطة الأبحاث ---
-    await renameUploads(uploadedFiles);
+    await renameUploads(uploadedFiles, {
+      applicationCode: application.referenceCode,
+      applicationId: application._id,
+    });
 
     const filesByEntry = groupFilesByEntryIndex(uploadedFiles);
     const plan = Array.isArray(incomingEntries)

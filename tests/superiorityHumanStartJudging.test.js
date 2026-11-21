@@ -18,7 +18,7 @@ const Application = require('../models/superiority/human/application');
 const Attachment = require('../models/global/Attachment');
 const { startJudging } = require('../controller/superiority/human/application');
 const { allowRoles } = require('../middleware/auth');
-const { COMMUNITY_ACTIVITY_TITLES } = require('../utils/communityActivities');
+const { COMMUNITY_ACTIVITY_TITLES, COMMUNITY_ACTIVITY_TITLE_ENUM } = require('../utils/communityActivities');
 
 const APP_ID = new mongoose.Types.ObjectId('6adc9da9d6919f77c5347d06');
 const JUDGE_ID = new mongoose.Types.ObjectId('6ac3c27fc453f1db50cb714b');
@@ -98,8 +98,12 @@ describe('Superiority human application schema (start judging contract)', () => 
   });
 
   test('canonical community activity title is valid and validates cleanly', () => {
-    const canonical = 'مشاركة في أعمال إنسانية';
+    // الصياغة الرسمية الجديدة من الـrubric، والقديمة تبقى مسموحة في الـenum للطلبات المحفوظة.
+    const canonical = 'المشاركة في الأعمال الإنشائية';
+    const legacy = 'مشاركة في أعمال إنسانية';
     assert.ok(COMMUNITY_ACTIVITY_TITLES.includes(canonical));
+    assert.ok(!COMMUNITY_ACTIVITY_TITLES.includes(legacy));
+    assert.ok(COMMUNITY_ACTIVITY_TITLE_ENUM.includes(legacy));
 
     const doc = new Application({
       status: 'pending',

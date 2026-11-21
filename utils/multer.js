@@ -28,7 +28,7 @@ const MIME_TO_EXT = {
 
 const ALLOWED_MIME_TYPES = FILE_RULES.allowedMimeTypes;
 const MAX_FILE_SIZE = FILE_RULES.maxFileSize;
-const MAX_FILES_PER_REQUEST = 100;
+// لا حدّ لعدد الملفات المرفوعة في الطلب الواحد (قرار المالك: بلا حد أقصى للعدد).
 const MAX_BASE_NAME_LENGTH = 150;
 const PDF_HEADER_SCAN_BYTES = 1024;
 
@@ -206,7 +206,7 @@ const fileFilter = (req, file, cb) => {
 const upload = multer({
   storage,
   fileFilter,
-  limits: { fileSize: MAX_FILE_SIZE, files: MAX_FILES_PER_REQUEST },
+  limits: { fileSize: MAX_FILE_SIZE },
 });
 
 // ───────── التحقق من محتوى الملف ─────────

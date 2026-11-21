@@ -7,7 +7,7 @@ const {
   RECENT_YEARS_WINDOW,
   isWithinRecentWindow,
   submissionDateOf,
-} = require("../encouraging/general/evaluationLimits");
+} = require("../shared/recentYears");
 
 const toNum = (value) => {
   const n = Number(value);
@@ -75,7 +75,10 @@ const researchLimitsFor = (application, config) => {
     maxResearchScore: councilIds.has(String(researchId))
       ? councilMax
       : config.researchDetail?.maxResearchScore ?? 0,
-    maxRoleScore: config.researchDetail?.maxRoleScore ?? 0,
+    // أبحاث المجلس بلا دور للباحث — درجة الدور للأبحاث الدولية فقط
+    maxRoleScore: councilIds.has(String(researchId))
+      ? 0
+      : config.researchDetail?.maxRoleScore ?? 0,
   });
 };
 
@@ -100,7 +103,7 @@ const validateResearchScores = (input, application, config) => {
     if (!researchId || !knownIds.has(researchId)) {
       errors.push({
         field: `researchScores.${index}.researchId`,
-        message: "درجة البحث مرتبطة ببحث غير موجود في الطلب.",
+        message: "يُرجى ربط الدرجة ببحث موجود في الطلب.",
       });
       return;
     }
@@ -112,13 +115,15 @@ const validateResearchScores = (input, application, config) => {
     if (researchScore < 0 || researchScore > limits.maxResearchScore) {
       errors.push({
         field: `researchScores.${index}.researchScore`,
-        message: `درجة البحث يجب أن تكون بين 0 و${limits.maxResearchScore}.`,
+        message: `يُرجى إدخال درجة بحث بين 0 و${limits.maxResearchScore}.`,
       });
     }
     if (roleScore < 0 || roleScore > limits.maxRoleScore) {
       errors.push({
         field: `researchScores.${index}.researcherRoleScore`,
-        message: `درجة دور الباحث يجب أن تكون بين 0 و${limits.maxRoleScore}.`,
+        message: limits.maxRoleScore === 0
+          ? "لا تُضاف درجة إضافية لدور الباحث في هذه الجائزة؛ يُرجى إدخال 0."
+          : `يُرجى إدخال درجة دور باحث بين 0 و${limits.maxRoleScore}.`,
       });
     }
   });
@@ -134,10 +139,20 @@ const councilEntryScore = (entry, tables) => {
   return 0;
 };
 
-const internationalEntryScore = (entry, tables) => {
+// مكوّن دور الباحث داخل جدول الأرباع: الفرق بين خلية الدور وخلية «مشارك» لنفس الربع/التخصص
+// (وحيد = 2، مراسل = 1، مشارك = 0 وفق الجداول المشتركة).
+const roleComponentOf = (entry, tables, roleOf) => {
+  const byRole = tables.INTERNATIONAL_TABLE?.[entry?.quartile];
+  const role = roleOf(entry);
+  if (!byRole?.[role] || !byRole["مشارك"]) return 0;
+  const spec = String(entry?.isSpecialized === true);
+  return Math.max(0, (byRole[role][spec] ?? 0) - (byRole["مشارك"][spec] ?? 0));
+};
+
+const internationalEntryScore = (entry, tables, roleOf = internationalRoleOf) => {
   if (!entry) return 0;
   const byRole = tables.INTERNATIONAL_TABLE[entry.quartile];
-  const role = internationalRoleOf(entry);
+  const role = roleOf(entry);
   if (byRole?.[role]) return byRole[role][String(entry.isSpecialized === true)] ?? 0;
   if (entry.isScopusIndexed === true) return tables.SCOPUS_INDEXED_POINTS;
   return 0;
@@ -245,11 +260,14 @@ const thesisScore = (activity, tables) => {
   return round2(tables.THESIS_POINT * flagCount(supervision?.isSupervised));
 };
 
-const translationScore = (activity, tables) =>
-  round2(
-    tables.TRANSLATION_POINT *
-      flagCount(activity.academicActivities?.bookTranslation),
-  );
+// الترجمة: قائمة الترجمات بعناوينها إن وُجدت (التقديرية)، وإلا بند العدّ القديم (التشجيعية)
+const translationScore = (activity, tables) => {
+  const list = activity.academicActivities?.bookTranslations;
+  const count = Array.isArray(list)
+    ? list.filter((t) => String(t?.title || "").trim()).length
+    : flagCount(activity.academicActivities?.bookTranslation);
+  return round2(tables.TRANSLATION_POINT * count);
+};
 
 const fundedScore = (activity, tables) => {
   const funded = activity.fundedResearch || {};
@@ -306,11 +324,26 @@ const calculateHumanGrades = (application, config) => {
   const referenceDate = submissionDateOf(app);
   const details = [];
 
+  // التقديرية: الدور واحد (researcherRole فقط). النسخة القديمة تُطبَّع مرة واحدة هنا
+  // دون تعديل البيانات المخزّنة، فتُحسب بنفس الدرجة السابقة.
+  const singleRole = config.singleResearcherRole === true;
+  const roleOf = singleRole
+    ? (entry) => entry?.researcherRole
+    : internationalRoleOf;
+  const firstAndCorresponding = singleRole
+    ? (entry) => entry?.researcherRole === "وحيد"
+    : isFirstAndCorresponding;
+  const legacyInternational = (app.internationalResearchEvaluation || []).map((entry) => {
+    if (!entry || entry.researcherRole) return entry;
+    const plain = typeof entry.toObject === "function" ? entry.toObject() : entry;
+    return { ...plain, researcherRole: internationalRoleOf(entry) };
+  });
+
   const councilEntries = (app.councilApprovedResearch || []).filter((entry) =>
     isRecent(entry, referenceDate),
   );
-  const internationalEntries = (app.internationalResearchEvaluation || []).filter(
-    (entry) => isRecent(entry, referenceDate),
+  const internationalEntries = legacyInternational.filter((entry) =>
+    isRecent(entry, referenceDate),
   );
 
   const councilScore = round2(
@@ -321,23 +354,27 @@ const calculateHumanGrades = (application, config) => {
   );
   const internationalScore = round2(
     internationalEntries.reduce(
-      (sum, entry) => sum + internationalEntryScore(entry, tables),
+      (sum, entry) => sum + internationalEntryScore(entry, tables, roleOf),
       0,
     ),
   );
+  // في وضع فصل الدرجة (splitRoleScore) الجدول شامل لدور الباحث، ومكوّن الدور
+  // يُحتسب لكل بحث على حدة في researchScores — لا مكافأة إضافية على الإجمالي.
   const roleBonus =
-    config.researchDetail?.target === "publishing"
-      ? round2(
-          internationalEntries.reduce(
-            (sum, entry) =>
-              sum +
-              (isFirstAndCorresponding(entry)
-                ? config.researchDetail.maxRoleScore || 0
-                : 0),
-            0,
-          ),
-        )
-      : 0;
+    config.researchDetail?.splitRoleScore === true
+      ? 0
+      : config.researchDetail?.target === "publishing"
+        ? round2(
+            internationalEntries.reduce(
+              (sum, entry) =>
+                sum +
+                (firstAndCorresponding(entry)
+                  ? config.researchDetail.maxRoleScore || 0
+                  : 0),
+              0,
+            ),
+          )
+        : 0;
   const publishingTotal = cap(
     councilScore + internationalScore + roleBonus,
     config.limits.publishing,
@@ -365,7 +402,7 @@ const calculateHumanGrades = (application, config) => {
         ? (entry) =>
             councilSet.has(entry)
               ? councilEntryScore(entry, tables)
-              : internationalEntryScore(entry, tables)
+              : internationalEntryScore(entry, tables, roleOf)
         : (entry) => researchTypeScoreOf(entry, tables);
     const researchTypeScore = cap(
       allResearch.reduce((sum, entry) => sum + entryScoreOf(entry), 0),
@@ -374,7 +411,7 @@ const calculateHumanGrades = (application, config) => {
     const researchRoleScore = cap(
       allResearch.reduce(
         (sum, entry) =>
-          sum + (isFirstAndCorresponding(entry) ? limits.rolePoints : 0),
+          sum + (firstAndCorresponding(entry) ? limits.rolePoints : 0),
         0,
       ),
       limits.researchRoleScore,
@@ -401,7 +438,7 @@ const calculateHumanGrades = (application, config) => {
       {
         key: "internationalResearchEvaluationScore.researchRoleScore",
         formula: "0.5 for each research where applicant is first and corresponding author",
-        quantity: allResearch.filter(isFirstAndCorresponding).length,
+        quantity: allResearch.filter(firstAndCorresponding).length,
         score: researchRoleScore,
         limit: limits.researchRoleScore,
       },
@@ -495,22 +532,31 @@ const calculateHumanGrades = (application, config) => {
   });
 
   const councilSet = new Set(councilEntries);
+  const splitRole = config.researchDetail?.splitRoleScore === true;
   const researchScores = [...councilEntries, ...internationalEntries].map((entry) => {
+    const fromCouncil = councilSet.has(entry);
     const perResearch =
       config.researchDetail.target === "publishing" ||
       config.researchDetail?.kind === "table"
-        ? councilSet.has(entry)
+        ? fromCouncil
           ? councilEntryScore(entry, tables)
-          : internationalEntryScore(entry, tables)
+          : internationalEntryScore(entry, tables, roleOf)
         : researchTypeScoreOf(entry, tables);
+    // وضع الفصل (التقديرية الإنسانية): درجة البحث + درجة الدور للأبحاث الدولية،
+    // ومجموعهما = قيمة الجدول؛ أبحاث المجلس بدرجة بحث فقط.
+    const roleScore =
+      !fromCouncil && splitRole ? roleComponentOf(entry, tables, roleOf) : 0;
     return {
       researchId: entry?._id,
-      researchScore: perResearch,
-      researcherRoleScore:
-        !councilSet.has(entry) && isFirstAndCorresponding(entry)
-          ? config.researchDetail.maxRoleScore
-          : 0,
-      fromCouncil: councilSet.has(entry),
+      researchScore: fromCouncil || !splitRole ? perResearch : perResearch - roleScore,
+      researcherRoleScore: fromCouncil
+        ? 0
+        : splitRole
+          ? roleScore
+          : firstAndCorresponding(entry)
+            ? config.researchDetail.maxRoleScore
+            : 0,
+      fromCouncil,
     };
   });
 
