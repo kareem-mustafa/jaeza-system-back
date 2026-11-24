@@ -159,7 +159,7 @@ const LIMITS_ROWS = [
 
 // سيناريو واحد: مستند تقييم بحالة "قيد المراجعة" → PDF الأول → جدول MATCH/MISMATCH بعده
 async function runScenario({ name, app, rows, pdfPath }) {
-  const { generateEvaluationReportPDF } = require('../utils/evalutionPdf');
+  const { generateEvaluationReportPDF } = require('../utils/evaluationPdf');
   const suggested = calculateGrades(app).evaluation;
   const evaluationDoc = await savePendingEvaluation(app, suggested);
   console.log(`\n=== Scenario ${name} (${app.referenceCode}) ===`);
@@ -216,3 +216,4 @@ async function main() {
 }
 
 main().catch(async (e) => { console.error('FATAL:', e.message || e); try { await mongoose.disconnect(); } catch {} process.exit(1); });
+

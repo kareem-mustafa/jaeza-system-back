@@ -15,7 +15,7 @@ require("../models/global/Department");
 require("../models/global/Category");
 
 
-const { createEvaluationPdfBuffer, buildEvaluationHtml } = require("../utils/evalutionPdf");
+const { createEvaluationPdfBuffer, buildEvaluationHtml } = require("../utils/evaluationPdf");
 const { calculateHumanScores, buildEvaluation } = require("../controller/superiority/human/evaluation");
 
 (async () => {

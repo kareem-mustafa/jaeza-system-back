@@ -6,6 +6,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const crypto = require("crypto");
 const puppeteer = require("puppeteer");
 
 // ───────── خط Cairo ─────────

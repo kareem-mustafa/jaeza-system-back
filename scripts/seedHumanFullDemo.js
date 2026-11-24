@@ -22,7 +22,7 @@ const Evaluation = require("../models/superiority/human/evaluation");
 
 const { COMMUNITY_ACTIVITY_TITLES } = require("../utils/communityActivities");
 const { calculateHumanScores, buildEvaluation } = require("../controller/superiority/human/evaluation");
-const { createEvaluationPdfBuffer } = require("../utils/evalutionPdf");
+const { createEvaluationPdfBuffer } = require("../utils/evaluationPdf");
 
 const AWARD_TITLE = "جائزة الجامعة للتفوق";
 const CATEGORY_TITLE = "العلوم الإنسانية والتربوية والتجارية";
