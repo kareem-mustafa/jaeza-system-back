@@ -1,0 +1,221 @@
+// إعدادات وسقوف تقييم جائزة الجامعة التشجيعية — القطاع العلمي.
+// مصدر واحد لكل سقف وكل تلميح: الموديل والفاليديشن والاستمارة وقواعد الفورم كلها تقرأ من هنا.
+//
+// الاستمارة الرسمية: أ) النشر العلمي الدولي 35 — ب) التقييم العلمي للبحوث الدولية 35 —
+// ج) النشاط العلمي والمجتمعي 30 — الإجمالي 100.
+
+const config = {
+  key: "encouraging",
+  prizeTitle: "جائزة الجامعة التشجيعية",
+  sectorTitle: "العلوم",
+
+  // الحد الأقصى لعدد الأبحاث في القسم ب (أعمدة الجدول 1..5)
+  maxResearches: 5,
+
+  limits: {
+    // أ) النشر العلمي الدولي (35) = H-index (20) + الاقتباسات (15)
+    hindex: 20,
+    citations: 15,
+    scipScore: 35,
+    // ب) التقييم العلمي للبحوث الدولية (35) = ربع المجلة (30) + دور الباحث (5)
+    quartile: 30,
+    researchRole: 5,
+    researchEvaluation: 35,
+    // ج) النشاط العلمي والمجتمعي (30) — 6 بنود
+    activity: {
+      total: 30,
+      awardsGrantsPatents: 5,
+      scientificBodyMembership: 5,
+      conferenceParticipation: 5,
+      academicActivities: 5,
+      fundedResearch: 5,
+      communityActivities: 5,
+    },
+    finalScore: 100,
+  },
+
+  publicationItems: [
+    {
+      key: "hindexScore",
+      max: 20,
+      label: "عدد H-index",
+      hint: "بواقع درجة ونصف لكل H-index واحد، بحد أقصى 20 درجة",
+    },
+    {
+      key: "citationsScore",
+      max: 15,
+      label: "معدل عدد الاستشهادات Citations",
+      hint: "بواقع درجة لكل 25 استشهادًا، بحد أقصى 15 درجة",
+    },
+  ],
+
+  researchItems: [
+    {
+      key: "quartileScore",
+      max: 30,
+      label: "تصنيف المجلة حسب سنة النشر وفق الربع في Quartile للبحث (WOS)",
+      hint: "Q1=6، Q2=5، Q3=4، Q4=3، بحد أقصى 30 درجة",
+    },
+    {
+      key: "researchRoleScore",
+      max: 5,
+      label: "نصف درجة إذا كان اسم الباحث الأول ونصف درجة إذا كان باحثًا مراسلًا ولا يعطي أي درجة إذا كان خلاف ذلك",
+      hint: "نصف درجة للباحث الأول، ونصف درجة للباحث المراسل، ولا درجة فيما عدا ذلك، بحد أقصى 5 درجات",
+    },
+  ],
+
+  activityItems: [
+    {
+      key: "awardsGrantsPatents",
+      kind: "awardsGrantsPatents",
+      max: 5,
+      label: "الجوائز وبراءات الاختراع والمنح وبرامج الاختراع",
+      hint:
+        "بواقع درجتين للجوائز وبراءات الاختراع والمنح وبرامج الاختراع الدولية، ودرجة واحدة للإقليمية، ونصف درجة للمحلية، ولا تُحتسب جوائز النشر العلمي الجامعية، وتستبعد براءات الاختراع في حالة عدم وجود اسم الجهة التي تم إجراء البراءة بها، بحد أقصى 5 درجات",
+    },
+    {
+      key: "scientificBodyMembership",
+      kind: "scientificBodyMembership",
+      max: 5,
+      label:
+        "الانضمام لهيئات النشر الدولية أو عضوية الجمعيات العلمية المتخصصة",
+      hint:
+        "درجة واحدة في حالة الانضمام لهيئة تحرير مجلة دولية مفهرسة في Scopus أو WOS، ونصف درجة في حالة جميع الجمعيات المتخصصة، ونصف درجة في حالة الانضمام لهيئة تحرير مجلة علمية محلية، بحد أقصى 5 درجات",
+    },
+    {
+      key: "conferenceParticipation",
+      kind: "conferenceParticipation",
+      max: 5,
+      label: "المشاركة في المؤتمرات الدولية وورش العمل (آخر 5 سنوات)",
+      hint:
+        "درجة واحدة لحضور مؤتمر دولي، ونصف درجة لحضور مؤتمر محلي، ونصف درجة للمشاركة في تنظيم مؤتمر أو ورشة عمل أو رئاسة جلسات، بحد أقصى 5 درجات",
+    },
+    {
+      key: "academicActivities",
+      kind: "academicActivities",
+      max: 5,
+      label: "مؤلفات علمية نشرها في دور نشر دولية",
+      hint:
+        "كتاب دولي=2، كتاب محلي=1، فصل من كتاب=0.5، بحث مراجعة=0.5 + درجة لكل رسالتين ماجستير أو دكتوراه + نصف درجة لكل تحكيم في مجلة مفهرسة في Scopus أو WOS، بحد أقصى 5 درجات",
+    },
+    {
+      key: "fundedResearch",
+      kind: "fundedResearch",
+      max: 5,
+      label: "الحصول على المشروعات البحثية الممولة أو إنشاء مراكز ومعامل بحثية بالجامعة",
+      hint:
+        "درجة واحدة كباحث رئيسي لمشروع ممول من الأكاديمية أو تمويل دولي، ونصف درجة كمشارك في مشروع ممول، ودرجة لكل معمل أو مركز بحثي متخصص، بحد أقصى 5 درجات",
+    },
+    {
+      key: "communityActivities",
+      kind: "communityActivities",
+      max: 5,
+      label:
+        "المشاركة في إعداد وتنفيذ البرامج الدراسية، المشاريع القومية، برامج ذات مردود مجتمعي، القوافل، استشارات وخدمات مجتمعية، جمعيات خيرية ومنظمات المجتمع المدني، أعمال إنسانية، أعمال الجودة، الأنشطة الجامعية، المناصب الإدارية",
+      hint: "درجة واحدة عن كل نشاط مختلف، بحد أقصى 5 درجات",
+    },
+  ],
+
+  scoreInfo: {
+    "scipScore.hindexScore": {
+      label: "عدد H-index",
+      hint: "بواقع درجة ونصف لكل H-index واحد، بحد أقصى 20 درجة",
+    },
+    "scipScore.citationsScore": {
+      label: "معدل عدد الاستشهادات Citations",
+      hint: "بواقع درجة لكل 25 استشهادًا، بحد أقصى 15 درجة",
+    },
+    "internationalResearchEvaluationScore.quartileScore": {
+      label: "تصنيف المجلة حسب سنة النشر وفق الربع في Quartile للبحث (WOS)",
+      hint: "Q1=6، Q2=5، Q3=4، Q4=3، بحد أقصى 30 درجة",
+    },
+    "internationalResearchEvaluationScore.researchRoleScore": {
+      label: "دور الباحث (الباحث الأول / الباحث المراسل)",
+      hint: "نصف درجة للباحث الأول، ونصف درجة للباحث المراسل، ولا درجة فيما عدا ذلك، بحد أقصى 5 درجات",
+    },
+    "scientificActivity.total": {
+      label: "إجمالي النشاط العلمي والمجتمعي",
+      hint: "مجموع بنود النشاط العلمي والمجتمعي الستة، بحد أقصى 30 درجة",
+    },
+    finalScore: {
+      label: "الدرجة النهائية",
+      hint: "مجموع أ + ب + ج، بحد أقصى 100 درجة",
+    },
+  },
+
+  // كل القوائم المنسدلة تأتي من هنا وتُعرض في form-rules.
+  enums: {
+    quartiles: ["q1", "q2", "q3", "q4"],
+    quartileLabels: { q1: "Q1", q2: "Q2", q3: "Q3", q4: "Q4" },
+    applicantRoles: ["first_author", "corresponding_author", "other"],
+    applicantRoleLabels: {
+      first_author: "باحث أول",
+      corresponding_author: "باحث مراسل",
+      other: "غير ذلك",
+    },
+    publicationScopes: ["international", "local", "chapter", "review"],
+    publicationScopeLabels: {
+      international: "كتاب دولي",
+      local: "كتاب محلي",
+      chapter: "فصل من كتاب",
+      review: "بحث مراجعة",
+    },
+    statusValues: ["draft", "pending", "under_review", "evaluated"],
+  },
+};
+
+// بنود النشاط العلمي الستة في استمارة التحكيم (بترتيب الاستمارة).
+const activityItemOf = (key) => config.activityItems.find((item) => item.key === key);
+
+const assertTotals = () => {
+  const L = config.limits;
+  const publicationSum = config.publicationItems.reduce((sum, item) => sum + item.max, 0);
+  if (publicationSum !== L.scipScore) {
+    throw new Error(
+      `[scoringConfig.general] بنود النشر العلمي ${publicationSum} لا تساوي ${L.scipScore}`,
+    );
+  }
+  const researchSum = config.researchItems.reduce((sum, item) => sum + item.max, 0);
+  if (researchSum !== L.researchEvaluation) {
+    throw new Error(
+      `[scoringConfig.general] بنود تقييم الأبحاث ${researchSum} لا تساوي ${L.researchEvaluation}`,
+    );
+  }
+  const activitySum = config.activityItems.reduce((sum, item) => sum + item.max, 0);
+  if (activitySum !== L.activity.total) {
+    throw new Error(
+      `[scoringConfig.general] بنود النشاط العلمي ${activitySum} لا تساوي ${L.activity.total}`,
+    );
+  }
+  const total = L.scipScore + L.researchEvaluation + L.activity.total;
+  if (total !== L.finalScore) {
+    throw new Error(`[scoringConfig.general] مجموع الأقسام ${total} لا يساوي ${L.finalScore}`);
+  }
+};
+
+assertTotals();
+
+/*
+ * نفس السقوف بالشكل الذي تقرأه قواعد الفورم المشتركة (config/formRules.js):
+ * scipScore / internationalResearchEvaluationScore / scientificActivity / finalScore.
+ */
+const EVALUATION_LIMITS = {
+  scipScore: {
+    total: config.limits.scipScore,
+    ...Object.fromEntries(config.publicationItems.map((item) => [item.key, item.max])),
+  },
+  internationalResearchEvaluationScore: {
+    total: config.limits.researchEvaluation,
+    ...Object.fromEntries(config.researchItems.map((item) => [item.key, item.max])),
+  },
+  scientificActivity: {
+    total: config.limits.activity.total,
+    ...Object.fromEntries(config.activityItems.map((item) => [item.key, item.max])),
+  },
+  finalScore: config.limits.finalScore,
+};
+
+module.exports = config;
+module.exports.activityItemOf = activityItemOf;
+module.exports.assertTotals = assertTotals;
+module.exports.EVALUATION_LIMITS = EVALUATION_LIMITS;

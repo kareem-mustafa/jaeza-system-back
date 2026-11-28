@@ -1,285 +1,51 @@
-const { z } = require("zod");
-const {
-  enumOf,
-  textField,
-  boolField,
-  numberField,
-  arrayField,
-  objectIdField,
-  QUARTILES,
-  JOURNAL_ROLES,
-  PAGE_RANGE_MESSAGE,
-  isInvalidPageRange,
-  validatePageRange,
-  optionalUrl,
-  optionalDate,
-  reasonSchema,
-  applicationStatusEnum,
-  classificationSchema,
-} = require("../zodMessages");
-const {
-  STATUS,
-  SUPERIORITY_CHANGEABLE_STATUSES,
-  MAX_GENERAL_RESEARCH_ENTRIES,
-  JUDGES_COUNT,
-} = require("../../utils/applicationStatus");
-const { normalizeJournalRole } = require("../../utils/researchEnums");
+// مخططات إدخال طلبات جائزة الجامعة للتفوق — القطاع العلمي.
+// كل المنطق في المصنع (validators/superiority/general/applicationValidators.js)،
+// والفرق هنا في قواعد التقديم الخاصة بالقطاع العلمي (براءات الاختراع).
 
-const APPLICANT_STATUSES = [STATUS.DRAFT, STATUS.PENDING];
-const REVIEW_STATUSES = SUPERIORITY_CHANGEABLE_STATUSES;
+const { buildStatusAwareValidators } = require("./general/applicationValidators");
+const { STATUS } = require("../../utils/superiority/general/applicationStatus");
 
-/*
- * الـ base بدون refinements على الكائن، لأن Zod 4 لا يسمح بـ .extend()
- * على schema عليها .refine/.superRefine. جميع الحقول اختيارية (مسودة).
- */
-const researchEntryBaseSchema = z.object({
-  journalTitle: textField("عنوان المجلة", 500).optional(),
-  journalUrl: optionalUrl("رابط المجلة"),
-  wosClassification: classificationSchema("wosQuartile", "WOS"),
-  journalRole: z
-    .preprocess(normalizeJournalRole, enumOf(JOURNAL_ROLES, "دور الباحث"))
-    .optional(),
-  researchTitle: textField("عنوان البحث", 500).optional(),
-  researchUrl: optionalUrl("رابط البحث"),
-  publishDate: optionalDate("تاريخ النشر"),
-  journal_ISSN: textField("رقم المجلة", 100).optional(),
-  pageCountFrom: textField("رقم الصفحة الابتدائية", 20).optional(),
-  pageCountTo: textField("رقم الصفحة النهائية", 20).optional(),
-  DOIFactor: textField("DOI", 255).optional(),
-  impactFactor: numberField("معامل التأثير", undefined, {
-    min: 0,
-    minMsg: "يُرجى إدخال معامل التأثير بقيمة غير سالبة.",
-  }).optional(),
-});
+const PATENT_PATHS = [
+  ["scientificActivity", "awardsGrantsPatents", "isGlobal", "patents"],
+];
 
-const researchEntryCreateSchema =
-  researchEntryBaseSchema.superRefine(validatePageRange);
+/* براءات الاختراع تُستبعد إن لم يوجد اسم الجهة التي تم إجراء البراءة بها:
+ * عند التقديم يصبح اسم الجهة إلزاميًا لأي براءة مفعّلة. المسودة حرّة. */
+const requirePatentIssuingBodyOnSubmit = (data, ctx) => {
+  if (data.status !== STATUS.PENDING) return;
+  for (const path of PATENT_PATHS) {
+    let node = data;
+    for (const segment of path) node = node?.[segment];
+    if (!node || node.active !== true) continue;
+    const issuingBody = String(node.issuingBody ?? "").trim();
+    if (issuingBody) continue;
+    ctx.addIssue({
+      code: "custom",
+      message: "يُرجى إدخال اسم الجهة التي تم إجراء براءة الاختراع بها.",
+      path: [...path, "issuingBody"],
+    });
+  }
+};
 
-const researchEntryUpdateSchema = researchEntryBaseSchema
-  .extend({
-    _id: objectIdField("معرّف البحث").optional(),
-    attachments: z
-      .record(z.string(), z.string(), {
-        error: "يُرجى إرسال المرفقات مع تحديد اسم كل مرفق ورابطه.",
-      })
-      .optional(),
-  })
-  .superRefine(validatePageRange);
+const buildForRole = (role) =>
+  buildStatusAwareValidators({ role, maxListItems: null });
 
-/* مصفوفة أبحاث بحد أقصى MAX_GENERAL_RESEARCH_ENTRIES */
-const entriesArray = (entrySchema) =>
-  arrayField("قائمة الأبحاث العلمية", undefined, entrySchema, {
-    max: MAX_GENERAL_RESEARCH_ENTRIES,
-    maxMsg: `يُرجى ألا يزيد عدد الأبحاث العلمية في الطلب عن ${MAX_GENERAL_RESEARCH_ENTRIES}.`,
-  });
+const buildCreateGeneralApplicationSchema = (role) =>
+  buildForRole(role).createGeneralApplicationSchema.superRefine(
+    requirePatentIssuingBodyOnSubmit,
+  );
+const buildUpdateGeneralApplicationSchema = (role) =>
+  buildForRole(role).updateGeneralApplicationSchema.superRefine(
+    requirePatentIssuingBodyOnSubmit,
+  );
 
-const internationalPublishingSchema = z
-  .object({
-    hIndex: numberField("معامل h-index", undefined, {
-      min: 0,
-      minMsg: "يُرجى إدخال h-index بقيمة غير سالبة.",
-    }).optional(),
-    citations: numberField("عدد الاقتباسات", undefined, {
-      min: 0,
-      minMsg: "يُرجى إدخال عدد الاقتباسات بقيمة غير سالبة.",
-    }).optional(),
-  })
-  .optional();
-
-/* عنصر نشاط: active + count (الملفات تُبنى في الكنترولر من الـmultipart) */
-const itemFlag = () =>
-  z
-    .object({
-      _id: objectIdField("معرّف العنصر").optional(),
-      active: boolField("قيمة 'نشط'").optional(),
-      count: numberField("العدد", undefined, {
-        min: 0,
-        minMsg: "يُرجى إدخال العدد بقيمة غير سالبة.",
-      }).optional(),
-      // يرسلهما الكنترولر من الملفات المرفوعة؛ نسمح بمرورهما (والقيمة الفارغة تمسح المحفوظ).
-      pdf: textField("ملف الإثبات", 500).optional(),
-      image: textField("صورة الإثبات", 500).optional(),
-    })
-    .optional();
-
-const scopeSchema = (children) =>
-  z.object({ active: boolField("قيمة 'نشط'").optional(), ...children }).optional();
-
-const awardsGrantsPatentsSchema = z
-  .object({
-    isGlobal: scopeSchema({
-      award: itemFlag(),
-      grants: itemFlag(),
-      patents: itemFlag(),
-    }),
-    isRegional: scopeSchema({ award: itemFlag(), grants: itemFlag() }),
-    isLocal: scopeSchema({ award: itemFlag() }),
-  })
-  .optional();
-
-const scientificBodyMembershipSchema = z
-  .object({
-    isInternational: itemFlag(),
-    isSpecial: itemFlag(),
-    isLocal: itemFlag(),
-  })
-  .optional();
-
-const conferenceParticipationSchema = z
-  .object({
-    isInternationalConference: itemFlag(),
-    isLocalConference: itemFlag(),
-    isParticipatingConference: itemFlag(),
-    isInternationalArtsExhibition: itemFlag(),
-    isLocalArtsExhibition: itemFlag(),
-  })
-  .optional();
-
-const thesisSupervisionSchema = z
-  .object({ isSupervised: itemFlag() })
-  .optional();
-
-const reviewActivitiesSchema = z
-  .object({
-    isInternational: itemFlag(),
-    isThesis: itemFlag(),
-    isBook: itemFlag(),
-  })
-  .optional();
-
-const fundedResearchSchema = z
-  .object({
-    isMain: itemFlag(),
-    isParticipant: itemFlag(),
-    isCenterOrLab: itemFlag(),
-    isUni: itemFlag(),
-  })
-  .optional();
-
-const publicationEntrySchema = z.object({
-  _id: objectIdField("معرّف العنصر").optional(),
-  scope: enumOf(
-    ["international", "local", "chapter", "review"],
-    "نوع النشر",
-  ).optional(),
-  link: optionalUrl("الرابط"),
-  publishingHousesName: textField("اسم دار النشر", 255).optional(),
-  publisherName: textField("اسم الناشر", 255).optional(),
-  publishYear: numberField("سنة النشر", undefined, {
-    min: 1900,
-    max: 2100,
-  }).optional(),
-});
-
-const communityActivityEntrySchema = z.object({
-  _id: objectIdField("معرّف العنصر").optional(),
-  title: arrayField("نوع النشاط", undefined, textField("عنوان النشاط", 255)).optional(),
-  // المنصب الإداري: يجب حفظه هنا وإلا يحذفه Zod وترفض الواجهة الخلفية جميع «المناصب الإدارية»
-  administrativePosition: textField("المنصب الإداري", 255).optional(),
-  count: numberField("العدد", undefined, {
-    min: 0,
-    minMsg: "العدد لا يمكن أن يكون سالباً",
-  }).optional(),
-  pdf: textField("ملف النشاط", 500).optional(),
-});
-
-const legacyAdministrativePositionSchema = z.object({
-  _id: objectIdField("معرّف العنصر").optional(),
-  title: arrayField(
-    "المنصب",
-    undefined,
-    textField("عنوان المنصب", 255),
-  ).optional(),
-  pdf: textField("ملف المنصب", 500).optional(),
-});
-
-const scientificActivitySchema = z
-  .object({
-    awardsGrantsPatents: awardsGrantsPatentsSchema,
-    scientificBodyMembership: scientificBodyMembershipSchema,
-    conferenceParticipation: conferenceParticipationSchema,
-    thesisSupervision: thesisSupervisionSchema,
-    publishedWorks: arrayField(
-      "المؤلفات العلمية",
-      undefined,
-      publicationEntrySchema,
-      { max: 100 },
-    ).optional(),
-    reviewActivities: reviewActivitiesSchema,
-    fundedResearch: fundedResearchSchema,
-    communityActivities: arrayField(
-      "الأنشطة المجتمعية",
-      undefined,
-      communityActivityEntrySchema,
-      { max: 100 },
-    ).optional(),
-    administrativePositions: arrayField(
-      "المناصب الإدارية",
-      undefined,
-      legacyAdministrativePositionSchema,
-      { max: 100 },
-    ).optional(),
-  })
-  .optional();
-
-const createGeneralApplicationSchema = z.object({
-  awardId: objectIdField("معرّف الجائزة"),
-  status: applicationStatusEnum(APPLICANT_STATUSES).optional().default("draft"),
-  internationalPublishing: internationalPublishingSchema,
-  scientificActivity: scientificActivitySchema,
-  internationalResearchEvaluation: entriesArray(
-    researchEntryCreateSchema,
-  )
-    .optional()
-    .default([]),
-});
-
-const updateGeneralApplicationSchema = z.object({
-  status: applicationStatusEnum(APPLICANT_STATUSES).optional(),
-  internationalPublishing: internationalPublishingSchema,
-  scientificActivity: scientificActivitySchema,
-  internationalResearchEvaluation: entriesArray(
-    researchEntryUpdateSchema,
-  ).optional(),
-});
-
-/* من محكّم واحد إلى JUDGES_COUNT محكّمين */
-const assignGeneralJudgersSchema = z.object({
-  judgeIds: arrayField(
-    "قائمة المحكّمين",
-    "قائمة المحكّمين مطلوبة",
-    objectIdField("معرّف المحكّم"),
-    {
-      min: 1,
-      max: JUDGES_COUNT,
-      minMsg: "يُرجى تعيين محكّم واحد على الأقل.",
-      maxMsg: `يُرجى ألا يزيد عدد المحكّمين عن ${JUDGES_COUNT}.`,
-    },
-  ).refine(
-    (ids) =>
-      new Set(ids.map((id) => String(id).toLowerCase())).size === ids.length,
-    {
-      error: "يُرجى عدم اختيار المحكّم نفسه أكثر من مرة.",
-    },
-  ),
-  /* سبب الاستبدال/الإزالة — مطلوب فقط إذا كان هناك محكّم تمت إزالته فعلًا (يُتحقق منه في الكنترولر) */
-  reason: textField("سبب استبدال المحكّم", 500).optional(),
-});
-
-const updateGeneralApplicationStatusSchema = z.object({
-  status: applicationStatusEnum(REVIEW_STATUSES),
-  reason: reasonSchema,
-});
+const applicantBase = buildForRole("applicant");
 
 module.exports = {
-  createGeneralApplicationSchema,
-  updateGeneralApplicationSchema,
-  assignGeneralJudgersSchema,
-  updateGeneralApplicationStatusSchema,
-  APPLICANT_STATUSES,
-  REVIEW_STATUSES,
-  QUARTILES,
-  JOURNAL_ROLES,
-  isInvalidPageRange,
-  PAGE_RANGE_MESSAGE,
+  buildCreateGeneralApplicationSchema,
+  buildUpdateGeneralApplicationSchema,
+  createGeneralApplicationSchema: buildCreateGeneralApplicationSchema("applicant"),
+  updateGeneralApplicationSchema: buildUpdateGeneralApplicationSchema("applicant"),
+  assignGeneralJudgersSchema: applicantBase.assignGeneralJudgersSchema,
+  updateGeneralApplicationStatusSchema: applicantBase.updateGeneralApplicationStatusSchema,
 };

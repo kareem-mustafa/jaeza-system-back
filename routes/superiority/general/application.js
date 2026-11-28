@@ -1,4 +1,4 @@
-const express = require("express");
+﻿const express = require("express");
 const auth = require("../../../middleware/auth");
 const { allowRoles } = require("../../../middleware/auth");
 const validate = require("../../../middleware/validate");
@@ -6,16 +6,17 @@ const {
   generalLimiter,
   writeLimiter,
 } = require("../../../middleware/rateLimiter");
-const { upload, verifyUploadedFiles } = require("../../../utils/multer");
+const { upload, verifyUploadedFiles } = require("../../../utils/superiority/general/multer");
 const parseFormDataBody = require("../../../middleware/parseFormDataBody");
 const {
   makeLoadApplicationForUpdate,
 } = require("../../../middleware/loadApplicationForUpdate");
-const GeneralApplication = require("../../../models/superiority/general/application");
-const { makeAwardNotOpenGate } = require("../../../utils/awardStatus");
+const Application = require("../../../models/superiority/general/application");
+const { uploadedProofItemPaths } = require("../../../utils/superiority/general/generalSectorFiles");
+const { makeAwardNotOpenGate } = require("../../../utils/superiority/general/awardStatus");
 const {
-  createGeneralApplicationSchema,
-  updateGeneralApplicationSchema,
+  buildCreateGeneralApplicationSchema,
+  buildUpdateGeneralApplicationSchema,
   assignGeneralJudgersSchema,
   updateGeneralApplicationStatusSchema,
 } = require("../../../validators/superiority/generalApplicationValidators");
@@ -34,7 +35,6 @@ const {
   updateApplicationStatus,
 } = require("../../../controller/superiority/general/application");
 const {
-  getSuggestedGrades,
   createEvaluation,
   updateEvaluation,
   updateJudgmentStatus,
@@ -44,16 +44,33 @@ const {
   getEvaluationSummary,
 } = require("../../../controller/superiority/general/evaluation");
 const {
-  createGeneralEvaluationSchema,
-  updateGeneralEvaluationSchema,
+  createEvaluationSchema,
+  updateEvaluationSchema,
   updateJudgmentStatusSchema,
 } = require("../../../validators/superiority/generalEvaluationValidators");
-const { judgeEvaluationPdf, supervisorEvaluationPdf } = require("../../../controller/superiority/general/generalEvaluationPdf");
+const {
+  judgeEvaluationPdf,
+  supervisorEvaluationPdf,
+} = require("../../../controller/superiority/general/evaluationPdf");
 const router = express.Router();
 router.use(generalLimiter);
 
-const loadApplicationForUpdate = makeLoadApplicationForUpdate(GeneralApplication);
-const awardNotOpenGate = makeAwardNotOpenGate(GeneralApplication);
+const loadApplicationForUpdate = makeLoadApplicationForUpdate(Application);
+const awardNotOpenGate = makeAwardNotOpenGate(Application);
+
+// المسودة حرة والتقديم صارم: نمرّر حالة الطلب المحمّل إلى مخطط Zod دون أن تظهر
+// في البيانات نفسها (خاصية غير قابلة للعدّ، فيتجاهلها الموديل والـ JSON).
+const markExistingStatusForValidation = (req, _res, next) => {
+  const status = req._existingApplication?.status;
+  if (status && req.body && typeof req.body === "object") {
+    Object.defineProperty(req.body, "__existingStatus", {
+      value: status,
+      enumerable: false,
+      configurable: true,
+    });
+  }
+  next();
+};
 
 const allFiles = upload.any();
 
@@ -65,7 +82,10 @@ router.post(
   allFiles,
   verifyUploadedFiles,
   parseFormDataBody,
-  validate(createGeneralApplicationSchema),
+  validate(
+    (req) => buildCreateGeneralApplicationSchema(req.user?.role, uploadedProofItemPaths(req.files)),
+    "body",
+  ),
   createApplication,
 );
 
@@ -78,7 +98,11 @@ router.put(
   allFiles,
   verifyUploadedFiles,
   parseFormDataBody,
-  validate(updateGeneralApplicationSchema),
+  markExistingStatusForValidation,
+  validate(
+    (req) => buildUpdateGeneralApplicationSchema(req.user?.role, uploadedProofItemPaths(req.files)),
+    "body",
+  ),
   updateApplication,
 );
 
@@ -148,13 +172,6 @@ router.patch(
 );
 
 router.get(
-  "/:id/grades",
-  auth,
-  allowRoles("admin", "supervisor", "judge", "applicant"),
-  getSuggestedGrades,
-);
-
-router.get(
   "/:id/evaluations/summary",
   auth,
   allowRoles("admin", "supervisor", "judge"),
@@ -179,7 +196,7 @@ router.post(
   writeLimiter,
   awardNotOpenGate,
   parseFormDataBody,
-  validate(createGeneralEvaluationSchema),
+  validate(createEvaluationSchema),
   createEvaluation,
 );
 router.put(
@@ -189,7 +206,7 @@ router.put(
   writeLimiter,
   awardNotOpenGate,
   parseFormDataBody,
-  validate(updateGeneralEvaluationSchema),
+  validate(updateEvaluationSchema),
   updateEvaluation,
 );
 router.patch(
@@ -212,10 +229,14 @@ router.delete(
 );
 router.get(
   "/:applicationId/judge-pdf",
-  auth, allowRoles("judge"), judgeEvaluationPdf
+  auth,
+  allowRoles("judge"),
+  judgeEvaluationPdf,
 );
 router.get(
   "/:applicationId/supervisor-pdf",
-  auth, allowRoles("admin", "supervisor"), supervisorEvaluationPdf
+  auth,
+  allowRoles("admin", "supervisor"),
+  supervisorEvaluationPdf,
 );
 module.exports = router;

@@ -30,9 +30,8 @@ const { SCIENTIFIC_DEGREES } = require("../utils/academicDegrees");
 const { PASSWORD_MIN, PASSWORD_MAX_BYTES } = require("../utils/passwordPolicy");
 const { PRIZE_TITLES, CATEGORY_TITLES } = require("../validators/catalogValidators");
 const { AWARD_STATUS_VALUES } = require("../utils/awardStatus");
-const { EVALUATION_LIMITS } = require("../utils/superiority/general/evaluationLimits");
-const { EVALUATION_LIMITS: ENCOURAGING_EVALUATION_LIMITS } = require("../utils/encouraging/general/evaluationLimits");
-const { EVALUATION_LIMITS: APPRECIATION_EVALUATION_LIMITS } = require("../utils/appreciation/general/evaluationLimits");
+const { EVALUATION_LIMITS } = require("../utils/superiority/general/scoringConfig");
+const { EVALUATION_LIMITS: ENCOURAGING_EVALUATION_LIMITS } = require("../utils/encouraging/general/scoringConfig");
 const HUMAN_APPRECIATION_SCORING = require("../utils/appreciation/human/scoringConfig");
 const {
   ADMINISTRATIVE_POSITION_PARENT,
@@ -40,7 +39,7 @@ const {
   COMMUNITY_ACTIVITY_TITLES,
 } = require("../utils/communityActivities");
 const { getJudgeProgressRules } = require("../utils/judgeProgress");
-const { getJudgmentStatusRules } = require("../utils/superiority/general/judgmentStatus");
+const { getJudgmentStatusRules } = require("../utils/judgmentStatus");
 
 /* ───────────────────────── ثوابت عامة ───────────────────────── */
 
@@ -828,6 +827,8 @@ const superiorityHuman = {
 };
 
 /* ───────────────────── فورم جائزة الجامعة التشجيعية ───────────────────── */
+// نسخة القطاع العلمي القديمة: أساس حقول الجائزة فقط.
+// الاستجابة الفعلية لمفتاح encouraging تأتي من formRules/encouraging/general.js عبر السجل.
 const encouraging = {
   key: "encouraging",
   title: ENCOURAGING_TITLE,
@@ -1097,10 +1098,6 @@ const HUMAN_REQUIRED_TEXT_FIELDS = [
 
 /* لا مرفقات لإثبات بنود النشاط في جوائز العلوم الإنسانية. */
 const HUMAN_REQUIRED_ITEM_FILES = [];
-
-/* التقديرية — القطاع العام: نفس فلسفة التقديرية الإنسانية، إثباتات الأنشطة
- * تُفحص في الفاليديشن عند التقديم، ولا توجد بنود نشاط مطلوبة الملف هنا. */
-const APPRECIATION_REQUIRED_ITEM_FILES = [];
 
 /* ───────── فورم الحساب وكلمة المرور (تسجيل / دخول / استعادة) ───────── */
 const auth = {
@@ -1514,7 +1511,6 @@ const encouragingEvaluation = {
   },
 };
 
-const appreciationLimits = APPRECIATION_EVALUATION_LIMITS;
 const appreciation = {
   key: "appreciation",
   title: "جائزة الجامعة التقديرية (علوم)",
@@ -1704,30 +1700,6 @@ const encouragingHuman = {
   },
 };
 
-const appreciationEvaluation = {
-  key: "appreciationEvaluation",
-  title: "تقييم جائزة التقديرية",
-  maxTotal: appreciationLimits.finalScore,
-  groups: [
-    { key: "scipScore", title: "النشر العلمي الدولي", maxTotal: appreciationLimits.scipScore.total },
-    { key: "scientificActivity", title: "النشاط العلمي", maxTotal: appreciationLimits.scientificActivity.total },
-    { key: "communityActivity", title: "النشاط المجتمعي والمناصب", maxTotal: appreciationLimits.communityActivity.total },
-  ],
-  fields: {
-    hindexScore: { type: "number", required: true, min: 0, max: appreciationLimits.scipScore.hindexScore, integer: true, label: LABELS.hindexScore },
-    citationsScore: { type: "number", required: true, min: 0, max: appreciationLimits.scipScore.citationsScore, integer: true, label: LABELS.citationsScore },
-    awardsGrantsPatents: { type: "number", required: true, min: 0, max: appreciationLimits.scientificActivity.awardsGrantsPatents, integer: true, label: LABELS.awardsGrantsPatents },
-    scientificBodyMembership: { type: "number", required: true, min: 0, max: appreciationLimits.scientificActivity.scientificBodyMembership, label: LABELS.scientificBodyMembership },
-    conferenceParticipation: { type: "number", required: true, min: 0, max: appreciationLimits.scientificActivity.conferenceParticipation, label: LABELS.conferenceParticipation },
-    thesisSupervision: { type: "number", required: true, min: 0, max: appreciationLimits.scientificActivity.thesisSupervision, label: LABELS.thesisSupervision },
-    publishedWorks: { type: "number", required: true, min: 0, max: appreciationLimits.scientificActivity.publishedWorks, label: LABELS.publishedWorks },
-    reviewActivities: { type: "number", required: true, min: 0, max: appreciationLimits.scientificActivity.reviewActivities, label: LABELS.reviewActivities },
-    fundedResearch: { type: "number", required: true, min: 0, max: appreciationLimits.scientificActivity.fundedResearch, label: LABELS.fundedResearch },
-    communityActivitySub: { type: "number", required: true, min: 0, max: appreciationLimits.communityActivity.communityActivitySub, label: LABELS.communityActivitySub },
-    administrativePositions: { type: "number", required: true, min: 0, max: appreciationLimits.communityActivity.administrativePositions, label: LABELS.administrativePositions },
-  },
-};
-
 /* فورم تقييم التقديرية (القطاع الإنساني) — يُبنى من إعدادات الدرجات الخاصة
  * بالجائزة، لا من فورم التقديرية (العلوم) الذي يستخدم حقولًا وسقوفًا أخرى. */
 const humanScoreField = (path, max) => ({
@@ -1795,6 +1767,8 @@ const appreciationHumanEvaluation = {
 
 const FORMS = {
   scientificPublishing,
+  // نسخة القطاع العام القديمة: أساس حقول superiorityHuman فقط.
+  // الاستجابة الفعلية لمفتاح superiority تأتي من formRules/superiority/general.js عبر السجل.
   superiority,
   superiorityHuman,
   auth,
@@ -1812,9 +1786,10 @@ const FORMS = {
   encouraging,
   encouragingHuman,
   encouragingEvaluation,
-  appreciation,
+  // مفاتيح التقديرية (العلوم): الاستجابة الفعلية تأتي من formRules/appreciation/general.js
+  // عبر السجل (routes/global/config.js) — استمارة 21 الجديدة. الـconst القديم
+  // `appreciation` يبقى أساسًا لبناء appreciationHuman/encouragingHuman فقط.
   appreciationHuman,
-  appreciationEvaluation,
   appreciationHumanEvaluation,
 };
 
@@ -2752,7 +2727,6 @@ module.exports = {
   ENCOURAGING_REQUIRED_ITEM_FILES,
   HUMAN_REQUIRED_TEXT_FIELDS,
   HUMAN_REQUIRED_ITEM_FILES,
-  APPRECIATION_REQUIRED_ITEM_FILES,
   FORMS,
   normalizeRulePath,
   fieldRule,

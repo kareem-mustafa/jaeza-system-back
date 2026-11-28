@@ -1,33 +1,30 @@
+// طلب جائزة الجامعة للتفوق — القطاع العلمي (استمارة X1).
+// الأقسام: أ) النشر العلمي الدولي، ب) الأبحاث (قسم مستقل)، ج) النشاط العلمي.
+
 const { Schema, model, Types } = require("mongoose");
-const internationalPublishingSchema = require("../../../subschemas/internationalPublishing");
-const generalSectorResearchEntrySchema = require("./researchEntry");
-const scientificActivitySchema = require("../../../subschemas/scientificActivity");
+const internationalPublishingSchema = require("../../../subschemas/superiority/general/internationalPublishing");
+const generalResearchEntrySchema = require("../../../subschemas/superiority/general/researchEntry");
+const scientificActivitySchema = require("../../../subschemas/superiority/general/scientificActivity");
 const {
-  SUPERIORITY_STATUS_VALUES,
+  GENERAL_AWARD_STATUS_VALUES,
   STATUS,
   MAX_GENERAL_RESEARCH_ENTRIES,
-} = require("../../../utils/applicationStatus");
+} = require("../../../utils/superiority/general/applicationStatus");
 const {
   JUDGE_PROGRESS_STATUS,
   JUDGE_PROGRESS_STATUS_VALUES,
-} = require("../../../utils/judgeProgress");
+} = require("../../../utils/superiority/general/judgeProgress");
 
-/* ================================================================== */
-/* سجل تغيّر الحالات                                                    */
-/* ================================================================== */
-
-/* كل عنصر = تغيير حالة واحد: من إيه، لإيه، امتى، وبواسطة مين */
 const statusHistorySchema = new Schema(
   {
     changedBy: { type: Types.ObjectId, ref: "User" },
-    from: { type: String, enum: SUPERIORITY_STATUS_VALUES, required: true },
-    to: { type: String, enum: SUPERIORITY_STATUS_VALUES, required: true },
+    from: { type: String, enum: GENERAL_AWARD_STATUS_VALUES, required: true },
+    to: { type: String, enum: GENERAL_AWARD_STATUS_VALUES, required: true },
     changedAt: { type: Date, default: Date.now },
   },
   { _id: false },
 );
 
-/* تقدّم كل محكّم: لم يبدأ / بدأ / أنهى */
 const judgeProgressSchema = new Schema(
   {
     judgeId: { type: Types.ObjectId, ref: "User", required: true },
@@ -42,7 +39,6 @@ const judgeProgressSchema = new Schema(
   { _id: false },
 );
 
-/* كل محكّم اتستبدل: مين، امتى، مين استبدله، وليه */
 const replacedJudgeSchema = new Schema(
   {
     judge: { type: Types.ObjectId, ref: "User", required: true },
@@ -57,66 +53,49 @@ const applicationGeneralSectorSchema = new Schema(
   {
     _id: { type: Types.ObjectId, auto: true },
 
-    // الرقم المرجعي (بيتحط null لحد ما الطلب يتقدّم)
     referenceCode: { type: String, default: null },
 
     awardId: { type: Types.ObjectId, ref: "Award" },
     applicantId: { type: Types.ObjectId, ref: "User" },
-    // المحكّمين النشطين بالظبط (JUDGES_COUNT)
     judgmentIds: [{ type: Types.ObjectId, ref: "User" }],
-    // سجل المحكّمين اللي اتستبدلوا (الطلب يقدر يسجّل أكتر من 3 محكّمين إجمالاً)
     replacedJudges: { type: [replacedJudgeSchema], default: [] },
     judgmentsBy: [{ type: Types.ObjectId, ref: "User" }],
     judgeProgress: { type: [judgeProgressSchema], default: [] },
 
-    // الحالة الحالية وسببها وسجل التغييرات
     status: {
       type: String,
-      enum: SUPERIORITY_STATUS_VALUES,
+      enum: GENERAL_AWARD_STATUS_VALUES,
       default: STATUS.DRAFT,
     },
     statusReason: { type: String, default: null },
     statusHistory: { type: [statusHistorySchema], default: [] },
 
-    finalAvgScore: { type: Number, min: 0, max: 100 },
-
-    // المدخلات (النشر الدولي + الأبحاث + الأنشطة العلمية)
+    // أ) النشر العلمي الدولي: H-index + الاقتباسات + ملف Scopus
     internationalPublishing: internationalPublishingSchema,
-    internationalResearchEvaluation: {
-      type: [generalSectorResearchEntrySchema],
+    // ب) التقييم العلمي للبحوث الدولية — قسم مستقل بحد أقصى 6 أبحاث
+    researches: {
+      type: [generalResearchEntrySchema],
       validate: {
-        validator: (arr) => arr.length <= MAX_GENERAL_RESEARCH_ENTRIES,
+        validator: (arr) => (arr?.length || 0) <= MAX_GENERAL_RESEARCH_ENTRIES,
         message: `لا يمكن إضافة أكثر من ${MAX_GENERAL_RESEARCH_ENTRIES} أبحاث علمية`,
       },
       default: [],
     },
+    // ج) النشاط العلمي (8 بنود)
     scientificActivity: scientificActivitySchema,
   },
   { timestamps: true },
 );
 
-/* ================================================================== */
-/* الفهارس (للأداء)                                                     */
-/* ================================================================== */
-
-// قوائم الإدارة حسب الحالة
-applicationGeneralSectorSchema.index({ status: 1 });
-
-// طلبات المحكّم
+applicationGeneralSectorSchema.index({ status: 1, createdAt: -1 });
 applicationGeneralSectorSchema.index({ judgmentIds: 1, status: 1 });
-
-// طلبات المتقدم (الأحدث أولاً)
 applicationGeneralSectorSchema.index({ applicantId: 1, status: 1, createdAt: -1 });
-
-// طلبات جائزة معيّنة
+applicationGeneralSectorSchema.index({ applicantId: 1, createdAt: -1 });
 applicationGeneralSectorSchema.index({ awardId: 1, status: 1 });
-
-// الرقم المرجعي فريد بس لما يكون موجود (المسودات بتفضل null)
 applicationGeneralSectorSchema.index(
   { referenceCode: 1 },
   { unique: true, partialFilterExpression: { referenceCode: { $type: "string" } } },
 );
-// application.js: قوائم الإدارة والمحكّم
 applicationGeneralSectorSchema.index({ createdAt: -1 });
 applicationGeneralSectorSchema.index({ judgmentIds: 1, createdAt: -1 });
 

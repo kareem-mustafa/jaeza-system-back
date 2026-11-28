@@ -1,31 +1,25 @@
 const { Schema, model, Types } = require("mongoose");
-const internationalPublishingSchema = require("../../../subschemas/internationalPublishing");
-const scientificActivitySchema = require("./scientificActivity");
+const internationalPublishingSchema = require("../../../subschemas/appreciation/general/internationalPublishing");
+const scientificActivitySchema = require("../../../subschemas/appreciation/general/scientificActivity");
 const {
-  SUPERIORITY_STATUS_VALUES,
+  GENERAL_AWARD_STATUS_VALUES,
   STATUS,
-} = require("../../../utils/applicationStatus");
+} = require("../../../utils/appreciation/general/applicationStatus");
 const {
   JUDGE_PROGRESS_STATUS,
   JUDGE_PROGRESS_STATUS_VALUES,
-} = require("../../../utils/judgeProgress");
+} = require("../../../utils/appreciation/general/judgeProgress");
 
-/* ================================================================== */
-/* سجل تغيّر الحالات                                                    */
-/* ================================================================== */
-
-/* كل عنصر = تغيير حالة واحد: من إيه، لإيه، امتى، وبواسطة مين */
 const statusHistorySchema = new Schema(
   {
     changedBy: { type: Types.ObjectId, ref: "User" },
-    from: { type: String, enum: SUPERIORITY_STATUS_VALUES, required: true },
-    to: { type: String, enum: SUPERIORITY_STATUS_VALUES, required: true },
+    from: { type: String, enum: GENERAL_AWARD_STATUS_VALUES, required: true },
+    to: { type: String, enum: GENERAL_AWARD_STATUS_VALUES, required: true },
     changedAt: { type: Date, default: Date.now },
   },
   { _id: false },
 );
 
-/* تقدّم كل محكّم: لم يبدأ / بدأ / أنهى */
 const judgeProgressSchema = new Schema(
   {
     judgeId: { type: Types.ObjectId, ref: "User", required: true },
@@ -40,7 +34,6 @@ const judgeProgressSchema = new Schema(
   { _id: false },
 );
 
-/* كل محكّم اتستبدل: مين، امتى، مين استبدله، وليه */
 const replacedJudgeSchema = new Schema(
   {
     judge: { type: Types.ObjectId, ref: "User", required: true },
@@ -51,62 +44,44 @@ const replacedJudgeSchema = new Schema(
   { _id: false },
 );
 
+// طلب جائزة التقديرية — القطاع العلمي (استمارة 21): النشر الدولي + الأنشطة، بلا أبحاث.
 const applicationGeneralSectorSchema = new Schema(
   {
     _id: { type: Types.ObjectId, auto: true },
 
-    // الرقم المرجعي (بيتحط null لحد ما الطلب يتقدّم)
     referenceCode: { type: String, default: null },
 
     awardId: { type: Types.ObjectId, ref: "Award" },
     applicantId: { type: Types.ObjectId, ref: "User" },
-    // المحكّمين النشطين بالظبط (JUDGES_COUNT)
     judgmentIds: [{ type: Types.ObjectId, ref: "User" }],
-    // سجل المحكّمين اللي اتستبدلوا (الطلب يقدر يسجّل أكتر من 3 محكّمين إجمالاً)
     replacedJudges: { type: [replacedJudgeSchema], default: [] },
     judgmentsBy: [{ type: Types.ObjectId, ref: "User" }],
     judgeProgress: { type: [judgeProgressSchema], default: [] },
 
-    // الحالة الحالية وسببها وسجل التغييرات
     status: {
       type: String,
-      enum: SUPERIORITY_STATUS_VALUES,
+      enum: GENERAL_AWARD_STATUS_VALUES,
       default: STATUS.DRAFT,
     },
     statusReason: { type: String, default: null },
     statusHistory: { type: [statusHistorySchema], default: [] },
 
-    finalAvgScore: { type: Number, min: 0, max: 100 },
-
-    // المدخلات (النشر الدولي + الأنشطة) — من غير أبحاث دولية (مش على استمارة التقديرية)
     internationalPublishing: internationalPublishingSchema,
     scientificActivity: scientificActivitySchema,
   },
   { timestamps: true },
 );
 
-/* ================================================================== */
-/* الفهارس (للأداء)                                                     */
-/* ================================================================== */
-
-// قوائم الإدارة حسب الحالة
-applicationGeneralSectorSchema.index({ status: 1 });
-
-// طلبات المحكّم
+// الفهارس: تخدم استعلامات الكنترولر فقط ولا تغيّر السلوك.
+applicationGeneralSectorSchema.index({ status: 1, createdAt: -1 });
 applicationGeneralSectorSchema.index({ judgmentIds: 1, status: 1 });
-
-// طلبات المتقدم (الأحدث أولاً)
 applicationGeneralSectorSchema.index({ applicantId: 1, status: 1, createdAt: -1 });
-
-// طلبات جائزة معيّنة
+applicationGeneralSectorSchema.index({ applicantId: 1, createdAt: -1 });
 applicationGeneralSectorSchema.index({ awardId: 1, status: 1 });
-
-// الرقم المرجعي فريد بس لما يكون موجود (المسودات بتفضل null)
 applicationGeneralSectorSchema.index(
   { referenceCode: 1 },
   { unique: true, partialFilterExpression: { referenceCode: { $type: "string" } } },
 );
-// application.js: قوائم الإدارة والمحكّم
 applicationGeneralSectorSchema.index({ createdAt: -1 });
 applicationGeneralSectorSchema.index({ judgmentIds: 1, createdAt: -1 });
 

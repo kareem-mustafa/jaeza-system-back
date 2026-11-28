@@ -6,8 +6,11 @@ const { getFormRules } = require("../../config/formRules");
 // لا يحتوي أي محتوى قواعد هنا: كل جائزة تملك ملفها الكامل.
 const HUMAN_RULES_REGISTRY = {
   appreciationHuman: require("../../formRules/appreciation/human"),
+  appreciationGeneral: require("../../formRules/appreciation/general"),
   encouragingHuman: require("../../formRules/encouraging/human"),
   superiorityHuman: require("../../formRules/superiority/human"),
+  superiority: require("../../formRules/superiority/general"),
+  encouraging: require("../../formRules/encouraging/general"),
 };
 
 const buildFormRules = () => {
