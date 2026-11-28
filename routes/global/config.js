@@ -7,6 +7,7 @@ const { getFormRules } = require("../../config/formRules");
 const HUMAN_RULES_REGISTRY = {
   appreciationHuman: require("../../formRules/appreciation/human"),
   encouragingHuman: require("../../formRules/encouraging/human"),
+  superiorityHuman: require("../../formRules/superiority/human"),
 };
 
 const buildFormRules = () => {

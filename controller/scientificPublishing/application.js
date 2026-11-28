@@ -4,7 +4,6 @@ const Attachment = require("../../models/global/Attachment");
 const Award = require("../../models/global/Award");
 const Counter = require("../../models/global/Counter");
 const User = require("../../models/global/User");
-const Author = require("../../models/global/Author");
 const { sendNotificationToUser, sendNotificationToUsers } = require("../global/notifications");
 const {
   getRequestFiles,
@@ -22,13 +21,8 @@ const {
 const {
   applicantPopulate,
   judgePopulate,
-  researchAuthorsPopulate,
-  RESEARCH_AUTHORS_PATH,
   APPLICANT_PROFILE_FIELDS,
   JUDGE_PROFILE_FIELDS,
-  withApplicantFirst,
-  stripApplicantAuthors,
-  dropApplicantFromAuthors,
 } = require("../../utils/academicRefs");
 const {
   STATUS,
@@ -230,8 +224,6 @@ const checkBasicFields = (entry, ctx) => {
     });
   }
 
-  const hasAuthors = Array.isArray(entry.researchAuthors) && entry.researchAuthors.length > 0;
-  requireAt(entryPath(idx, "researchAuthors"), hasAuthors, { kind: "minItems" });
   requireAt(entryPath(idx, "impactFactor"), entry.impactFactor != null);
 };
 
@@ -357,73 +349,6 @@ const validatePendingApplicationData = (entries, { mode = "submit" } = {}) => {
   return { errors, errorsByField };
 };
 
-/** كل المؤلفين يجب أن يكونوا من قائمة مؤلفي صاحب الطلب نفسه (استعلام واحد). */
-const validateAuthorsBelongTo = async (entries, applicantId, applicantUser) => {
-  const errors = [];
-  const errorsByField = {};
-  const toId = (authorId) => String(authorId || "").trim();
-
-  // صف مقدّم الطلب (isApplicant / User id) ليس مؤلفًا محفوظًا؛ يُضاف أولًا وقت القراءة فقط.
-  dropApplicantFromAuthors(entries, applicantId, applicantUser);
-
-  const referencedIds = new Set();
-  for (const entry of entries) {
-    for (const authorId of entry.researchAuthors || []) {
-      if (toId(authorId)) referencedIds.add(toId(authorId));
-    }
-  }
-  if (referencedIds.size === 0) return { errors, errorsByField };
-
-  const ownedDocs = await Author.find({
-    _id: { $in: [...referencedIds] },
-    owner: applicantId,
-  })
-    .select("_id email")
-    .lean();
-  const owned = new Set(ownedDocs.map((doc) => String(doc._id)));
-
-  // مقدّم الطلب لا يُخزَّن ضمن المؤلفين؛ يُعاد أولًا وقت القراءة.
-  const applicantEmail = String(applicantUser?.email || "").toLowerCase();
-  if (applicantEmail) {
-    const applicantAuthorIds = new Set(
-      ownedDocs
-        .filter(
-          (doc) =>
-            String(doc.email || "").toLowerCase() === applicantEmail,
-        )
-        .map((doc) => String(doc._id)),
-    );
-    if (applicantAuthorIds.size > 0) {
-      for (const entry of entries) {
-        if (Array.isArray(entry.researchAuthors)) {
-          entry.researchAuthors = entry.researchAuthors.filter(
-            (id) => !applicantAuthorIds.has(String(id)),
-          );
-        }
-      }
-    }
-  }
-
-  const notOwned = new Set([...referencedIds].filter((id) => !owned.has(id)));
-  if (notOwned.size === 0) return { errors, errorsByField };
-
-  const message = "يُرجى اختيار مؤلفين من قائمتك فقط.";
-  entries.forEach((entry, idx) => {
-    if (!(entry.researchAuthors || []).some((authorId) => notOwned.has(toId(authorId)))) return;
-
-    const field = entryPath(idx, "researchAuthors");
-    errorsByField[field] = message;
-    errors.push({
-      code: "AUTHOR_NOT_OWNED",
-      field,
-      message,
-      hint: "يُرجى إضافة المؤلف إلى قائمتك أولًا ثم اختياره من القائمة.",
-    });
-  });
-
-  return { errors, errorsByField };
-};
-
 // ───────── 8) تجهيز الرد للفرونت ─────────
 
 const getAttachmentDocs = (applicationIds) =>
@@ -455,22 +380,16 @@ const shapeApplication = (data, attachmentDocs) => {
     entry.attachments = getAttachmentsObj(entry.attachments);
     entry.effectiveStatus = getEffectiveStatus(entry);
     entry.effectiveRejectionReason = getEffectiveRejectionReason(entry);
-    // مقدّم الطلب يظهر أول المؤلفين دائمًا، وأي نسخة مرسلة منه تُستبعد.
-    withApplicantFirst(entry, data.applicantId);
   }
   data.effectiveStatus = getEffectiveStatus(data);
   data.attachments = buildAttachmentsList(data, attachmentDocs);
   return data;
 };
 
-/** populate للمتقدم والمؤلفين دفعة واحدة؛ فشل المؤلفين متسامح، والمتقدم لا. */
 const populateRefs = async (application) => {
   const paths = [];
   if (!application.populated("applicantId")) {
     paths.push(applicantPopulate(APPLICANT_PROFILE_FIELDS));
-  }
-  if (!application.populated(RESEARCH_AUTHORS_PATH)) {
-    paths.push(researchAuthorsPopulate());
   }
   if (paths.length === 0) return;
 
@@ -478,7 +397,7 @@ const populateRefs = async (application) => {
     await application.populate(paths);
   } catch (err) {
     warnOnce(`populate refs: ${err.message}`, `populateRefs:${application._id}`);
-    const required = paths.filter((p) => p.path !== RESEARCH_AUTHORS_PATH);
+    const required = paths;
     if (required.length > 0) await application.populate(required);
   }
 };
@@ -524,7 +443,7 @@ const listApplications = (filter, { withJudges = false, sort = { createdAt: -1 }
     .populate("awardId")
     .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS));
   if (withJudges) query.populate(judgePopulate(JUDGE_PROFILE_FIELDS));
-  return query.populate(researchAuthorsPopulate()).sort(sort).lean();
+  return query.sort(sort).lean();
 };
 
 // ───────── 9) الملفات على الـ disk (كلها في الخلفية) ─────────
@@ -837,7 +756,7 @@ const rollbackCreation = (applicationId) =>
 /**
  * إنشاء طلب (مسودة أو تقديم مباشر). للمتقدم أكثر من طلب على الجائزة نفسها.
  * ترتيب التنفيذ يقلّل زمن الرد:
- *  1) فحص البيانات (بدون قاعدة بيانات) ثم جلب الجائزة وفحص المؤلفين بالتوازي
+ *  1) فحص البيانات (بدون قاعدة بيانات) ثم جلب الجائزة
  *  2) حفظ الطلب وإدخال المرفقات بالتوازي (الـ _id يُولَّد قبل الحفظ)
  */
 const createApplication = async (req, res, next) => {
@@ -879,16 +798,7 @@ const createApplication = async (req, res, next) => {
       return res.status(400).json({ success: false, code: "INCOMPLETE_PENDING", ...GLOBAL_ERRORS.INCOMPLETE_PENDING, ...withFieldErrors({ errors: dataCheck.errors, errorsByField: dataCheck.errorsByField }) });
     }
 
-    // استبعاد صف المتقدم بعد فحص الحقول المطلوبة وقبل فحص الملكية.
-    const entriesForAuthorsCheck = entries.map((entry) => ({
-      ...entry,
-      researchAuthors: stripApplicantAuthors(entry.researchAuthors, applicantId, req.user),
-    }));
-
-    const [award, authorsCheck] = await Promise.all([
-      getAwardInfo(awardId),
-      validateAuthorsBelongTo(entriesForAuthorsCheck, applicantId, req.user),
-    ]);
+    const award = await getAwardInfo(awardId);
     if (!award) {
       discardUploadsLater(uploadedFiles);
       return res.status(404).json({ success: false, code: "AWARD_NOT_FOUND", ...GLOBAL_ERRORS.AWARD_NOT_FOUND });
@@ -897,11 +807,6 @@ const createApplication = async (req, res, next) => {
       discardUploadsLater(uploadedFiles);
       return res.status(400).json({ success: false, code: "AWARD_NOT_OPEN", ...GLOBAL_ERRORS.AWARD_NOT_OPEN });
     }
-    if (authorsCheck.errors.length > 0) {
-      discardUploadsLater(uploadedFiles);
-      return res.status(400).json({ success: false, code: "INCOMPLETE_PENDING", ...GLOBAL_ERRORS.INCOMPLETE_PENDING, ...withFieldErrors({ errors: authorsCheck.errors, errorsByField: authorsCheck.errorsByField }) });
-    }
-
     const application = new Application({
       _id: draftId,
       referenceCode: null,
@@ -911,7 +816,7 @@ const createApplication = async (req, res, next) => {
       statusHistory: isPending
         ? [{ from: STATUS.DRAFT, to: STATUS.PENDING, changedBy: applicantId }]
         : [],
-      internationalResearchEvaluation: entriesForAuthorsCheck,
+      internationalResearchEvaluation: entries,
     });
 
     const attachmentDocs = buildAttachmentDocs(application, filesByEntry, applicantId);
@@ -1050,34 +955,7 @@ const updateApplication = async (req, res, next) => {
     // النسخة الاحتياطية تُؤخذ قبل أي تعديل في الذاكرة
     const restore = plan ? createRestorer(application) : null;
 
-    // الجائزة (عند التقديم فقط) وفحص المؤلفين مستقلان، فيعملان بالتوازي.
-    // فحص المؤلفين يُنفَّذ فقط عند تغيّر الأبحاث أو عند التقديم، تجنّبًا لاستعلامات غير لازمة.
-    const entriesToCheck = plan
-      ? plan.entries.map((entry) => entry.doc)
-      : application.internationalResearchEvaluation;
-    const shouldCheckAuthors = Boolean(plan) || isSubmission;
-    // فحص الملكية على نسخة مستبعد منها صف المتقدم؛ الأصل يبقى حتى ينتهي
-    // فحص الحقول المطلوبة (المتقدم يُحسب كأول مؤلف).
-    const entriesForAuthorsCheck = shouldCheckAuthors
-      ? entriesToCheck.map((entry) => ({
-          ...(typeof entry.toObject === "function" ? entry.toObject() : entry),
-          researchAuthors: stripApplicantAuthors(
-            entry.researchAuthors,
-            application.applicantId,
-            req.user,
-          ),
-        }))
-      : [];
-    const [award, authorsCheck] = await Promise.all([
-      isSubmission ? getAwardInfo(application.awardId) : null,
-      shouldCheckAuthors
-        ? validateAuthorsBelongTo(
-            entriesForAuthorsCheck,
-            String(application.applicantId),
-            req.user,
-          )
-        : Promise.resolve({ errors: [], errorsByField: {} }),
-    ]);
+    const award = isSubmission ? await getAwardInfo(application.awardId) : null;
 
     if (isSubmission) {
       if (!award) {
@@ -1088,10 +966,6 @@ const updateApplication = async (req, res, next) => {
         discardUploadsLater(uploadedFiles);
         return res.status(400).json({ success: false, code: "AWARD_NOT_OPEN", ...GLOBAL_ERRORS.AWARD_NOT_OPEN });
       }
-    }
-    if (authorsCheck.errors.length > 0) {
-      discardUploadsLater(uploadedFiles);
-      return res.status(400).json({ success: false, code: "INCOMPLETE_PENDING", ...GLOBAL_ERRORS.INCOMPLETE_PENDING, ...withFieldErrors({ errors: authorsCheck.errors, errorsByField: authorsCheck.errorsByField }) });
     }
 
     // --- تطبيق التعديلات في الذاكرة ---
@@ -1141,20 +1015,6 @@ const updateApplication = async (req, res, next) => {
         changedAt: new Date(),
         changedBy: requesterId,
       });
-    }
-
-    // بعد نجاح فحص الحقول المطلوبة: استبعاد صف المتقدم قبل الحفظ.
-    if (shouldCheckAuthors) {
-      application.internationalResearchEvaluation.forEach((entry, idx) => {
-        const cleaned = entriesForAuthorsCheck[idx];
-        if (cleaned) entry.researchAuthors = cleaned.researchAuthors;
-      });
-    } else {
-      dropApplicantFromAuthors(
-        application.internationalResearchEvaluation,
-        application.applicantId,
-        req.user,
-      );
     }
 
     // --- الحفظ ومزامنة المرفقات بالتوازي (وعند فشل أي منهما تُسترجع النسخة الاحتياطية) ---
@@ -1322,8 +1182,7 @@ const getApplication = async (req, res, next) => {
       Application.findById(id)
         .populate("awardId")
         .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS))
-        .populate(judgePopulate(JUDGE_PROFILE_FIELDS))
-        .populate(researchAuthorsPopulate()),
+        .populate(judgePopulate(JUDGE_PROFILE_FIELDS)),
       getAttachmentDocs([id]),
     ]);
 

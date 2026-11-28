@@ -132,7 +132,8 @@ const intl = (lastRow) => ({
 const activity = (rows) => ({ title: "النشاط العلمي", total: "scientificActivity.total", rows });
 const activityHuman = (rows) => ({ title: "النشاط العلمي", total: "scientificActivityTotal", rows });
 
-const HUMAN_LIMITS_V2 = require("../utils/superiority/human/evaluationLimits").HUMAN_LIMITS_V2;
+/* ثوابت سقوف استمارة الإنسانية (كانت في utils/superiority/human/evaluationLimits المحذوف — نفس القيم حرفيًا) */
+const HUMAN_LIMITS_V2 = { sectionA: 55, councilResearch: { total: 20 }, internationalResearch: { total: 35 }, sectionB: { total: 45 }, awardsGrantsPatents: { total: 7 }, scientificBodyMembership: { total: 7 }, conferenceParticipation: { total: 7 }, thesisSupervision: { total: 7 }, combinedGroupScore: { total: 7 }, block6: { total: 10 }, studyPrograms: { total: 2 }, nationalProjects: { total: 3 }, caravansConsultations: { total: 2 }, communityPrograms: { total: 2 }, charitableAssociations: { total: 2 }, publicServiceWorks: { total: 2 }, qualityActivities: { total: 100 }, universityActivities: { total: 0 }, studentCommunityActivities: { total: 2 }, administrativePositions: { total: 100 }, part2Total: { total: 10 }, scientificActivityTotal: { total: 45 }, finalScore: 100 };
 
 const HUMAN_BLOCKS = [
   { key: "block1", label: "الجوائز والمنح وبراءات الاختراع", max: HUMAN_LIMITS_V2.awardsGrantsPatents.total || HUMAN_LIMITS_V2.awardsGrantsPatents, parts: ["awardsGrantsPatents"] },

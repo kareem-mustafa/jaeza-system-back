@@ -177,7 +177,6 @@ const COLLEGE_ACTIONS = {
 };
 
 const DEPARTMENT_ACTIONS = crudActions({ key: "departments", noun: "قسم", plural: "الأقسام", alias: "Department" });
-const AUTHOR_ACTIONS = crudActions({ key: "authors", noun: "مؤلف", plural: "المؤلفون", alias: "Author" });
 
 // ───────── الإشعارات والتقارير ─────────
 
@@ -235,7 +234,6 @@ const { actions: ACTIONS, duplicates: DUPLICATE_KEYS } = mergeActions(
   UNIVERSITY_ACTIONS,
   COLLEGE_ACTIONS,
   DEPARTMENT_ACTIONS,
-  AUTHOR_ACTIONS,
   SCIENTIFIC_PUBLISHING_ACTIONS,
   SUPERIORITY_ACTIONS,
   ENCOURAGING_ACTIONS,

@@ -41,16 +41,6 @@ const researchEntryBaseSchema = z.object({
     .optional(),
   researchTitle: textField("عنوان البحث", 500).optional(),
   researchUrl: optionalUrl("رابط البحث"),
-  researchAuthors: arrayField(
-    "قائمة المؤلفين",
-    undefined,
-    objectIdField("معرّف المؤلف"),
-    { max: 50, maxMsg: "يُرجى ألا يزيد عدد المؤلفين عن 50 مؤلفًا." },
-  )
-    .refine((ids) => new Set(ids).size === ids.length, {
-      error: "يُرجى عدم تكرار المؤلف نفسه في القائمة.",
-    })
-    .optional(),
   publishDate: optionalDate("تاريخ النشر"),
   journal_ISSN: textField("رقم المجلة", 100).optional(),
   pageCountFrom: textField("رقم الصفحة الابتدائية", 20).optional(),

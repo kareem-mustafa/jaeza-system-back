@@ -10,7 +10,7 @@ const mongoose = require("mongoose");
 const { GLOBAL_ERRORS } = require("../../../errors/appreciation/human");
 
 const Report = require("../../../models/global/Report");
-const { applicantPopulate, judgePopulate, academicTitle, withApplicantFirst } = require("./academicRefs");
+const { applicantPopulate, judgePopulate } = require("./academicRefs");
 const { safeUnlink } = require("./files");
 const { STATUS } = require("./applicationStatus");
 const {
@@ -27,7 +27,7 @@ const EMPTY = "—";
 // إصدار تصميم الاستمارة: أي PDF اتولّد قبل هذا التاريخ بيتولّد من جديد بالكود الحالي
 // (الملف المتخزن كان بيرجع زي ما هو لأن الكاش بيقارن وقت تعديل البيانات بس).
 // عند أي تغيير في شكل الاستمارة يُرفع هذا التاريخ.
-const REPORT_LAYOUT_EPOCH = Date.parse("2026-11-21T18:00:00Z") || 0;
+const REPORT_LAYOUT_EPOCH = Date.parse("2026-11-27T00:00:00Z") || 0;
 
 // ───────── الإعدادات ─────────
 
@@ -99,47 +99,12 @@ const orDash = (lines) => {
   return clean.length ? clean : [EMPTY];
 };
 
-const intlResearch = (app) => {
-  const value = app.internationalResearchEvaluation;
-  return Array.isArray(value) ? value : value?.journals || [];
-};
-
-// ملاحظة المحكّم لكل بحث (researchScores[].note)
-const researchNoteOf = (evaluation, researchId) => {
-  const item = (evaluation?.researchScores || []).find(
-    (score) => String(score?.researchId) === String(researchId),
-  );
-  return (item?.note || "").trim();
-};
-
-// نص ملاحظة المحكّم فقط كما كتبها — سطر لكل بحث عليه ملاحظة (بدون تكرار)
-const judgeNotesFor = (evaluation, researches) => [
-  ...new Set(
-    (Array.isArray(researches) ? researches : [])
-      .map((research) => researchNoteOf(evaluation, research?._id))
-      .filter(Boolean),
-  ),
-];
-
 // ملاحظة البند المحفوظة في evaluation.notes (بالمسار الكامل أو بالمفتاح الأخير)
 const itemNoteOf = (evaluation, dottedPath) => {
   const notes = evaluation?.notes;
   if (!notes || typeof notes !== "object" || Array.isArray(notes)) return "";
   const leaf = String(dottedPath.split(".").pop());
   return String(notes[dottedPath] ?? notes[leaf] ?? "").trim();
-};
-
-// صفوف الأبحاث في القطاع العام: ملاحظات المحكّم لكل بحث دولي
-const RESEARCH_NOTE_ROWS = ["quartileScore", "researchRoleScore", "publicationTierScore"];
-
-const notesFor = (dottedPath, app, evaluation) => {
-  const notes = [];
-  const itemNote = itemNoteOf(evaluation, dottedPath);
-  if (itemNote) notes.push(itemNote);
-  if (RESEARCH_NOTE_ROWS.includes(String(dottedPath.split(".").pop()))) {
-    notes.push(...judgeNotesFor(evaluation, intlResearch(app)));
-  }
-  return orDash(notes);
 };
 
 
@@ -176,29 +141,6 @@ const formatNumber = (value) =>
     ? EMPTY
     : Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
-const ARABIC_MONTHS = [
-  "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
-  "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
-];
-const formatArabicDate = (raw) => {
-  const date = new Date(raw);
-  return Number.isNaN(date.getTime())
-    ? EMPTY
-    : `${date.getDate()} ${ARABIC_MONTHS[date.getMonth()]} ${date.getFullYear()}`;
-};
-
-// يُقرأ اللوجو مرة واحدة عند تحميل الملف؛ وإذا لم يوجد تُعاد سلسلة فارغة ""
-const loadLogoDataUri = () => {
-  try {
-    const logoPath = process.env.REPORT_LOGO_PATH || path.join(__dirname, "assets/logo.png");
-    return `data:image/png;base64,${fs.readFileSync(logoPath).toString("base64")}`;
-  } catch {
-    return "";
-  }
-};
-const LOGO_DATA_URI = loadLogoDataUri();
-
-
 // يضيف "د/" قبل الاسم إذا لم يكن له لقب
 const docName = (rawName) => {
   const name = (rawName || "").trim();
@@ -215,9 +157,26 @@ const REPORT_STYLES = `
     overflow-wrap: anywhere; word-break: break-word;
   }
   .report-header {
-    display: flex; flex-direction: column; align-items: center; text-align: center;
-    border-bottom: 2px solid #1e293b; padding-bottom: 0.8rem; margin-bottom: 1rem; gap: 0.3rem;
+    display: flex; flex-direction: row-reverse; align-items: flex-start; justify-content: space-between;
+    border-bottom: 2px solid #1e293b; padding-bottom: 0.8rem; margin-bottom: 1rem;
   }
+  .admin-lines { text-align: right; }
+  .admin-line { font-size: 1rem; font-weight: 800; color: #1e293b; line-height: 1.6; }
+  .y2-badge {
+    width: 44px; height: 44px; border: 2.5px solid #111; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.05rem; font-weight: 800; color: #111; flex: 0 0 auto;
+  }
+  .report-title-box {
+    border: 1.6px solid #111; padding: 10px 14px; margin-bottom: 12px; text-align: center;
+  }
+  .report-sector { font-size: 1.02rem; font-weight: 700; color: #1f2937; margin-top: 0.2rem; }
+  .judge-footer { margin-top: 26px; font-size: 12.5px; font-weight: 700; }
+  .judge-footer .jf-row {
+    display: flex; justify-content: space-between; gap: 18px; margin-top: 10px;
+    page-break-inside: avoid; break-inside: avoid;
+  }
+  .judge-footer .jf-item { flex: 1 1 0; }
   .header-logo-row { display: flex; align-items: center; justify-content: center; gap: 0.6rem; }
   .university-logo { width: 46px; height: 46px; }
   .university-logo img { width: 100%; height: 100%; object-fit: contain; }
@@ -228,7 +187,7 @@ const REPORT_STYLES = `
   .logo-text { display: flex; flex-direction: column; align-items: flex-start; text-align: right; }
   .university-name { font-size: 1.05rem; font-weight: 800; color: #1e293b; line-height: 1.3; }
   .department-name { margin-top: 0.1rem; font-size: 0.78rem; font-weight: 700; color: #475569; }
-  .report-title { margin-top: 0.35rem; font-size: 1.2rem; font-weight: 800; color: #0f172a; line-height: 1.5; }
+  .report-title { font-size: 1.2rem; font-weight: 800; color: #0f172a; line-height: 1.5; }
   .report-sub { margin-top: 0.1rem; font-size: 0.85rem; font-weight: 600; color: #374151; }
   .report-date { margin-top: 0.2rem; font-size: 0.8rem; font-weight: 600; color: #475569; }
 
@@ -331,6 +290,22 @@ const renderJudgesInfoTable = (rows) => {
   return `<table class="judges-info-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
 };
 
+const renderJudgeFooter = (judge) => {
+  if (!judge) return "";
+  const sign = judge.signature || ".............................";
+  return `<div class="judge-footer">
+    <div class="jf-row">
+      <span class="jf-item">اسم الفاحص: ${escapeHtml(docName(judge.name))}</span>
+      <span class="jf-item">التوقيع: ${sign}</span>
+      <span class="jf-item">التخصص الدقيق: ${escapeHtml(judge.degree || judge.specialization || "")}</span>
+    </div>
+    <div class="jf-row">
+      <span class="jf-item">الرقم القومي: <span class="ltr">${escapeHtml(judge.nid)}</span></span>
+      <span class="jf-item">الموبايل: <span class="ltr">${escapeHtml(judge.phone)}</span></span>
+    </div>
+  </div>`;
+};
+
 const buildReportHtml = (d) => `<!DOCTYPE html>
 <html dir="rtl" lang="ar">
 <head>
@@ -340,21 +315,11 @@ const buildReportHtml = (d) => `<!DOCTYPE html>
 </head>
 <body>
   <div class="report-header">
-    <div class="header-logo-row">
-      ${
-        LOGO_DATA_URI
-          ? `<div class="university-logo"><img src="${LOGO_DATA_URI}" alt="شعار جامعة قنا" /></div>`
-          : `<div class="university-logo placeholder">الشعار</div>`
-      }
-      <div class="logo-text">
-        <h3 class="university-name">جامعة قنا</h3>
-        <h4 class="department-name">إدارة الدراسات العليا والبحوث</h4>
-      </div>
+    <div class="admin-lines">
+      <div class="admin-line">الإدارة العامة للدراسات العليا والبحوث</div>
+      <div class="admin-line">إدارة البحوث العلمية</div>
     </div>
-    <h2 class="report-title">${escapeHtml(d.reportTitle || `استمارة تقييم لنيل جائزة الجامعة ${d.prizeShort}`)}</h2>
-    <h4 class="report-sub">في مجال العلوم: ${escapeHtml(d.categoryTitle)}</h4>
-    <h4 class="report-sub">دورة الجائزة: ${escapeHtml(d.cycleName)}</h4>
-    <h4 class="report-date">التاريخ: ${escapeHtml(d.today)}</h4>
+    <div class="y2-badge">Y2</div>
   </div>
 
   <table class="info-table">
@@ -362,21 +327,16 @@ const buildReportHtml = (d) => `<!DOCTYPE html>
       <tr>
         <td class="lbl">اسم المتقدم:</td>
         <td class="val">${escapeHtml(d.applicantName)}</td>
-        <td class="lbl">رقم الطلب:</td>
+        <td class="lbl">رقم المتقدم:</td>
         <td class="val"><span class="ltr">${escapeHtml(d.referenceCode)}</span></td>
-      </tr>
-      <tr>
-        <td class="lbl">الكلية:</td>
-        <td class="val">${escapeHtml(d.applicantCollege)}</td>
-        <td class="lbl">القسم:</td>
-        <td class="val">${escapeHtml(d.applicantDepartment)}</td>
-      </tr>
-      <tr>
-        <td class="lbl">الرقم القومي:</td>
-        <td class="val" colspan="3"><span class="ltr">${escapeHtml(d.applicantNID)}</span></td>
       </tr>
     </tbody>
   </table>
+
+  <div class="report-title-box">
+    <h2 class="report-title">${escapeHtml(d.reportTitle)}</h2>
+    <h4 class="report-sector">في ${escapeHtml(d.sectorLine)}</h4>
+  </div>
   ${d.isSupervisor ? `<div class="caption">الدرجات هي متوسط تقييم ${escapeHtml(d.judgesCount)} محكّم</div>` : ""}
 
   <table>
@@ -394,8 +354,11 @@ const buildReportHtml = (d) => `<!DOCTYPE html>
         ${renderTotal(d.total)}
       </tbody>
     </table>
-    ${renderJudgesInfoTable(d.judgesInfo)}
-    <div class="sigs">${d.signatures.map(renderSignature).join("")}</div>
+    ${d.isSupervisor ? renderJudgesInfoTable(d.judgesInfo) : ""}
+    ${d.isSupervisor
+      ? `<div class="sigs">${d.signatures.map(renderSignature).join("")}</div>`
+      : renderJudgeFooter(d.judgeFooter)
+    }
   </div>
 </body>
 </html>`;
@@ -447,74 +410,25 @@ const deepAverage = (objects) => {
 
 
 /* ───────── استمارة الجائزة (العلوم الإنسانية) ───────── */
-
-// قسمة درجة النشر بين أبحاث المجلس والأبحاث الدولية:
-// نستخدم درجات المحكّم لكل بحث لو موجودة، وإلا نستخدم نسبة الدرجات المقترحة.
-const humanPublishingSplit = ({ app, evaluation }) => {
-  const total =
-    typeof evaluation?.councilApprovedResearchScore === "number"
-      ? evaluation.councilApprovedResearchScore
-      : null;
-  if (total === null) return { council: null, intl: null };
-
-  const councilIds = new Set(
-    (app.councilApprovedResearch || []).map((entry) => String(entry?._id)),
-  );
-  const intlIds = new Set(
-    (app.internationalResearchEvaluation || []).map((entry) => String(entry?._id)),
-  );
-
-  const scores = Array.isArray(evaluation?.researchScores)
-    ? evaluation.researchScores
-    : [];
-  // درجات المحكّم لكل بحث تصلح للتقسيم فقط لما تكون درجات نشر فعلية (التقديرية)،
-  // أما غير ذلك فهي درجات نوع البحث ولا تصلح لتقسيم درجة النشر.
-  let scoresArePublishing = false;
-  try {
-    const cfg = require("./scoringConfig");
-    scoresArePublishing = cfg.researchDetail?.target === "publishing";
-  } catch {
-    scoresArePublishing = false;
-  }
-  if (scores.length && scoresArePublishing) {
-    let council = 0;
-    let intl = 0;
-    for (const item of scores) {
-      const id = String(item?.researchId);
-      if (councilIds.has(id)) council += Number(item.researchScore) || 0;
-      else if (intlIds.has(id)) intl += Number(item.researchScore) || 0;
-    }
-    const sum = council + intl;
-    if (sum > 0) {
-      return {
-        council: round2((council * total) / sum),
-        intl: round2((intl * total) / sum),
-      };
-    }
-  }
-
-  try {
-    // تقسيم احتياطي من الدرجات المقترحة (محسوبة على آخر 5 سنوات فقط)
-    const grades = require("./humanGrades");
-    const { scoreDetails } = grades.calculateGrades(app);
-    const detail = scoreDetails.find(
-      (item) => item.key === "councilApprovedResearchScore",
-    );
-    const council = Number(detail?.councilScore) || 0;
-    const intl = Number(detail?.internationalScore) || 0;
-    const sum = council + intl;
-    if (sum > 0) {
-      return {
-        council: round2((total * council) / sum),
-        intl: round2((total * intl) / sum),
-      };
-    }
-  } catch {
-    // لو الحساب فشل لأي سبب نعرض الإجمالي في صف المجلس
-  }
-
-  return { council: total, intl: 0 };
+// جداول المرجع (المجلس الأعلى + الأرباع) — نص مرجعي في عمود الملاحظات زي الاستمارة الورقية.
+const referenceNotes = (extra = []) => {
+  const tables = require("./scoringTables");
+  const council = Object.entries(tables.COUNCIL_TABLE)
+    .map(([band, row]) => `${band}→${row.true}/${row.false}`)
+    .join("، ");
+  const quartiles = Object.entries(tables.INTERNATIONAL_TABLE)
+    .map(
+      ([q, row]) =>
+        `${q.toUpperCase()} وحيد ${row["وحيد"].true}/${row["وحيد"].false}، مراسل ${row["مراسل"].true}/${row["مراسل"].false}، مشارك ${row["مشارك"].true}/${row["مشارك"].false}`,
+    )
+    .join(" — ");
+  return [
+    `جدول أبحاث المجلس الأعلى للجامعات (متخصصة/غير متخصصة): ${council}`,
+    `جدول الأبحاث الدولية (متخصصة/غير متخصصة): ${quartiles}`,
+    ...extra,
+  ];
 };
+
 
 
 // التقديرية (Y2): أ = 40، ب = 35، ج = 25
@@ -524,12 +438,6 @@ const buildAppreciationHumanRows = ({ evaluation, app }) => {
   const sa = ev.scientificActivity || {};
   const ca = ev.communityActivities || {};
   const a = app.scientificActivity || {};
-  const split = humanPublishingSplit({
-    app,
-    evaluation: ev,
-    prizeKey: "Appreciation",
-  });
-
   // ملاحظات المحكّم للبند فقط — من غير الملاحظات المحسوبة القديمة
   const itemRows = cfg.activityItems.map((item, index) => ({
     label: `${index + 1}. ${
@@ -543,26 +451,13 @@ const buildAppreciationHumanRows = ({ evaluation, app }) => {
   const rows = [
     {
       isSection: true,
-      label: "أ- النشر العلمي (40)",
+      label: "أ- النشر العلمي الدولي (40)",
       score:
         typeof ev.councilApprovedResearchScore === "number"
           ? ev.councilApprovedResearchScore
           : null,
       max: cfg.limits.publishing,
-      notes: [],
-    },
-    {
-      label:
-        "1. أبحاث منشورة في مجلات متخصصة مقيمة من المجلس الأعلى للجامعات (آخر 5 سنوات)",
-      score: split.council,
-      max: null,
-      notes: orDash(judgeNotesFor(ev, app.councilApprovedResearch)),
-    },
-    {
-      label: "2. أبحاث منشورة في مجلات دولية (آخر 5 سنوات)",
-      score: split.intl,
-      max: null,
-      notes: orDash(judgeNotesFor(ev, app.internationalResearchEvaluation)),
+      notes: orDash(referenceNotes()),
     },
     {
       isSection: true,
@@ -689,11 +584,13 @@ const resolveViewer = ({ isSupervisor, user, userId, app, active }) => {
 
   const judgeDoc = mine?.judgmentId || assigned || user;
   const judgeName = personName(mine?.judgmentId) || personName(assigned) || personName(user);
+  const judgeRows = [judgeInfoRow(judgeDoc)].filter(Boolean);
   return {
     evaluation: mine?.evaluation,
     judgesCount: 1,
     judgeName,
-    judgesInfo: [judgeInfoRow(judgeDoc)].filter(Boolean),
+    judgesInfo: judgeRows,
+    judgeFooter: judgeRows[0] || null,
     signatures: [{ name: judgeName, title: JUDGE_SIGNATURE_TITLE }],
   };
 };
@@ -713,17 +610,6 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
   if (app.status === STATUS.DRAFT) throw httpError(403, "REPORT_GENERATE_FORBIDDEN");
 
   const award = app.awardId || {};
-  if (app.applicantId) {
-    const applicant = await mongoose.model("User").findById(app.applicantId).select("fullName email NID scientificDegree university college department").lean().catch(() => null);
-    if (applicant) {
-      for (const entry of app.internationalResearchEvaluation || []) {
-        withApplicantFirst(entry, applicant);
-      }
-      for (const entry of app.councilApprovedResearch || []) {
-        withApplicantFirst(entry, applicant);
-      }
-    }
-  }
   const prize = PRIZES[award.type?.title];
   if (!prize) throw httpError(400, "PRIZE_UNSUPPORTED");
 
@@ -736,16 +622,23 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
     app,
     active,
   });
-  const { judgesCount, judgeName, judgesInfo, signatures } = viewer;
+  const { judgesCount, judgeName, judgesInfo, judgeFooter, signatures } = viewer;
   // تمرّر المعاينة (previewHumanPdf) تقييمًا محسوبًا حالًّا بدل المخزّن حتى لا يحتوي finalScore قديمًا
   const evaluation = evaluationOverride ?? viewer.evaluation;
 
   const applicantInfo = app.applicantInfo || app.applicantId || {};
-  const year = award.startDate ? new Date(award.startDate).getFullYear() : "";
   const fontCss = await fontCssPromise;
 
   const human = buildAppreciationHumanRows({ evaluation, app });
-  const reportTitle = `استمارة تقييم لنيل جائزة الجامعة التقديرية لعام (${award.year || ""}) في العلوم الإنسانية والتربوية والتجارية`;
+  // العنوان من بيانات الجائزة: اسم الجائزة + السنة/الفترة، والسطر الثاني القطاع.
+  const period =
+    award.year ||
+    [award.startDate, award.endDate]
+      .filter(Boolean)
+      .map((d) => new Date(d).getFullYear())
+      .filter(Boolean)
+      .join(" - ");
+  const reportTitle = `استمارة تقييم لنيل ${(award.title || "").trim()}${period ? ` لعام (${period})` : ""}`;
 
   const rows = human.rows;
     // الإجمالي من نفس أ + ب المعروضين فوق (مقصوص عند 100)؛ والغير الإنساني يأخذ finalScore المخزّن
@@ -755,16 +648,11 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
     
   const html = buildReportHtml({
     fontCss,
-    prizeShort: prize.short,
     reportTitle,
-    categoryTitle: CATEGORY_TITLE,
-    cycleName: award.title?.trim() || [award.type?.title, award.year || year].filter(Boolean).join(" — "),
-    today: formatArabicDate(new Date()),
+    sectorLine: award.category?.title || CATEGORY_TITLE,
     applicantName: personName(applicantInfo),
-    applicantCollege: applicantInfo.college ? academicTitle(applicantInfo.college) : "",
-    applicantDepartment: applicantInfo.department ? academicTitle(applicantInfo.department) : "",
-    applicantNID: applicantInfo.NID || "",
     referenceCode: app.referenceCode || "",
+    judgeFooter,
     isSupervisor,
     judgesCount,
     judgesInfo,

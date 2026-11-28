@@ -48,7 +48,6 @@ async function seedHumanTestData() {
           DOIFactor: "10.1000/xyz101",
           tier: "isFromOneToThree",
           journalRole: "باحث اول",
-          researchAuthors: [],
         },
       ],
       internationalResearchEvaluation: [
@@ -64,7 +63,6 @@ async function seedHumanTestData() {
           DOIFactor: "10.1000/abc202",
           tier: "isGlobalOrInternational",
           journalRole: "باحث مراسل",
-          researchAuthors: [],
         },
       ],
       scientificActivity: {

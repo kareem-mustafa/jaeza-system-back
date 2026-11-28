@@ -35,7 +35,6 @@ const {
   updateApplicationStatus,
 } = require("../../../controller/appreciation/human/application");
 const {
-  getSuggestedGrades,
   createEvaluation,
   updateEvaluation,
   updateJudgmentStatus,
@@ -170,13 +169,6 @@ router.patch(
   parseFormDataBody,
   validate(updateHumanApplicationStatusSchema),
   updateApplicationStatus,
-);
-
-router.get(
-  "/:id/grades",
-  auth,
-  allowRoles("admin", "supervisor", "judge", "applicant"),
-  getSuggestedGrades,
 );
 
 router.get(

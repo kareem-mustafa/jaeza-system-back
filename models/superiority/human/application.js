@@ -1,28 +1,27 @@
 const { Schema, model, Types } = require("mongoose");
-const internationalPublishingSchema = require("../../../subschemas/internationalPublishing");
-const humanCouncilResearchEntrySchema = require("../../../subschemas/humanCouncilResearchEntry");
-const humanInternationalResearchEntrySchema = require("../../../subschemas/humanInternationalResearchEntry");
-const scientificActivitySchema = require("../../../subschemas/scientificActivity");
+const internationalPublishingSchema = require("../../../subschemas/superiority/human/internationalPublishing");
+const humanCouncilResearchEntrySchema = require("../../../subschemas/superiority/human/councilResearchEntry");
+const humanInternationalResearchEntrySchema = require("../../../subschemas/superiority/human/internationalResearchEntry");
+const scientificActivitySchema = require("../../../subschemas/superiority/human/scientificActivity");
 const {
-  SUPERIORITY_STATUS_VALUES,
-} = require("../../../utils/applicationStatus");
+  HUMAN_AWARD_STATUS_VALUES,
+  STATUS,
+} = require("../../../utils/superiority/human/applicationStatus");
 const {
   JUDGE_PROGRESS_STATUS,
   JUDGE_PROGRESS_STATUS_VALUES,
-} = require("../../../utils/judgeProgress");
+} = require("../../../utils/superiority/human/judgeProgress");
 
-/* كل عنصر = تغيير حالة واحد: من إيه، لإيه، امتى، وبواسطة مين */
 const statusHistorySchema = new Schema(
   {
     changedBy: { type: Types.ObjectId, ref: "User" },
-    from: { type: String, enum: SUPERIORITY_STATUS_VALUES, required: true },
-    to: { type: String, enum: SUPERIORITY_STATUS_VALUES, required: true },
+    from: { type: String, enum: HUMAN_AWARD_STATUS_VALUES, required: true },
+    to: { type: String, enum: HUMAN_AWARD_STATUS_VALUES, required: true },
     changedAt: { type: Date, default: Date.now },
   },
   { _id: false },
 );
 
-/* تقدّم كل محكّم: لم يبدأ / بدأ / أنهى */
 const judgeProgressSchema = new Schema(
   {
     judgeId: { type: Types.ObjectId, ref: "User", required: true },
@@ -37,7 +36,6 @@ const judgeProgressSchema = new Schema(
   { _id: false },
 );
 
-/* كل محكّم اتستبدل: مين، امتى، مين استبدله، وليه */
 const replacedJudgeSchema = new Schema(
   {
     judge: { type: Types.ObjectId, ref: "User", required: true },
@@ -51,54 +49,47 @@ const replacedJudgeSchema = new Schema(
 const applicationHumanSectorSchema = new Schema(
   {
     _id: { type: Types.ObjectId, auto: true },
+
     referenceCode: { type: String, default: null },
+
     awardId: { type: Types.ObjectId, ref: "Award" },
     applicantId: { type: Types.ObjectId, ref: "User" },
     judgmentIds: [{ type: Types.ObjectId, ref: "User" }],
     replacedJudges: { type: [replacedJudgeSchema], default: [] },
     judgmentsBy: [{ type: Types.ObjectId, ref: "User" }],
     judgeProgress: { type: [judgeProgressSchema], default: [] },
+
     status: {
       type: String,
-      enum: [
-        "draft",
-        "pending",
-        "under_review",
-        "evaluated",
-        "rejected",
-        "accepted",
-      ],
-      default: "draft",
+      enum: HUMAN_AWARD_STATUS_VALUES,
+      default: STATUS.DRAFT,
     },
     statusReason: { type: String, default: null },
     statusHistory: { type: [statusHistorySchema], default: [] },
-    finalAvgScore: { type: Number, min: 0, max: 100 },
+
+
     internationalPublishing: internationalPublishingSchema,
     councilApprovedResearch: [humanCouncilResearchEntrySchema],
-    internationalResearchEvaluation: [humanInternationalResearchEntrySchema],
+    internationalResearchEvaluation: {
+      type: [humanInternationalResearchEntrySchema],
+      default: [],
+    },
     scientificActivity: scientificActivitySchema,
   },
   { timestamps: true },
 );
 
-// الرقم المرجعي فريد بس لما يكون موجود (المسودات بتفضل null)
-// ⚠️ partialFilterExpression: { referenceCode: { $type: "string" } }
-// يمنع index من تطبيق uniqueness على null values (المسودات).
+// الفهارس: تخدم استعلامات الكنترولر فقط ولا تغيّر السلوك.
+// { status } أصبح بادئة ضمنية في { status, createdAt } فحُذف التكرار.
+applicationHumanSectorSchema.index({ status: 1, createdAt: -1 });
+applicationHumanSectorSchema.index({ judgmentIds: 1, status: 1 });
+applicationHumanSectorSchema.index({ applicantId: 1, status: 1, createdAt: -1 });
+applicationHumanSectorSchema.index({ applicantId: 1, createdAt: -1 });
+applicationHumanSectorSchema.index({ awardId: 1, status: 1 });
 applicationHumanSectorSchema.index(
   { referenceCode: 1 },
-  {
-    unique: true,
-    partialFilterExpression: { referenceCode: { $type: "string" } },
-  },
+  { unique: true, partialFilterExpression: { referenceCode: { $type: "string" } } },
 );
-applicationHumanSectorSchema.index({ status: 1 });
-applicationHumanSectorSchema.index({ judgmentIds: 1, status: 1 });
-applicationHumanSectorSchema.index({
-  applicantId: 1,
-  status: 1,
-  createdAt: -1,
-});
-applicationHumanSectorSchema.index({ awardId: 1, status: 1 });
 applicationHumanSectorSchema.index({ createdAt: -1 });
 applicationHumanSectorSchema.index({ judgmentIds: 1, createdAt: -1 });
 

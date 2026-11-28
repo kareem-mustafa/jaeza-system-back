@@ -1,0 +1,94 @@
+[
+  {
+    "_id": "6b061e8effe5f58a1c493427",
+    "application": "6b061e93e3d0490ddcbab867",
+    "__v": 0,
+    "applicantId": "6ac3c27fc453f1db50cb714b",
+    "awardId": "6b061d67e3d0490ddcbab861",
+    "createdAt": "2026-11-24T23:32:38.021Z",
+    "evaluation": {
+      "councilApprovedResearchScore": 10,
+      "scientificActivity": {
+        "total": 12.5,
+        "awardsGrantsPatents": 4,
+        "scientificBodyMembership": 1,
+        "conferenceParticipation": 0.5,
+        "thesisSupervision": 7,
+        "combinedGroupScore": 0,
+        "block6": 0
+      },
+      "finalScore": 22.5,
+      "reviewer": {
+        "name": "",
+        "nationalId": "",
+        "mobile": "",
+        "specialization": "",
+        "signature": ""
+      },
+      "researchEvaluations": [],
+      "researchScores": []
+    },
+    "scoreDetails": [
+      {
+        "key": "councilApprovedResearchScore",
+        "formula": "Council rating table + international quartile table (last 5 years)",
+        "quantity": 2,
+        "councilScore": 5,
+        "internationalScore": 5,
+        "councilLimit": 20,
+        "internationalLimit": 35,
+        "score": 10,
+        "limit": 55
+      },
+      {
+        "key": "scientificActivity.awardsGrantsPatents",
+        "formula": "global=2, regional=1, local=0.5",
+        "score": 4,
+        "limit": 7
+      },
+      {
+        "key": "scientificActivity.scientificBodyMembership",
+        "formula": "Scopus/WOS membership=1, specialized society=0.5",
+        "score": 1,
+        "limit": 7
+      },
+      {
+        "key": "scientificActivity.conferenceParticipation",
+        "formula": "international=1, local/participating/exhibition=0.5",
+        "score": 0.5,
+        "limit": 7
+      },
+      {
+        "key": "scientificActivity.thesisSupervision",
+        "formula": "1 point per master/doctorate thesis",
+        "score": 7,
+        "limit": 7
+      },
+      {
+        "key": "scientificActivity.combinedGroupScore",
+        "formula": "books/theses/review/funded research/translation combined (max 7)",
+        "score": 0,
+        "limit": 7
+      },
+      {
+        "key": "scientificActivity.block6",
+        "formula": "community activities + administrative positions (max 10)",
+        "score": 0,
+        "limit": 10
+      },
+      {
+        "key": "scientificActivity.total",
+        "formula": "sum of scientific activity items",
+        "score": 12.5,
+        "limit": 45
+      },
+      {
+        "key": "finalScore",
+        "formula": "sum of all sections",
+        "score": 22.5,
+        "limit": 100
+      }
+    ],
+    "updatedAt": "2026-11-27T21:57:38.453Z"
+  }
+]

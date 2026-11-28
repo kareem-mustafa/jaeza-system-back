@@ -624,18 +624,6 @@ const forms = {
           "format": "رابط البحث غير صالح، يجب أن يكون رابطًا كاملًا يبدأ بـ http:// أو https://"
         }
       },
-      "internationalResearchEvaluation.*.researchAuthors": {
-        "type": "array",
-        "label": "قائمة المؤلفين",
-        "minItemsOnSubmit": 0,
-        "rule": "unique",
-        "hint": "يُرجى إضافة مؤلف واحد على الأقل إن كان دوركم «مراسلًا» أو «مشاركًا»، أو ترك القائمة فارغة إن كنتم «وحيدًا».",
-        "messages": {
-          "required": "قائمة المؤلفين مطلوبة",
-          "duplicate": "قائمة المؤلفين تحتوي على تكرار، ويجب كتابة كل عنصر مرة واحدة",
-          "minItems": "قائمة المؤلفين يجب أن تتضمن 0 عناصر على الأقل"
-        }
-      },
       "internationalResearchEvaluation.*.publishDate": {
         "type": "date",
         "format": "YYYY-MM-DD",

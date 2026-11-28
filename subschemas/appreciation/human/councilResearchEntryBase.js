@@ -5,7 +5,6 @@ const { Schema } = require("mongoose");
 
 const humanCouncilResearchEntrySchema = new Schema(
   {
-    researchAuthors: [{ type: Schema.Types.ObjectId, ref: "Author" }],
     journalTitle: { type: String },
     journalUrl: { type: String },
     researchTitle: { type: String },

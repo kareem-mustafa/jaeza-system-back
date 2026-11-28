@@ -6,7 +6,7 @@ const BOOLEAN_FIELDS = new Set([
   "isDrafted", "active", "isPaidByApplicant", "isSpecialized",
   "isScopusIndexed", "isFirstAuthor", "isCorrespondingAuthor",
 ]);
-const ARRAY_FIELDS = new Set(["researcherRoles", "researchAuthors"]);
+const ARRAY_FIELDS = new Set(["researcherRoles"]);
 // أسماء ممنوعة (حماية من prototype pollution)
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 

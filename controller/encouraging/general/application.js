@@ -6,7 +6,6 @@ const Attachment = require("../../../models/global/Attachment");
 const Award = require("../../../models/global/Award");
 const Counter = require("../../../models/global/Counter");
 const User = require("../../../models/global/User");
-const Author = require("../../../models/global/Author");
 const { sendNotificationToUser, sendNotificationToUsers } = require("../../global/notifications");
 const {
   getRequestFiles,
@@ -34,11 +33,8 @@ const {
 const {
   applicantPopulate,
   judgePopulate,
-  researchAuthorsPopulate,
-  RESEARCH_AUTHORS_PATH,
   APPLICANT_PROFILE_FIELDS,
   JUDGE_PROFILE_FIELDS,
-  withApplicantFirst,
 } = require("../../../utils/academicRefs");
 const {
   STATUS,
@@ -379,8 +375,6 @@ const withProgressLabels = (data) => {
 const shapeApplication = (data, attachmentDocs, viewer) => {
   for (const entry of data.internationalResearchEvaluation || []) {
     entry.attachments = getAttachmentsObj(entry.attachments);
-    // مقدّم الطلب يظهر أول المؤلفين دائمًا، وأي نسخة مرسلة منه تُستبعد.
-    withApplicantFirst(entry, data.applicantId);
   }
   withProgressLabels(data);
   data.effectiveStatus = getEffectiveStatus(data);
@@ -388,14 +382,10 @@ const shapeApplication = (data, attachmentDocs, viewer) => {
   return hidePeerJudgesForJudge(data, viewer);
 };
 
-// فشل المؤلفين القدام متسامح، المتقدم لأ
 const populateRefs = async (application) => {
   const paths = [];
   if (!application.populated("applicantId")) {
     paths.push(applicantPopulate(APPLICANT_PROFILE_FIELDS));
-  }
-  if (!application.populated(RESEARCH_AUTHORS_PATH)) {
-    paths.push(researchAuthorsPopulate());
   }
   if (paths.length === 0) return;
 
@@ -403,7 +393,7 @@ const populateRefs = async (application) => {
     await application.populate(paths);
   } catch (err) {
     warnOnce(`populate refs: ${err.message}`, `populateRefs:${application._id}`);
-    const required = paths.filter((p) => p.path !== RESEARCH_AUTHORS_PATH);
+    const required = paths;
     if (required.length > 0) await application.populate(required);
   }
 };
@@ -448,7 +438,7 @@ const listApplications = (filter, { withJudges = false } = {}) => {
     .populate("awardId")
     .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS));
   if (withJudges) query.populate(judgePopulate(JUDGE_PROFILE_FIELDS));
-  return query.populate(researchAuthorsPopulate()).sort({ createdAt: -1 }).lean();
+  return query.sort({ createdAt: -1 }).lean();
 };
 
 // ───────── 7) الإشعارات (في الخلفية على نسخة خفيفة من الطلب) ─────────
@@ -684,72 +674,6 @@ const syncJudgeProgress = (application, judgeIds) => {
   application.judgeProgress = judgeIds.map(
     (judgeId) => previous.get(String(judgeId)) || defaultJudgeProgress(judgeId),
   );
-};
-
-// كل المؤلفين لازم يكونوا من قائمة مؤلفين صاحب الطلب
-const validateAuthorsBelongTo = async (entries, applicantId, applicantUser) => {
-  const errors = [];
-  const errorsByField = {};
-
-  const referencedIds = new Set();
-  for (const entry of entries) {
-    for (const authorId of entry.researchAuthors || []) {
-      const value = String(authorId || "").trim();
-      if (value) referencedIds.add(value);
-    }
-  }
-  if (referencedIds.size === 0) return { errors, errorsByField };
-
-  const ownedDocs = await Author.find({
-    _id: { $in: [...referencedIds] },
-    owner: applicantId,
-  })
-    .select("_id email")
-    .lean();
-  const owned = new Set(ownedDocs.map((doc) => String(doc._id)));
-
-  // مقدّم الطلب لا يُخزَّن ضمن المؤلفين؛ يُعاد أولًا وقت القراءة.
-  const applicantEmail = String(applicantUser?.email || "").toLowerCase();
-  if (applicantEmail) {
-    const applicantAuthorIds = new Set(
-      ownedDocs
-        .filter(
-          (doc) =>
-            String(doc.email || "").toLowerCase() === applicantEmail,
-        )
-        .map((doc) => String(doc._id)),
-    );
-    if (applicantAuthorIds.size > 0) {
-      for (const entry of entries) {
-        if (Array.isArray(entry.researchAuthors)) {
-          entry.researchAuthors = entry.researchAuthors.filter(
-            (id) => !applicantAuthorIds.has(String(id)),
-          );
-        }
-      }
-    }
-  }
-
-  const missing = new Set([...referencedIds].filter((id) => !owned.has(id)));
-  if (missing.size === 0) return { errors, errorsByField };
-
-  entries.forEach((entry, idx) => {
-    const hasMissing = (entry.researchAuthors || []).some((authorId) =>
-      missing.has(String(authorId || "").trim()),
-    );
-    if (!hasMissing) return;
-
-    const field = entryPath(idx, "researchAuthors");
-    errorsByField[field] = GLOBAL_ERRORS.AUTHOR_NOT_OWNED.message;
-    errors.push({
-      code: "AUTHOR_NOT_OWNED",
-      field,
-      message: GLOBAL_ERRORS.AUTHOR_NOT_OWNED.message,
-      hint: "يُرجى إضافة المؤلف إلى قائمتك أولًا ثم اختياره من القائمة.",
-    });
-  });
-
-  return { errors, errorsByField };
 };
 
 // ───────── 9) ملفات عناصر الأنشطة (pdf__ / image__) ─────────
@@ -1106,10 +1030,6 @@ const createApplication = async (req, res, next) => {
       attachments: researchAttachmentsFromFiles(filesByEntry.get(idx)),
     }));
 
-    // فحص المؤلفين بالتوازي (وخطؤه بيطلع عند الـ await تحت)
-    const authorsPromise = validateAuthorsBelongTo(entries, applicantId, req.user);
-    authorsPromise.catch(() => {});
-
     const award = await awardPromise;
     if (!award) {
       discardUploadsLater(uploadedFiles);
@@ -1135,12 +1055,6 @@ const createApplication = async (req, res, next) => {
       return res.status(400).json({ success: false, code: "INCOMPLETE_PENDING", ...GLOBAL_ERRORS.INCOMPLETE_PENDING, ...withFieldErrors({
         ...validation,
       }) });
-    }
-
-    const authorsCheck = await authorsPromise;
-    if (authorsCheck.errors.length > 0) {
-      discardUploadsLater(uploadedFiles);
-      return res.status(400).json({ success: false, code: "INCOMPLETE_PENDING", ...GLOBAL_ERRORS.INCOMPLETE_PENDING, ...withFieldErrors(authorsCheck) });
     }
 
     application = new Application({
@@ -1300,18 +1214,6 @@ const updateApplication = async (req, res, next) => {
     }
 
     // --- فحوصات البيانات ---
-    if (hasEntries || isSubmission) {
-      const authorsCheck = await validateAuthorsBelongTo(
-        application.internationalResearchEvaluation,
-        application.applicantId,
-        req.user,
-      );
-      if (authorsCheck.errors.length > 0) {
-        discardUploadsLater(uploadedFiles);
-        return res.status(400).json({ success: false, code: "INCOMPLETE_PENDING", ...GLOBAL_ERRORS.INCOMPLETE_PENDING, ...withFieldErrors({ ...authorsCheck }) });
-      }
-    }
-
     const validationMode = validationModeFor(application.status);
     const checks = [
       validatePendingApplicationData(application.internationalResearchEvaluation, {
@@ -1508,7 +1410,6 @@ const getApplication = async (req, res, next) => {
         .populate("awardId")
         .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS))
         .populate(judgePopulate(JUDGE_PROFILE_FIELDS))
-        .populate(researchAuthorsPopulate())
         .lean(),
       getAttachmentDocs([id]),
     ]);

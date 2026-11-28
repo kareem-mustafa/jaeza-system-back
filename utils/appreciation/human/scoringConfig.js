@@ -1,15 +1,9 @@
 // إعدادات وسقوف تقييم جائزة الجامعة التقديرية — قطاع العلوم الإنسانية والتربوية والتجارية.
-// كل جداول الدرجات والأوزان في scoringTables.js، وكل السقوف والبنود هنا.
-// المحرّك في نسخة الجائزة الخاصة (scoringCore.js بجانب هذا الملف).
-
-const tables = require("./scoringTables");
+// كل محكّم يدخل درجته لكل بند (0..max)، والسقوف والبنود هنا.
 
 const config = {
   key: "appreciation",
   prizeTitle: "جائزة الجامعة التقديرية",
-  // الجائزة تقرأ دورًا واحدًا فقط من researcherRole.
-  singleResearcherRole: true,
-
   limits: {
     // أ) النشر العلمي الدولي (40) — بدون قسم تقييم علمي منفصل
     publishing: 40,
@@ -25,58 +19,31 @@ const config = {
     finalScore: 100,
   },
 
-  // تفصيل درجة كل بحث داخل قسم النشر — للأبحاث الدولية تُفصل درجة البحث عن درجة دور الباحث
-  // (درجة البحث = جدول الأرباع بعمود «مشارك»، ودرجة الدور = وحيد 2 / مراسل 1 / مشارك 0،
-  //  ومجموعهما = قيمة خلية جدول الاستمارة). أبحاث المجلس بلا دور للباحث: درجة بحث فقط.
-  researchDetail: {
-    target: "publishing",
-    // البحث الدولي: أعلى درجة بحث في جدول الأرباع بعمود «مشارك» = 5
-    maxResearchScore: 5,
-    // بحث المجلس الأعلى: أعلى درجة في جدول تقييم المجلس = 5
-    councilMaxResearchScore: 5,
-    // درجة دور الباحث في الأبحاث الدولية فقط
-    maxRoleScore: 2,
-    // فصل درجة الدور عن درجة البحث في القسمة المقترحة والتحقق
-    splitRoleScore: true,
-  },
-
-  // الجمعية المحلية مش مسعّرة في الورقة الرسمية (Y2) — هيئة Scopus/WOS=1 ومتخصصة=0.5 فقط
-  weights: {
-    localAward: 0.5,
-    localBodyMembership: 0,
-  },
-
   activityItems: [
     {
       key: "awardsGrantsPatents",
       kind: "awardsGrantsPatents",
       max: 5,
-      formula: "global=2, local=0.5",
     },
     {
       key: "scientificBodyMembership",
       kind: "scientificBodyMembership",
       max: 5,
-      formula: "Scopus/WOS membership=1, specialized society=0.5",
     },
     {
       key: "conferenceParticipation",
       kind: "conferenceParticipation",
       max: 5,
-      formula: "international=1, local/participating/exhibition=0.5",
     },
     {
       key: "thesisSupervision",
       kind: "thesisSupervision",
       max: 10,
-      formula: "1 point per master/doctorate thesis",
     },
     {
       key: "publishedWorks_reviewActivities_fundedResearch_bookTranslation",
       kind: "combined",
       max: 10,
-      formula:
-        "books/theses/review/funded research/translation combined (max 10)",
     },
   ],
 
@@ -103,7 +70,7 @@ const config = {
     },
     "scientificActivity.publishedWorks_reviewActivities_fundedResearch_bookTranslation":
       {
-        label: "المؤلفات العلمية والتحكيم والمشروعات البحثية الممولة وتحقيق وترجمة الكتب",
+        label: "مؤلفات علمية منشورة في دور نشر ودوريات - التحكيم الخارجي للرسائل والكتب - المشاركة في المشروعات البحثية الممولة وتحقيق وترجمة الكتب",
         hint: "كتاب دولي=2، محلي=1، فصل=1؛ تحكيم دولي أو لجان ترقيات=1، تحكيم محلي أو رسائل أو كتب=0.5؛ تحقيق وترجمة=3/كتاب؛ مشروع ممول=2/1/0.5؛ بحد أقصى 10",
       },
     "scientificActivity.total": {
@@ -128,15 +95,6 @@ const config = {
     },
   },
 
-  // فورك خاص بالتقديرية وفق الورقة الرسمية (Y2):
-  // - بند «مركز أو معمل بحثي» غير مسعّر في الـrubric (0 درجة).
-  // - الجوائز الإقليمية غير مذكورة في الورقة (عالمي=2 ومحلي=0.5 فقط) → regional=0.
-  // الجداول كما هي بدون أي تعديل.
-  tables: {
-    ...tables,
-    FUNDED_POINTS: { ...tables.FUNDED_POINTS, centerOrLab: 0 },
-    AWARDS_POINTS: { ...tables.AWARDS_POINTS, regional: 0 },
-  },
 };
 
 module.exports = config;

@@ -4,7 +4,6 @@
 const base = require("./councilResearchEntryBase");
 
 const REQUIRED_FIELDS = [
-  // researchAuthors قائمة اختيارية الشكل (قد تكون فارغة)؛ قاعدة المؤلف حسب الدور تُفحص عند التقديم.
   ["journalTitle", "يُرجى إدخال عنوان المجلة."],
   ["journalUrl", "يُرجى إدخال رابط المجلة."],
   ["researchTitle", "يُرجى إدخال عنوان البحث."],

@@ -1,5 +1,4 @@
 const {
-  researchEvaluationsSchema,
   reviewerSchema,
   evaluationNotesSchema,
 } = require("./researchEvaluationsSchema");
@@ -7,7 +6,7 @@ const {
 // (قطاع العلوم الإنسانية). السقوف تُقرأ من scoringConfig كل جائزة.
 
 const { z } = require("zod");
-const { numberField, enumOf, objectIdField } = require("../../zodMessages");
+const { numberField, enumOf } = require("../../zodMessages");
 
 /* الحالة اللي التقييم بيتسجّل بيها أول ما المحكّم يقدّمه */
 const JUDGMENT_PENDING_STATUS = "قيد المراجعة";
@@ -71,20 +70,6 @@ const buildEvaluationValidators = (config) => {
         .optional()
     : undefined;
 
-  /* تفصيل درجة كل بحث: اختياري، وحدوده القصوى لكل بحث على حدة */
-  const researchScoreSchema = z.object({
-    researchId: objectIdField("معرّف البحث"),
-    researchScore: scoreField(
-      "درجة البحث",
-      config.researchDetail.maxResearchScore,
-    ),
-    researcherRoleScore: scoreField(
-      "درجة دور الباحث في البحث",
-      config.researchDetail.maxRoleScore,
-    ),
-    note: z.string().max(1000).optional(),
-  });
-
   const evaluationPayloadSchema = z.object({
     councilApprovedResearchScore: councilScoreSchema,
     ...(internationalSchema
@@ -92,19 +77,10 @@ const buildEvaluationValidators = (config) => {
       : {}),
     scientificActivity: scientificActivitySchema,
     ...(communitySchema ? { communityActivities: communitySchema } : {}),
-    researchScores: z
-      .array(researchScoreSchema, {
-        error: "يُرجى إرسال درجات الأبحاث كقائمة.",
-      })
-      .optional(),
-    researchEvaluations: researchEvaluationsSchema,
     reviewer: reviewerSchema,
     notes: evaluationNotesSchema,
   }).refine(
     (payload) => {
-      if (Array.isArray(payload?.researchScores) && payload.researchScores.length) {
-        return true;
-      }
       if (payload?.councilApprovedResearchScore !== undefined) return true;
       if (
         Object.values(payload?.scientificActivity || {}).some(

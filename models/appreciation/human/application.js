@@ -67,7 +67,6 @@ const applicationHumanSectorSchema = new Schema(
     statusReason: { type: String, default: null },
     statusHistory: { type: [statusHistorySchema], default: [] },
 
-    finalAvgScore: { type: Number, min: 0, max: 100 },
 
     internationalPublishing: internationalPublishingSchema,
     councilApprovedResearch: [humanCouncilResearchEntrySchema],

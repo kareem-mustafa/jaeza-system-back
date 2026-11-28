@@ -3,8 +3,6 @@ const { Schema } = require("mongoose");
 const journalEntrySchema = new Schema(
   {
     _id: { type: Schema.Types.ObjectId, auto: true },
-    // مؤلفو البحث بقوا مراجع للـAuthor بدل نص حر.
-    researchAuthors: [{ type: Schema.Types.ObjectId, ref: "Author" }],
     journalTitle: { type: String, required: true },
     journalUrl: { type: String },
     isDrafted: { type: Boolean },

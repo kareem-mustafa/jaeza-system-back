@@ -1,8 +1,6 @@
-// بناء مخطط التقييم من إعدادات كل جائزة حتى لا تتكرر حدود الحقول بين
-// موديل Grades وموديل Evaluation (نفس السقوف ونفس البنود في الاثنين).
+// بناء مخطط تقييم المحكّم من إعدادات كل جائزة (نفس السقوف ونفس البنود).
 
 const { Schema } = require("mongoose");
-const { researchEvaluationsField } = require("./researchEvaluationsField");
 
 const buildEvaluationSchema = (config) => {
   const L = config.limits;
@@ -56,7 +54,8 @@ const buildEvaluationSchema = (config) => {
   }
 
   fields.finalScore = { type: Number, min: 0, max: L.finalScore };
-  fields.researchEvaluations = researchEvaluationsField();
+  // المتوسط النهائي بين المحكّمين — مخزّن في مستند الـevaluation نفسه ويتحدّث مع أي حفظ
+  fields.finalAvgScore = { type: Number, min: 0, max: L.finalScore, default: null };
 
   // بيانات المحكّم في تذييل الاستمارة (تُحفَظ مع التقييم).
   fields.reviewer = {
@@ -70,23 +69,6 @@ const buildEvaluationSchema = (config) => {
   // ملاحظات البنود: مفتاح البند → نص الملاحظة.
   fields.notes = { type: Schema.Types.Mixed, default: {} };
 
-  fields.researchScores = [
-    {
-      _id: false,
-      researchId: { type: Schema.Types.ObjectId },
-      researchScore: {
-        type: Number,
-        min: 0,
-        max: config.researchDetail.maxResearchScore,
-      },
-      researcherRoleScore: {
-        type: Number,
-        min: 0,
-        max: config.researchDetail.maxRoleScore,
-      },
-      note: { type: String, trim: true, maxlength: 1000, default: "" },
-    },
-  ];
 
   return new Schema(fields, { _id: false });
 };

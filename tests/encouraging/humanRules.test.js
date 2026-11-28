@@ -7,17 +7,13 @@ const { test } = require("node:test");
 const encouragingValidators = require("../../validators/encouraging/humanApplicationValidators");
 const { validateResearchSection } = require("../../utils/encouraging/human/researchSubmitRules");
 const EncouragingApplication = require("../../models/encouraging/human/application");
-const { calculateGrades } = require("../../utils/encouraging/human/humanGrades");
-const core = require("../../utils/encouraging/human/scoringCore");
-const tables = require("../../utils/encouraging/human/scoringTables");
 const { forms: encouragingRulesForms } = require("../../formRules/encouraging/human");
 const { formatZodError } = require("../../middleware/validate");
 
 const applicationId = "507f1f77bcf86cd799439011";
-const authorId = "507f191e810c19729de860ea";
+const legacyEntryId = "507f191e810c19729de860ea";
 
 const councilEntry = () => ({
-  researchAuthors: [authorId],
   journalTitle: "المجلة الجامعية",
   journalUrl: "https://example.com/journal",
   researchTitle: "عنوان البحث",
@@ -168,28 +164,6 @@ test("encouraging-human drafts are fully lenient; strictness is submit-only", ()
   assert.ok(strictSubmit.errors.length > 0, "researcherRole required in strict submit");
 });
 
-test("encouraging-human scoring engine: section caps and B counts", () => {
-  const app = {
-    status: "pending",
-    createdAt: new Date("2026-01-10"),
-    councilApprovedResearch: [
-      { _id: "c1", councilRatingBand: "7", isSpecialized: true, publishDate: "2025-05-01" },
-    ],
-    internationalResearchEvaluation: [
-      { _id: "i1", quartile: "q1", researcherRole: "وحيد", isSpecialized: true, isScopusIndexed: true, publishDate: "2025-06-01" },
-    ],
-    scientificActivity: {},
-  };
-  const { evaluation, scoreDetails } = calculateGrades(app);
-  assert.equal(evaluation.councilApprovedResearchScore, 12, "council 5 + intl 7");
-  assert.equal(evaluation.internationalResearchEvaluationScore.researchTypeScore, 5, "council 2 + scopus 3");
-  assert.equal(evaluation.internationalResearchEvaluationScore.researchRoleScore, 0.5);
-  assert.equal(evaluation.internationalResearchEvaluationScore.total, 5.5);
-  const typeDetail = scoreDetails.find((d) => d.key === "internationalResearchEvaluationScore.researchTypeScore");
-  assert.deepEqual(typeDetail.counts, { scopus: 1, council_4_7: 1, council_1_3: 0 });
-  assert.ok(core && tables);
-});
-
 test("encouraging-human form rules snapshot exists", () => {
   assert.ok(encouragingRulesForms.encouragingHuman, "encouragingHuman key");
   assert.equal(encouragingRulesForms.encouragingHuman.key, "encouragingHuman");
@@ -205,11 +179,9 @@ test("encouraging-human require-graph smoke test", () => {
     "../../subschemas/encouraging/human/internationalResearchEntry",
     "../../models/encouraging/human/application",
     "../../models/encouraging/human/evaluation",
-    "../../models/encouraging/human/grades",
     "../../utils/encouraging/human/researchSubmitRules",
     "../../utils/encouraging/human/scoringCore",
     "../../utils/encouraging/human/scoringConfig",
-    "../../utils/encouraging/human/humanGrades",
     "../../utils/encouraging/human/generalSectorFiles",
     "../../utils/encouraging/human/applicationFileNaming",
     "../../utils/encouraging/human/applicationStatus",

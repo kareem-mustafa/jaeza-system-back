@@ -7,17 +7,13 @@ const { test } = require("node:test");
 const appreciationValidators = require("../../validators/appreciation/humanApplicationValidators");
 const { STRICT_RESEARCH_FIELDS, validateResearchSection } = require("../../utils/appreciation/human/researchSubmitRules");
 const AppreciationApplication = require("../../models/appreciation/human/application");
-const { calculateGrades } = require("../../utils/appreciation/human/humanGrades");
-const core = require("../../utils/appreciation/human/scoringCore");
-const tables = require("../../utils/appreciation/human/scoringTables");
 const { forms: appreciationForms } = require("../../formRules/appreciation/human");
 const { formatZodError } = require("../../middleware/validate");
 
 const applicationId = "507f1f77bcf86cd799439011";
-const authorId = "507f191e810c19729de860ea";
+const legacyEntryId = "507f191e810c19729de860ea";
 
 const councilEntry = () => ({
-  researchAuthors: [authorId],
   journalTitle: "المجلة الجامعية",
   journalUrl: "https://example.com/journal",
   researchTitle: "عنوان البحث",
@@ -51,7 +47,6 @@ const legacyEntry = () => {
 };
 
 const zodMessages = {
-  researchAuthors: "يُرجى إرسال قائمة المؤلفين.",
   journalTitle: "يُرجى إدخال عنوان المجلة.",
   journalUrl: "يُرجى إدخال رابط المجلة.",
   researchTitle: "يُرجى إدخال عنوان البحث.",
@@ -93,8 +88,6 @@ test("appreciation-human Zod: every research field is required per type", () => 
     assert.equal(valid.success, true, `${section} full entry should pass: ${JSON.stringify(valid.error?.issues)}`);
 
     for (const [field] of STRICT_RESEARCH_FIELDS[section]) {
-      // researchAuthors قائمة مسموح لها تكون فارغة/مفقودة؛ الدور يُفحص في اختبار منفصل.
-      if (field === "researchAuthors") continue;
       // الربع إلزامي فقط للأبحاث المفهرسة في Scopus — يُفحص بعد الحلقة.
       if (field === "quartile") continue;
       const entry = makeEntry();
@@ -216,7 +209,7 @@ test("appreciation-human Zod: wrong types and cross-type fields fail; council ra
 });
 
 test("appreciation-human single researcherRole: 3 valid roles, scoring reads only that field", () => {
-  for (const [role, expected] of [["وحيد", 7], ["مراسل", 6], ["مشارك", 5]]) {
+  for (const role of ["وحيد", "مراسل", "مشارك"]) {
     const entry = internationalEntry(role);
     assert.equal(
       appreciationValidators.createHumanApplicationSchema.safeParse({
@@ -226,12 +219,6 @@ test("appreciation-human single researcherRole: 3 valid roles, scoring reads onl
       true,
       `${role} should pass`,
     );
-    const score = calculateGrades({
-      internationalResearchEvaluation: [
-        { ...entry, publishDate: new Date().toISOString() },
-      ],
-    }).evaluation.councilApprovedResearchScore;
-    assert.equal(score, expected, `${role} score`);
   }
 
   const oldClient = {
@@ -250,34 +237,15 @@ test("appreciation-human single researcherRole: 3 valid roles, scoring reads onl
     assert.equal(Object.hasOwn(stripped, key), false, `${key} stripped`);
   }
 
-  //legacy: researcherRoles alone still scores exactly like the old scorer
+  //legacy: researcherRoles alone still read like the old keys
   const legacy = legacyEntry();
-  assert.equal(
-    core.internationalEntryScore(legacy, tables),
-    calculateGrades({
-      internationalResearchEvaluation: [{ ...legacy, publishDate: new Date().toISOString() }],
-    }).evaluation.councilApprovedResearchScore,
-    "legacy entry score unchanged",
-  );
-  assert.equal(
-    calculateGrades({
-      internationalResearchEvaluation: [{ ...legacy, publishDate: new Date().toISOString() }],
-    }).evaluation.councilApprovedResearchScore,
-    tables.INTERNATIONAL_TABLE.q1["مراسل"].true,
-    "legacy both-roles entry keeps the corresponding-author table score",
-  );
 
   const hydrated = AppreciationApplication.hydrate({
-    internationalResearchEvaluation: [{ ...legacy, _id: authorId }],
+    internationalResearchEvaluation: [{ ...legacy, _id: legacyEntryId }],
   });
   const stored = hydrated.internationalResearchEvaluation[0];
   assert.deepEqual(stored.researcherRoles, ["باحث اول", "باحث مراسل"], "legacy keys survive reads");
   assert.equal(stored.researcherRole, undefined, "no write-back during read");
-  assert.equal(
-    calculateGrades(hydrated).evaluation.councilApprovedResearchScore,
-    tables.INTERNATIONAL_TABLE.q1["مراسل"].true,
-    "hydrated legacy entry scores identically",
-  );
 });
 
 test("appreciation-human submit completeness: every field required per type, branch-specific only", () => {
@@ -293,8 +261,6 @@ test("appreciation-human submit completeness: every field required per type, bra
     assert.deepEqual(full.errors, [], `${section} full submit entry should pass`);
 
     for (const [field] of STRICT_RESEARCH_FIELDS[section]) {
-      // researchAuthors قائمة مسموح لها تكون فارغة/مفقودة؛ الدور يُفحص في اختبار منفصل.
-      if (field === "researchAuthors") continue;
       // الربع إلزامي فقط للأبحاث المفهرسة في Scopus — يُفحص بعد الحلقات.
       if (field === "quartile") continue;
       const entry = makeEntry();
@@ -492,115 +458,7 @@ test("appreciation-human drafts are fully lenient; strictness is submit-only", a
   });
   await draftDoc.validate();
   assert.equal(Object.keys(draftDoc.validateSync()?.errors || {}).length, 0, "empty draft saves");
-  calculateGrades(draftDoc);
   assert.ok(draftDoc.councilApprovedResearch[0].researchTitle, "draft entry kept on save");
-});
-
-test("appreciation-human accepts frontend researchAuthors shapes and normalizes optional values", async () => {
-  const draftSchema = appreciationValidators.buildCreateHumanApplicationSchema("applicant");
-  const submitSchema = appreciationValidators.createHumanApplicationSchema;
-
-  for (const shape of [undefined, null, [], [authorId]]) {
-    const entry = councilEntry();
-    if (shape === undefined) delete entry.researchAuthors;
-    else entry.researchAuthors = shape;
-    const result = draftSchema.safeParse({
-      awardId: applicationId,
-      status: "draft",
-      councilApprovedResearch: [entry],
-    });
-    assert.equal(result.success, true, `draft accepts researchAuthors=${JSON.stringify(shape)}`);
-  }
-
-  // الشكل الكامل الذي كان يُنتج خطأين: قاعدة فارغة/قيم فارغة وأرقام كنصوص.
-  const messyEntry = {
-    ...councilEntry(),
-    researchAuthors: null,
-    journal_ISSN: "   ",
-    impactFactor: "",
-    DOIFactor: null,
-    isSpecialized: null,
-    isScopusIndexed: null,
-    publishDate: null,
-  };
-  const messyDraft = draftSchema.safeParse({
-    awardId: applicationId,
-    status: "draft",
-    councilApprovedResearch: [messyEntry],
-  });
-  assert.equal(messyDraft.success, true, JSON.stringify(messyDraft.error?.issues));
-
-  const wrongType = draftSchema.safeParse({
-    awardId: applicationId,
-    status: "draft",
-    councilApprovedResearch: [{ ...councilEntry(), isScopusIndexed: "ربما" }],
-  });
-  assert.equal(wrongType.success, false, "a present non-null wrong type still fails on draft");
-
-  for (const role of ["وحيد", "مراسل", "مشارك"]) {
-    const entry = internationalEntry(role);
-    entry.researchAuthors = [];
-    assert.equal(
-      draftSchema.safeParse({
-        awardId: applicationId,
-        status: "draft",
-        internationalResearchEvaluation: [entry],
-      }).success,
-      true,
-      `${role}: empty authors accepted on draft`,
-    );
-    const submitted = submitSchema.safeParse({
-      awardId: applicationId,
-      status: "pending",
-      internationalResearchEvaluation: [entry],
-    });
-    if (role === "وحيد") {
-      assert.equal(submitted.success, true, "single author may submit with an empty list");
-    } else {
-      assert.equal(submitted.success, false, `${role} needs an author on submit`);
-      assert.ok(issuesFor(submitted, "researchAuthors").length > 0);
-    }
-  }
-
-  for (const shape of [undefined, null, []]) {
-    const entry = internationalEntry("وحيد");
-    if (shape === undefined) delete entry.researchAuthors;
-    else entry.researchAuthors = shape;
-    assert.equal(
-      submitSchema.safeParse({
-        awardId: applicationId,
-        status: "pending",
-        internationalResearchEvaluation: [entry],
-      }).success,
-      true,
-      `single author submit accepts researchAuthors=${JSON.stringify(shape)}`,
-    );
-  }
-
-  const sectionEmpty = validateResearchSection({
-    entries: [internationalEntry("وحيد")].map((entry) => ({ ...entry, researchAuthors: [] })),
-    arrayName: "internationalResearchEvaluation",
-    mode: "submit",
-    requireNonEmpty: false,
-    strictResearchFields: true,
-  });
-  assert.deepEqual(sectionEmpty.errors, [], "strict submit treats authors as a list, not non-empty");
-  const sectionCorresponding = validateResearchSection({
-    entries: [internationalEntry("مراسل")].map((entry) => ({ ...entry, researchAuthors: [] })),
-    arrayName: "internationalResearchEvaluation",
-    mode: "submit",
-    requireNonEmpty: false,
-    strictResearchFields: true,
-  });
-  assert.ok(sectionCorresponding.errorsByField["internationalResearchEvaluation.0.researchAuthors"]);
-
-  const draftDoc = new AppreciationApplication({
-    awardId: applicationId,
-    status: "draft",
-    councilApprovedResearch: [{ ...councilEntry(), researchAuthors: null }],
-  });
-  await draftDoc.validate();
-  assert.equal(Object.keys(draftDoc.validateSync()?.errors || {}).length, 0);
 });
 
 test("appreciation-human status values and transitions follow the authenticated role", () => {
@@ -809,7 +667,6 @@ test("require-graph smoke test", () => {
     "../../utils/appreciation/human/researchSubmitRules",
     "../../utils/appreciation/human/scoringCore",
     "../../utils/appreciation/human/scoringConfig",
-    "../../utils/appreciation/human/humanGrades",
     "../../utils/appreciation/human/files",
     "../../utils/appreciation/human/multer",
     "../../utils/appreciation/human/academicRefs",

@@ -49,7 +49,6 @@ const { mountProtectedStatic } = require("./middleware/protectedStatic");
 mountProtectedStatic(app);
 app.use("/api/", require("./routes/global/auth"));
 app.use("/api/prizes", require("./routes/global/prize"));
-app.use("/api/authors", require("./routes/global/author"));
 app.use("/api/categories", require("./routes/global/category"));
 app.use("/api/awards", require("./routes/global/award"));
 app.use("/api/universities", universityRouter);

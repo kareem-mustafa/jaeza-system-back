@@ -76,7 +76,6 @@ const LIMITS = {
   text: 255,
   receipt: 100,
   fullName: 150,
-  authorsPerResearch: 50,
   // حدود عددية عليا افتراضية لقوائم بعض الجوائز الأخرى (لا تُطبَّق على التقديرية الإنسانية).
   publishedWorks: 100,
   bookTranslations: 100,
@@ -206,7 +205,6 @@ const LABELS = {
   journalRole: "دور الباحث",
   researchTitle: "عنوان البحث",
   researchUrl: "رابط البحث",
-  researchAuthors: "قائمة المؤلفين",
   publishDate: "تاريخ النشر",
   journal_ISSN: "رقم ISSN للمجلة",
   pageCountFrom: "رقم الصفحة الابتدائية",
@@ -280,12 +278,6 @@ const LABELS = {
   /* ── الهيكل الأكاديمي ── */
   structureTitle: "الاسم",
 
-  /* ── إدارة المؤلفين ── */
-  belongsToQU: "المؤلف من جامعة قنا",
-  nationalId: "الرقم القومي",
-  nameAr: "الاسم بالعربية",
-  nameEn: "الاسم بالإنجليزية",
-  authorEmail: "البريد الإلكتروني للمؤلف",
   job: "الوظيفة",
 
   /* ── التظلم ومراجعة الطلبات ── */
@@ -330,7 +322,6 @@ const HINTS = {
   journalRole: oneOfHint("اختيار", "دورك في البحث", JOURNAL_ROLES),
   researchTitle: `يُرجى كتابة عنوان البحث كاملًا كما هو منشور (حتى ${LIMITS.longTitle} حرف).`,
   researchUrl: urlHint("البحث"),
-  researchAuthors: "يُرجى إضافة مؤلف واحد على الأقل إن كان دوركم «مراسلًا» أو «مشاركًا»، أو ترك القائمة فارغة إن كنتم «وحيدًا».",
   publishDate: DATE_HINT,
   journal_ISSN: `يُرجى إدخال رقم ISSN كما هو مكتوب على المجلة (حتى ${LIMITS.issn} حرف).`,
   pageCountFrom: `يُرجى إدخال رقم الصفحة الابتدائية بالأرقام الإنجليزية (حتى ${LIMITS.pageNumber} خانة).`,
@@ -385,7 +376,7 @@ const HINTS = {
   department: "يُرجى اختيار القسم من القائمة (بعد اختيار الكلية).",
   role: oneOfHint("اختيار", "الدور", USER_ROLES),
 
-  /* ── الجوائز والفئات والهيكل والمؤلفون والتظلم ── */
+  /* ── الجوائز والفئات والهيكل والتظلم ── */
   awardTitle: `يُرجى كتابة اسم الجائزة (${LIMITS.awardTitleMin} أحرف على الأقل، مثال: جائزة النشر العلمي 2026).`,
   description: `يُرجى كتابة وصف الجائزة (${LIMITS.awardDescriptionMin} أحرف على الأقل، مثال: جائزة تشجيعية للباحثين في علوم الحاسوب).`,
   prize: oneOfHint("اختيار", "نوع الجائزة", PRIZE_TITLES),
@@ -396,13 +387,6 @@ const HINTS = {
   categoryTitle: oneOfHint("اختيار", "اسم الفئة", CATEGORY_TITLES),
   prizeTitle: oneOfHint("اختيار", "اسم الجائزة", PRIZE_TITLES),
   structureTitle: `يُرجى كتابة الاسم (حتى ${LIMITS.structureTitle} حرف، مثال: كلية علوم الحاسبات).`,
-  belongsToQU:
-    "يُرجى اختيار «نعم» إن كان المؤلف من جامعة قنا، وعندها يلزم إدخال الكلية والقسم والرقم القومي.",
-  nationalId: `يُرجى إدخال الرقم القومي المكوّن من 14 رقمًا إنجليزيًا (مثال: ${PATTERNS.nid.example}).`,
-  nameAr: `يُرجى كتابة اسم المؤلف بالعربية (${LIMITS.personNameMin} أحرف على الأقل).`,
-  nameEn: `يُرجى كتابة اسم المؤلف بالإنجليزية (${LIMITS.personNameMin} أحرف على الأقل).`,
-  authorEmail: `يُرجى إدخال بريد المؤلف الإلكتروني (مثال: ${PATTERNS.email.example}).`,
-  job: `يُرجى كتابة الوظيفة الحالية (حتى ${LIMITS.job} حرف، مثال: associate professor).`,
   reason: `يُرجى كتابة السبب (من ${LIMITS.reasonMin} إلى ${LIMITS.reasonMax} حرف).`,
   referenceCode: "يُرجى العلم بأن الرقم المرجعي للطلب يُولَّد تلقائيًا من النظام.",
   journalStatus: oneOfHint("اختيار", "حالة البحث", JOURNAL_STATUSES),
@@ -596,14 +580,6 @@ const researchEntryFields = ({
   [researchPath("researchUrl")]: {
     ...urlField(LABELS.researchUrl),
     requiredOnSubmit: true,
-  },
-  [researchPath("researchAuthors")]: {
-    type: "array",
-    label: LABELS.researchAuthors,
-    maxItems: LIMITS.authorsPerResearch,
-    minItemsOnSubmit: 0,
-    rule: "unique",
-    hint: HINTS.researchAuthors,
   },
   [researchPath("publishDate")]: {
     ...dateField(LABELS.publishDate),
@@ -1287,28 +1263,6 @@ const academicStructure = {
   },
 };
 
-/* ───────── فورم إدارة المؤلفين ───────── */
-const authorManagement = {
-  key: "authorManagement",
-  title: "إدارة المؤلفين",
-  fields: {
-    belongsToQU: f("belongsToQU", { type: "boolean", required: true }),
-    nationalId: f("nationalId", { type: "text", pattern: "nid" }),
-    nameAr: f("nameAr", { type: "text", required: true, minLength: LIMITS.personNameMin }),
-    nameEn: f("nameEn", { type: "text", required: true, minLength: LIMITS.personNameMin }),
-    email: f("authorEmail", { type: "email", required: true, pattern: "email" }),
-    job: f("job", { type: "text", required: true, maxLength: LIMITS.job }),
-    academicDegree: f("scientificDegree", {
-      type: "enum",
-      required: true,
-      allowedValues: SCIENTIFIC_DEGREES,
-    }),
-    university: f("university", { type: "text", maxLength: LIMITS.affiliation }),
-    college: f("college", { type: "text", maxLength: LIMITS.affiliation }),
-    department: f("department", { type: "text", maxLength: LIMITS.affiliation }),
-  },
-};
-
 /* ───────── فورم التظلم ───────── */
 const grievance = {
   key: "grievance",
@@ -1694,8 +1648,8 @@ const appreciationHuman = {
   },
 };
 
-/* ── حقول أبحاث القطاع الإنساني: مطابقة لمحقّق humanAwards الصارم ──
- * بلا journalRole (لا يُخزَّن لهذه الجائزة) وبلا سقف للمؤلفين (لا حدّ أقصى)،
+/* ── حقول أبحاث القطاع الإنساني ──
+ * بلا journalRole (لا يُخزَّن لهذه الجائزة)،
  * والربع (quartile) لا يُلزم من القواعد هنا لأنه مطلوب فقط للأبحاث المفهرسة
  * في Scopus (يفرضه محقق التقديم ومطابق لمنطق الفرونت). */
 const appreciationHumanResearchRules = researchEntryFields({
@@ -1703,7 +1657,6 @@ const appreciationHumanResearchRules = researchEntryFields({
   withHumanV2Fields: true,
 });
 delete appreciationHumanResearchRules[researchPath("journalRole")];
-delete appreciationHumanResearchRules[researchPath("researchAuthors")].maxItems;
 appreciationHumanResearchRules[researchPath("quartile")] = {
   ...appreciationHumanResearchRules[researchPath("quartile")],
   requiredOnSubmit: false,
@@ -1851,7 +1804,6 @@ const FORMS = {
   categoryManagement,
   prizeManagement,
   academicStructure,
-  authorManagement,
   grievance,
   judgeAssignment,
   scientificPublishingJudgeAssignment,
@@ -2502,22 +2454,6 @@ const GLOBAL_ERRORS = {
   INVALID_PAGE_RANGE: {
     message: "رقم الصفحة الابتدائية يجب ألا يتجاوز رقم الصفحة النهائية.",
     hint: "يُرجى تصحيح أرقام الصفحات ثم إعادة المحاولة.",
-  },
-  AUTHOR_NOT_OWNED: {
-    message: "أحد المؤلفين غير مسجّل في قائمتكم.",
-    hint: "يُرجى إضافة المؤلف إلى قائمتكم أولًا ثم إعادة المحاولة.",
-  },
-  AUTHORS_NOT_OWNED: {
-    message: "بعض المؤلفين غير مسجّلين في قائمتكم.",
-    hint: "يُرجى إضافة المؤلفين إلى قائمتكم أولًا ثم إعادة المحاولة.",
-  },
-  AUTHOR_DUPLICATE: {
-    message: "هذا المؤلف مضاف لديكم بالفعل بنفس الرقم القومي.",
-    hint: "يُرجى تعديل بيانات المؤلف الموجود بدل إضافته مرة أخرى.",
-  },
-  AUTHOR_IN_USE: {
-    message: "تعذّر حذف مؤلف مستخدم في طلب تقديم.",
-    hint: "يُرجى إزالة المؤلف من الطلبات المرتبطة به أولًا ثم إعادة المحاولة.",
   },
   ADMINISTRATIVE_POSITION_REQUIRED: {
     message: "الوظيفة الإدارية مطلوبة.",

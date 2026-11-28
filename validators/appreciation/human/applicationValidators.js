@@ -91,36 +91,11 @@ const buildApplicationValidators = ({
     })
     .optional();
 
-  const authorsField = arrayField(
-    "قائمة المؤلفين",
-    undefined,
-    objectIdField("معرّف المؤلف"),
-    {
-      // القائمة نفسها قد تكون فارغة؛ قاعدة «مؤلف واحد على الأقل» تُطبَّق عند التقديم
-      // حسب دور الباحث في validateResearchSection، لا على شكل الحقل.
-      ...(strictResearch && !normalizeFrontendInputs
-        ? { min: 1, minMsg: "يُرجى إضافة مؤلف واحد على الأقل إلى قائمة المؤلفين." }
-        : {}),
-    },
-  )
-    .refine((ids) => new Set(ids).size === ids.length, {
-      error: "يُرجى عدم تكرار المؤلف نفسه في القائمة.",
-    });
-
   // التقديرية فقط: الواجهة ترسل null/نصوص فارغة/أرقام كنصوص للحقول غير المملوءة بعد.
   // نُطبّع الشكل قبل الفحص الصارم حتى لا تظهر أخطاء INVALID_TYPE بدل رسائل الحقول الناقصة.
   const normalizeResearchEntryShape = (entry) => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) return entry;
     const out = { ...entry };
-    const authors = out.researchAuthors;
-    if (authors === null || authors === undefined || authors === "") out.researchAuthors = [];
-    else if (Array.isArray(authors)) {
-      out.researchAuthors = authors.map((item) =>
-        item && typeof item === "object" && Object.prototype.hasOwnProperty.call(item, "_id")
-          ? item._id
-          : item,
-      );
-    }
     for (const [key, value] of Object.entries(out)) {
       if (value === null || (typeof value === "string" && value.trim() === "")) {
         out[key] = undefined;
@@ -140,27 +115,11 @@ const buildApplicationValidators = ({
   const entrySchemaFor = (schema) =>
     normalizeFrontendInputs ? z.preprocess(normalizeResearchEntryShape, schema) : schema;
 
-  // دور «مراسل»/«مشارك» يحتاج مؤلفًا واحدًا عند التقديم فقط؛ «وحيد» تقبل القائمة الفارغة.
-  const withAuthorRoleRule = (schema) =>
-    strictResearch && normalizeFrontendInputs
-      ? schema.superRefine((entry, ctx) => {
-          const role = normalizeResearcherRole(entry?.researcherRole);
-          if (role && role !== "وحيد" && (entry?.researchAuthors?.length || 0) === 0) {
-            ctx.addIssue({
-              code: "custom",
-              path: ["researchAuthors"],
-              message: "يُرجى إضافة مؤلف واحد على الأقل إلى قائمة المؤلفين.",
-            });
-          }
-        })
-      : schema;
-
   const researchBase = {
     journalTitle: reqText("عنوان المجلة", 500),
     journalUrl: reqUrl("رابط المجلة"),
     researchTitle: reqText("عنوان البحث", 500),
     researchUrl: reqUrl("رابط البحث"),
-    researchAuthors: strictResearch ? authorsField : authorsField.optional(),
     publishDate: reqDate("تاريخ النشر"),
     journal_ISSN: reqText("رقم المجلة", 100),
     pageCountFrom: reqText("رقم الصفحة الابتدائية", 20),
@@ -251,20 +210,16 @@ const buildApplicationValidators = ({
       : schema;
 
   const internationalEntryCreateSchema = entrySchemaFor(
-    withAuthorRoleRule(
-      requireQuartileForScopus(internationalEntryBase.superRefine(validatePageRange)),
-    ),
+    requireQuartileForScopus(internationalEntryBase.superRefine(validatePageRange)),
   );
   const internationalEntryUpdateSchema = entrySchemaFor(
-    withAuthorRoleRule(
-      requireQuartileForScopus(
-        internationalEntryBase
-          .extend({
-            _id: objectIdField("معرّف البحث").optional(),
-            attachments: attachmentsSchema,
-          })
-          .superRefine(validatePageRange),
-      ),
+    requireQuartileForScopus(
+      internationalEntryBase
+        .extend({
+          _id: objectIdField("معرّف البحث").optional(),
+          attachments: attachmentsSchema,
+        })
+        .superRefine(validatePageRange),
     ),
   );
 
@@ -379,8 +334,8 @@ const buildApplicationValidators = ({
       min: 1900,
       max: 2100,
     }).optional(),
-    pdf: textField("ملف المؤلف", 500).optional(),
-    image: textField("صورة المؤلف", 500).optional(),
+    pdf: textField("ملف المؤلفات العلمية", 500).optional(),
+    image: textField("صورة المؤلفات العلمية", 500).optional(),
   });
 
   const communityActivityEntrySchema = z.object({

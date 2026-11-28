@@ -3,13 +3,8 @@
 const { createEvaluationController } = require("./evaluationFactory");
 const Application = require("../../../models/appreciation/human/application");
 const Evaluation = require("../../../models/appreciation/human/evaluation");
-const {
-  calculateGrades,
-  normalizeEvaluation,
-  validateResearchScores,
-  decorateScoreDetails,
-  EVALUATION_LIMITS,
-} = require("../../../utils/appreciation/human/humanGrades");
+const config = require("../../../utils/appreciation/human/scoringConfig");
+const { normalizeEvaluation } = require("../../../utils/appreciation/human/scoringCore");
 const {
   JUDGMENT_PENDING_STATUS,
 } = require("../../../validators/appreciation/humanEvaluationValidators");
@@ -17,11 +12,8 @@ const {
 module.exports = createEvaluationController({
   Application,
   Evaluation,
-  calculateGrades,
   normalizeEvaluation,
-  validateResearchScores,
-  decorateScoreDetails,
-  limits: EVALUATION_LIMITS,
+  limits: config.limits,
   judgmentPendingStatus: JUDGMENT_PENDING_STATUS,
   loggerModule: "appreciation/human/evaluation",
 });

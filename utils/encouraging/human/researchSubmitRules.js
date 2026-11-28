@@ -37,7 +37,6 @@ const REQUIRED_RESEARCH_FIELDS = [
 /* صارم عند التقديم: كل حقول بطاقة البحث إلزامية. الحقول الخاصة بكل نوع تُراجَع داخل فرعها فقط. */
 const STRICT_RESEARCH_FIELDS = {
   councilApprovedResearch: [
-    ["researchAuthors", "قائمة المؤلفين", "array"],
     ["journalTitle", "عنوان المجلة"],
     ["journalUrl", "رابط المجلة"],
     ["researchTitle", "عنوان البحث"],
@@ -53,7 +52,6 @@ const STRICT_RESEARCH_FIELDS = {
     ["councilRatingBand", "تقدير المجلس"],
   ],
   internationalResearchEvaluation: [
-    ["researchAuthors", "قائمة المؤلفين", "array"],
     ["journalTitle", "عنوان المجلة"],
     ["journalUrl", "رابط المجلة"],
     ["researchTitle", "عنوان البحث"],
@@ -163,7 +161,6 @@ const validateResearchSection = ({
       if (type === "numeric") {
         valid = value !== null && value !== undefined && value !== "";
       } else if (type === "array") {
-        // القائمة مطلوبة كشكل فقط؛ قد تكون فارغة، وعدد المؤلفين يُفحص حسب الدور أدناه.
         valid = Array.isArray(value);
       } else if (type === "date") {
         valid = hasText(value) && !Number.isNaN(Date.parse(value));
@@ -196,14 +193,6 @@ const validateResearchSection = ({
         "تصنيف Scopus",
         hasText(entry.scopusClassification.scopusQuartile),
       );
-    }
-
-    if (section.requiresRole) {
-      const role = normalizeResearcherRole(entry?.researcherRole ?? entry?.journalRole);
-      const hasAuthors = Array.isArray(entry?.researchAuthors) && entry.researchAuthors.length > 0;
-      if (role && role !== "وحيد") {
-        requireAt("researchAuthors", "مؤلف واحد على الأقل", hasAuthors);
-      }
     }
 
     const from = String(entry?.pageCountFrom ?? "").trim();

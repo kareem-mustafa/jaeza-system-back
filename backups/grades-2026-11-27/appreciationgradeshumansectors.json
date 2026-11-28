@@ -1,0 +1,532 @@
+[
+  {
+    "_id": "6b00da90057e2fddfb32ba63",
+    "application": "6b00da8b81c4aca7f1b88768",
+    "__v": 0,
+    "applicantId": "6ac3c23ec453f1db50cb7149",
+    "awardId": "6b00c1cdb30ef8a6e5bbf7d5",
+    "createdAt": "2026-11-20T23:41:04.054Z",
+    "evaluation": {
+      "councilApprovedResearchScore": 34,
+      "scientificActivity": {
+        "total": 28,
+        "awardsGrantsPatents": 5,
+        "scientificBodyMembership": 1.5,
+        "conferenceParticipation": 2.5,
+        "thesisSupervision": 9,
+        "publishedWorks_reviewActivities_fundedResearch_bookTranslation": 10
+      },
+      "communityActivities": {
+        "total": 11,
+        "communityActivitiesSub": 6,
+        "administrativePositions": 5
+      },
+      "finalScore": 73,
+      "reviewer": {
+        "name": "",
+        "nationalId": "",
+        "mobile": "",
+        "specialization": "",
+        "signature": ""
+      },
+      "researchEvaluations": [],
+      "researchScores": []
+    },
+    "scoreDetails": [
+      {
+        "key": "councilApprovedResearchScore",
+        "formula": "Council rating table + international quartile table (last 5 years)",
+        "quantity": 8,
+        "councilScore": 17,
+        "internationalScore": 17,
+        "score": 34,
+        "limit": 40
+      },
+      {
+        "key": "scientificActivity.awardsGrantsPatents",
+        "formula": "global=2, local=0.5",
+        "score": 5,
+        "limit": 5
+      },
+      {
+        "key": "scientificActivity.scientificBodyMembership",
+        "formula": "Scopus/WOS membership=1, specialized society=0.5",
+        "score": 1.5,
+        "limit": 5
+      },
+      {
+        "key": "scientificActivity.conferenceParticipation",
+        "formula": "international=1, local/participating/exhibition=0.5",
+        "score": 2.5,
+        "limit": 5
+      },
+      {
+        "key": "scientificActivity.thesisSupervision",
+        "formula": "1 point per master/doctorate thesis",
+        "score": 9,
+        "limit": 10
+      },
+      {
+        "key": "scientificActivity.publishedWorks_reviewActivities_fundedResearch_bookTranslation",
+        "formula": "books/theses/review/funded research/translation combined (max 10)",
+        "score": 10,
+        "limit": 10
+      },
+      {
+        "key": "scientificActivity.total",
+        "formula": "sum of scientific activity items",
+        "score": 28,
+        "limit": 35
+      },
+      {
+        "key": "communityActivities.communityActivitiesSub",
+        "formula": "weighted community activity titles",
+        "score": 6,
+        "limit": 20
+      },
+      {
+        "key": "communityActivities.administrativePositions",
+        "formula": "president/VP/prestigious=5, dean/vice-dean=4, dept head/program director=3",
+        "score": 5,
+        "limit": 5
+      },
+      {
+        "key": "communityActivities.total",
+        "formula": "communityActivitiesSub + administrativePositions",
+        "score": 11,
+        "limit": 25
+      },
+      {
+        "key": "finalScore",
+        "formula": "sum of all sections",
+        "score": 73,
+        "limit": 100
+      }
+    ],
+    "updatedAt": "2026-11-21T16:25:01.783Z"
+  },
+  {
+    "_id": "6b00dad6057e2fddfb32ba8f",
+    "application": "6b00dad581c4aca7f1b887af",
+    "__v": 0,
+    "applicantId": "6ac3c23ec453f1db50cb7149",
+    "awardId": "6b00c1cdb30ef8a6e5bbf7d5",
+    "createdAt": "2026-11-20T23:42:14.068Z",
+    "evaluation": {
+      "councilApprovedResearchScore": 0,
+      "scientificActivity": {
+        "total": 2,
+        "awardsGrantsPatents": 2,
+        "scientificBodyMembership": 0,
+        "conferenceParticipation": 0,
+        "thesisSupervision": 0,
+        "publishedWorks_reviewActivities_fundedResearch_bookTranslation": 0
+      },
+      "communityActivities": {
+        "total": 0,
+        "communityActivitiesSub": 0,
+        "administrativePositions": 0
+      },
+      "finalScore": 2,
+      "reviewer": {
+        "name": "",
+        "nationalId": "",
+        "mobile": "",
+        "specialization": "",
+        "signature": ""
+      },
+      "researchEvaluations": [],
+      "researchScores": []
+    },
+    "scoreDetails": [
+      {
+        "key": "councilApprovedResearchScore",
+        "formula": "Council rating table + international quartile table (last 5 years)",
+        "quantity": 1,
+        "councilScore": 0,
+        "internationalScore": 0,
+        "score": 0,
+        "limit": 40
+      },
+      {
+        "key": "scientificActivity.awardsGrantsPatents",
+        "formula": "global=2, regional=1, local=0.5",
+        "score": 2,
+        "limit": 5
+      },
+      {
+        "key": "scientificActivity.scientificBodyMembership",
+        "formula": "Scopus/WOS membership=1, specialized/local society=0.5",
+        "score": 0,
+        "limit": 5
+      },
+      {
+        "key": "scientificActivity.conferenceParticipation",
+        "formula": "international=1, local/participating/exhibition=0.5",
+        "score": 0,
+        "limit": 5
+      },
+      {
+        "key": "scientificActivity.thesisSupervision",
+        "formula": "1 point per master/doctorate thesis",
+        "score": 0,
+        "limit": 10
+      },
+      {
+        "key": "scientificActivity.publishedWorks_reviewActivities_fundedResearch_bookTranslation",
+        "formula": "books/theses/review/funded research/translation combined (max 10)",
+        "score": 0,
+        "limit": 10
+      },
+      {
+        "key": "scientificActivity.total",
+        "formula": "sum of scientific activity items",
+        "score": 2,
+        "limit": 35
+      },
+      {
+        "key": "communityActivities.communityActivitiesSub",
+        "formula": "weighted community activity titles",
+        "score": 0,
+        "limit": 20
+      },
+      {
+        "key": "communityActivities.administrativePositions",
+        "formula": "president/VP/prestigious=5, dean/vice-dean=4, dept head/program director=3",
+        "score": 0,
+        "limit": 5
+      },
+      {
+        "key": "communityActivities.total",
+        "formula": "communityActivitiesSub + administrativePositions",
+        "score": 0,
+        "limit": 25
+      },
+      {
+        "key": "finalScore",
+        "formula": "sum of all sections",
+        "score": 2,
+        "limit": 100
+      }
+    ],
+    "updatedAt": "2026-11-20T23:46:45.691Z"
+  },
+  {
+    "_id": "6b018f28057e2fddfb32e3c7",
+    "application": "6b018f28e30b3bea53479cf8",
+    "__v": 0,
+    "applicantId": "6ac3c23ec453f1db50cb7149",
+    "awardId": "6b00c1cdb30ef8a6e5bbf7d5",
+    "createdAt": "2026-11-21T12:31:37.643Z",
+    "evaluation": {
+      "councilApprovedResearchScore": 17,
+      "scientificActivity": {
+        "total": 20.5,
+        "awardsGrantsPatents": 5,
+        "scientificBodyMembership": 0.5,
+        "conferenceParticipation": 1,
+        "thesisSupervision": 7,
+        "publishedWorks_reviewActivities_fundedResearch_bookTranslation": 7
+      },
+      "communityActivities": {
+        "total": 22,
+        "communityActivitiesSub": 17,
+        "administrativePositions": 5
+      },
+      "finalScore": 59.5,
+      "reviewer": {
+        "name": "",
+        "nationalId": "",
+        "mobile": "",
+        "specialization": "",
+        "signature": ""
+      },
+      "researchEvaluations": [],
+      "researchScores": []
+    },
+    "scoreDetails": [
+      {
+        "key": "councilApprovedResearchScore",
+        "formula": "Council rating table + international quartile table (last 5 years)",
+        "quantity": 3,
+        "councilScore": 5,
+        "internationalScore": 12,
+        "score": 17,
+        "limit": 40
+      },
+      {
+        "key": "scientificActivity.awardsGrantsPatents",
+        "formula": "global=2, local=0.5",
+        "score": 5,
+        "limit": 5
+      },
+      {
+        "key": "scientificActivity.scientificBodyMembership",
+        "formula": "Scopus/WOS membership=1, specialized society=0.5",
+        "score": 0.5,
+        "limit": 5
+      },
+      {
+        "key": "scientificActivity.conferenceParticipation",
+        "formula": "international=1, local/participating/exhibition=0.5",
+        "score": 1,
+        "limit": 5
+      },
+      {
+        "key": "scientificActivity.thesisSupervision",
+        "formula": "1 point per master/doctorate thesis",
+        "score": 7,
+        "limit": 10
+      },
+      {
+        "key": "scientificActivity.publishedWorks_reviewActivities_fundedResearch_bookTranslation",
+        "formula": "books/theses/review/funded research/translation combined (max 10)",
+        "score": 7,
+        "limit": 10
+      },
+      {
+        "key": "scientificActivity.total",
+        "formula": "sum of scientific activity items",
+        "score": 20.5,
+        "limit": 35
+      },
+      {
+        "key": "communityActivities.communityActivitiesSub",
+        "formula": "weighted community activity titles",
+        "score": 17,
+        "limit": 20
+      },
+      {
+        "key": "communityActivities.administrativePositions",
+        "formula": "president/VP/prestigious=5, dean/vice-dean=4, dept head/program director=3",
+        "score": 5,
+        "limit": 5
+      },
+      {
+        "key": "communityActivities.total",
+        "formula": "communityActivitiesSub + administrativePositions",
+        "score": 22,
+        "limit": 25
+      },
+      {
+        "key": "finalScore",
+        "formula": "sum of all sections",
+        "score": 59.5,
+        "limit": 100
+      }
+    ],
+    "updatedAt": "2026-11-21T23:34:26.217Z"
+  },
+  {
+    "_id": "6b02ce2c057e2fddfb331118",
+    "application": "6b02ce2d0192918d10ffb94e",
+    "__v": 0,
+    "applicantId": "6ac3c306c453f1db50cb7152",
+    "awardId": "6b00c1cdb30ef8a6e5bbf7d5",
+    "createdAt": "2026-11-22T11:12:46.487Z",
+    "evaluation": {
+      "councilApprovedResearchScore": 0,
+      "scientificActivity": {
+        "total": 6,
+        "awardsGrantsPatents": 5,
+        "scientificBodyMembership": 0,
+        "conferenceParticipation": 1,
+        "thesisSupervision": 0,
+        "publishedWorks_reviewActivities_fundedResearch_bookTranslation": 0
+      },
+      "communityActivities": {
+        "total": 14,
+        "communityActivitiesSub": 9,
+        "administrativePositions": 5
+      },
+      "finalScore": 20,
+      "reviewer": {
+        "name": "",
+        "nationalId": "",
+        "mobile": "",
+        "specialization": "",
+        "signature": ""
+      },
+      "researchEvaluations": [],
+      "researchScores": []
+    },
+    "scoreDetails": [
+      {
+        "key": "councilApprovedResearchScore",
+        "formula": "Council rating table + international quartile table (last 5 years)",
+        "quantity": 0,
+        "councilScore": 0,
+        "internationalScore": 0,
+        "score": 0,
+        "limit": 40
+      },
+      {
+        "key": "scientificActivity.awardsGrantsPatents",
+        "formula": "global=2, local=0.5",
+        "score": 5,
+        "limit": 5
+      },
+      {
+        "key": "scientificActivity.scientificBodyMembership",
+        "formula": "Scopus/WOS membership=1, specialized society=0.5",
+        "score": 0,
+        "limit": 5
+      },
+      {
+        "key": "scientificActivity.conferenceParticipation",
+        "formula": "international=1, local/participating/exhibition=0.5",
+        "score": 1,
+        "limit": 5
+      },
+      {
+        "key": "scientificActivity.thesisSupervision",
+        "formula": "1 point per master/doctorate thesis",
+        "score": 0,
+        "limit": 10
+      },
+      {
+        "key": "scientificActivity.publishedWorks_reviewActivities_fundedResearch_bookTranslation",
+        "formula": "books/theses/review/funded research/translation combined (max 10)",
+        "score": 0,
+        "limit": 10
+      },
+      {
+        "key": "scientificActivity.total",
+        "formula": "sum of scientific activity items",
+        "score": 6,
+        "limit": 35
+      },
+      {
+        "key": "communityActivities.communityActivitiesSub",
+        "formula": "weighted community activity titles",
+        "score": 9,
+        "limit": 20
+      },
+      {
+        "key": "communityActivities.administrativePositions",
+        "formula": "president/VP/prestigious=5, dean/vice-dean=4, dept head/program director=3",
+        "score": 5,
+        "limit": 5
+      },
+      {
+        "key": "communityActivities.total",
+        "formula": "communityActivitiesSub + administrativePositions",
+        "score": 14,
+        "limit": 25
+      },
+      {
+        "key": "finalScore",
+        "formula": "sum of all sections",
+        "score": 20,
+        "limit": 100
+      }
+    ],
+    "updatedAt": "2026-11-22T11:12:46.487Z"
+  },
+  {
+    "_id": "6b032bb1057e2fddfb331c6e",
+    "application": "6b032bb038c4b21aca8ae698",
+    "__v": 0,
+    "applicantId": "6ac7be37601886f14aca0981",
+    "awardId": "6b00c1cdb30ef8a6e5bbf7d5",
+    "createdAt": "2026-11-22T17:51:46.209Z",
+    "evaluation": {
+      "councilApprovedResearchScore": 4,
+      "scientificActivity": {
+        "total": 0,
+        "awardsGrantsPatents": 0,
+        "scientificBodyMembership": 0,
+        "conferenceParticipation": 0,
+        "thesisSupervision": 0,
+        "publishedWorks_reviewActivities_fundedResearch_bookTranslation": 0
+      },
+      "communityActivities": {
+        "total": 0,
+        "communityActivitiesSub": 0,
+        "administrativePositions": 0
+      },
+      "finalScore": 4,
+      "reviewer": {
+        "name": "",
+        "nationalId": "",
+        "mobile": "",
+        "specialization": "",
+        "signature": ""
+      },
+      "researchEvaluations": [],
+      "researchScores": []
+    },
+    "scoreDetails": [
+      {
+        "key": "councilApprovedResearchScore",
+        "formula": "Council rating table + international quartile table (last 5 years)",
+        "quantity": 2,
+        "councilScore": 4,
+        "internationalScore": 0,
+        "score": 4,
+        "limit": 40
+      },
+      {
+        "key": "scientificActivity.awardsGrantsPatents",
+        "formula": "global=2, local=0.5",
+        "score": 0,
+        "limit": 5
+      },
+      {
+        "key": "scientificActivity.scientificBodyMembership",
+        "formula": "Scopus/WOS membership=1, specialized society=0.5",
+        "score": 0,
+        "limit": 5
+      },
+      {
+        "key": "scientificActivity.conferenceParticipation",
+        "formula": "international=1, local/participating/exhibition=0.5",
+        "score": 0,
+        "limit": 5
+      },
+      {
+        "key": "scientificActivity.thesisSupervision",
+        "formula": "1 point per master/doctorate thesis",
+        "score": 0,
+        "limit": 10
+      },
+      {
+        "key": "scientificActivity.publishedWorks_reviewActivities_fundedResearch_bookTranslation",
+        "formula": "books/theses/review/funded research/translation combined (max 10)",
+        "score": 0,
+        "limit": 10
+      },
+      {
+        "key": "scientificActivity.total",
+        "formula": "sum of scientific activity items",
+        "score": 0,
+        "limit": 35
+      },
+      {
+        "key": "communityActivities.communityActivitiesSub",
+        "formula": "weighted community activity titles",
+        "score": 0,
+        "limit": 20
+      },
+      {
+        "key": "communityActivities.administrativePositions",
+        "formula": "president/VP/prestigious=5, dean/vice-dean=4, dept head/program director=3",
+        "score": 0,
+        "limit": 5
+      },
+      {
+        "key": "communityActivities.total",
+        "formula": "communityActivitiesSub + administrativePositions",
+        "score": 0,
+        "limit": 25
+      },
+      {
+        "key": "finalScore",
+        "formula": "sum of all sections",
+        "score": 4,
+        "limit": 100
+      }
+    ],
+    "updatedAt": "2026-11-22T17:51:46.209Z"
+  }
+]

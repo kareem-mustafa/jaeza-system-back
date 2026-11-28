@@ -12,10 +12,7 @@ const Report = require("../../models/global/Report");
 const {
   applicantPopulate,
   judgePopulate,
-  researchAuthorsPopulate,
   academicTitle,
-  authorDisplayName,
-  withApplicantFirst,
 } = require("../../utils/academicRefs");
 const { safeUnlink } = require("../../utils/files");
 const {
@@ -155,16 +152,12 @@ const fetchReportData = async (applicationId, judgeId) => {
     .populate({ path: "awardId", populate: [{ path: "type" }, { path: "category" }] })
     .populate(applicantPopulate("fullName NID scientificDegree university college department email phoneNumber"))
     .populate(judgePopulate("fullName name scientificDegree university college department"))
-    .populate(researchAuthorsPopulate())
     .lean();
 
   if (!application) return null;
 
   const applicantInfo = application.applicantInfo || application.applicantId || {};
   const papers = application.internationalResearchEvaluation || [];
-
-  // مقدّم الطلب يظهر أول المؤلفين في تقرير الطلب أيضًا.
-  for (const paper of papers) withApplicantFirst(paper, applicantInfo);
 
   return {
     application,
@@ -207,7 +200,6 @@ const buildPaperCardHTML = (paper, index) => {
   const rejectionReason = getEffectiveRejectionReason(paper);
 
   const publishYear = paper.publishDate ? new Date(paper.publishDate).getFullYear() : null;
-  const authors = (paper.researchAuthors || []).map(authorDisplayName).filter(Boolean).join(" ، ");
 
   return `
   <div class="paper-card">
@@ -220,7 +212,6 @@ const buildPaperCardHTML = (paper, index) => {
     </div>
     <div class="paper-details">
       ${detailRow("عنوان البحث", paper.researchTitle)}
-      ${detailRow("المؤلفون", authors)}
       ${detailRow("رابط البحث", paper.researchUrl, { breakAll: true })}
       <div><strong>المجلة:</strong> ${wrapLtrNumber(paper.journalTitle)} ( IF: ${wrapLtrNumber(paper.impactFactor)} )</div>
       ${paper.DOIFactor ? detailRow("DOI", paper.DOIFactor, { breakAll: true }) : ""}

@@ -55,10 +55,7 @@ const createEvaluationController = (deps) => {
   const {
     Application,
     Evaluation,
-    calculateGrades,
     normalizeEvaluation,
-    validateResearchScores,
-    decorateScoreDetails,
     limits,
     judgmentPendingStatus,
     loggerModule = "humanAwards/evaluation",
@@ -76,52 +73,9 @@ const createEvaluationController = (deps) => {
   const canViewEvaluations = (application, user) =>
     isPrivileged(user.role) || isAssignedJudge(application, userIdOf(user));
 
-  const canViewGrades = (application, user) =>
-    canViewEvaluations(application, user) ||
-    isOwnerOf(application, userIdOf(user));
-
   // الإجماليات (finalScore والسقوف) محسوبة ومقصوصة على السيرفر دائمًا
   const buildEvaluation = (payload, application) =>
     normalizeEvaluation(payload || {}, application);
-
-  /**
-   * يرفض أي درجة بحث تتجاوز حدّها الخاص (بحث المجلس 5، البحث الدولي 5 + درجة
-   * دور الباحث: وحيد 2/مراسل 1). التحقق هنا لأن حدود البحث تعتمد على نوعه في الطلب.
-   */
-  const researchScoreErrorsOf = (payload, application) => {
-    if (typeof validateResearchScores !== "function") return [];
-    return validateResearchScores(payload?.researchScores, application) || [];
-  };
-
-  // يُحتفظ بمفتاح الحقل كما هو لربطه بالواجهة، ويُضاف وصف عربي مبسّط
-  // حتى لا تظهر مسارات الحقول التقنية للمستخدم.
-  const researchScoreFieldLabel = (field) => {
-    const match = String(field || "").match(/^researchScores\.(\d+)\.(.+)$/);
-    if (!match) return "درجة البحث";
-    const index = Number(match[1]) + 1;
-    if (match[2] === "researchId") return `البحث رقم ${index}`;
-    if (match[2] === "researcherRoleScore") return `درجة دور الباحث في البحث رقم ${index}`;
-    return `درجة البحث رقم ${index}`;
-  };
-
-  const rejectResearchScoreErrors = (res, errors) => {
-    if (!errors.length) return false;
-    log.warn("evaluation.submit", {
-      code: "VALIDATION_ERROR",
-      fields: errors.length,
-    });
-    res.status(400).json({
-      success: false,
-      code: "VALIDATION_ERROR",
-      message: "درجات الأبحاث خارج الحدود المسموح بها.",
-      errors: errors.map((error) => ({
-        ...error,
-        label: researchScoreFieldLabel(error.field),
-        message: `${researchScoreFieldLabel(error.field)}: ${error.message}`,
-      })),
-    });
-    return true;
-  };
 
   const isCountedEvaluation = (evaluation) =>
     !EXCLUDED_JUDGMENT_STATUSES.includes(evaluation?.statusOfJudgment);
@@ -163,62 +117,30 @@ const createEvaluationController = (deps) => {
     const { counted, average } = averageOf(evaluations);
     const judgmentsBy = [...new Set(counted.map((e) => String(e.judgmentId)))];
 
-    await Application.updateOne(
-      { _id: application._id },
-      average === null
-        ? { $set: { judgmentsBy }, $unset: { finalAvgScore: 1 } }
-        : { $set: { judgmentsBy, finalAvgScore: average } },
-    );
+    // المتوسط النهائي يُخزَّن في مستندات الـevaluations نفسها، ويتحدّث لما أي محكّم يحفظ
+    await Promise.all([
+      Evaluation.updateMany(
+        { application: application._id },
+        average === null
+          ? { $set: { finalAvgScore: null } }
+          : { $set: { finalAvgScore: average } },
+      ),
+      Application.updateOne({ _id: application._id }, { $set: { judgmentsBy } }),
+    ]);
 
     return evaluations;
   };
 
-  const buildSummary = (application, evaluations) => {
+  const buildSummary = (evaluations) => {
     const { counted, average } = averageOf(evaluations);
-    const { evaluation, scoreDetails, researchScores } = calculateGrades(application);
 
     return {
-      suggested: {
-        evaluation,
-        scoreDetails: decorateScoreDetails(scoreDetails),
-        researchScores,
-      },
       finalAvgScore: average,
       evaluationsCount: counted.length,
       countedEvaluations: counted.length,
       totalEvaluationsCount: evaluations.length,
     };
   };
-
-  const getSuggestedGrades = withErrorHandling(async (req, res) => {
-    const application = await loadApplicationOrFail(res, req.params.id);
-    if (!application) return;
-
-    if (!canViewGrades(application, req.user)) {
-      return res
-        .status(403)
-        .json({ success: false, code: "FORBIDDEN_VIEW", ...GLOBAL_ERRORS.FORBIDDEN_VIEW });
-    }
-
-    // قراءة فقط: الدرجات المقترحة تُحفظ عند إنشاء الطلب/تحديثه، ولا يجري
-    // أي تعديل على قاعدة البيانات أثناء طلب GET.
-    const { evaluation, scoreDetails, researchScores } = calculateGrades(application);
-
-    return res.status(200).json({
-      success: true,
-      data: {
-        evaluation,
-        scoreDetails: decorateScoreDetails(scoreDetails),
-        researchScores,
-        limits,
-        status: application.status,
-        referenceCode: application.referenceCode ?? null,
-        finalAvgScore: isPrivileged(req.user.role)
-          ? application.finalAvgScore ?? null
-          : null,
-      },
-    });
-  });
 
   const createEvaluation = withErrorHandling(async (req, res) => {
     const application = await loadApplicationOrFail(res, req.params.id);
@@ -268,15 +190,6 @@ const createEvaluationController = (deps) => {
       await Evaluation.deleteOne({ _id: previousEvaluation._id });
     }
 
-    if (
-      rejectResearchScoreErrors(
-        res,
-        researchScoreErrorsOf(req.body.evaluation, application),
-      )
-    ) {
-      return;
-    }
-
     const evaluation = new Evaluation({
       awardId: application.awardId,
       applicantId: application.applicantId,
@@ -304,7 +217,7 @@ const createEvaluationController = (deps) => {
     });
     return res.status(201).json({
       success: true,
-      data: { evaluation, summary: buildSummary(application, evaluations) },
+      data: { evaluation, summary: buildSummary(evaluations) },
     });
   });
 
@@ -356,15 +269,6 @@ const createEvaluationController = (deps) => {
       });
     }
 
-    if (
-      rejectResearchScoreErrors(
-        res,
-        researchScoreErrorsOf(req.body.evaluation, application),
-      )
-    ) {
-      return;
-    }
-
     evaluation.evaluation = buildEvaluation(req.body.evaluation, application);
     await evaluation.save();
 
@@ -376,7 +280,7 @@ const createEvaluationController = (deps) => {
     });
     return res.status(200).json({
       success: true,
-      data: { evaluation, summary: buildSummary(application, evaluations) },
+      data: { evaluation, summary: buildSummary(evaluations) },
     });
   });
 
@@ -426,7 +330,7 @@ const createEvaluationController = (deps) => {
     });
     return res.status(200).json({
       success: true,
-      data: { evaluation, summary: buildSummary(application, evaluations) },
+      data: { evaluation, summary: buildSummary(evaluations) },
     });
   });
 
@@ -475,7 +379,7 @@ const createEvaluationController = (deps) => {
     return res.status(200).json({
       success: true,
       data: {
-        summary: buildSummary(application, evaluations),
+        summary: buildSummary(evaluations),
         message: "تم حذف التقييم بنجاح",
       },
     });
@@ -492,7 +396,7 @@ const createEvaluationController = (deps) => {
 
     return res.status(200).json({
       success: true,
-      data: { evaluations, summary: buildSummary(application, evaluations) },
+      data: { evaluations, summary: buildSummary(evaluations) },
     });
   });
 
@@ -531,7 +435,7 @@ const createEvaluationController = (deps) => {
         .lean();
       return res.status(200).json({
         success: true,
-        data: { ...buildSummary(application, evaluations), evaluations },
+        data: { ...buildSummary(evaluations), evaluations },
       });
     }
 
@@ -550,7 +454,7 @@ const createEvaluationController = (deps) => {
     return res.status(200).json({
       success: true,
       data: {
-        ...buildSummary(application, evaluations),
+        ...buildSummary(evaluations),
         finalAvgScore: null,
         mine,
       },
@@ -558,7 +462,6 @@ const createEvaluationController = (deps) => {
   });
 
   return {
-    getSuggestedGrades,
     createEvaluation,
     updateEvaluation,
     updateJudgmentStatus,
