@@ -17,7 +17,7 @@ const FILE_RULES = {
 
 // ───────── الإعدادات ─────────
 
-const baseUploadsDir = path.join(__dirname, "../uploads");
+const baseUploadsDir = path.join(__dirname, "../../../uploads");
 
 const ALLOWED_AWARD_TYPES = ["appreciation"];
 

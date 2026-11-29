@@ -5,7 +5,7 @@ const { GLOBAL_ERRORS } = require("../../config/formRules");
 const Attachment = require("../../models/global/Attachment");
 const Report = require("../../models/global/Report");
 const { findApplicationById } = require("../../utils/applicationModels");
-const { urlToDiskPath } = require("../../utils/files");
+const { resolveExistingUploadPath } = require("../../utils/files");
 const {
   reportDiskPath,
   normalizeReportPath,
@@ -68,7 +68,8 @@ const hasAccess = async (applicationId, user) => {
 
 // stat بدل access عشان الحجم يتستخدم في Content-Length من غير استدعاء تاني
 const buildAttachmentResult = async (attachment) => {
-  const diskPath = urlToDiskPath(attachment.url);
+  const diskPath = await resolveExistingUploadPath(attachment.url);
+  if (!diskPath) return { code: "FILE_NOT_FOUND", status: 404 };
   let size;
   try {
     ({ size } = await fsp.stat(diskPath));

@@ -59,6 +59,53 @@ const urlToDiskPath = (url) => {
   return resolved;
 };
 
+const fileExists = (filePath) =>
+  fs.promises.access(filePath).then(
+    () => true,
+    () => false,
+  );
+
+/** اسم ملف موحّد للمقارنة: NFC + تجاهل لاحقة التعارض الرقمية (-2/-3/...). */
+const comparableUploadName = (fileName) => {
+  const ext = path.extname(fileName);
+  const stem = fileName.slice(0, fileName.length - ext.length).normalize("NFC");
+  return `${stem.replace(/-\d+$/, "")}${ext.normalize("NFC")}`;
+};
+
+/**
+ * مسار قراءة آمن لملف مرفوع:
+ *  - الاسم المخزّن كما هو أولًا.
+ *  - إن لم يوجد، نبحث في نفس المجلد عن نسخة بنفس الاسم بعد تجاهل لاحقة
+ *    التعارض (-2/-3/...) التي تضيفها إعادة التسمية عند استبدال ملف قديم.
+ *    سجلات قديمة قد تشير للاسم ذي اللاحقة بينما الملف أُعيد تسميته للاسم النظيف.
+ *  - لا نخمّن عند وجود أكثر من مرشح، والنتيجة تبقى داخل مجلد الرفع.
+ * للقراءة فقط (view/static) — لا تستخدمه للحذف أو الكتابة.
+ * @returns {Promise<string|null>}
+ */
+const resolveExistingUploadPath = async (url) => {
+  const exact = urlToDiskPath(url);
+  if (await fileExists(exact)) return exact;
+
+  const dir = path.dirname(exact);
+  let entries;
+  try {
+    entries = await fs.promises.readdir(dir, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+
+  const target = comparableUploadName(path.basename(exact));
+  let match = null;
+  for (const entry of entries) {
+    if (!entry.isFile() || comparableUploadName(entry.name) !== target) continue;
+    if (match) return null;
+    match = path.join(dir, entry.name);
+  }
+
+  if (!match || !match.startsWith(UPLOADS_ROOT + path.sep)) return null;
+  return match;
+};
+
 /**
  * هيدر Content-Disposition باسم عربي صحيح:
  * filename*=UTF-8''<encoded> للمتصفحات الحديثة + filename="..." (ASCII) كـ fallback.
@@ -120,6 +167,7 @@ module.exports = {
   fileToUrl,
   diskPathToUrl,
   urlToDiskPath,
+  resolveExistingUploadPath,
   safeDecode,
   encodeOnce,
   encodeUrlSegment,
