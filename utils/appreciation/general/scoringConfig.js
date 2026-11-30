@@ -8,9 +8,6 @@ const config = {
   key: "appreciation",
   prizeTitle: "جائزة الجامعة التقديرية",
   sectorTitle: "العلوم والبحث العلمى التطبيقى",
-  // شرط الاستمارة: حصول المتقدم على 75% من جملة التقييم — قيمة استرشادية فقط
-  // (تُعرض في الـform-rules ولا يفرضها السيرفر ولا يرفض بناءً عليها تلقائيًا).
-  minimumPercent: 75,
   limits: {
     // أ) النشر العلمي الدولي (40): H-index (25) + الاستشهادات (15)
     scipScore: { total: 40, hindexScore: 25, citationsScore: 15 },

@@ -13,6 +13,9 @@ const {
 } = require("../../../utils/appreciation/human/judgeProgress");
 const { createModuleLogger } = require("../../../utils/logger");
 const {
+  filterCountedEvaluations,
+} = require("../../../services/fourthArbitratorService");
+const {
   PRIVILEGED_ROLES,
   isValidId,
   isPrivileged,
@@ -98,8 +101,10 @@ const createEvaluationController = (deps) => {
     return application;
   };
 
-  const averageOf = (evaluations) => {
-    const counted = evaluations.filter(isCountedEvaluation);
+  const averageOf = (evaluations, application) => {
+    const counted = filterCountedEvaluations(evaluations, application).filter(
+      isCountedEvaluation,
+    );
     const total = counted.reduce(
       (sum, e) => sum + toNum(e.evaluation?.finalScore),
       0,
@@ -114,7 +119,7 @@ const createEvaluationController = (deps) => {
     const evaluations = await Evaluation.find({ application: application._id })
       .select(SUMMARY_FIELDS)
       .lean();
-    const { counted, average } = averageOf(evaluations);
+    const { counted, average } = averageOf(evaluations, application);
     const judgmentsBy = [...new Set(counted.map((e) => String(e.judgmentId)))];
 
     // المتوسط النهائي يُخزَّن في مستندات الـevaluations نفسها، ويتحدّث لما أي محكّم يحفظ
@@ -131,14 +136,25 @@ const createEvaluationController = (deps) => {
     return evaluations;
   };
 
-  const buildSummary = (evaluations) => {
-    const { counted, average } = averageOf(evaluations);
+  const buildSummary = (evaluations, application) => {
+    const { counted, average } = averageOf(evaluations, application);
 
     return {
       finalAvgScore: average,
       evaluationsCount: counted.length,
       countedEvaluations: counted.length,
       totalEvaluationsCount: evaluations.length,
+      // المحكم الرابع يظهر متميزًا في الملخص والإدارة
+      fourthArbitrator: application?.fourthArbitrator?.judgeId
+        ? {
+            judgeId: application.fourthArbitrator.judgeId,
+            status: application.fourthArbitrator.status ?? null,
+            countedInAverage: counted.some(
+              (entry) =>
+                String(entry.judgmentId) === String(application.fourthArbitrator.judgeId),
+            ),
+          }
+        : null,
     };
   };
 
@@ -217,7 +233,7 @@ const createEvaluationController = (deps) => {
     });
     return res.status(201).json({
       success: true,
-      data: { evaluation, summary: buildSummary(evaluations) },
+      data: { evaluation, summary: buildSummary(evaluations, application) },
     });
   });
 
@@ -280,7 +296,7 @@ const createEvaluationController = (deps) => {
     });
     return res.status(200).json({
       success: true,
-      data: { evaluation, summary: buildSummary(evaluations) },
+      data: { evaluation, summary: buildSummary(evaluations, application) },
     });
   });
 
@@ -330,7 +346,7 @@ const createEvaluationController = (deps) => {
     });
     return res.status(200).json({
       success: true,
-      data: { evaluation, summary: buildSummary(evaluations) },
+      data: { evaluation, summary: buildSummary(evaluations, application) },
     });
   });
 
@@ -379,7 +395,7 @@ const createEvaluationController = (deps) => {
     return res.status(200).json({
       success: true,
       data: {
-        summary: buildSummary(evaluations),
+        summary: buildSummary(evaluations, application),
         message: "تم حذف التقييم بنجاح",
       },
     });
@@ -396,7 +412,7 @@ const createEvaluationController = (deps) => {
 
     return res.status(200).json({
       success: true,
-      data: { evaluations, summary: buildSummary(evaluations) },
+      data: { evaluations, summary: buildSummary(evaluations, application) },
     });
   });
 
@@ -435,7 +451,7 @@ const createEvaluationController = (deps) => {
         .lean();
       return res.status(200).json({
         success: true,
-        data: { ...buildSummary(evaluations), evaluations },
+        data: { ...buildSummary(evaluations, application), evaluations },
       });
     }
 
@@ -454,7 +470,7 @@ const createEvaluationController = (deps) => {
     return res.status(200).json({
       success: true,
       data: {
-        ...buildSummary(evaluations),
+        ...buildSummary(evaluations, application),
         finalAvgScore: null,
         mine,
       },

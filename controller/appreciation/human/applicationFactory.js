@@ -58,6 +58,9 @@ const {
 } = require("../../../utils/appreciation/human/judgeProgress");
 const { createModuleLogger } = require("../../../utils/logger");
 const {
+  mergeJudgeProgress,
+} = require("../../../services/fourthArbitratorService");
+const {
   isValidId,
   isPrivileged,
   isOwnerOf,
@@ -833,15 +836,9 @@ const defaultJudgeProgress = (judgeId) => ({
 
 // بيحافظ على تقدّم المحكّمين الحاليين، ويضيف الجديد، ويشيل اللي اتشالوا
 const syncJudgeProgress = (application, judgeIds) => {
-  const previous = new Map(
-    (application.judgeProgress || []).map((item) => [
-      String(item.judgeId?._id || item.judgeId),
-      item,
-    ]),
-  );
-  application.judgeProgress = judgeIds.map(
-    (judgeId) => previous.get(String(judgeId)) || defaultJudgeProgress(judgeId),
-  );
+  // يحافظ على تقدّم المحكّمين الحاليين، ويضيف الجديد، ويشيل اللي اتشالوا،
+  // ويُبقي المحكم الرابع بحالته (mergeJudgeProgress في الخدمة المشتركة).
+  mergeJudgeProgress(application, judgeIds, defaultJudgeProgress);
 };
 
 // ───────── 9) ملفات عناصر الأنشطة (pdf__ / image__) ─────────
@@ -1916,7 +1913,16 @@ const assignJudgers = async (req, res, next) => {
     });
     if (judgesCount !== uniqueJudgeIds.length) return fail(res, 400, "INVALID_JUDGES");
 
+    // المحكم الرابع المفعّل ليس من الأساسيين: لا يُعدّ مستبدلًا ولا يُؤرشف
+    const activeFourthId =
+      application.fourthArbitrator?.status === "active" && application.fourthArbitrator?.judgeId
+        ? String(application.fourthArbitrator.judgeId)
+        : null;
+    if (activeFourthId && uniqueJudgeIds.includes(activeFourthId)) {
+      return fail(res, 400, "FOURTH_ARBITRATOR_JUDGE_CONFLICT");
+    }
     const previousJudges = new Set(application.judgmentIds.map(String));
+    if (activeFourthId) previousJudges.delete(activeFourthId);
     const newlyAssigned = uniqueJudgeIds.filter((id) => !previousJudges.has(id));
     // أي محكّم كان معيّن ومبقاش في القائمة الجديدة (استبدال أو إزالة)
     const replacedJudgeIds = [...previousJudges].filter((id) => !uniqueJudgeIds.includes(id));
@@ -1942,7 +1948,9 @@ const assignJudgers = async (req, res, next) => {
       });
     }
 
-    application.judgmentIds = uniqueJudgeIds;
+    application.judgmentIds = activeFourthId
+      ? [...uniqueJudgeIds, application.fourthArbitrator.judgeId]
+      : uniqueJudgeIds;
     if (replacedJudgeIds.length > 0) {
       const replacedBy = getRequesterId(req);
       const replacedAt = new Date();

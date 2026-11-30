@@ -15,6 +15,8 @@ const {
   JUDGE_PROGRESS_STATUS_VALUES,
 } = require("../../../utils/encouraging/general/judgeProgress");
 
+const { applicationLifecyclePlugin } = require("../../global/applicationLifecyclePlugin");
+
 const statusHistorySchema = new Schema(
   {
     changedBy: { type: Types.ObjectId, ref: "User" },
@@ -28,6 +30,7 @@ const statusHistorySchema = new Schema(
 const judgeProgressSchema = new Schema(
   {
     judgeId: { type: Types.ObjectId, ref: "User", required: true },
+    slot: { type: String, enum: ["primary", "fourth"], default: "primary" },
     status: {
       type: String,
       enum: JUDGE_PROGRESS_STATUS_VALUES,
@@ -98,6 +101,10 @@ applicationGeneralSectorSchema.index(
 );
 applicationGeneralSectorSchema.index({ createdAt: -1 });
 applicationGeneralSectorSchema.index({ judgmentIds: 1, createdAt: -1 });
+
+applicationGeneralSectorSchema.plugin(applicationLifecyclePlugin, {
+  evaluationModel: require("./evaluation"),
+});
 
 module.exports = model(
   "EncouragingApplicationGeneralSector",

@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node --test tests/",
     "seed:human": "node scripts/seedHumanFullDemo.js",
-    "seed:human:clean": "node scripts/seedHumanFullDemo.js --clean"
+    "seed:human:clean": "node scripts/seedHumanFullDemo.js --clean",
+    "test:integration": "node --test tests/eligibilityReplicaSet.integration.js"
   },
   "author": "",
   "license": "ISC",

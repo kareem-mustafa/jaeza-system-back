@@ -5,6 +5,17 @@ const validate = require("../../../middleware/validate");
 const { generalLimiter, writeLimiter } = require("../../../middleware/rateLimiter");
 const { upload, verifyUploadedFiles } = require("../../../utils/appreciation/general/multer");
 const parseFormDataBody = require("../../../middleware/parseFormDataBody");
+const { makeEligibilityGate } = require("../../../middleware/eligibilityGate");
+const {
+  makeFourthArbitratorEvaluationGate,
+} = require("../../../middleware/fourthArbitratorGate");
+const {
+  makeFourthArbitratorController,
+} = require("../../../controller/global/fourthArbitrator");
+const { getModuleByApplicationModel } = require("../../../services/awardRegistry");
+const {
+  activateFourthArbitratorSchema,
+} = require("../../../validators/fourthArbitratorValidators");
 const {
   makeLoadApplicationForUpdate,
 } = require("../../../middleware/loadApplicationForUpdate");
@@ -54,6 +65,12 @@ router.use(generalLimiter);
 
 const loadApplicationForUpdate = makeLoadApplicationForUpdate(Application);
 const awardNotOpenGate = makeAwardNotOpenGate(Application);
+const eligibilityGate = makeEligibilityGate();
+const fourthArbitratorEvaluationGate = makeFourthArbitratorEvaluationGate(Application);
+const fourthArbitrator = makeFourthArbitratorController({
+  Application,
+  Evaluation: getModuleByApplicationModel(Application).Evaluation,
+});
 
 // المسودة حرة والتقديم صارم: نمرّر حالة الطلب المحمّل إلى مخطط Zod دون أن تظهر
 // في البيانات نفسها (خاصية غير قابلة للعدّ، فيتجاهلها الموديل والـ JSON).
@@ -83,6 +100,7 @@ router.post(
     (req) => buildCreateAppreciationApplicationSchema(req.user?.role, uploadedProofItemPaths(req.files)),
     "body",
   ),
+  eligibilityGate,
   createApplication,
 );
 
@@ -100,6 +118,7 @@ router.put(
     (req) => buildUpdateAppreciationApplicationSchema(req.user?.role, uploadedProofItemPaths(req.files)),
     "body",
   ),
+  eligibilityGate,
   updateApplication,
 );
 
@@ -179,6 +198,7 @@ router.post(
   allowRoles("judge"),
   writeLimiter,
   awardNotOpenGate,
+  fourthArbitratorEvaluationGate,
   parseFormDataBody,
   validate(createAppreciationEvaluationSchema),
   createEvaluation,
@@ -190,6 +210,7 @@ router.put(
   allowRoles("judge"),
   writeLimiter,
   awardNotOpenGate,
+  fourthArbitratorEvaluationGate,
   parseFormDataBody,
   validate(updateAppreciationEvaluationSchema),
   updateEvaluation,
@@ -231,6 +252,24 @@ router.get(
   auth,
   allowRoles("admin", "supervisor"),
   supervisorEvaluationPdf,
+);
+
+/* المحكم الرابع: استعلام الأهلية ثم التفعيل بعد اكتمال المحكّمين الثلاثة */
+router.get(
+  "/:id/fourth-arbitrator",
+  auth,
+  allowRoles("admin", "supervisor"),
+  fourthArbitrator.status,
+);
+router.post(
+  "/:id/fourth-arbitrator",
+  auth,
+  allowRoles("admin", "supervisor"),
+  writeLimiter,
+  awardNotOpenGate,
+  parseFormDataBody,
+  validate(activateFourthArbitratorSchema),
+  fourthArbitrator.activate,
 );
 
 module.exports = router;
