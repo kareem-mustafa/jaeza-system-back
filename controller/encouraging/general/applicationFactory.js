@@ -1437,10 +1437,14 @@ const updateApplication = async (req, res, next) => {
     // المتقدّم يُفحص عند التقديم/تعديل معلّق، والحكّم/الإدارة لا يُفحصون
     // على تعديلاتهم المعتادة؛ تعديل بيانات الأبحاث وحده يُخضعهم للفحص الكامل.
     const touchesResearchData = hasEntries;
+    // الحالة المحفوظة هي التي تحدد الصرامة: مسودة = متساهل، تقديم/معلّق = صارم.
+    // المتقدّم يُفحص عند التقديم أو تعديل طلب معلّق، لا عند حفظ المسودة.
     const validationMode = roleAwareStatuses
-      ? roleKey === "applicant" || (touchesResearchData && application.status !== STATUS.DRAFT)
-        ? "submit"
-        : "draft"
+      ? roleKey === "applicant"
+        ? validationModeFor(application.status)
+        : touchesResearchData && application.status !== STATUS.DRAFT
+          ? "submit"
+          : "draft"
       : validationModeFor(application.status);
     const checks = [
       validatePendingApplicationData(application.researches, {
