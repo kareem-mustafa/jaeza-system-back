@@ -421,7 +421,7 @@ const buildAttachmentsList = (application, attachmentDocs) => {
   const entries = application.researches || [];
   const entryIndexById = new Map(entries.map((entry, idx) => [String(entry._id), idx]));
   const entryTitleById = new Map(
-    entries.map((entry) => [String(entry._id), entry.researchTitle || null]),
+    entries.map((entry) => [String(entry._id), entry.title || entry.researchTitle || null]),
   );
 
   return attachmentDocs.map((att) => {

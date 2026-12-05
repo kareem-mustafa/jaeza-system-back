@@ -215,3 +215,157 @@ test("التقديم النهائي ببحث مكتمل ينجح ويصبح pend
   assert.equal(application.status, "pending");
   assert.equal(application.saved >= 1, true);
 });
+
+/** بحث محفوظ مسبقًا: prepareEntries يستدعي toObject() على العنصر القديم. */
+const savedEntry = (overrides = {}) => {
+  const data = {
+    _id: "507f1f77bcf86cd799439021",
+    title: "بحث قديم",
+    journalName: "مجلة قديمة",
+    publicationYear: 2020,
+    quartile: "q2",
+    applicantRole: "other",
+    attachments: {},
+    ...overrides,
+  };
+  return {
+    ...data,
+    toObject: () => ({ ...data, attachments: { ...(data.attachments || {}) } }),
+  };
+};
+
+test("تحديث مسودة يحافظ على _id البحث ويحفظ حقول Z1 كما أُرسلت", async () => {
+  const existing = savedEntry();
+  const application = makeApplication({ researches: [existing] });
+
+  const res = await runUpdate(application, {
+    status: "draft",
+    researches: [
+      {
+        _id: existing._id,
+        title: "عنوان محدّث",
+        journalName: "مجلة محدّثة",
+        publicationYear: 2023,
+        quartile: "q3",
+        applicantRole: "first_author",
+      },
+    ],
+  });
+
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(res.body.data.researches.length, 1);
+  assert.equal(res.body.data.researches[0]._id, existing._id);
+  assert.equal(res.body.data.researches[0].title, "عنوان محدّث");
+  assert.equal(res.body.data.researches[0].journalName, "مجلة محدّثة");
+  assert.equal(res.body.data.researches[0].publicationYear, 2023);
+  assert.equal(res.body.data.researches[0].quartile, "q3");
+  assert.equal(res.body.data.researches[0].applicantRole, "first_author");
+});
+
+test("حذف مرفق بحث محفوظ يُرسل كـ remove فيُزال ويبقى الباقي", async () => {
+  const existing = savedEntry({
+    attachments: { journalFile: "/old.pdf", other: "/keep.pdf" },
+  });
+  const application = makeApplication({ researches: [existing] });
+
+  const res = await runUpdate(application, {
+    status: "draft",
+    researches: [
+      {
+        _id: existing._id,
+        title: "بحث قديم",
+        attachments: { journalFile: "remove" },
+      },
+    ],
+  });
+
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.data.researches[0].attachments, {
+    other: "/keep.pdf",
+  });
+});
+
+test("isOrganizing يُحفظ بينما isParticipatingConference و isUni تُستبعد", async () => {
+  const application = makeApplication();
+
+  const res = await runUpdate(application, {
+    status: "draft",
+    scientificActivity: {
+      conferenceParticipation: {
+        isOrganizing: { active: true, count: 2 },
+      },
+      fundedResearch: {
+        isMain: { active: true, count: 1 },
+      },
+    },
+  });
+
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  const sa = res.body.data.scientificActivity;
+  assert.equal(sa.conferenceParticipation.isOrganizing.active, true);
+  assert.equal(sa.conferenceParticipation.isOrganizing.count, 2);
+  assert.equal(sa.fundedResearch.isMain.active, true);
+});
+
+test("مخطط التحديث يستبعد الحقول غير المعروفة isParticipatingConference و isUni", async () => {
+  const {
+    buildStatusAwareValidators,
+  } = require("../../validators/encouraging/general/applicationValidators");
+  const { updateGeneralApplicationSchema } = buildStatusAwareValidators({
+    role: "applicant",
+  });
+
+  const parsed = await updateGeneralApplicationSchema.safeParseAsync({
+    status: "draft",
+    scientificActivity: {
+      conferenceParticipation: {
+        isOrganizing: { active: true, count: 2 },
+        isParticipatingConference: { active: true, count: 5 },
+      },
+      fundedResearch: {
+        isMain: { active: true, count: 1 },
+        isUni: { active: true, count: 3 },
+      },
+    },
+  });
+
+  assert.equal(parsed.success, true, JSON.stringify(parsed.error?.issues));
+  const cp = parsed.data.scientificActivity.conferenceParticipation;
+  const fr = parsed.data.scientificActivity.fundedResearch;
+  assert.equal(cp.isOrganizing.active, true);
+  assert.equal("isParticipatingConference" in cp, false);
+  assert.equal("isUni" in fr, false);
+});
+
+test("بيانات مرفق البحث تستخدم عنوان البحث من title", async () => {
+  const existing = savedEntry({ attachments: { journalFile: "/old.pdf" } });
+  const application = makeApplication({ researches: [existing] });
+  const originalFind = Attachment.find;
+
+  Attachment.find = () => ({
+    lean: async () => [
+      {
+        _id: "507f1f77bcf86cd799439031",
+        applicationId,
+        journalEntryId: existing._id,
+        category: "journalFile",
+        url: "/old.pdf",
+        fileName: "old.pdf",
+        originalName: "old.pdf",
+        mimeType: "application/pdf",
+      },
+    ],
+  });
+
+  try {
+    const res = await runUpdate(application, { status: "draft" });
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    const attachment = res.body.data.attachments.find(
+      (item) => item.kind === "research",
+    );
+    assert.ok(attachment, "مرفق البحث لازم يظهر في GET");
+    assert.equal(attachment.researchTitle, existing.title);
+  } finally {
+    Attachment.find = originalFind;
+  }
+});
