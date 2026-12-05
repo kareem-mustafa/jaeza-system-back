@@ -1,11 +1,10 @@
-// النشر العلمي الدولي — القطاع العلمي: H-index + الاقتباسات + ملف Scopus.
+// النشر العلمي الدولي — القطاع العلمي: H-index + الاقتباسات + مستند الإثبات.
 const { Schema } = require("mongoose");
 
 const internationalPublishingSchema = new Schema({
   _id: { type: Schema.Types.ObjectId, auto: true },
   hIndex: { type: Number },
   citations: { type: Number },
-  scopusUrl: { type: String },
   pdf: { type: String },
   image: { type: String },
 });

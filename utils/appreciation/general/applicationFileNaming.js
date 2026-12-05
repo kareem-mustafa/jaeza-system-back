@@ -24,7 +24,7 @@ const UPLOADS_ROOT = path.resolve(baseUploadsDir);
 
 // تسميات عناصر الأنشطة (التقديرية — القطاع العلمي)
 const ITEM_LABELS = {
-  "internationalPublishing": "ملف Scopus",
+  "internationalPublishing": "إثبات النشر العلمي",
   "scientificActivity.awardsGrantsPatents": "جائزة أو منحة أو براءة",
   "scientificActivity.scientificBodyMembership": "عضوية هيئة أو جمعية",
   "scientificActivity.conferenceParticipation": "مؤتمر أو ورشة",

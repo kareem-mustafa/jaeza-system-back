@@ -18,6 +18,7 @@ const {
   normalizeItemFieldPath,
   collectItemFileRefs,
   collectEmbeddedFileUrls,
+  shareCountedGroupItemFiles,
   mergeItemFiles,
 } = require("../../../utils/appreciation/general/generalSectorFiles");
 const {
@@ -627,15 +628,14 @@ const validateRequiredActivityFiles = (scientificActivity, internationalPublishi
     add(path, label);
   }
 
-  // ملف إثبات النشر الدولي (موقع Scopus): مطلوب عند تفعيل البند
+  // مستند إثبات النشر الدولي: مطلوب عند تفعيل البند
   if (
     internationalPublishing &&
     ((Number(internationalPublishing.hIndex) || 0) > 0 ||
-      (Number(internationalPublishing.citations) || 0) > 0 ||
-      hasText(internationalPublishing.scopusUrl)) &&
+      (Number(internationalPublishing.citations) || 0) > 0) &&
     !hasItemFile(internationalPublishing)
   ) {
-    add("internationalPublishing", "رابط موقع Scopus وإثباته");
+    add("internationalPublishing", "مستند إثبات النشر العلمي");
   }
 
   const entryLists = [
@@ -714,6 +714,10 @@ const applyItemFiles = (body, uploadedFiles) => {
     usedUrls.add(url);
   }
 
+  // الإثبات الواحد للصف يغطي كل عناصر العدّاد (المصدر قد يكون ملفًا مرفوعًا الآن
+  // أو رابطًا محفوظًا جاء مع الطلب).
+  shareCountedGroupItemFiles(body.scientificActivity);
+
   return usedUrls;
 };
 
@@ -721,6 +725,8 @@ const applyItemFiles = (body, uploadedFiles) => {
 const syncItemAttachmentDocs = async (application, uploadedFiles, uploadedBy, { isNew = false } = {}) => {
   const data = application.toObject({ flattenMaps: true });
   const refs = collectItemFileRefs(data.scientificActivity, data.internationalPublishing);
+  // أي رابط لسه مذكور داخل المستند لا يجوز حذف ملفه، حتى لو تغيّرت هوية عنصره.
+  const embeddedUrls = new Set(collectEmbeddedFileUrls(data));
 
   const uploadedByUrl = new Map(uploadedFiles.map((file) => [fileToUrl(file), file]));
   const existing = isNew
@@ -772,7 +778,7 @@ const syncItemAttachmentDocs = async (application, uploadedFiles, uploadedBy, { 
   }
 
   for (const att of existing) {
-    if (expectedKeys.has(keyOf(att))) continue;
+    if (expectedKeys.has(keyOf(att)) || embeddedUrls.has(att.url)) continue;
     urlsToUnlink.push(att.url);
     operations.push({ deleteOne: { filter: { _id: att._id } } });
   }

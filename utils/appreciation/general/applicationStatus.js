@@ -148,6 +148,8 @@ module.exports = {
   generalStatusRoleOf,
   generalStatusValuesForRole,
   canTransitionHumanStatus,
+  // الاسم الذي يستورده validators/controller لهذه الجائزة (نفس الدالة، بدون تغيير المنطق).
+  canTransitionGeneralStatus: canTransitionHumanStatus,
   MAX_GENERAL_RESEARCH_ENTRIES,
   AWARD_OPEN_STATUS,
   AWARD_GRIEVANCE_STATUS,

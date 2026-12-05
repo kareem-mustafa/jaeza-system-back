@@ -391,19 +391,8 @@ const superiority = {
           integer: true,
           hint: config.scoreInfo["scipScore.citationsScore"].hint,
         }),
-        scopusUrl: {
-          ...textField("رابط ملف Scopus", 2048, true),
-          format: "url",
-          pattern: "httpUrl",
-          hint: "يُرجى إدخال رابط ملف Scopus كاملًا، على أن يبدأ بـ http:// أو https://.",
-          messages: {
-            required: "رابط ملف Scopus مطلوب",
-            maxLength: "رابط ملف Scopus طويل جدًا، الحد الأقصى 2048 حرف",
-            pattern: "رابط ملف Scopus غير صالح، رابط كامل يبدأ بـ http:// أو https://",
-          },
-        },
-        pdf: fileField("ملف إثبات Scopus"),
-        image: fileField("صورة إثبات Scopus"),
+        pdf: fileField("ملف إثبات النشر العلمي"),
+        image: fileField("صورة إثبات النشر العلمي"),
       },
     },
     researches: {

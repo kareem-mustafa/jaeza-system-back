@@ -391,7 +391,7 @@ const buildAppreciationGeneralRows = ({ evaluation, app }) => {
       notes: orDash([
         cfg.scoreInfo["scipScore.hindexScore"]?.hint,
         cfg.scoreInfo["scipScore.citationsScore"]?.hint,
-        "موقع Scopus للباحث مع مستند إثبات",
+        "مستند إثبات النشر العلمي",
       ]),
     },
     ...scipRows,

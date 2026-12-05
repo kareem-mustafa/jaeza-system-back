@@ -73,7 +73,7 @@ const applicationGeneralSectorSchema = new Schema(
     statusReason: { type: String, default: null },
     statusHistory: { type: [statusHistorySchema], default: [] },
 
-    // أ) النشر العلمي الدولي: H-index + الاقتباسات + ملف Scopus
+    // أ) النشر العلمي الدولي: H-index + الاقتباسات + مستند الإثبات
     internationalPublishing: internationalPublishingSchema,
     // ب) التقييم العلمي للبحوث الدولية — قسم مستقل بحد أقصى 6 أبحاث
     researches: {

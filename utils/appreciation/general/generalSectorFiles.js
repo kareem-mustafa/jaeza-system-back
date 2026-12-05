@@ -110,6 +110,55 @@ const collectEmbeddedFileUrls = (data) =>
     .filter(Boolean);
 
 /*
+ * الاستمارة تعرض إثباتًا واحدًا لكل صف (نطاق + نوع) مع عدّاد، لكن الباك
+ * يستقبل عنصرًا مستقلًا لكل وحدة في العدّاد. ننسخ رابط الإثبات من العنصر
+ * الذي يحمله إلى بقية عناصر الصف نفسه، حتى تجد قاعدة «ملف إثبات لكل عنصر»
+ * ملفًا فعليًا مع إبقاء ملف واحد على القرص بدل تكراره بعدد العناصر.
+ */
+const COUNTED_ITEM_GROUP_KEYS = [
+  ["awardsGrantsPatents", ["scope", "kind"]],
+  ["scientificBodyMembership", ["type"]],
+  ["conferenceParticipation", ["type"]],
+  ["reviewActivities", ["type"]],
+  ["fundedResearch", ["role"]],
+];
+
+const hasText = (value) => typeof value === "string" && value.trim() !== "";
+const hasItemFile = (node) => ITEM_FILE_FIELDS.some((field) => hasText(node?.[field]));
+
+const shareCountedGroupItemFiles = (scientificActivity) => {
+  if (!isTraversable(scientificActivity)) return;
+
+  for (const [group, keyFields] of COUNTED_ITEM_GROUP_KEYS) {
+    const entries = scientificActivity[group];
+    if (!Array.isArray(entries)) continue;
+
+    const rows = new Map();
+    for (const entry of entries) {
+      if (!isTraversable(entry)) continue;
+      const keyValues = keyFields.map((field) => String(entry[field] ?? "").trim());
+      // عنصر قديم بلا هوية صف كاملة لا نشارك ملفه (قد يكون بقايا فهارس قديمة).
+      if (keyValues.some((value) => !value)) continue;
+      const signature = keyValues.join("\u0000");
+      const row = rows.get(signature);
+      if (row) row.push(entry);
+      else rows.set(signature, [entry]);
+    }
+
+    for (const row of rows.values()) {
+      const source = row.find(hasItemFile);
+      if (!source) continue;
+      for (const entry of row) {
+        if (hasItemFile(entry)) continue;
+        for (const field of ITEM_FILE_FIELDS) {
+          if (hasText(source[field])) entry[field] = source[field];
+        }
+      }
+    }
+  }
+};
+
+/*
  * تدمج الملفات القديمة (pdf/image) في العناصر الجديدة.
  * المطابقة بالـ _id أولًا، وإذا لم يكن للعنصر الجديد _id نرجع إلى الموقع (نفس الترتيب).
  * هذه الحقول لا تأتي من الفاليديشن، فيجب الحفاظ عليها من المستند القديم.
@@ -142,6 +191,11 @@ const mergeItemFiles = (oldRoot, newRoot) => {
         } else {
           oldItem = oldArr[idx] ?? null; // بدائل بالموقع عندما لا يوجد _id
         }
+        // الواجهة لا ترسل _id لعناصر النشاط؛ نحافظ على الـ_id القديم حتى لا
+        // تتغيّر هوية العنصر ويحذف syncItemAttachmentDocs ملفاته على أنها قديمة.
+        if (item && typeof item === "object" && !item._id && oldItem?._id) {
+          item._id = oldItem._id;
+        }
         merge(oldItem, item);
       });
       return;
@@ -153,6 +207,7 @@ const mergeItemFiles = (oldRoot, newRoot) => {
         : oldNode;
 
     if (oldTarget && typeof oldTarget === "object") {
+      if (!newNode._id && oldTarget._id) newNode._id = oldTarget._id;
       if (newNode.pdf === undefined && oldTarget.pdf) {
         newNode.pdf = oldTarget.pdf;
       }
@@ -179,5 +234,6 @@ module.exports = {
   ITEM_FILE_FIELDS,
   collectItemFileRefs,
   collectEmbeddedFileUrls,
+  shareCountedGroupItemFiles,
   mergeItemFiles,
 };

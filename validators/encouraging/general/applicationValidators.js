@@ -89,17 +89,8 @@ const buildApplicationValidators = ({
         int: true,
         minMsg: "يُرجى إدخال عدد الاقتباسات بقيمة غير سالبة.",
       }).optional(),
-      scopusUrl: strictResearch
-        ? z
-            .string({ error: "يُرجى إدخال رابط ملف Scopus." })
-            .trim()
-            .min(1, { error: "يُرجى إدخال رابط ملف Scopus.", abort: true })
-            .refine((value) => /^https?:\/\/\S+$/i.test(value), {
-              error: "يُرجى إدخال رابط ملف Scopus كرابط كامل يبدأ بـ http:// أو https://.",
-            })
-        : optionalUrl("رابط ملف Scopus"),
-      pdf: optionalFile("ملف إثبات Scopus"),
-      image: optionalFile("صورة إثبات Scopus"),
+      pdf: optionalFile("ملف إثبات النشر العلمي"),
+      image: optionalFile("صورة إثبات النشر العلمي"),
     })
     .optional();
 

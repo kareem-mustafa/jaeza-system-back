@@ -756,14 +756,13 @@ const validateRequiredActivityFiles = (scientificActivity, internationalPublishi
     add(path, label);
   }
 
-  // ملف إثبات موقع Scopus مطلوب عند التقديم لما البند مفعّل (الاستمارة: مرفق Scopus).
+  // مستند إثبات النشر العلمي مطلوب عند التقديم لما البند مفعّل.
   const publishingActive =
     internationalPublishing &&
     ((Number(internationalPublishing.hIndex) || 0) > 0 ||
-      (Number(internationalPublishing.citations) || 0) > 0 ||
-      hasText(internationalPublishing.scopusUrl));
+      (Number(internationalPublishing.citations) || 0) > 0);
   if (publishingActive && !hasItemFile(internationalPublishing)) {
-    add("internationalPublishing", "مرفق موقع Scopus");
+    add("internationalPublishing", "مستند إثبات النشر العلمي");
   }
 
   // المؤلفات العلمية: موقعها الأساسي داخل البند المدموج academicActivities
@@ -889,6 +888,8 @@ const applyItemFiles = (body, uploadedFiles) => {
 const syncItemAttachmentDocs = async (application, uploadedFiles, uploadedBy, { isNew = false } = {}) => {
   const data = application.toObject({ flattenMaps: true });
   const refs = collectItemFileRefs(data.scientificActivity, data.internationalPublishing);
+  // أي رابط لسه مذكور داخل المستند لا يجوز حذف ملفه، حتى لو تغيّرت هوية عنصره.
+  const embeddedUrls = new Set(collectEmbeddedFileUrls(data));
 
   const uploadedByUrl = new Map(uploadedFiles.map((file) => [fileToUrl(file), file]));
   const existing = isNew
@@ -939,7 +940,7 @@ const syncItemAttachmentDocs = async (application, uploadedFiles, uploadedBy, { 
   }
 
   for (const att of existing) {
-    if (expectedKeys.has(keyOf(att))) continue;
+    if (expectedKeys.has(keyOf(att)) || embeddedUrls.has(att.url)) continue;
     urlsToUnlink.push(att.url);
     operations.push({ deleteOne: { filter: { _id: att._id } } });
   }

@@ -337,6 +337,92 @@ test("مخطط التحديث يستبعد الحقول غير المعروفة 
   assert.equal("isUni" in fr, false);
 });
 
+test("تحديث مسودة يحافظ على _id وملف عنصر النشاط العلمي", async () => {
+  const itemId = "507f1f77bcf86cd799439041";
+  const imageUrl = "/uploads/encouraging/general/tmp-5061-مؤلف علمي 1.png";
+  const application = makeApplication({
+    scientificActivity: {
+      publishedWorks: [
+        {
+          _id: itemId,
+          scope: "international",
+          publishingHousesName: "جهة النشر",
+          publisherName: "الناشر",
+          publishYear: 2020,
+          image: imageUrl,
+        },
+      ],
+    },
+  });
+
+  const originalFind = Attachment.find;
+  const originalBulkWrite = Attachment.bulkWrite;
+  const operations = [];
+  const attachment = {
+    _id: "507f1f77bcf86cd799439042",
+    applicationId,
+    journalEntryId: null,
+    itemType: "publishedWorks",
+    itemId,
+    category: "image",
+    url: imageUrl,
+    fileName: "file.png",
+    originalName: "file.png",
+    mimeType: "image/png",
+  };
+  const rows = [attachment];
+  rows.exec = () => Promise.resolve(rows);
+  Attachment.find = () => ({ lean: () => rows });
+  Attachment.bulkWrite = async (ops) => {
+    operations.push(...ops);
+    return {};
+  };
+
+  try {
+    const res = await runUpdate(application, {
+      status: "draft",
+      scientificActivity: {
+        publishedWorks: [
+          {
+            scope: "international",
+            publishingHousesName: "جهة النشر",
+            publisherName: "الناشر",
+            publishYear: 2020,
+          },
+        ],
+      },
+    });
+
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    const work = application.scientificActivity.publishedWorks[0];
+    assert.equal(String(work._id), itemId);
+    assert.equal(work.image, imageUrl);
+
+    // حفظ ثانٍ في نفس الجلسة (قبل إعادة التحميل) لا يغيّر الهوية ولا يحذف الملف.
+    const res2 = await runUpdate(application, {
+      status: "draft",
+      scientificActivity: {
+        publishedWorks: [
+          {
+            scope: "international",
+            publishingHousesName: "جهة النشر",
+            publisherName: "الناشر",
+            publishYear: 2020,
+          },
+        ],
+      },
+    });
+    assert.equal(res2.statusCode, 200, JSON.stringify(res2.body));
+    const work2 = application.scientificActivity.publishedWorks[0];
+    assert.equal(String(work2._id), itemId);
+    assert.equal(work2.image, imageUrl);
+    assert.equal(operations.some((op) => op.deleteOne), false);
+  } finally {
+    Attachment.find = originalFind;
+    Attachment.bulkWrite = originalBulkWrite;
+  }
+});
+
 test("بيانات مرفق البحث تستخدم عنوان البحث من title", async () => {
   const existing = savedEntry({ attachments: { journalFile: "/old.pdf" } });
   const application = makeApplication({ researches: [existing] });

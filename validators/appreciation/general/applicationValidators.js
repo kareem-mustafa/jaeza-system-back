@@ -71,7 +71,7 @@ const buildApplicationValidators = ({
   const pdfField = textField("ملف الإثبات", 500).optional();
   const imageField = textField("صورة الإثبات", 500).optional();
 
-  // أ) النشر العلمي الدولي: H-index + الاستشهادات (أعداد صحيحة) + موقع Scopus وإثباته.
+  // أ) النشر العلمي الدولي: H-index + الاستشهادات (أعداد صحيحة) + إثباته.
   const internationalPublishingSchema = z
     .object({
       hIndex: numberField("عدد H-index", undefined, {
@@ -84,7 +84,6 @@ const buildApplicationValidators = ({
         int: true,
         minMsg: "يُرجى إدخال عدد الاستشهادات بقيمة غير سالبة.",
       }).optional(),
-      scopusUrl: optionalUrl("رابط موقع Scopus"),
       pdf: pdfField,
       image: imageField,
     })

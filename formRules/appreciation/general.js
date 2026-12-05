@@ -112,7 +112,7 @@ const forms = {
       "internationalPublishing": {
         "type": "object",
         "label": "النشر العلمي الدولي",
-        "hint": "درجة واحدة لكل H-index (بحد أقصى 25)، ودرجة واحدة لكل 100 استشهاد Citations (بحد أقصى 15)، مع موقع Scopus ومستند إثباته.",
+        "hint": "درجة واحدة لكل H-index (بحد أقصى 25)، ودرجة واحدة لكل 100 استشهاد Citations (بحد أقصى 15)، مع مستند إثباته.",
         "fields": {
           "hIndex": {
             "type": "number",
@@ -140,22 +140,6 @@ const forms = {
               "min": "عدد الاستشهادات Citations أقل من الحد الأدنى المسموح (0)",
               "type": "عدد الاستشهادات Citations يجب أن يكون رقمًا",
               "integer": "عدد الاستشهادات Citations يجب أن يكون رقمًا صحيحًا دون كسور"
-            }
-          },
-          "scopusUrl": {
-            "type": "text",
-            "format": "url",
-            "pattern": "httpUrl",
-            "label": "رابط موقع Scopus",
-            "maxLength": 2048,
-            "hint": "يُرجى إدخال رابط الموقع الشخصي على Scopus كاملًا، على أن يبدأ بـ http:// أو https://.",
-            "requiredOnSubmit": true,
-            "messages": {
-              "required": "رابط موقع Scopus مطلوب",
-              "maxLength": "رابط موقع Scopus طويل جدًا، الحد الأقصى 2048 حرف",
-              "type": "رابط موقع Scopus يجب أن يكون نصًا",
-              "pattern": "رابط موقع Scopus غير صالح، رابط كامل يبدأ بـ http:// أو https:// (مثال: https://example.com)",
-              "format": "رابط موقع Scopus غير صالح، يجب أن يكون رابطًا كاملًا يبدأ بـ http:// أو https://"
             }
           },
           "pdf": pdfField(),
