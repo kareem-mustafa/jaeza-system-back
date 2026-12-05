@@ -721,7 +721,6 @@ const superiority = {
           fields: {
             isInternational: flagField("عضوية هيئة علمية دولية"),
             isSpecial: flagField("عضوية جمعية علمية متخصصة"),
-            isLocal: flagField("عضوية هيئة علمية محلية"),
           },
         },
         conferenceParticipation: {
@@ -731,8 +730,7 @@ const superiority = {
             isInternationalConference: flagField("مؤتمر دولي"),
             isLocalConference: flagField("مؤتمر محلي"),
             isParticipatingConference: flagField("مشاركة في مؤتمر"),
-            isInternationalArtsExhibition: flagField("معرض فني دولي"),
-            isLocalArtsExhibition: flagField("معرض فني محلي"),
+            isArtsExhibition: flagField("المشاركة في المعارض الفنية"),
           },
         },
         thesisSupervision: {
@@ -888,7 +886,6 @@ const encouraging = {
           fields: {
             isInternational: flagField("عضوية هيئة علمية دولية"),
             isSpecial: flagField("عضوية جمعية علمية متخصصة"),
-            isLocal: flagField("عضوية هيئة علمية محلية"),
           },
         },
         conferenceParticipation: {
@@ -898,6 +895,7 @@ const encouraging = {
             isInternationalConference: flagField("مؤتمر دولي"),
             isLocalConference: flagField("مؤتمر محلي"),
             isParticipatingConference: flagField("مشاركة في مؤتمر"),
+            isArtsExhibition: flagField("المشاركة في المعارض الفنية"),
           },
         },
         academicActivities: {
@@ -1022,15 +1020,10 @@ const SUPERIORITY_REQUIRED_ITEM_FILES = [
   ["scientificActivity.awardsGrantsPatents.isLocal.award", "جوائز محلية"],
   ["scientificActivity.scientificBodyMembership.isInternational", "عضوية هيئة علمية دولية"],
   ["scientificActivity.scientificBodyMembership.isSpecial", "عضوية جمعية علمية متخصصة"],
-  ["scientificActivity.scientificBodyMembership.isLocal", "عضوية هيئة علمية محلية"],
   ["scientificActivity.conferenceParticipation.isInternationalConference", "مؤتمر دولي"],
   ["scientificActivity.conferenceParticipation.isLocalConference", "مؤتمر محلي"],
   ["scientificActivity.conferenceParticipation.isParticipatingConference", "مشاركة في مؤتمر"],
-  [
-    "scientificActivity.conferenceParticipation.isInternationalArtsExhibition",
-    "معرض فني دولي",
-  ],
-  ["scientificActivity.conferenceParticipation.isLocalArtsExhibition", "معرض فني محلي"],
+  ["scientificActivity.conferenceParticipation.isArtsExhibition", "المشاركة في المعارض الفنية"],
   ["scientificActivity.thesisSupervision.isSupervised", "الإشراف على رسائل علمية"],
   ["scientificActivity.reviewActivities.isInternational", "تحكيم مجلات دولية"],
   ["scientificActivity.reviewActivities.isThesis", "تحكيم رسائل علمية"],
@@ -1064,7 +1057,6 @@ const ENCOURAGING_REQUIRED_ITEM_FILES = [
   ["scientificActivity.awardsGrantsPatents.isLocal.award", "جوائز محلية"],
   ["scientificActivity.scientificBodyMembership.isInternational", "عضوية هيئة علمية دولية"],
   ["scientificActivity.scientificBodyMembership.isSpecial", "عضوية جمعية علمية متخصصة"],
-  ["scientificActivity.scientificBodyMembership.isLocal", "عضوية هيئة علمية محلية"],
   ["scientificActivity.conferenceParticipation.isInternationalConference", "مؤتمر دولي"],
   ["scientificActivity.conferenceParticipation.isLocalConference", "مؤتمر محلي"],
   ["scientificActivity.conferenceParticipation.isParticipatingConference", "مشاركة في مؤتمر"],
@@ -2495,7 +2487,7 @@ const GLOBAL_ERRORS = {
     hint: "يُرجى تحديث الصفحة ثم إعادة المحاولة.",
   },
   EVALUATION_LOCKED: {
-    message: "تعذّر تعديل التقييم بعد اعتماده أو بعد اكتمال تقييم الطلب.",
+    message: "تم إنهاء التحكيم على هذا الطلب، ولا يمكن تعديل التقييم.",
     hint: "نأمل التواصل مع المشرف إن كنتم بحاجة إلى تعديل التقييم.",
   },
   ALREADY_EVALUATED: {

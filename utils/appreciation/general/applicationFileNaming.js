@@ -117,8 +117,14 @@ const draftNumber = (value) => {
 const buildReadableBaseName = (label, applicationCode, draftId) => {
   const safeLabel = sanitizeFileBaseName(label) || DEFAULT_LABEL;
   const safeCode = sanitizeFileBaseName(applicationCode);
-  if (safeCode) return `${safeCode}-${safeLabel}`;
-  return `${TEMP_PREFIX}-${draftNumber(draftId)}-${safeLabel}`;
+  if (safeCode) {
+    // الصيغة المطلوبة: «الملف الخاص بـ <البند> للطلب رقم <الرقم المرجعي>»
+    const prefix = "الملف الخاص بـ ";
+    const suffix = " للطلب رقم " + safeCode;
+    const budget = Math.max(20, MAX_BASE_NAME_LENGTH - prefix.length - suffix.length);
+    return prefix + safeLabel.slice(0, budget) + suffix;
+  }
+  return [TEMP_PREFIX, draftNumber(draftId), safeLabel].join("-");
 };
 
 /* يستخرج التسمية القصيرة من اسم ملف قديم (يستخدمه الفهرس عند إعادة التسمية). */
@@ -130,6 +136,9 @@ const labelFromStoredName = (fileName) => {
     // اسم غير مشفّر أو ترميز تالف — نستخدمه كما هو.
   }
   const base = path.basename(name, path.extname(name));
+  // اسم بصيغة «الملف الخاص بـ <البند> للطلب رقم <الرقم>» — نستخرج البند مباشرة.
+  const owned = base.match(/^الملف الخاص بـ (.+?) للطلب رقم /);
+  if (owned) return sanitizeFileBaseName(owned[1]) || DEFAULT_LABEL;
   const cleaned = base
     .replace(new RegExp(`^${TEMP_PREFIX}-[A-Za-z0-9]+-`), "")
     .replace(/^[A-Za-z]+-\d{4}-/, "")

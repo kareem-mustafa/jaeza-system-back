@@ -10,7 +10,13 @@ const clamp = (value, max) => {
   return max === undefined ? n : Math.min(n, max);
 };
 
-const normalizeEvaluation = (input = {}, application, config) => {
+// الإعدادات (السقوف والبنود) افتراضيًا من ملف إعدادات الجائزة نفسها،
+// حتى لا يفشل الحفظ لو نادى الكنترولر الدالة بدون تمريرها.
+const normalizeEvaluation = (
+  input = {},
+  application,
+  config = require("./scoringConfig"),
+) => {
   void application;
 
   const publishingCap = config.limits.publishing;

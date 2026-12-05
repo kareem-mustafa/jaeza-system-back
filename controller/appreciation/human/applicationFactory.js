@@ -1699,6 +1699,51 @@ const deleteApplication = async (req, res, next) => {
   }
 };
 
+// حذف إثبات محفوظ: يمسح الملف من الديسك ومن قاعدة البيانات ويُفرغ الحقل.
+// body: { path: "scientificActivity.publishedWorks.0", field: "pdf" | "image" }
+const deleteProof = async (req, res, next) => {
+  try {
+    const application = await findApplicationOrFail(res, req.params.id);
+    if (!application) return;
+
+    const privileged = isPrivileged(req.user.role);
+    const isOwner = isOwnerOf(application, getRequesterId(req));
+    if (!isOwner && !privileged) return fail(res, 403, "FORBIDDEN_DELETE_ENTRY");
+    if (!privileged && !isEditableStatus(application.status)) {
+      return fail(res, 403, "CANNOT_DELETE_ENTRY_AFTER_REVIEW");
+    }
+
+    const rawPath = String(req.body?.path || "").trim();
+    const field = String(req.body?.field || "pdf").trim();
+    if (!rawPath || (field !== "pdf" && field !== "image")) {
+      return fail(res, 400, "INVALID_DATA");
+    }
+
+    const itemPath = normalizeItemFieldPath(rawPath);
+    if (!itemPath || itemPath.includes("..")) return fail(res, 400, "INVALID_DATA");
+
+    const target = itemPath + "." + field;
+    const url = application.get(target);
+    if (!url) return fail(res, 404, "ENTRY_NOT_FOUND");
+
+    application.set(target, null);
+    await application.save();
+
+    await Attachment.deleteMany({ applicationId: application._id, url }).catch(() => null);
+    unlinkFilesLater([url]);
+
+    log.info("application.proof-delete", {
+      applicationId: application._id,
+      actorId: getRequesterId(req),
+      itemPath,
+      field,
+    });
+    return sendApplication(res, application, { message: "تم حذف الإثبات بنجاح" });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const deleteResearchEntry = async (req, res, next) => {
   try {
     if (!isValidId(req.params.research_id)) return fail(res, 400, "INVALID_ID");
@@ -2196,6 +2241,7 @@ const updateApplicationStatus = async (req, res, next) => {
     createApplication,
     updateApplication,
     deleteResearchEntry,
+    deleteProof,
     deleteApplication,
     getApplication,
     getAllApplications,

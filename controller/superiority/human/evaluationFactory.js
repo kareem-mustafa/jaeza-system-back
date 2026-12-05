@@ -151,7 +151,11 @@ const createEvaluationController = (deps) => {
             status: application.fourthArbitrator.status ?? null,
             countedInAverage: counted.some(
               (entry) =>
-                String(entry.judgmentId) === String(application.fourthArbitrator.judgeId),
+                String(entry.judgmentId?._id || entry.judgmentId) ===
+                String(
+                  application.fourthArbitrator.judgeId?._id ||
+                    application.fourthArbitrator.judgeId,
+                ),
             ),
           }
         : null,

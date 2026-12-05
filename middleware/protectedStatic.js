@@ -49,11 +49,17 @@ const resolveUploads = async (requestPath) => {
   const rel = safeDecode(requestPath).replace(/\\/g, "/");
   if (rel.includes("..")) return { code: "INVALID_DATA", status: 400 };
   const url = ("/uploads" + rel).replace(/\/+/g, "/");
+  // المسار الوارد مفكوك الترميز، بينما بعض السجلات تحفظ الـurl مُرمّزًا (بعد
+  // إعادة تسمية الملفات باسم عربي) — لذلك نبحث بالصورتين حتى يفتح الملف دائمًا.
+  const encodedUrl = encodeURI(url);
   const basename = path.basename(url);
+  const encodedBasename = encodeURI(basename);
 
   const attachment =
-    (await Attachment.findOne({ url }).lean()) ||
-    (await Attachment.findOne({ url: { $regex: `${escapeRegExp(basename)}$` } }).lean());
+    (await Attachment.findOne({ url: { $in: [url, encodedUrl] } }).lean()) ||
+    (await Attachment.findOne({
+      url: { $regex: `(${escapeRegExp(basename)}|${escapeRegExp(encodedBasename)})$` },
+    }).lean());
 
   if (!attachment) return { code: "FILE_NOT_FOUND", status: 404 };
 

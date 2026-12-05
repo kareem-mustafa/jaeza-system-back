@@ -35,6 +35,7 @@ const {
   createApplication,
   updateApplication,
   deleteResearchEntry,
+  deleteProof,
   deleteApplication,
   getApplication,
   getAllApplications,
@@ -149,6 +150,14 @@ router.delete(
   allowRoles("applicant", "judge", "admin", "supervisor"),
   writeLimiter,
   deleteResearchEntry,
+);
+
+router.delete(
+  "/:id/proofs",
+  auth,
+  allowRoles("applicant", "judge", "admin", "supervisor"),
+  writeLimiter,
+  deleteProof,
 );
 
 router.patch(

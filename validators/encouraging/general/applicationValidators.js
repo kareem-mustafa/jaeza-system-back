@@ -37,6 +37,12 @@ const REVIEW_STATUSES = GENERAL_AWARD_CHANGEABLE_STATUSES;
 
 const QUARTILES = config.enums.quartiles;
 const APPLICANT_ROLES = config.enums.applicantRoles;
+// أسماء عربية لعرض دور الباحث في رسائل التحقق (القيم نفسها تبقى إنجليزية في البيانات).
+const APPLICANT_ROLE_LABELS = {
+  first_author: "باحث أول",
+  corresponding_author: "باحث مراسل",
+  other: "مشارك",
+};
 const PUBLICATION_SCOPES = config.enums.publicationScopes;
 
 /**
@@ -111,7 +117,14 @@ const buildApplicationValidators = ({
     quartile: z.preprocess(normalizeQuartile, reqEnum(QUARTILES, "الربع (Quartile)")),
     applicantRole: z.preprocess(
       normalizeApplicantRole,
-      reqEnum(APPLICANT_ROLES, "دور الباحث"),
+      z.enum(APPLICANT_ROLES, {
+          error: (issue) =>
+            issue?.input === undefined || String(issue?.input).trim() === ""
+              ? "يُرجى اختيار دور الباحث."
+              : "يُرجى اختيار دور الباحث من القيم المتاحة: " +
+                APPLICANT_ROLES.map((value) => APPLICANT_ROLE_LABELS[value] || value).join("، ") +
+                ".",
+        }),
     ),
   });
 
