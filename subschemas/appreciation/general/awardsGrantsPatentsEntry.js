@@ -1,5 +1,4 @@
 // ب-1 عنصر واحد من الجوائز والمنح وبراءات الاختراع.
-// براءة الاختراع لازم يكون معاها اسم الجهة الصادرة، وإلّا يُستبعد البند.
 const { Schema } = require("mongoose");
 
 const AWARDS_SCOPE_VALUES = ["عالمي", "إقليمي", "محلي"];
@@ -9,7 +8,6 @@ const awardsGrantsPatentsEntrySchema = new Schema({
   _id: { type: Schema.Types.ObjectId, auto: true },
   scope: { type: String, enum: AWARDS_SCOPE_VALUES },
   kind: { type: String, enum: AWARDS_KIND_VALUES },
-  issuingBody: { type: String, trim: true, maxlength: 500, default: null },
   pdf: { type: String, default: null },
   image: { type: String, default: null },
 });

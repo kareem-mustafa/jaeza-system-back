@@ -1,6 +1,6 @@
 // مخططات إدخال طلبات جائزة الجامعة التقديرية — القطاع العلمي.
 // كل المنطق في المصنع المشترك (validators/appreciation/general/applicationValidators.js)،
-// والفرق هنا في قواعد التقديم الخاصة: إثبات النشر العلمي، وبراءات الاختراع بجهة إصدار.
+// والفرق هنا في قواعد التقديم الخاصة: إثبات النشر العلمي.
 
 const { buildStatusAwareValidators } = require("./general/applicationValidators");
 const { STATUS } = require("../../utils/appreciation/general/applicationStatus");
@@ -23,22 +23,6 @@ const requirePublishingProofOnSubmit = (uploadedProofPaths) => (data, ctx) => {
   }
 };
 
-/* قاعدة التقديم: براءة الاختراع لازم تكون معاها الجهة الصادرة (بدونها يُستبعد البند). */
-const requirePatentIssuingBodyOnSubmit = (data, ctx) => {
-  if (data.status !== STATUS.PENDING) return;
-  const entries = data.scientificActivity?.awardsGrantsPatents || [];
-  entries.forEach((entry, i) => {
-    if (entry?.kind !== "براءة اختراع") return;
-    if (!String(entry?.issuingBody || "").trim()) {
-      ctx.addIssue({
-        code: "custom",
-        message: "يُرجى إدخال اسم الجهة الصادرة لبراءة الاختراع عند تقديم الطلب.",
-        path: ["scientificActivity", "awardsGrantsPatents", i, "issuingBody"],
-      });
-    }
-  });
-};
-
 const buildForRole = (role) => buildStatusAwareValidators({ role });
 
 // تُبنى المخططات لكل طلب لأن الحالات المسموحة والانتقالات تعتمد على دور المتصل،
@@ -46,7 +30,6 @@ const buildForRole = (role) => buildStatusAwareValidators({ role });
 const withSubmitRules = (schemaFactory, uploadedProofPaths) =>
   schemaFactory.superRefine((data, ctx) => {
     requirePublishingProofOnSubmit(uploadedProofPaths)(data, ctx);
-    requirePatentIssuingBodyOnSubmit(data, ctx);
   });
 
 const buildCreateAppreciationApplicationSchema = (role, uploadedProofPaths) =>

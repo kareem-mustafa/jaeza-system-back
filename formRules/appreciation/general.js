@@ -157,22 +157,10 @@ const forms = {
           "awardsGrantsPatents": {
             "type": "array",
             "label": "الجوائز والمنح وبراءات الاختراع",
-            "hint": "عالمي=2، إقليمي=1، محلي=0.5؛ جوائز النشر الجامعية لا تُحتسب، وبراءة الاختراع بغير جهة إصدار مستبعدة. بحد أقصى 5 درجات.",
+            "hint": "عالمي=2، إقليمي=1، محلي=0.5؛ جوائز النشر الجامعية لا تُحتسب. بحد أقصى 5 درجات.",
             "fields": {
               "scope": enumField("نطاق الجائزة أو المنحة", AWARDS_SCOPE_VALUES),
               "kind": enumField("نوع الجائزة", AWARDS_KIND_VALUES),
-              "issuingBody": {
-                "type": "text",
-                "label": "الجهة الصادرة",
-                "maxLength": 500,
-                "hint": "اسم الجهة الصادرة — مطلوب لبراءات الاختراع عند تقديم الطلب.",
-                "requiredOnSubmit": false,
-                "messages": {
-                  "required": "الجهة الصادرة مطلوبة",
-                  "maxLength": "الجهة الصادرة طويلة جدًا، الحد الأقصى 500 حرف",
-                  "type": "الجهة الصادرة يجب أن تكون نصًا"
-                }
-              },
               "pdf": pdfField(),
               "image": imageField()
             },

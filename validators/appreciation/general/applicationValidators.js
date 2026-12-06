@@ -89,12 +89,11 @@ const buildApplicationValidators = ({
     })
     .optional();
 
-  // ب-1 الجوائز والمنح وبراءات الاختراع: نطاق + نوع + جهة الإصدار (لبراءات الاختراع).
+  // ب-1 الجوائز والمنح وبراءات الاختراع: نطاق + نوع.
   const awardsGrantsPatentsEntrySchema = z.object({
     _id: objectIdField("معرّف العنصر").optional(),
     scope: enumOf(AWARDS_SCOPE_VALUES, "نطاق الجائزة أو المنحة").optional(),
     kind: enumOf(AWARDS_KIND_VALUES, "نوع الجائزة").optional(),
-    issuingBody: textField("الجهة الصادرة", 500).optional(),
     pdf: pdfField,
     image: imageField,
   });
