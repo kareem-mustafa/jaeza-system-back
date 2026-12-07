@@ -397,8 +397,7 @@ const updateUser = async (req, res, next) => {
     const { role, isActive, isVerified, university, college, department } =
       req.body;
 
-    if (role && req.user.role !== "admin") {
-      return res.status(403).json({ success: false, code: "ROLE_CHANGE_ADMIN_ONLY", ...GLOBAL_ERRORS.ROLE_CHANGE_ADMIN_ONLY });
+    if (role && req.user.role !== "admin" && req.user.role !== "supervisor") {      return res.status(403).json({ success: false, code: "ROLE_CHANGE_ADMIN_ONLY", ...GLOBAL_ERRORS.ROLE_CHANGE_ADMIN_ONLY });
     }
     if ((isActive !== undefined || isVerified !== undefined) && !isPrivileged) {
       return res.status(403).json({ success: false, code: "FORBIDDEN_MANAGE_ACCOUNT", ...GLOBAL_ERRORS.FORBIDDEN_MANAGE_ACCOUNT });

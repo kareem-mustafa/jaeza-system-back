@@ -208,6 +208,11 @@ const mergeItemFiles = (oldRoot, newRoot) => {
         } else {
           oldItem = oldArr[idx] ?? null; // بدائل بالموقع عندما لا يوجد _id
         }
+        // الواجهة لا ترسل _id لعناصر النشاط؛ نحافظ على الـ_id القديم حتى لا
+        // تتغيّر هوية العنصر ويحذف syncItemAttachmentDocs ملفاته على أنها قديمة.
+        if (item && typeof item === "object" && !item._id && oldItem?._id) {
+          item._id = oldItem._id;
+        }
         merge(oldItem, item);
       });
       return;
@@ -219,6 +224,7 @@ const mergeItemFiles = (oldRoot, newRoot) => {
         : oldNode;
 
     if (oldTarget && typeof oldTarget === "object") {
+      if (!newNode._id && oldTarget._id) newNode._id = oldTarget._id;
       if (newNode.pdf === undefined && oldTarget.pdf) {
         newNode.pdf = oldTarget.pdf;
       }

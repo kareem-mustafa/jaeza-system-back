@@ -410,17 +410,23 @@ const getAttachmentDocs = (applicationIds) =>
 // قائمة المرفقات الموحّدة: ملفات الأبحاث (research) + ملفات العناصر (item)
 // المتوسط النهائي بين المحكّمين مخزَّن في مستندات الـevaluations نفسها؛
 // استعلام واحد يوفّر المتوسط لكل الطلبات المطلوبة (التفاصيل والقوائم بلا N+1).
+// المتوسط النهائي يُحسب مرة واحدة ويُخزَّن على مستند الطلب نفسه (finalAvgScore)
+// عند أي حفظ/تعديل/تغيير حالة/حذف تقييم، وتُقرأ منه هنا مباشرة — مصدر واحد بلا لخبطة.
 const finalAvgByApplication = async (applicationIds) => {
   const ids = [...new Set(applicationIds.map((id) => String(id)))].filter(isValidId);
   const byApp = new Map(ids.map((id) => [id, null]));
   if (byApp.size === 0) return byApp;
+  // بعض اختبارات الوحدة تستبدل الموديل بكائن فارغ.
+  if (typeof Application.find !== "function") return byApp;
 
-  const docs = await Evaluation.find({ application: { $in: [...byApp.keys()] } })
-    .select("application finalAvgScore")
+  const docs = await Application.find({ _id: { $in: [...byApp.keys()] } })
+    .select("finalAvgScore")
     .lean();
   for (const doc of docs) {
-    const key = String(doc.application);
-    if (byApp.has(key) && doc.finalAvgScore != null) byApp.set(key, doc.finalAvgScore);
+    const key = String(doc._id);
+    if (byApp.has(key) && doc.finalAvgScore != null) {
+      byApp.set(key, doc.finalAvgScore);
+    }
   }
   return byApp;
 };
@@ -884,6 +890,8 @@ const applyItemFiles = (body, uploadedFiles) => {
 const syncItemAttachmentDocs = async (application, uploadedFiles, uploadedBy, { isNew = false } = {}) => {
   const data = application.toObject({ flattenMaps: true });
   const refs = collectItemFileRefs(data.scientificActivity, data.internationalPublishing);
+  // أي رابط لسه مذكور داخل المستند لا يجوز حذف ملفه، حتى لو تغيّرت هوية عنصره.
+  const embeddedUrls = new Set(collectEmbeddedFileUrls(data));
 
   const uploadedByUrl = new Map(uploadedFiles.map((file) => [fileToUrl(file), file]));
   const existing = isNew
@@ -934,7 +942,7 @@ const syncItemAttachmentDocs = async (application, uploadedFiles, uploadedBy, { 
   }
 
   for (const att of existing) {
-    if (expectedKeys.has(keyOf(att))) continue;
+    if (expectedKeys.has(keyOf(att)) || embeddedUrls.has(att.url)) continue;
     urlsToUnlink.push(att.url);
     operations.push({ deleteOne: { filter: { _id: att._id } } });
   }

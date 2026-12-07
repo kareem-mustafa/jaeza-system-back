@@ -137,8 +137,8 @@ const buildApplicationValidators = ({
       ),
     ),
     isScopusIndexed: reqBool(
-      "مفهرسة Scopus",
-      "يُرجى تحديد ما إذا كان البحث مفهرسًا في Scopus.",
+      "مفهرسة Scopus/WOS",
+      "يُرجى تحديد ما إذا كان البحث مفهرسًا في Scopus/WOS.",
     ),
   };
   if (!strictResearch) {
@@ -203,7 +203,7 @@ const buildApplicationValidators = ({
             ctx.addIssue({
               code: "custom",
               path: ["quartile"],
-              message: "يُرجى اختيار الربع (Quartile) للبحث المفهرس في Scopus.",
+              message: "يُرجى اختيار الربع (Quartile) للبحث المفهرس في Scopus/WOS.",
             });
           }
         })

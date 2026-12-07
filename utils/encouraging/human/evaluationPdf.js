@@ -499,7 +499,7 @@ const buildEncouragingHumanRows = ({ evaluation, app }) => {
       label:
         cfg.researchDetail?.kind === "table"
           ? "1. درجة جدول الربع لكل بحث (Q1/وحيد/متخصص = 7 — الدور داخل الجدول)"
-          : "1. أبحاث منشورة في مجلات دولية أو أقسام متخصصة (Scopus = 3، مجلس 4-7 = 2، مجلس 1-3 = 1)",
+          : "1. أبحاث منشورة في مجلات دولية أو أقسام متخصصة (Scopus/WOS = 3، مجلس 4-7 = 2، مجلس 1-3 = 1)",
       score: typeScore,
       max: cfg.limits.researchEvaluation.researchTypeScore,
       notes: orDash([itemNoteOf(ev, "internationalResearchEvaluationScore.researchTypeScore")]),

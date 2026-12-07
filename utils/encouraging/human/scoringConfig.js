@@ -63,7 +63,7 @@ const config = {
     },
     "internationalResearchEvaluationScore.researchTypeScore": {
       label: "أبحاث منشورة في مجلات دولية أو أقسام متخصصة",
-      hint: "مفهرسة في Scopus=3، فئة المجلس 4-7=2، فئة المجلس 1-3=1، لآخر 5 سنوات، بحد أقصى 12",
+      hint: "مفهرسة في Scopus/WOS=3، فئة المجلس 4-7=2، فئة المجلس 1-3=1، لآخر 5 سنوات، بحد أقصى 12",
     },
     "internationalResearchEvaluationScore.researchRoleScore": {
       label: "نصف درجة للباحث الوحيد أو الباحث المراسل",

@@ -48,7 +48,7 @@ const STRICT_RESEARCH_FIELDS = {
     ["DOIFactor", "DOI"],
     ["publishDate", "تاريخ النشر", "date"],
     ["isSpecialized", "متخصصة", "boolean"],
-    ["isScopusIndexed", "مفهرسة Scopus", "boolean"],
+    ["isScopusIndexed", "مفهرسة Scopus/WOS", "boolean"],
     ["councilRatingBand", "تقدير المجلس"],
   ],
   internationalResearchEvaluation: [
@@ -65,7 +65,7 @@ const STRICT_RESEARCH_FIELDS = {
     ["isSpecialized", "متخصصة", "boolean"],
     ["quartile", "الربع (Quartile)"],
     ["researcherRole", "دور الباحث"],
-    ["isScopusIndexed", "مفهرسة Scopus", "boolean"],
+    ["isScopusIndexed", "مفهرسة Scopus/WOS", "boolean"],
   ],
 };
 

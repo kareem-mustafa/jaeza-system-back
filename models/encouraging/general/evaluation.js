@@ -16,6 +16,13 @@ const evaluationGeneralSectorSchema = new Schema(
       ref: "EncouragingApplicationGeneralSector",
     },
     evaluation: evaluationSchema,
+    // متوسط درجات المحكّمين المحتسبة (snapshot يُكتب في كل حفظ/تغيير حالة)
+    finalAvgScore: {
+      type: Number,
+      min: 0,
+      max: config.limits.finalScore,
+      default: null,
+    },
     statusOfJudgment: {
       type: String,
       enum: ["قيد المراجعة", "مقبول", "مرفوض", "مستبدل"],

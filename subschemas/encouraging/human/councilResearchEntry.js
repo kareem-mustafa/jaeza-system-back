@@ -15,7 +15,7 @@ const REQUIRED_FIELDS = [
   ["DOIFactor", "يُرجى إدخال DOI."],
   ["impactFactor", "يُرجى إدخال معامل التأثير."],
   ["isSpecialized", "يُرجى تحديد ما إذا كانت المجلة متخصصة."],
-  ["isScopusIndexed", "يُرجى تحديد ما إذا كان البحث مفهرسًا في Scopus."],
+  ["isScopusIndexed", "يُرجى تحديد ما إذا كان البحث مفهرسًا في Scopus/WOS."],
   ["councilRatingBand", "يُرجى اختيار فئة المجلس الأعلى."],
 ];
 

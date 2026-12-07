@@ -130,7 +130,10 @@ const createEvaluationController = (deps) => {
           ? { $set: { finalAvgScore: null } }
           : { $set: { finalAvgScore: average } },
       ),
-      Application.updateOne({ _id: application._id }, { $set: { judgmentsBy } }),
+      Application.updateOne(
+        { _id: application._id },
+        { $set: { judgmentsBy, finalAvgScore: average } },
+      ),
     ]);
 
     return evaluations;

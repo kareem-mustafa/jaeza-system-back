@@ -61,6 +61,9 @@ const applicationHumanSectorSchema = new Schema(
     replacedJudges: { type: [replacedJudgeSchema], default: [] },
     judgmentsBy: [{ type: Types.ObjectId, ref: "User" }],
     judgeProgress: { type: [judgeProgressSchema], default: [] },
+    // المتوسط النهائي لدرجات المحكّمين المحتسبة — يُحدَّث مع كل حفظ/تعديل/حذف تقييم
+    // أو تغيير لحالة التحكيم، ويُقرأ منه كل العرض في الواجهة.
+    finalAvgScore: { type: Number, min: 0, default: null },
 
     status: {
       type: String,
