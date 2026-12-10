@@ -1,21 +1,10 @@
-// جدول الأفعال اللي بيستخدمه activityLogger.
-//
-// المفتاح = اسم الـ route بعد التطبيع: الأجزاء بتتوصل بـ _ والمعرّفات بتتحول لـ *
-// ومعاها الـ method لو الـ route نفسه مش كفاية (مثال: users_*_PUT).
-//  - view:     قراءة، مبتتسجلش تلقائياً (important: false)
-//  - mutation: تعديل، بيتسجل تلقائياً (important: true)
-//  - audit:    المحاولات الفاشلة (4xx) بتتسجل كمان
-//  - uses:     إيه اللي يتضاف لنص الحدث: ["title" | "fields" | "email"]
-//  - event:    نص الحدث لو مختلف عن الاسم (label)
-//
-// مفاتيح الطلبات لازم تطابق مسارات الـ router بالظبط.
-
+// وسيط Express لـمشترك: معالجة الطلبات.
 "use strict";
 
 const view = (label, opts = {}) => ({ label, important: false, ...opts });
 const mutation = (label, opts = {}) => ({ label, important: true, ...opts });
 
-// مجموعة أفعال CRUD جاهزة لمورد معيّن (عرض / إضافة / تعديل / حذف + أسماء بديلة)
+
 const crudActions = ({ key, noun, plural, alias }) => {
   const add = mutation(`إضافة ${noun}`, { uses: ["title"] });
   const update = mutation(`تعديل ${noun}`, { uses: ["title", "fields"] });
@@ -37,7 +26,6 @@ const crudActions = ({ key, noun, plural, alias }) => {
   return actions;
 };
 
-// ───────── المصادقة والمستخدمين ─────────
 
 const AUTH_ACTIONS = {
   register_first: mutation("بدء التسجيل", { event: "طلب تسجيل جديد", uses: ["email"], audit: true }),
@@ -61,7 +49,7 @@ const USER_ACTIONS = {
   change_user_status: mutation("تغيير حالة حساب مستخدم"),
 };
 
-// إنشاء حسابات بواسطة الأدمن (لكل نوع حساب)
+
 const ACCOUNT_TYPES = {
   applicants: "مقدّم طلب",
   admins: "أدمن",
@@ -76,7 +64,6 @@ const ADMIN_ACCOUNT_ACTIONS = Object.fromEntries(
   ]),
 );
 
-// ───────── الجوائز والفئات ─────────
 
 const PRIZE_ACTIONS = {
   ...crudActions({ key: "prizes", noun: "جائزة", plural: "الجوائز", alias: "Prize" }),
@@ -95,9 +82,8 @@ const AWARD_ACTIONS = {
   "awards_type_*": view("عرض الجوائز حسب النوع"),
 };
 
-// ───────── الطلبات ─────────
 
-// جائزة التفوق - القطاع العام
+
 const SUP = "superiority_general_applications";
 const SUP_NOUN = "طلب التقديم على جائزة التفوق (القطاع العام)";
 
@@ -116,7 +102,7 @@ const SUPERIORITY_ACTIONS = {
   [`${SUP}_*`]: view(`عرض ${SUP_NOUN}`),
 };
 
-// جائزة الجامعة التشجيعية - القطاع العام
+
 const ENC = "encouraging_general_applications";
 const ENC_NOUN = "طلب التقديم على جائزة الجامعة التشجيعية (القطاع العام)";
 
@@ -135,7 +121,7 @@ const ENCOURAGING_ACTIONS = {
   [`${ENC}_*`]: view(`عرض ${ENC_NOUN}`),
 };
 
-// النشر العلمي
+
 const SP = "scientific-publishing_applications";
 const SP_NOUN = "طلب التقديم على جائزة النشر العلمي";
 
@@ -148,7 +134,7 @@ const SCIENTIFIC_PUBLISHING_ACTIONS = {
   [`${SP}_*_journals_*_DELETE`]: mutation(`حذف بحث من ${SP_NOUN}`),
   [`${SP}_*_grievance_PATCH`]: mutation(`تقديم تظلم على ${SP_NOUN}`),
   [`${SP}_*_status_PATCH`]: mutation(`تحديث حالة ${SP_NOUN}`),
-  // توليد التقرير بيحفظ ملف وسجل في الداتابيز، فبنعتبره تعديل (بيتسجل رغم إنه GET)
+  
   [`${SP}_*_report`]: mutation(`توليد تقرير ${SP_NOUN}`),
   [`${SP}_*`]: view(`عرض ${SP_NOUN}`),
   [`${SP}_my`]: view("عرض طلباتي للتقديم على جائزة النشر العلمي", {
@@ -162,7 +148,6 @@ const SCIENTIFIC_PUBLISHING_ACTIONS = {
   }),
 };
 
-// ───────── البيانات المرجعية ─────────
 
 const UNIVERSITY_ACTIONS = {
   ...crudActions({ key: "universities", noun: "جامعة", plural: "الجامعات", alias: "University" }),
@@ -178,9 +163,8 @@ const COLLEGE_ACTIONS = {
 
 const DEPARTMENT_ACTIONS = crudActions({ key: "departments", noun: "قسم", plural: "الأقسام", alias: "Department" });
 
-// ───────── الإشعارات والتقارير ─────────
 
-// معظم الإشعارات view عشان متتسجلش تلقائياً
+
 const NOTIFICATION_ACTIONS = {
   notifications: view("عرض الإشعارات", { event: "عرض قائمة الإشعارات" }),
   "notifications_unread-count": view("عرض عدد الإشعارات غير المقروءة"),
@@ -208,9 +192,8 @@ const TEST_NOTIFICATION_ACTIONS = {
   "test-notification_test_POST": view("إرسال إشعار تجريبي"),
 };
 
-// ───────── الدمج ─────────
 
-// بيدمج المجموعات في object مجمّد من غير prototype، ويرجّع المفاتيح المكررة (المتأخر بيغلب)
+
 const mergeActions = (...groups) => {
   const actions = Object.create(null);
   const duplicates = [];

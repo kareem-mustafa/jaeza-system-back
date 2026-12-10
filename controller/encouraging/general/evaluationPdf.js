@@ -1,5 +1,5 @@
-// استمارة PDF لجائزة الجامعة التشجيعية — القطاع العلمي.
-const { generateEncouragingGeneralReportPDF } = require("../../../utils/encouraging/general/evaluationPdf");
+// متحكمات الجائزة التشجيعية للقطاع العام: منطق الطلبات.
+const { generateEncouragingGeneralReportPDF } = require("../../../utils/encouraging/general/pdf");
 
 const judgeEvaluationPdf = (req, res) => generateEncouragingGeneralReportPDF(req, res);
 

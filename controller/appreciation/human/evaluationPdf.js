@@ -1,7 +1,7 @@
-// استمارة PDF لجائزة الجامعة التقديرية — العلوم الإنسانية.
+// متحكمات الجائزة التقديرية للقطاع الإنساني: منطق الطلبات.
 const {
   generateAppreciationHumanReportPDF,
-} = require("../../../utils/appreciation/human/evaluationPdf");
+} = require("../../../utils/appreciation/human/pdf");
 
 const judgeEvaluationPdf = (req, res) =>
   generateAppreciationHumanReportPDF(req, res);

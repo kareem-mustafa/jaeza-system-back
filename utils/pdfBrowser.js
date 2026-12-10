@@ -1,12 +1,11 @@
+// أدوات مشترك: دوال مساعدة.
 "use strict";
 
-// مشغّل Chrome المشترك لكل استمارات التقييم (بنية تحتية لا تعرف أي جائزة):
-// تجمع واحد للمتصفحات + الإغلاق عند إيقاف السيرفر + التسخين المبكر.
+
+
 
 const fs = require("fs");
 const puppeteer = require("puppeteer");
-
-// ───────── Puppeteer: متصفح واحد مشترك ─────────
 
 const CHROME_PATH = [
   process.env.PUPPETEER_EXECUTABLE_PATH,
@@ -16,7 +15,7 @@ const CHROME_PATH = [
   "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
 ]
   .filter(Boolean)
-  .find((p) => fs.existsSync(p)); // undefined = يختار puppeteer بنفسه (يُنفّذ مرة واحدة عند التحميل)
+  .find((p) => fs.existsSync(p)); 
 
 const BASE_CHROME_ARGS = [
   "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
@@ -25,7 +24,7 @@ const BASE_CHROME_ARGS = [
 
 const launchBrowser = async () => {
   const headless = process.env.PUPPETEER_HEADLESS === "shell" ? "shell" : true;
-  // المحاولة الثانية بدون pipe ومع --no-zygote للبيئات التي تفشل فيها الأولى
+  
   const attempts = [
     { headless, pipe: true, args: BASE_CHROME_ARGS },
     { headless, pipe: false, args: [...BASE_CHROME_ARGS, "--no-zygote"] },
@@ -74,7 +73,7 @@ const closeBrowser = async () => {
   await browser?.close().catch(() => {});
 };
 
-// نغلق Chrome عند إيقاف السيرفر (الـguard كي لا يُسجّل الـhot reload الـhooks مرتين)
+
 if (!process.__evaluationPdfShutdownHooked) {
   process.__evaluationPdfShutdownHooked = true;
   const onSignal = (code) => {
@@ -88,8 +87,7 @@ if (!process.__evaluationPdfShutdownHooked) {
   process.once("SIGTERM", () => onSignal(143));
 }
 
-// تشغيل Chrome مقدمًا (عطّله بـ PDF_PREWARM=0)
-if (process.env.PDF_PREWARM !== "0") getBrowser().catch(() => {});
 
+if (process.env.PDF_PREWARM !== "0") getBrowser().catch(() => {});
 
 module.exports = { getBrowser, closeBrowser };

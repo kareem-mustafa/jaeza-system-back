@@ -1,6 +1,4 @@
-// مخططات تقييم المحكّم — جائزة الجامعة التقديرية، القطاع العلمي (استمارة 21).
-// السقوف من مصدر واحد: utils/appreciation/general/scoringConfig.js
-
+// تحقق Zod لـالجائزة التقديرية: createAppreciationEvaluationSchema، updateAppreciationEvaluationSchema، updateAppreciationJudgmentStatusSchema، JUDGMENT_PENDING_STATUS، JUDGMENT_STATUSES.
 const {
   createEvaluationSchema,
   updateEvaluationSchema,

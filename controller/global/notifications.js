@@ -1,14 +1,15 @@
+// متحكمات مشترك: sendNotificationToUser، sendNotificationToUsers، sendNotificationByAdmin، registerFcmToken، unregisterFcmToken، listNotifications، getUnreadCount، markAsSeen، وغيرها.
 const mongoose = require("mongoose");
 const { GLOBAL_ERRORS } = require("../../config/formRules");
 const Notification = require("../../models/global/Notification");
 const FcmRegistration = require("../../models/global/FcmRegistration");
 const { messaging } = require("../../config/firebase-admin");
 
-// رابط الفرونت اللي بتفتح عليه الإشعار؛ قابل للتغيير في الـ.env
+
 const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:4200";
 
 
-/* تسجيل جهاز المستخدم لاستقبال إشعارات FCM */
+ 
 const registerFcmToken = async (req, res, next) => {
   try {
     const { fid } = req.body;
@@ -43,7 +44,7 @@ const registerFcmToken = async (req, res, next) => {
   }
 };
 
-/* إشعار مستخدم واحد: حفظ الإشعار في الداتابيز + بعته على كل أجهزته */
+ 
 const sendNotificationToUser = async ({
   userId,
   title,
@@ -69,7 +70,7 @@ const sendNotificationToUser = async ({
     FcmRegistration.find({ userId }).select("fid").lean(),
   ]);
 
-  // المستخدم مالوش أجهزة مسجّلة
+  
   if (registrations.length === 0) {
     return { notification, push: { sent: 0, failed: 0 } };
   }
@@ -88,7 +89,7 @@ const sendNotificationToUser = async ({
   return { notification, push: { sent, failed } };
 };
 
-/* بيبعت على FCM بحد أقصى 500 توكن في الطلب الواحد (حد FCM)، والدفعات بتتبعت مع بعض */
+ 
 const pushMulticast = async ({
   title,
   message,
@@ -97,7 +98,7 @@ const pushMulticast = async ({
   notificationType,
   fids,
 }) => {
-  // وضع القياس فقط: بيوقف إرسال FCM عشان البنش مايبعتش إشعارات حقيقية
+  
   if (process.env.DISABLE_FCM === "true") return { sent: 0, failed: 0 };
 
   const payload = {
@@ -149,11 +150,7 @@ const pushMulticast = async ({
   return { sent, failed };
 };
 
-/*
- * إشعار ناس كتير بنفس الرسالة بأقل عدد استعلامات ممكن:
- * insertMany واحدة بدل create لكل واحد، وبحث FcmRegistration واحد (مع الإدخال بالتوازي).
- * بيرجّع { notifications, push: { sent, failed } }.
- */
+ 
 const sendNotificationToUsers = async ({
   userIds,
   title,
@@ -193,7 +190,7 @@ const sendNotificationToUsers = async ({
     return { notifications, push: { sent: 0, failed: 0 } };
   }
 
-  // كل مستخدم بيتبعتله الإشعار بالـnotificationId بتاعه
+  
   const notificationIdByUser = new Map(
     notifications.map((n) => [String(n.userId), n._id]),
   );
@@ -205,7 +202,7 @@ const sendNotificationToUsers = async ({
     fidsByUser.get(key).push(registration.fid);
   }
 
-  // الإرسال على FCM في الخلفية لأن الرد مايعتمدش عليه، وفشله بيتسجّل بس
+  
   const push = pushByUser({
     title,
     message,
@@ -252,7 +249,7 @@ const pushByUser = async ({
   return { sent, failed };
 };
 
-/* إلغاء تسجيل جهاز المستخدم */
+ 
 const unregisterFcmToken = async (req, res, next) => {
   try {
     const { fid } = req.body;
@@ -276,11 +273,7 @@ const unregisterFcmToken = async (req, res, next) => {
   }
 };
 
-/*
- * إشعارات داخل التطبيق: قراءة + تعليم كمقروء.
- * كل الاستعلامات معتمدة على req.user._id من الـauth middleware، وmarkAsSeen
- * بيتأكد إن الإشعار تابع للمستخدم قبل التعديل.
- */
+ 
 
 const getRequesterId = (req) => req.user && req.user._id;
 
@@ -297,7 +290,7 @@ const listNotifications = async (req, res, next) => {
       Math.max(1, parseInt(req.query.limit, 10) || 20),
     );
 
-    // الفلتر ثابت على userId بتاع الـtoken، مافيش مدخل من المستخدم
+    
     const filter = { userId };
 
     const [data, total] = await Promise.all([
@@ -352,7 +345,7 @@ const markAsSeen = async (req, res, next) => {
       return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
-    // userId جوّه الفلتر: حتى لو حد عرف id إشعار حد تاني مش هيتعدّل
+    
     const notification = await Notification.findOneAndUpdate(
       { _id: id, userId },
       { seen: true },
@@ -391,7 +384,7 @@ const markAllAsSeen = async (req, res, next) => {
   }
 };
 
-/* Handler لـ POST /send-notification-to-user، بيفحص البيانات وبيمررها لـ sendNotificationToUser */
+ 
 const sendNotificationByAdmin = async (req, res, next) => {
   try {
     const {

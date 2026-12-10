@@ -1,38 +1,32 @@
-// Middleware بيفحص body/query/params بـ Zod schema. لو فيه خطأ بيمسح الملفات المرفوعة
-// ويرجّع 400 بالأخطاء بالعربي، ولو سليم بيستبدل البيانات بالنسخة المنضّفة (من غير الحقول الزايدة).
-
+// وسيط Express لـمشترك: validate.
 const fs = require("fs");
 const { z } = require("zod");
-// هينت الحقل من مصدر القواعد الوحيد (config/formRules.js): نفس المصدر اللي الفرونت بيقرا منه،
-// فالهينت في الرد بيبقى نفس اللي في الـ metadata.
+
+
 const { hintForField, GLOBAL_ERRORS } = require("../config/formRules");
 
-// رسائل Zod بالعربي
+
 z.config(z.locales.ar());
 
 const VALID_SOURCES = ["body", "query", "params"];
 
 const ROOT_TYPE_MESSAGE = "يُرجى التأكد من صحة البيانات المُرسلة ثم إعادة المحاولة.";
 
-// ───────── الملفات المرفوعة ─────────
 
-// كل الملفات المرفوعة في الطلب (multer: array أو object أو ملف واحد)
 const getUploadedFiles = (req) => {
   if (Array.isArray(req.files)) return req.files;
   if (req.files && typeof req.files === "object") return Object.values(req.files).flat();
   return req.file ? [req.file] : [];
 };
 
-// بيتنادى لما الفحص يفشل عشان مفيش ملفات يتيمة (من غير انتظار، والفشل بيتتجاهل)
+
 const cleanupRequestFiles = (req) => {
   for (const file of getUploadedFiles(req)) {
     if (file?.path) fs.promises.unlink(file.path).catch(() => {});
   }
 };
 
-// ───────── تنسيق الأخطاء ─────────
 
-// ["a", 0, "b"] → "a.0.b"
 const pathToField = (path) => path.map(String).join(".");
 
 const HINTS_BY_CODE = {
@@ -46,7 +40,7 @@ const HINTS_BY_CODE = {
   custom: "يُرجى تصحيح القيمة حسب وصف الخطأ ثم إعادة المحاولة.",
 };
 
-// نوع القيمة اللي فشلت (array/string/number): Zod 4 بيسميه origin، والإصدارات القديمة type
+
 const issueKind = (issue) => issue.origin ?? issue.type;
 
 const hintForFormat = (issue) => {
@@ -55,11 +49,11 @@ const hintForFormat = (issue) => {
   return `يُرجى التأكد من صيغة ${issue.format || "القيمة"}.`;
 };
 
-// تلميح عربي مشتق من تفاصيل خطأ Zod — الباك هو مصدره والفرونت بيعرضه كما هو
+
 const hintForIssue = (issue, field = "") => {
-  // هينت مخصّص من المخطط (مثل الحالات المسموحة لدور معيّن) له الأولوية.
+  
   if (issue.hint) return issue.hint;
-  // هينت الحقل المحدد من مصدر القواعد (الأدق: بيوضح الصح + مثال)
+  
   const specific = field ? hintForField(field, issue.message) : "";
   if (specific) return specific;
 
@@ -89,18 +83,14 @@ const hintForIssue = (issue, field = "") => {
 
 const issueCode = (issue) => `VALIDATION_${String(issue.code || "ERROR").toUpperCase()}`;
 
-/*
- * شكل الرد الموحّد:
- *  - errors: [{ code, field, message, hint }] لكل الأخطاء مرة واحدة
- *  - errorsByField / global: توافق خلفي مع أي عميل قديم
- */
+ 
 const formatZodError = (error) => {
   const errors = [];
   const errorsByField = Object.create(null);
   const globalErrors = [];
 
   for (const issue of error.issues) {
-    // خطأ على الجذر (مفيش حقل محدد)
+    
     if (issue.path.length === 0) {
       const message = issue.code === "invalid_type" ? ROOT_TYPE_MESSAGE : issue.message;
       errors.push({ code: "VALIDATION_ERROR", field: "", message, hint: hintForIssue(issue, "") });
@@ -116,18 +106,13 @@ const formatZodError = (error) => {
   return { errors, errorsByField, global: globalErrors };
 };
 
-// رسالة واحدة ملخصة: الخطأ نفسه لو واحد، أو عدد الأخطاء
+
 const buildSummaryMessage = ({ errors }) =>
   errors.length === 1
     ? String(errors[0]?.message || errors[0]).replace(/^\[[^\]]*\]:\s*/, "")
     : "البيانات المُرسلة غير صالحة، يُرجى مراجعة الأخطاء الموضحة أدناه.";
 
-// ───────── الـ middleware ─────────
-
-/*
- * بيحدد هنفحص أنهي جزء من الطلب: اللي اتحدد صراحة، أو params لو كل حقول الـ schema
- * موجودة فيه، وغير كده body. (مفاتيح الـ schema بتتحسب مرة واحدة وقت الإنشاء)
- */
+ 
 const makeSourceResolver = (schema, explicitSource) => {
   if (explicitSource) return () => explicitSource;
 
@@ -138,7 +123,7 @@ const makeSourceResolver = (schema, explicitSource) => {
   };
 };
 
-// req.query في Express 5 للقراءة فقط، فبنعرّفه من جديد بدل ما نكتب عليه
+
 const assignParsed = (req, source, data) => {
   if (source === "query") {
     Object.defineProperty(req, "query", { value: data, writable: true, configurable: true });
@@ -147,15 +132,12 @@ const assignParsed = (req, source, data) => {
   }
 };
 
-/**
- * @param {import("zod").ZodType} schema
- * @param {"body" | "query" | "params"} [explicitSource]
- */
+ 
 const validate = (schema, explicitSource) => {
   if (explicitSource && !VALID_SOURCES.includes(explicitSource)) {
     throw new Error(`validate: source غير صالح "${explicitSource}" (المسموح: ${VALID_SOURCES.join(", ")})`);
   }
-  // مخططات التقديرية تُبنى لكل طلب حسب دور المتصل، فالـ schema قد يكون دالة.
+  
   const resolveSchema = typeof schema === "function" ? schema : () => schema;
   const resolveSource = makeSourceResolver(
     typeof schema === "function" ? null : schema,

@@ -1,10 +1,9 @@
-/* توحيد أخطاء الحقول في الشكل { code, field, message, hint } */
-
+// أدوات الجائزة التقديرية للقطاع العام: normalizeFieldErrors، withFieldErrors، fromMongooseErrors، code، field، message، hint، hintFor.
 const { fieldHint, hintForMessage } = require("../../../config/formRules");
 
 const DEFAULT_HINT = "يُرجى مراجعة قيمة الحقل وتصحيحها ثم إعادة المحاولة.";
 
-/* تلميح (hint) الحقل من مصدر القواعد (نفس مصدر الـmetadata الذي تقرأه الواجهة الأمامية) */
+ 
 const hintFor = (field, message) => {
   const specific = field ? fieldHint(field) : "";
   if (specific) return specific;
@@ -13,14 +12,7 @@ const hintFor = (field, message) => {
   return DEFAULT_HINT;
 };
 
-/**
- * يحوّل أي حمولة أخطاء لShape موحّد: [{ code, field, message, hint }].
- * يدعم:
- *  - مصفوفة كائنات موحّدة (يُعاد بإرجاعها كما هي بعد تعبئة الـhint الناقص).
- *  - errorsByField (خريطة حقل → رسالة).
- *  - مصفوفة نصوص ("[path]: message" أو "message" لوحدها).
- *  - خريطة حقل → رسالة / مصفوفة / كائن.
- */
+ 
 const normalizeFieldErrors = (payload = {}, fallbackCode = "VALIDATION_ERROR") => {
   const errors = Array.isArray(payload.errors) ? payload.errors : [];
   if (errors.every((error) => error && typeof error === "object")) {
@@ -61,7 +53,7 @@ const normalizeFieldErrors = (payload = {}, fallbackCode = "VALIDATION_ERROR") =
     const text = String(item || "").trim();
     if (!text || seen.has(text)) continue;
 
-    // الشكل "[a.b.c]: الرسالة" — نفصل المسار عن الرسالة
+    
     const bracket = text.match(/^\[([^\]]+)\]\s*:\s*([\s\S]+)$/);
     if (bracket) {
       const field = bracket[1].trim();
@@ -76,7 +68,7 @@ const normalizeFieldErrors = (payload = {}, fallbackCode = "VALIDATION_ERROR") =
   return out;
 };
 
-/** يضيف الشكل الموحّد إلى الردود التي تحتوي على errors فقط. */
+ 
 const withFieldErrors = (extra, fallbackCode) => {
   if (!extra || typeof extra !== "object") return extra;
   if (!Array.isArray(extra.errors)) return extra;
@@ -97,7 +89,7 @@ const withFieldErrors = (extra, fallbackCode) => {
 module.exports = {
   normalizeFieldErrors,
   withFieldErrors,
-  /** أخطاء Mongoose → الشكل الموحّد: تأخذ { path → message } وتُرجع [{ code, field, message, hint }]. */
+   
   fromMongooseErrors: (errorsByField, code = "VALIDATION_ERROR") =>
     Object.entries(errorsByField || {}).map(([field, message]) => {
       const text = String(message || "").trim();

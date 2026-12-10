@@ -1,12 +1,11 @@
-// بناء مخطط تقييم المحكّم من إعدادات كل جائزة (نفس السقوف ونفس البنود).
-
+// نموذج Mongoose لـجائزة التفوق للقطاع الإنساني: مخطط البيانات.
 const { Schema } = require("mongoose");
 
 const buildEvaluationSchema = (config) => {
   const L = config.limits;
 
   const fields = {
-    // أ-1 مجلات المجلس الأعلى للجامعات (20)
+    
     councilApprovedResearchScore: {
       type: Number,
       min: 0,
@@ -14,7 +13,7 @@ const buildEvaluationSchema = (config) => {
     },
   };
 
-  // أ-2 المجلات الدولية (35) — حقل مستقل وفق الورقة
+  
   fields.internationalResearchScore = {
     type: Number,
     min: 0,
@@ -61,20 +60,29 @@ const buildEvaluationSchema = (config) => {
     };
   }
 
+  fields.councilApproved = [
+    {
+      _id: false,
+      researchId: { type: Schema.Types.ObjectId },
+      researchScore: { type: Number, min: 0, max: 5 },
+      note: { type: String, trim: true, maxlength: 2000 },
+    },
+  ];
+
+  
+
+  fields.researchScores = [
+    {
+      _id: false,
+      researchId: { type: Schema.Types.ObjectId },
+      researchScore: { type: Number, min: 0, max: 5 },
+      researcherRoleScore: { type: Number, min: 0, max: 2 },
+      note: { type: String, trim: true, maxlength: 2000 },
+    },
+  ];
+
   fields.finalScore = { type: Number, min: 0, max: L.finalScore };
-  // المتوسط النهائي بين المحكّمين — مخزّن في مستند الـevaluation نفسه ويتحدّث مع أي حفظ
-  fields.finalAvgScore = { type: Number, min: 0, max: L.finalScore, default: null };
 
-  // بيانات المحكّم في تذييل الاستمارة (تُحفَظ مع التقييم).
-  fields.reviewer = {
-    name: { type: String, trim: true, maxlength: 500, default: "" },
-    nationalId: { type: String, trim: true, maxlength: 500, default: "" },
-    mobile: { type: String, trim: true, maxlength: 500, default: "" },
-    specialization: { type: String, trim: true, maxlength: 500, default: "" },
-    signature: { type: String, trim: true, maxlength: 500, default: "" },
-  };
-
-  // ملاحظات البنود: مفتاح البند → نص الملاحظة.
   fields.notes = { type: Schema.Types.Mixed, default: {} };
 
 

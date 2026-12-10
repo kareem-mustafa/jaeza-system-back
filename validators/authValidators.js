@@ -1,3 +1,4 @@
+// تحقق Zod لـمشترك: firstRegisterSchema، verifyEmailSchema، secondRegisterSchema، resendOTPSchema، loginSchema، createApplicantSchema، createJudgmentSchema، createAdminSchema.
 const { z } = require("zod");
 const {
   nonEmptyString,
@@ -23,7 +24,7 @@ const emailSchema = nonEmptyString("البريد الإلكتروني")
     "يُرجى استخدام البريد الجامعي المنتهي بـ svu.edu.eg أو svnu.edu.eg.",
   );
 
-// بدون trim: قد تكون المسافات جزءًا من كلمة المرور
+
 const passwordField = (label = "كلمة المرور") =>
   nonEmptyString(label, { feminine: true, trim: false })
     .min(PASSWORD_MIN, {
@@ -39,7 +40,7 @@ const passwordField = (label = "كلمة المرور") =>
       `يُرجى ألا تزيد ${label} عن ${PASSWORD_MAX_BYTES} بايت (الحرف العربي يساوي بايتين).`,
     );
 
-// في تسجيل الدخول نتحقق من أنها ليست فاضية وبحد أقصى للطول، وبدون trim حتى تطابق ما سُجّل
+
 const loginPasswordSchema = nonEmptyString("كلمة المرور", {
   feminine: true,
   trim: false,
@@ -80,7 +81,7 @@ const scientificDegreeSchema = enumOf(SCIENTIFIC_DEGREES, "الدرجة العل
 
 const fullNameSchema = nonEmptyString("الاسم الكامل", { max: 150 });
 
-// بيانات الملف الشخصي الكاملة (التسجيل وإنشاء المتقدم/المحكّم)
+
 const requiredProfile = {
   fullName: fullNameSchema,
   password: passwordField(),
@@ -92,7 +93,7 @@ const requiredProfile = {
   department: departmentIdSchema,
 };
 
-// نفس الحقول لكن اختيارية (التعديل، وإنشاء الأدمن/رئيس اللجنة). إذا أُرسلت فيجب أن تكون صحيحة.
+
 const optionalProfile = {
   fullName: fullNameSchema.optional(),
   phoneNumber: phoneSchema.optional(),
@@ -117,12 +118,12 @@ const createApplicantSchema = z.object({ email: emailSchema, ...requiredProfile 
 
 const createJudgmentSchema = createApplicantSchema;
 
-// الأدمن/رئيس اللجنة: الاسم الكامل إجباري، وباقي البيانات الشخصية والأكاديمية اختيارية
+
 const createAdminSchema = z.object({
   email: emailSchema,
   password: passwordField(),
   ...optionalProfile,
-  fullName: fullNameSchema, // مطلوب بعد الـspread حتى تغلب النسخة الاختيارية
+  fullName: fullNameSchema, 
 });
 
 const createSupervisorSchema = createAdminSchema;
@@ -137,8 +138,8 @@ const updateUserSchema = z
   })
   .refine((data) => Object.keys(data).length > 0, "يُرجى إرسال بيانات للتعديل.");
 
-// فلاتر اختيارية لقائمة المستخدمين: ?page= &limit= (تُتجاهل القيم غير الصالحة).
-// الـpassthrough يجعل ?role= يصل كما هو إلى الكنترولر الذي يتحقق منه (لإرجاع 400 بشكل الرد القديم).
+
+
 const usersQuerySchema = z
   .object({
     page: nonEmptyString("رقم الصفحة")

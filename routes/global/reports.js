@@ -1,3 +1,4 @@
+// مسارات مشترك على /api/reports: GET /judge/:judgeId، GET /user/:userId، GET /application/:applicationId، GET /award/:awardId، GET /:id، GET /، DELETE /:id، POST /application/:applicationId.
 const express = require("express");
 const auth = require("../../middleware/auth");
 const { allowRoles } = require("../../middleware/auth");
@@ -33,7 +34,7 @@ const reportsQuerySchema = z.object({
     .min(1, { error: "حدود الصفحة يجب ألا تقل عن 1" })
     .max(100, { error: "حدود الصفحة يجب ألا تزيد عن 100" })
     .optional(),
-  /* فلاتر البحث الاختيارية */
+   
   awardId: z.string().trim().optional(),
   uploaderName: z.string().trim().optional(),
   refNumber: z.string().trim().optional(),
@@ -54,7 +55,7 @@ router.delete(
   deleteReportById,
 );
 
-/* ------------------------- رفع التقرير الموقّع ------------------------- */
+ 
 router.post(
   "/application/:applicationId",
   auth,

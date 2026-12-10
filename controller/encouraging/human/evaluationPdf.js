@@ -1,7 +1,7 @@
-// استمارة PDF لجائزة الجامعة التشجيعية — العلوم الإنسانية.
+// متحكمات الجائزة التشجيعية للقطاع الإنساني: منطق الطلبات.
 const {
   generateEncouragingHumanReportPDF,
-} = require("../../../utils/encouraging/human/evaluationPdf");
+} = require("../../../utils/encouraging/human/pdf");
 
 const judgeEvaluationPdf = (req, res) =>
   generateEncouragingHumanReportPDF(req, res);

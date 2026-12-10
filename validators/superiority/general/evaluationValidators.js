@@ -1,10 +1,8 @@
-// مخططات Zod لتقييم المحكّم — القطاع العلمي.
-// كل السقوف من scoringConfig، وكل درجة يدخلها المحكّم بنفسه (لا درجات مقترحة).
-
-const { reviewerSchema, evaluationNotesSchema } = require("./researchEvaluationsSchema");
+// تحقق Zod لـجائزة التفوق للقطاع العام: buildEvaluationValidators، JUDGMENT_PENDING_STATUS، JUDGMENT_STATUSES.
+const { evaluationNotesSchema } = require("./researchEvaluationsSchema");
 const { z } = require("zod");
 const { numberField, enumOf } = require("../../zodMessages");
-const config = require("../../../utils/superiority/general/scoringConfig");
+const config = require("../../../utils/superiority/general/scoring");
 
 const JUDGMENT_PENDING_STATUS = "قيد المراجعة";
 const JUDGMENT_STATUSES = ["مقبول", "مرفوض", "مستبدل"];
@@ -42,7 +40,6 @@ const buildEvaluationValidators = (cfg = config) => {
       scipScore: scipScoreSchema,
       internationalResearchEvaluationScore: internationalResearchEvaluationScoreSchema,
       scientificActivity: scientificActivitySchema,
-      reviewer: reviewerSchema,
       notes: evaluationNotesSchema,
     })
     .refine(
@@ -60,7 +57,7 @@ const buildEvaluationValidators = (cfg = config) => {
       },
     );
 
-  /* المحكّم لا يبعت حالة الحكم — تُسجَّل «قيد المراجعة» تلقائيًا */
+   
   const createEvaluationSchema = z.object({
     evaluation: evaluationPayloadSchema,
   });

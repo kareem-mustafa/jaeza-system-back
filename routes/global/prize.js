@@ -1,3 +1,4 @@
+// مسارات مشترك على /api/prizes: POST /، PUT /:id، DELETE /:id، GET /، GET /title/:title، GET /:id.
 const express = require("express");
 const auth = require("../../middleware/auth");
 const { allowRoles } = require("../../middleware/auth");

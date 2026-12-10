@@ -1,3 +1,4 @@
+// كود خلفي مشترك: تشغيل الخادم.
 const dns = require("dns");
 dns.setServers([
   "8.8.8.8",
@@ -24,15 +25,15 @@ app.set("trust proxy", trustProxy);
 const { universityRouter, collegeRouter, departmentRouter } = require("./routes/global/academicStructure");
 
 const { startAwardScheduler } = require("./utils/cron-jobs/awardStatusScheduler");
-// وضع القياس فقط: بيوقف الـcron عشان مايعملش كتابة في الداتابيز أثناء البنش
+
 if (process.env.DISABLE_CRON !== "true") startAwardScheduler();
 
-// حجم جسم JSON: الملفات بتترفع عبر FormData/multer، فـ2mb كافية للـJSON.
-// يمكن ضبطها بمتغير البيئة JSON_BODY_LIMIT لو احتجت أكتر.
+
+
 app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || "2mb" }));
 app.use(express.urlencoded({ extended: true, limit: process.env.JSON_BODY_LIMIT || "2mb" }));
-// CORS: قائمة نطاقات مسموحة عبر CORS_ORIGINS (مفصولة بفواصل).
-// من غير المتغير يفضل السلوك الحالي (*) عشان ما نكسرش deployments موجودة.
+
+
 const corsOrigins = String(process.env.CORS_ORIGINS || "")
   .split(",")
   .map((origin) => origin.trim())
@@ -44,7 +45,7 @@ app.use(
   }),
 );
 app.use(activityLogger);
-// ملفات المستخدمين والتقارير: بث محمي (مصادقة + فحص صلاحية) بدل static مكشوف
+
 const { mountProtectedStatic } = require("./middleware/protectedStatic");
 mountProtectedStatic(app);
 app.use("/api/", require("./routes/global/auth"));
@@ -66,11 +67,7 @@ app.use("/api/appreciation/human/applications", require("./routes/appreciation/h
 app.use("/api/notifications", require("./routes/global/notifications"));
 app.use("/api/config", require("./routes/global/config"));
 
-/*
- * الرد الموحّد لكل الأخطاء العامة: { success, message, code, field, hint, errors }.
- * الرسالة والهينت من مصدر القواعد (config/formRules.js) — نفس المصدر
- * اللي الفرونت بيقرا منه عبر GET /api/config/form-rules.
- */
+ 
 const { GLOBAL_ERRORS } = require("./config/formRules");
 
 const errorPayload = (code, overrideMessage) => {
@@ -94,14 +91,14 @@ app.use("/api", (req, res) => {
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
 
-  // أخطاء رفع الملفات (multer): الحجم أو العدد
+  
   if (err instanceof multer.MulterError) {
     const code =
       err.code === "LIMIT_FILE_SIZE" ? "FILE_TOO_LARGE" : "FILE_COUNT_EXCEEDED";
     return res.status(400).json(errorPayload(code));
   }
 
-  // مفتاح مكرر: البريد الإلكتروني له رسالة خاصة، وأي حقل آخر رسالة عامة
+  
   if (err?.code === 11000) {
     const field = Object.keys(err.keyPattern || err.keyValue || {})[0] || "";
     const code = field === "email" ? "EMAIL_ALREADY_EXISTS" : "VALUE_ALREADY_EXISTS";
@@ -113,7 +110,7 @@ app.use((err, req, res, next) => {
     });
   }
 
-  // أخطاء Mongoose: بيانات غير صالحة أو معرّف بصيغة خاطئة
+  
   if (err?.name === "ValidationError" || err?.name === "CastError") {
     const isCast = err.name === "CastError";
     const field = isCast ? err.path : Object.keys(err.errors || {})[0] || "";
@@ -131,7 +128,7 @@ app.use((err, req, res, next) => {
     status >= 500 ? "INTERNAL_ERROR" : GLOBAL_ERRORS[err?.code] ? err.code : "REQUEST_ERROR";
   const message = status >= 500 ? undefined : err?.message;
 
-  // كل خطأ 500 يتسجّل بالكامل (الرسالة + الـstack) قبل الرد
+  
   if (status >= 500) {
     console.error(`[500] ${req.method} ${req.originalUrl}:`, err?.message);
     console.error(err?.stack || err);
@@ -141,7 +138,7 @@ app.use((err, req, res, next) => {
 });
 mongoose
   .connect(process.env.MONGO_URL, {
-    // في الإنتاج الفهارس بتتبني يدوياً (منع البناء التلقائي عند الإقلاع)
+    
     autoIndex: process.env.NODE_ENV !== "production",
   })
   .then(() => {

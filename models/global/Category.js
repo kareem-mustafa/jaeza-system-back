@@ -1,3 +1,4 @@
+// نموذج Mongoose لـمشترك: model Category، الحقول: _id، type، title.
 const { Schema, model, Types } = require("mongoose");
 
 const categorySchema = new Schema(

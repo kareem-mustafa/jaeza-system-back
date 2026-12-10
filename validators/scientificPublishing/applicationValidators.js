@@ -1,3 +1,4 @@
+// تحقق Zod لـجائزة النشر العلمي: createApplicationSchema، updateApplicationSchema، assignJudgersSchema، updateJournalEntryStatusSchema، updateApplicationStatusSchema، submitGrievanceSchema، APPLICATION_STATUSES، APPLICANT_STATUSES.
 const { z } = require("zod");
 const {
   enumOf,
@@ -29,18 +30,13 @@ const {
 const { ENTRY_STATUS_VALUES } = require("../../utils/effectiveStatus");
 const { CURRENCIES, PAYMENT_METHODS, judgesCountMessage } = require("../../config/formRules");
 
-/* جميع حالات الطلب (تُحفظ لأن ملفات أخرى قد تستوردها) */
+ 
 const APPLICATION_STATUSES = APPLICATION_STATUS_VALUES;
 
-/* الحالات التي يمكن للمتقدم إرسالها وقت الإنشاء: مسودة أو تقديم فقط */
+ 
 const APPLICANT_STATUSES = [STATUS.DRAFT, STATUS.PENDING];
 
-/*
- * الحالات التي يمكن للمتقدم إرسالها وقت التعديل:
- *  - draft / pending: حفظ مسودة أو تقديم.
- *  - grievance_editing: إرسال الحالة الحالية أثناء التعديل بعد الاعتراض (تُتجاهل في الكنترولر).
- *  - grievance: إشارة صريحة لإنهاء التعديل بعد الاعتراض (يعود إلى حالة "قيد تظلم").
- */
+ 
 const APPLICANT_UPDATE_STATUSES = [
   STATUS.DRAFT,
   STATUS.PENDING,
@@ -48,12 +44,12 @@ const APPLICANT_UPDATE_STATUSES = [
   STATUS.GRIEVANCE,
 ];
 
-/* الحالات التي تستطيع الإدارة/المحكّم نقل الطلب إليها */
+ 
 const REVIEW_STATUSES = CHANGEABLE_STATUSES;
 
 const ENTRY_STATUSES = ENTRY_STATUS_VALUES;
 
-/* بيانات الدفع. اختيارية هنا، ويحدث الإلزام في الـcontroller عند التقديم */
+ 
 const paymentSchema = z
   .object({
     valueNumber: numberField("قيمة الدفع", undefined, {
@@ -69,7 +65,7 @@ const paymentSchema = z
   })
   .optional();
 
-/* التفاصيل المالية: الجهة التي دفعت الرسوم + بيانات الدفع */
+ 
 const financialDetailsSchema = z
   .object({
     isPaidByApplicant: boolField("قيمة 'هل دفع المتقدم الرسوم'").optional(),
@@ -77,11 +73,7 @@ const financialDetailsSchema = z
   })
   .optional();
 
-/*
- * الـ base بدون refinements، لأن Zod 4 لا يسمح بـ .extend()
- * على schema عليها .refine/.superRefine.
- * جميع الحقول اختيارية حتى تقبل مسودة بيانات ناقصة.
- */
+ 
 const journalEntryBaseSchema = z.object({
   journalTitle: textField("عنوان المجلة", 500).optional(),
   journalUrl: optionalUrl("رابط المجلة"),
@@ -105,11 +97,11 @@ const journalEntryBaseSchema = z.object({
   financialDetails: financialDetailsSchema,
 });
 
-/* بحث عند إنشاء الطلب */
+ 
 const journalEntryCreateSchema =
   journalEntryBaseSchema.superRefine(validatePageRange);
 
-/* بحث عند تعديل الطلب: يقبل _id (بحث موجود) و attachments (مرفقات / "remove") */
+ 
 const journalEntryUpdateSchema = journalEntryBaseSchema
   .extend({
     _id: objectIdField("معرّف البحث").optional(),
@@ -121,14 +113,14 @@ const journalEntryUpdateSchema = journalEntryBaseSchema
   })
   .superRefine(validatePageRange);
 
-/* مصفوفة أبحاث بحد أقصى MAX_ENTRIES */
+ 
 const entriesArray = (entrySchema) =>
   arrayField("قائمة الأبحاث العلمية", undefined, entrySchema, {
     max: MAX_ENTRIES,
     maxMsg: `يُرجى ألا يزيد عدد الأبحاث العلمية في الطلب عن ${MAX_ENTRIES}.`,
   });
 
-/* إنشاء طلب: الجائزة مطلوبة، والحالة الافتراضية مسودة */
+ 
 const createApplicationSchema = z.object({
   awardId: objectIdField("معرّف الجائزة"),
   status: applicationStatusEnum(APPLICANT_STATUSES).optional().default("draft"),
@@ -137,7 +129,7 @@ const createApplicationSchema = z.object({
     .default([]),
 });
 
-/* تعديل طلب: الحالة والأبحاث، كلاهما اختياري */
+ 
 const updateApplicationSchema = z.object({
   status: applicationStatusEnum(APPLICANT_UPDATE_STATUSES).optional(),
   internationalResearchEvaluation: entriesArray(
@@ -145,7 +137,7 @@ const updateApplicationSchema = z.object({
   ).optional(),
 });
 
-/* تعيين محكّمين: يجب أن يكون المحكّم واحدًا بالضبط (النشر العلمي) من غير تكرار */
+ 
 const assignJudgersSchema = z.object({
   judgeIds: arrayField(
     "قائمة المحكّمين",
@@ -166,7 +158,7 @@ const assignJudgersSchema = z.object({
   ),
 });
 
-/* تغيير حالة بحث: السبب إجباري إذا كانت الحالة مرفوضًا */
+ 
 const updateJournalEntryStatusSchema = withRejectionReason(
   z.object({
     status: enumOf(ENTRY_STATUSES, "حالة البحث", true),
@@ -175,13 +167,13 @@ const updateJournalEntryStatusSchema = withRejectionReason(
   "يُرجى إدخال سبب رفض البحث.",
 );
 
-/* تغيير حالة الطلب: أي حالة عدا المسودة */
+ 
 const updateApplicationStatusSchema = z.object({
   status: applicationStatusEnum(REVIEW_STATUSES),
   reason: reasonSchema,
 });
 
-/* تقديم تظلم: سبب من 10 إلى 1000 حرف */
+ 
 const submitGrievanceSchema = z.object({
   reason: textField("سبب التظلم", 1000).min(10, {
     error: "يُرجى إدخال سبب التظلم بما لا يقل عن 10 أحرف.",

@@ -20,11 +20,11 @@ const journalEntrySchema = new Schema(
     DOIFactor: { type: String },
     wosClassification: {
       active: { type: Boolean, default: false },
-      wosQuartile: { type: String, enum: ["q1", "q2", "q3", "q4", "other"] },
+      wosQuartile: { type: String, enum: ["q1", "q2", "q3", "q4"] },
     },
     scopusClassification: {
       active: { type: Boolean, default: false },
-      scopusQuartile: { type: String, enum: ["q1", "q2", "q3", "q4", "other"] },
+      scopusQuartile: { type: String, enum: ["q1", "q2", "q3", "q4"] },
     },
   },
   { _id: true },

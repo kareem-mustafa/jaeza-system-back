@@ -1,10 +1,9 @@
-// كنترولر تقييمات جائزة الجامعة التشجيعية — العلوم الإنسانية.
-
+// متحكمات الجائزة التشجيعية للقطاع الإنساني: createEvaluationController.
 const { createEvaluationController } = require("./evaluationFactory");
 const Application = require("../../../models/encouraging/human/application");
 const Evaluation = require("../../../models/encouraging/human/evaluation");
-const config = require("../../../utils/encouraging/human/scoringConfig");
-const { normalizeEvaluation } = require("../../../utils/encouraging/human/scoringCore");
+const config = require("../../../utils/encouraging/human/scoring");
+const { normalizeEvaluation } = require("../../../utils/encouraging/human/scoring");
 const {
   JUDGMENT_PENDING_STATUS,
 } = require("../../../validators/encouraging/humanEvaluationValidators");

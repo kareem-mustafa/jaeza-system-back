@@ -1,6 +1,5 @@
-// مخططات تقييم المحكّم — جائزة الجامعة للتفوق، العلوم الإنسانية.
-
-const config = require("../../utils/superiority/human/scoringConfig");
+// تحقق Zod لـجائزة التفوق: buildEvaluationValidators.
+const config = require("../../utils/superiority/human/scoring");
 const {
   buildEvaluationValidators,
 } = require("./human/evaluationValidators");

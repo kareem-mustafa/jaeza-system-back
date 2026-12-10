@@ -1,16 +1,13 @@
-// كنترولر طلبات جائزة الجامعة التقديرية — القطاع العلمي (استمارة 21).
-// كل المنطق في المصنع المشترك (controller/appreciation/general/applicationFactory.js)،
-// وهنا الربط فقط: موديلات القطاع + السقوف + الحقول المطلوبة.
-
+// متحكمات الجائزة التقديرية للقطاع العام: createApplicationController.
 const { createApplicationController } = require("./applicationFactory");
 const Application = require("../../../models/appreciation/general/application");
 const Evaluation = require("../../../models/appreciation/general/evaluation");
 const {
   GENERAL_AWARD_STATUS_VALUES,
-} = require("../../../utils/appreciation/general/applicationStatus");
+} = require("../../../utils/appreciation/general/status");
 const {
   GENERAL_REQUIRED_ITEM_FILES,
-} = require("../../../formRules/appreciation/general");
+} = require("../../../config/formRules");
 
 module.exports = createApplicationController({
   Application,

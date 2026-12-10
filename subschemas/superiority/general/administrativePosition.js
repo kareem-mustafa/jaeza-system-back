@@ -1,6 +1,6 @@
-// المناصب الإدارية (شكل قديم — يُحوَّل لنشاط مجتمعي عند الحفظ) — القطاع العلمي.
+// المناصب الإدارية — القطاع العام في التفوق (قائمة مستقلة عن الأنشطة المجتمعية).
 const { Schema } = require("mongoose");
-const { ADMINISTRATIVE_POSITIONS } = require("../../../utils/superiority/general/communityActivities");
+const { ADMINISTRATIVE_POSITIONS } = require("../../../utils/superiority/general/references");
 
 const administrativePositionSchema = new Schema({
   _id: { type: Schema.Types.ObjectId, auto: true },
@@ -10,7 +10,7 @@ const administrativePositionSchema = new Schema({
       enum: ADMINISTRATIVE_POSITIONS,
     },
   ],
-  pdf: { type: String },
+  file: { type: String },
 });
 
 module.exports = administrativePositionSchema;

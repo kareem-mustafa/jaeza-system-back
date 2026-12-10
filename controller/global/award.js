@@ -1,5 +1,4 @@
-// كنترولر الجوائز: إضافة وتعديل وحذف وعرض الجوائز وتغيير حالتها، وإشعار المتقدمين والمحكّمين لما جائزة جديدة تتفتح.
-
+// متحكمات مشترك: addAward، updateAward، updateAwardStatus، deleteAward، getAward، getAwardById، getAwardByCategoryId، getAwardByTypeId، وغيرها.
 const mongoose = require("mongoose");
 const { GLOBAL_ERRORS } = require("../../config/formRules");
 const { logActivity } = require("../../middleware/activityLogger");
@@ -29,11 +28,7 @@ const isScientificPublishingType = async (typeId) => {
   return prizeDoc?.title === SCIENTIFIC_PUBLISHING_TITLE;
 };
 
-/*
- * جائزة النشر العلمي: من غير فئة.
- * أي نوع تاني: الفئة لازم تكون موجودة وتابعة للنوع.
- * بيرجّع { error } أو { isScientificPublishing, category }.
- */
+ 
 const validateAwardTypeAndCategory = async ({ type, category }) => {
   const [prizeDoc, categoryDoc] = await Promise.all([
     Prize.findById(type).select("title").lean(),
@@ -61,51 +56,28 @@ const validateAwardTypeAndCategory = async ({ type, category }) => {
   return { isScientificPublishing, category };
 };
 
-/*
- * إشعار "جائزة جديدة متاحة" لكل المتقدمين والمحكّمين، وبيتبعت بس لما الجائزة تظهر (مش مسودة).
- * فشل الإشعارات مبيبوظش العملية الأساسية.
- */
-const notifyAwardPublished = async (award) => {
+ 
+const notifyAwardOpen = async (award) => {
   try {
-    const [applicantIds, judgeIds] = await Promise.all([
-      User.distinct("_id", { role: "applicant" }),
-      User.distinct("_id", { role: "judge" }),
-    ]);
+    const userIds = await User.distinct("_id", { isActive: true });
+    if (userIds.length === 0) return;
 
-    const base = {
-      title: "جائزة جديدة متاحة",
-      notificationType: "AWARD_CREATED",
+    await sendNotificationToUsers({
+      userIds,
+      title: "فتح باب التقديم",
+      message: `تم فتح باب التقديم على جائزة "${award.title}"`,
+      notificationType: "AWARD_OPEN",
       category: award.category,
       type: award.type,
       awardId: award._id,
-    };
-    const link = (role) => `${role}/select-award?prizeId=${award.type}`;
-
-    await Promise.allSettled([
-      sendNotificationToUsers({
-        ...base,
-        userIds: applicantIds,
-        message: `تم إضافة جائزة جديدة "${award.title}"، يمكنك التقديم عليها الآن`,
-        link: link("applicant"),
-      }),
-      // المحكّمين لسه مش معيّنين، فبنعرّفهم بس إن جائزة اتفتحت
-      sendNotificationToUsers({
-        ...base,
-        userIds: judgeIds,
-        message: `تم فتح جائزة جديدة "${award.title}" للتقديم`,
-        link: link("judge"),
-      }),
-    ]);
+      link: `applicant/select-award?category=${award.category ?? ""}`,
+    });
   } catch (error) {
-    console.error(
-      "award notifyAwardPublished:",
-      String(award?._id),
-      error?.message,
-    );
+    console.error("award notifyAwardOpen:", String(award?._id), error?.message);
   }
 };
 
-/* إضافة جائزة (والإشعار بيتبعت بس لو مش مسودة) */
+ 
 const addAward = async (req, res, next) => {
   try {
     const { category, type, title, description, startDate, endDate, year } =
@@ -141,8 +113,8 @@ const addAward = async (req, res, next) => {
 
     logActivity(req, { action: "awards_POST", details: award });
 
-    if (award.status !== AWARD_STATUS.DRAFT) {
-      notifyAwardPublished(award);
+    if (award.status === AWARD_STATUS.OPEN) {
+      notifyAwardOpen(award);
     }
 
     return res.status(201).json({
@@ -155,7 +127,7 @@ const addAward = async (req, res, next) => {
   }
 };
 
-/* تعديل بيانات الجائزة (الحالة بتتغير من updateAwardStatus فقط) */
+ 
 const updateAward = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -177,7 +149,7 @@ const updateAward = async (req, res, next) => {
       return res.status(result.error.status).json({ success: false, code: result.error.code, ...GLOBAL_ERRORS[result.error.code] });
     }
 
-    // مينفعش نحوّل جائزة في "قيد تظلم" لنوع مش نشر علمي
+    
     if (!existing) {
       return res.status(404).json({ success: false, code: "AWARD_NOT_FOUND", ...GLOBAL_ERRORS.AWARD_NOT_FOUND });
     }
@@ -188,11 +160,11 @@ const updateAward = async (req, res, next) => {
       return res.status(400).json({ success: false, code: "GRIEVANCE_STATUS_SP_ONLY", ...GLOBAL_ERRORS.GRIEVANCE_STATUS_SP_ONLY });
     }
 
-    // لو النوع نشر علمي لازم الفئة القديمة تتمسح (undefined لوحدها مبتمسحش حاجة)
+    
     const update = {
       $set: { type, title, description, startDate, endDate },
     };
-    // دورة الجائزة النصية تُحدَّث فقط لو اتبعتت، عشان متتمسحش بالخطأ
+    
     if (year !== undefined) update.$set.year = year ?? null;
     if (result.category) {
       update.$set.category = result.category;
@@ -220,10 +192,7 @@ const updateAward = async (req, res, next) => {
   }
 };
 
-/*
- * تغيير حالة الجائزة وتسجيله في statusHistory.
- * لو الجائزة كانت مسودة وبقت أي حالة تانية، ده أول ظهور ليها فبنبعت الإشعار.
- */
+ 
 const updateAwardStatus = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -268,11 +237,8 @@ const updateAwardStatus = async (req, res, next) => {
       details: { awardId: award._id, from: currentStatus, to: newStatus },
     });
 
-    if (
-      currentStatus === AWARD_STATUS.DRAFT &&
-      newStatus !== AWARD_STATUS.DRAFT
-    ) {
-      notifyAwardPublished(award);
+    if (newStatus === AWARD_STATUS.OPEN) {
+      notifyAwardOpen(award);
     }
 
     return res.status(200).json({
@@ -285,7 +251,7 @@ const updateAwardStatus = async (req, res, next) => {
   }
 };
 
-/* حذف جائزة (ممنوع لو عليها طلبات تقديم) */
+ 
 const deleteAward = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -294,7 +260,7 @@ const deleteAward = async (req, res, next) => {
       return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
-    // الفحص على كل موديلات الطلبات (مش النشر العلمي بس)
+    
     if (await anyApplicationExists({ awardId: id })) {
       return res.status(409).json({ success: false, code: "AWARD_HAS_APPLICATIONS", ...GLOBAL_ERRORS.AWARD_HAS_APPLICATIONS });
     }
@@ -323,7 +289,7 @@ const getAward = async (req, res, next) => {
   }
 };
 
-/* جائزة واحدة (الرد على شكل { award } زي ما الفرونت متعوّد) */
+ 
 const getAwardById = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -381,7 +347,7 @@ const getAwardByTypeId = async (req, res, next) => {
   }
 };
 
-// estimatedDocumentCount بيقرا من metadata الكوليكشن فأسرع بكتير من countDocuments
+
 const stats = async (req, res, next) => {
   try {
     const [awardsCount, categoriesCount, prizesCount] = await Promise.all([

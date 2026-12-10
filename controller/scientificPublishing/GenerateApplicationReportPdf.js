@@ -1,3 +1,4 @@
+// متحكمات جائزة النشر العلمي: منطق الطلبات.
 "use strict";
 
 const fs = require("fs");
@@ -29,11 +30,10 @@ const OUTPUT_DIR = path.join(__dirname, "../../", OUTPUT_REL_DIR);
 const EMPTY = "—";
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
 
-// ───────── Helpers ─────────
 
 const idOf = (value) => String(value?._id || value || "");
 
-// بيعمل escape للنص، والقيمة الفاضية بتظهر "—"
+
 const escapeHtml = (value) => {
   if (value === null || value === undefined || value === "") return EMPTY;
   return String(value)
@@ -43,7 +43,7 @@ const escapeHtml = (value) => {
     .replace(/"/g, "&quot;");
 };
 
-// الأرقام والروابط لازم تفضل LTR جوه النص العربي
+
 const wrapLtrNumber = (value) => `<span class="ltr-num">${escapeHtml(value)}</span>`;
 
 const ARABIC_MONTHS = [
@@ -64,7 +64,7 @@ const fileExists = (filePath) =>
     () => false,
   );
 
-// اللوجو بيتقرا مرة واحدة وقت تحميل الملف؛ لو مش موجود بيرجع ""
+
 const loadLogoDataUri = () => {
   try {
     const base64 = fs.readFileSync(path.join(__dirname, "../../utils/assets/logo.png")).toString("base64");
@@ -75,9 +75,8 @@ const loadLogoDataUri = () => {
 };
 const LOGO_DATA_URI = loadLogoDataUri();
 
-// ───────── خط Cairo ─────────
-// بيتحمّل من Google مرة واحدة ويتخزن في الذاكرة مضمّن كـ base64، فكل PDF بعدها
-// بيستخدمه من غير انتظار شبكة. لو فشل التحميل بنحاول تاني بعد دقيقة.
+
+
 
 const FONT_CSS_URL = "https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&display=swap";
 const FONT_UA =
@@ -112,7 +111,7 @@ const fetchFontCss = async () => {
   return css.replace(FONT_URL_PATTERN, (_, url) => `url(${dataUris.get(url)})`);
 };
 
-// مبترميش error أبدًا: لو فشل بترجع "" والـ HTML بيرجع للـ link العادي
+
 const loadFontCss = async () => {
   if (!fontCssPromise && Date.now() - fontFailedAt > FONT_RETRY_MS) {
     fontCssPromise = fetchFontCss().catch((err) => {
@@ -125,11 +124,10 @@ const loadFontCss = async () => {
   return fontCssPromise ?? "";
 };
 
-loadFontCss(); // تسخين مبكر
+loadFontCss(); 
 
-// ───────── الصلاحيات ─────────
 
-// المالك دايمًا | المسودة للمالك بس | admin/supervisor أي طلب مش مسودة | المحكّم المعيّن
+
 const canAccessReport = (application, user) => {
   const userId = idOf(user);
 
@@ -140,7 +138,6 @@ const canAccessReport = (application, user) => {
   return user.role === "judge" && (application.judgmentIds || []).some((j) => idOf(j) === userId);
 };
 
-// ───────── جلب الداتا ─────────
 
 const pickJudgeName = (judges = [], judgeId) => {
   const judge = judgeId ? judges.find((j) => idOf(j) === String(judgeId)) : judges[0];
@@ -163,7 +160,7 @@ const fetchReportData = async (applicationId, judgeId) => {
     application,
     applicantInfo,
     papers,
-    // نحتفظ بالترتيب الأصلي للبحث عشان يظهر صح في الجدول المالي
+    
     acceptedEntries: papers
       .map((paper, index) => ({ paper, index }))
       .filter(({ paper }) => getEffectiveStatus(paper) === ENTRY_STATUS.APPROVED),
@@ -172,7 +169,6 @@ const fetchReportData = async (applicationId, judgeId) => {
   };
 };
 
-// ───────── الـ HTML ─────────
 
 const PAPER_STATUS_VIEW = {
   [ENTRY_STATUS.APPROVED]: { text: "مقبول", className: "status-accepted" },
@@ -375,7 +371,7 @@ const REPORT_STYLES = `
   }
 `;
 
-// احتياطي لو تحميل الخط فشل (أبطأ لأن الصفحة بتستنى الشبكة)
+
 const REMOTE_FONT_LINKS = `
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -497,7 +493,6 @@ const buildReportHtml = ({ fontCss, currentDate, ...data }) => `
 </body>
 </html>`;
 
-// ───────── Puppeteer: متصفح واحد مشترك ─────────
 
 const CHROME_PATH = [
   process.env.PUPPETEER_EXECUTABLE_PATH,
@@ -507,7 +502,7 @@ const CHROME_PATH = [
   "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
 ]
   .filter(Boolean)
-  .find((p) => fs.existsSync(p)); // undefined = puppeteer يختار بنفسه (بيتنفذ مرة واحدة وقت التحميل)
+  .find((p) => fs.existsSync(p)); 
 
 const BASE_CHROME_ARGS = [
   "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
@@ -516,7 +511,7 @@ const BASE_CHROME_ARGS = [
 
 const launchBrowser = async () => {
   const headless = process.env.PUPPETEER_HEADLESS === "shell" ? "shell" : true;
-  // المحاولة التانية من غير pipe ومع --no-zygote للبيئات اللي بتفشل فيها الأولى
+  
   const attempts = [
     { headless, pipe: true, args: BASE_CHROME_ARGS },
     { headless, pipe: false, args: [...BASE_CHROME_ARGS, "--no-zygote"] },
@@ -565,7 +560,7 @@ const closeBrowser = async () => {
   await browser?.close().catch(() => {});
 };
 
-// نقفل Chrome عند إيقاف السيرفر (الـ guard عشان الـ hot reload ميسجّلش الـ hooks مرتين)
+
 if (!process.__appReportPdfShutdownHooked) {
   process.__appReportPdfShutdownHooked = true;
   const onSignal = (code) => {
@@ -579,10 +574,9 @@ if (!process.__appReportPdfShutdownHooked) {
   process.once("SIGTERM", () => onSignal(143));
 }
 
-// تشغيل Chrome مقدمًا (عطّله بـ PDF_PREWARM=0)
+
 if (process.env.PDF_PREWARM !== "0") getBrowser().catch(() => {});
 
-// ───────── التحكم في التوازي ─────────
 
 const CONCURRENCY = Math.max(
   1,
@@ -591,7 +585,7 @@ const CONCURRENCY = Math.max(
 const waiting = [];
 let running = 0;
 
-// بيحدّ عدد الصفحات المفتوحة في نفس الوقت، والباقي بيستنى في الطابور
+
 const withSlot = async (task) => {
   if (running >= CONCURRENCY) await new Promise((resolve) => waiting.push(resolve));
   else running += 1;
@@ -599,18 +593,17 @@ const withSlot = async (task) => {
   try {
     return await task();
   } finally {
-    // لو فيه حد مستني بنسلّمه الـ slot مباشرة من غير ما نقلّل العدّاد
+    
     const next = waiting.shift();
     if (next) next();
     else running -= 1;
   }
 };
 
-// ───────── التحويل لـ PDF + الكاش ─────────
 
 const PDF_OPTIONS = { format: "A4", printBackground: true, preferCSSPageSize: true };
 
-// waitForNetwork = true بس لما الخط مش مضمّن (بنحتاج نستنى تحميله من Google)
+
 const renderPdf = (html, waitForNetwork) =>
   withSlot(async () => {
     const browser = await getBrowser();
@@ -627,8 +620,8 @@ const renderPdf = (html, waitForNetwork) =>
     }
   });
 
-// كاش LRU: نفس الـ HTML = نفس الـ PDF (أي تغيير في البيانات أو التاريخ بيغيّر المفتاح).
-// بنخزّن الـ promise نفسه، فالطلبات المتزامنة على نفس التقرير بتشارك عملية render واحدة.
+
+
 const CACHE_MAX = Math.max(0, Number.parseInt(process.env.PDF_CACHE_MAX, 10) || 50);
 const pdfCache = new Map();
 
@@ -639,7 +632,7 @@ const renderPdfCached = (html, waitForNetwork) => {
 
   const hit = pdfCache.get(key);
   if (hit) {
-    // نحرّكه لآخر الـ Map عشان يبقى الأحدث استخدامًا
+    
     pdfCache.delete(key);
     pdfCache.set(key, hit);
     return hit;
@@ -654,7 +647,6 @@ const renderPdfCached = (html, waitForNetwork) => {
   return pending;
 };
 
-// ───────── الحفظ: ملف على الديسك + سجل Report ─────────
 
 const standardFileName = (refCode) => `${refCode}-application.pdf`;
 
@@ -670,7 +662,7 @@ const writePdfFile = async ({ buffer, refCode }) => {
   try {
     return await write(standardFileName(refCode));
   } catch (err) {
-    // ملف مقفول (ويندوز): نحفظ باسم بديل قصير (-2، -3، ...) بدون timestamp
+    
     if (err.code !== "EBUSY" && err.code !== "EPERM") throw err;
     for (let counter = 2; ; counter += 1) {
       const candidate = `${refCode}-application-${counter}.pdf`;
@@ -683,8 +675,8 @@ const writePdfFile = async ({ buffer, refCode }) => {
   }
 };
 
-// سجل "generated" واحد لكل طلب (المكرر والملفات القديمة بتتمسح).
-// التقرير الموقّع (fileType: "upload") مبيتلمسش.
+
+
 const upsertReportRecord = async ({ application, storedFileName }) => {
   const fields = {
     awardId: application.awardId?._id || application.awardId,
@@ -711,7 +703,7 @@ const upsertReportRecord = async ({ application, storedFileName }) => {
     await Report.deleteMany({ _id: { $in: duplicates.map((d) => d._id) } });
   }
 
-  // الحذف بعد نجاح الـ DB عشان ميبقاش record بيشاور على ملف اتمسح
+  
   const staleFiles = [previousFilename, ...duplicates.map((d) => d.filename)].filter(
     (name) => name && name !== storedFileName,
   );
@@ -729,13 +721,13 @@ const saveReportPdf = async ({ buffer, application, refCode, actor }) => {
   try {
     await upsertReportRecord({ application, storedFileName: `${OUTPUT_REL_DIR}/${fileName}`, actor });
   } catch (err) {
-    // لو السجل فشل نمسح الملف الجديد (إلا لو كان بيستبدل ملف قديم سليم)
+    
     if (!(existedBefore && filePath === standardPath)) await safeUnlink(filePath);
     throw err;
   }
 };
 
-// الحفظ بيتم في الخلفية، فبنرتّبه لكل طلب عشان تحميلين سريعين ورا بعض ميعملوش سجلين
+
 const saveQueue = new Map();
 
 const enqueueSave = (key, task) => {
@@ -749,7 +741,6 @@ const enqueueSave = (key, task) => {
   return next;
 };
 
-// ───────── Controller ─────────
 
 const generateApplicationReportPDF = async (req, res) => {
   try {
@@ -759,7 +750,7 @@ const generateApplicationReportPDF = async (req, res) => {
       return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
-    // الخط مش معتمد على الداتا، فبنحمّله بالتوازي مع الـ query
+    
     const [reportData, fontCss] = await Promise.all([
       fetchReportData(applicationId, req.query.judgeId),
       loadFontCss(),
@@ -775,7 +766,7 @@ const generateApplicationReportPDF = async (req, res) => {
 
     const refCode = application.referenceCode || String(application._id);
 
-    // لو الملف موجود ولم يتغيّر الطلب بعده → نعيده بدل إعادة التوليد
+    
     const existingPath = path.join(OUTPUT_DIR, standardFileName(refCode));
     try {
       const stat = await fs.promises.stat(existingPath);
@@ -790,13 +781,13 @@ const generateApplicationReportPDF = async (req, res) => {
         return res.send(existing);
       }
     } catch {
-      // لا يوجد ملف سابق → نولّد واحدًا
+      
     }
 
     const html = buildReportHtml({ ...reportData, currentDate: formatArabicDate(new Date()), fontCss });
     const buffer = await renderPdfCached(html, !fontCss);
 
-    // الحفظ (ديسك + DB) في الخلفية والمستخدم مش بيستناه
+    
     enqueueSave(String(application._id), () => saveReportPdf({ buffer, application, refCode, actor: req.user })).catch(
       (err) => console.error("generateApplicationReportPDF [save]:", err?.message),
     );

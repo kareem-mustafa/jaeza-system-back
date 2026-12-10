@@ -1,3 +1,4 @@
+// مسارات مشترك على /api/universities و/api/colleges و/api/departments: .
 const express = require("express");
 const auth = require("../../middleware/auth");
 const { allowRoles } = require("../../middleware/auth");
@@ -25,7 +26,6 @@ const {
   updateUniversity,
   deleteUniversity,
   getUniversities,
-  getUniversityById,
   getAcademicStructureTree,
   addCollege,
   updateCollege,
@@ -76,12 +76,6 @@ universityRouter.delete(
 
 universityRouter.get("/tree", auth, getAcademicStructureTree);
 universityRouter.get("/", auth, getUniversities);
-universityRouter.get(
-  "/:id",
-  auth,
-  validate(universityIdParamsSchema, "params"),
-  getUniversityById,
-);
 
 const collegeRouter = express.Router();
 collegeRouter.use(generalLimiter);

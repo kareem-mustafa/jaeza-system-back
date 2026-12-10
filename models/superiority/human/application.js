@@ -1,16 +1,16 @@
+// نموذج Mongoose لـجائزة التفوق للقطاع الإنساني: model SuperiorityApplicationHumanSector، الحقول: _id، referenceCode، awardId، applicantId، judgmentIds، replacedJudges، judgmentsBy، judgeProgress.
 const { Schema, model, Types } = require("mongoose");
-const internationalPublishingSchema = require("../../../subschemas/superiority/human/internationalPublishing");
-const humanCouncilResearchEntrySchema = require("../../../subschemas/superiority/human/councilResearchEntry");
-const humanInternationalResearchEntrySchema = require("../../../subschemas/superiority/human/internationalResearchEntry");
+const councilResearchSchema = require("../../../subschemas/superiority/human/councilResearch");
+const internationalResearchSchema = require("../../../subschemas/superiority/human/internationalResearch");
 const scientificActivitySchema = require("../../../subschemas/superiority/human/scientificActivity");
 const {
   HUMAN_AWARD_STATUS_VALUES,
   STATUS,
-} = require("../../../utils/superiority/human/applicationStatus");
+} = require("../../../utils/superiority/human/status");
 const {
   JUDGE_PROGRESS_STATUS,
   JUDGE_PROGRESS_STATUS_VALUES,
-} = require("../../../utils/superiority/human/judgeProgress");
+} = require("../../../utils/superiority/human/status");
 
 const { applicationLifecyclePlugin } = require("../../global/applicationLifecyclePlugin");
 
@@ -44,7 +44,12 @@ const replacedJudgeSchema = new Schema(
     judge: { type: Types.ObjectId, ref: "User", required: true },
     replacedAt: { type: Date, default: Date.now },
     replacedBy: { type: Types.ObjectId, ref: "User" },
-    reason: { type: String, default: null },
+     
+    slot: { type: String, enum: ["primary", "fourth"], default: "primary" },
+     
+    evaluation: { type: Schema.Types.Mixed, default: null },
+    finalScore: { type: Number, default: null },
+    statusOfJudgment: { type: String, default: "مستبدل" },
   },
   { _id: false },
 );
@@ -61,8 +66,8 @@ const applicationHumanSectorSchema = new Schema(
     replacedJudges: { type: [replacedJudgeSchema], default: [] },
     judgmentsBy: [{ type: Types.ObjectId, ref: "User" }],
     judgeProgress: { type: [judgeProgressSchema], default: [] },
-    // المتوسط النهائي لدرجات المحكّمين المحتسبة — يُحدَّث مع كل حفظ/تعديل/حذف تقييم
-    // أو تغيير لحالة التحكيم، ويُقرأ منه كل العرض في الواجهة.
+    
+    
     finalAvgScore: { type: Number, min: 0, default: null },
 
     status: {
@@ -74,10 +79,9 @@ const applicationHumanSectorSchema = new Schema(
     statusHistory: { type: [statusHistorySchema], default: [] },
 
 
-    internationalPublishing: internationalPublishingSchema,
-    councilApprovedResearch: [humanCouncilResearchEntrySchema],
+    councilApprovedResearch: [councilResearchSchema],
     internationalResearchEvaluation: {
-      type: [humanInternationalResearchEntrySchema],
+      type: [internationalResearchSchema],
       default: [],
     },
     scientificActivity: scientificActivitySchema,
@@ -85,10 +89,9 @@ const applicationHumanSectorSchema = new Schema(
   { timestamps: true },
 );
 
-// الفهارس: تخدم استعلامات الكنترولر فقط ولا تغيّر السلوك.
-// { status } أصبح بادئة ضمنية في { status, createdAt } فحُذف التكرار.
+
+
 applicationHumanSectorSchema.index({ status: 1, createdAt: -1 });
-applicationHumanSectorSchema.index({ judgmentIds: 1, status: 1 });
 applicationHumanSectorSchema.index({ applicantId: 1, status: 1, createdAt: -1 });
 applicationHumanSectorSchema.index({ applicantId: 1, createdAt: -1 });
 applicationHumanSectorSchema.index({ awardId: 1, status: 1 });
@@ -96,12 +99,8 @@ applicationHumanSectorSchema.index(
   { referenceCode: 1 },
   { unique: true, partialFilterExpression: { referenceCode: { $type: "string" } } },
 );
-applicationHumanSectorSchema.index({ createdAt: -1 });
-applicationHumanSectorSchema.index({ judgmentIds: 1, createdAt: -1 });
 
-applicationHumanSectorSchema.plugin(applicationLifecyclePlugin, {
-  evaluationModel: require("./evaluation"),
-});
+applicationHumanSectorSchema.plugin(applicationLifecyclePlugin);
 
 module.exports = model(
   "SuperiorityApplicationHumanSector",

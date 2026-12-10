@@ -1,3 +1,4 @@
+// وسيط Express لـمشترك: معالجة الطلبات.
 const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 const { GLOBAL_ERRORS } = require("../config/formRules");
 
@@ -24,7 +25,7 @@ const createLimiter = ({ windowMs, limit, code, ...options }) =>
     ...options,
   });
 
-// الـ key هو الإيميل بس (لو مفيش إيميل في الطلب بيرجع للـ IP)
+
 const emailKey = (req) => {
   const email =
     typeof req.body?.email === "string"
@@ -33,20 +34,20 @@ const emailKey = (req) => {
   return email || ipKeyGenerator(req.ip);
 };
 
-// الـ key هو الـ userId بس (لو مفيش userId بيرجع للـ IP)
+
 const userIdKey = (req) => {
   const id = req.body?.userId || req.params?.userId;
   return id ? String(id) : ipKeyGenerator(req.ip);
 };
 
-// عام: كل الراوتس — 100 طلب / دقيقة
+
 const generalLimiter = createLimiter({
   windowMs: MINUTE,
   limit: 100,
   code: "RATE_LIMITED",
 });
 
-// تسجيل / دخول / باسورد — 10 محاولات فاشلة / 5 دقايق / email
+
 const authLimiter = createLimiter({
   windowMs: 5 * MINUTE,
   limit: 10,
@@ -55,7 +56,7 @@ const authLimiter = createLimiter({
   skipSuccessfulRequests: true,
 });
 
-// OTP — 3 طلبات / 5 دقايق / userId
+
 const otpLimiter = createLimiter({
   windowMs: 5 * MINUTE,
   limit: 3,
@@ -63,7 +64,7 @@ const otpLimiter = createLimiter({
   keyGenerator: userIdKey,
 });
 
-// كتابة (إنشاء/تعديل/حذف) — 60 طلب / دقيقة
+
 const writeLimiter = createLimiter({
   windowMs: MINUTE,
   limit: 60,

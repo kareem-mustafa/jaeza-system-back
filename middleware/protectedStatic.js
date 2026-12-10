@@ -1,6 +1,4 @@
-// بث ملفات /uploads و /generated-files بعد المصادقة وفحص الصلاحية.
-// بديل express.static المفتوح — كل ملف بيتطلب توكن، وبتحصل فحص وصول
-// بنفس قواعد controller/global/view.js (المالك / محكّم معيّن / الإدارة).
+// وسيط Express لـمشترك: معالجة الطلبات.
 const fs = require("fs");
 const path = require("path");
 const auth = require("./auth");
@@ -27,7 +25,7 @@ const safeDecode = (value) => {
 
 const isPrivileged = (role) => role === "admin" || role === "supervisor";
 
-// نفس قواعد الوصول في view.js: الإدارة أو مالك الطلب أو محكّم معيّن
+
 const hasAccess = async (applicationId, user) => {
   if (!applicationId) return false;
   const requesterId = String(user._id || user.id);
@@ -44,13 +42,13 @@ const hasAccess = async (applicationId, user) => {
   return false;
 };
 
-// resolved: { diskPath, applicationId } أو { code, status }
+
 const resolveUploads = async (requestPath) => {
   const rel = safeDecode(requestPath).replace(/\\/g, "/");
   if (rel.includes("..")) return { code: "INVALID_DATA", status: 400 };
   const url = ("/uploads" + rel).replace(/\/+/g, "/");
-  // المسار الوارد مفكوك الترميز، بينما بعض السجلات تحفظ الـurl مُرمّزًا (بعد
-  // إعادة تسمية الملفات باسم عربي) — لذلك نبحث بالصورتين حتى يفتح الملف دائمًا.
+  
+  
   const encodedUrl = encodeURI(url);
   const basename = path.basename(url);
   const encodedBasename = encodeURI(basename);

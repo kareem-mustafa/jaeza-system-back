@@ -1,4 +1,4 @@
-//الاشعارات
+// نموذج Mongoose لـمشترك: model Notification، الحقول: _id، awardId، userId، category، type، title، message، notificationType.
 const { Schema, model, Types } = require("mongoose");
 
 const notificationSchema = new Schema(
@@ -51,7 +51,7 @@ const notificationSchema = new Schema(
   },
 );
 
-/* فهارس القراءة: قايمة إشعارات المستخدم (الأحدث أولاً) وعدّ غير المقروء */
+ 
 notificationSchema.index({ userId: 1, createdAt: -1 });
 notificationSchema.index({ userId: 1, seen: 1 });
 

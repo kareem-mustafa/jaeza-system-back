@@ -1,20 +1,17 @@
-// مصنع كنترولر تقييمات جوائز العلوم الإنسانية (العلوم الإنسانية).
-// المنطق نفسه للجائزتين؛ الاختلافات (السقوف والفاليديشن والموديلات)
-// تُمرَّر من deps، وهي مبنية أصلًا على scoringConfig الخاص بكل جائزة.
-
+// متحكمات الجائزة التشجيعية للقطاع العام: منطق الطلبات.
 const {
   JUDGE_PROFILE_FIELDS,
   ACADEMIC_NESTED_POPULATE,
-} = require("../../../utils/encouraging/general/academicRefs");
-const { STATUS } = require("../../../utils/encouraging/general/applicationStatus");
+} = require("../../../utils/encouraging/general/references");
+const { STATUS } = require("../../../utils/encouraging/general/status");
 const { GLOBAL_ERRORS } = require("../../../errors/encouraging/general");
 const {
   JUDGE_PROGRESS_STATUS,
-} = require("../../../utils/encouraging/general/judgeProgress");
+} = require("../../../utils/encouraging/general/status");
 const { createModuleLogger } = require("../../../utils/logger");
 const {
-  filterCountedEvaluations,
-} = require("../../../services/fourthArbitratorService");
+  fourthJudgeId,
+} = require("../../../services/fourthJudge");
 const {
   PRIVILEGED_ROLES,
   isValidId,
@@ -26,14 +23,14 @@ const {
 
 const REPLACED_STATUS = "مستبدل";
 const REJECTED_STATUS = "مرفوض";
-// التقييمات دي بتتستبعد من المتوسط وعدّاد المحكّمين
+
 const EXCLUDED_JUDGMENT_STATUSES = [REJECTED_STATUS, REPLACED_STATUS];
 
-// الحقول الكافية لحساب المتوسط والعدّادات
-const SUMMARY_FIELDS = "judgmentId statusOfJudgment evaluation.finalScore";
+
+const SUMMARY_FIELDS = "judgeId statusOfJudgment evaluation.finalScore";
 
 const EVALUATION_JUDGE_POPULATE = {
-  path: "judgmentId",
+  path: "judgeId",
   select: JUDGE_PROFILE_FIELDS,
   populate: ACADEMIC_NESTED_POPULATE,
 };
@@ -76,18 +73,18 @@ const createEvaluationController = (deps) => {
   const canViewEvaluations = (application, user) =>
     isPrivileged(user.role) || isAssignedJudge(application, userIdOf(user));
 
-  // الإجماليات (finalScore والسقوف) محسوبة ومقصوصة على السيرفر دائمًا
+  
   const buildEvaluation = (payload, application) =>
     normalizeEvaluation(payload || {}, application);
 
   const isCountedEvaluation = (evaluation) =>
     !EXCLUDED_JUDGMENT_STATUSES.includes(evaluation?.statusOfJudgment);
 
-  // رد خطأ موحّد من GLOBAL_ERRORS
+  
   const failJson = (res, statusCode, code) =>
     res.status(statusCode).json({ success: false, code, ...GLOBAL_ERRORS[code] });
 
-  // يتحقق من الـ id ويجلب الطلب للقراءة فقط (lean)؛ عند الفشل يرسل الرد بنفسه ويرجع null
+  
   const loadApplicationOrFail = async (res, id) => {
     if (!isValidId(id)) {
       failJson(res, 400, "INVALID_ID");
@@ -102,7 +99,7 @@ const createEvaluationController = (deps) => {
   };
 
   const averageOf = (evaluations, application) => {
-    const counted = filterCountedEvaluations(evaluations, application).filter(
+    const counted = evaluations.filter(
       isCountedEvaluation,
     );
     const total = counted.reduce(
@@ -120,19 +117,18 @@ const createEvaluationController = (deps) => {
       .select(SUMMARY_FIELDS)
       .lean();
     const { counted, average } = averageOf(evaluations, application);
-    const judgmentsBy = [...new Set(counted.map((e) => String(e.judgmentId)))];
+    const judgmentsBy = [...new Set(counted.map((e) => String(e.judgeId)))];
 
-    // المتوسط النهائي يُخزَّن في مستندات الـevaluations نفسها، ويتحدّث لما أي محكّم يحفظ
+    
     await Promise.all([
-      Evaluation.updateMany(
-        { application: application._id },
-        average === null
-          ? { $set: { finalAvgScore: null } }
-          : { $set: { finalAvgScore: average } },
-      ),
       Application.updateOne(
         { _id: application._id },
         { $set: { judgmentsBy, finalAvgScore: average } },
+      ),
+      Evaluation.updateMany(
+        { application: application._id },
+        [{ $set: { myFinalScore: "$evaluation.finalScore" } }],
+        { updatePipeline: true },
       ),
     ]);
 
@@ -147,21 +143,16 @@ const createEvaluationController = (deps) => {
       evaluationsCount: counted.length,
       countedEvaluations: counted.length,
       totalEvaluationsCount: evaluations.length,
-      // المحكم الرابع يظهر متميزًا في الملخص والإدارة
-      fourthArbitrator: application?.fourthArbitrator?.judgeId
-        ? {
-            judgeId: application.fourthArbitrator.judgeId,
-            status: application.fourthArbitrator.status ?? null,
-            countedInAverage: counted.some(
-              (entry) =>
-                String(entry.judgmentId?._id || entry.judgmentId) ===
-                String(
-                  application.fourthArbitrator.judgeId?._id ||
-                    application.fourthArbitrator.judgeId,
-                ),
-            ),
-          }
+      
+      fourthJudge: fourthJudgeId(application)
+        ? { judgeId: fourthJudgeId(application), statusLabel: "محكم رابع" }
         : null,
+      
+      replacedJudges: (application?.replacedJudges || []).map((entry) => ({
+        judgeId: entry.judge,
+        statusLabel: "مستبدل",
+        finalScore: entry.finalScore ?? null,
+      })),
     };
   };
 
@@ -170,7 +161,7 @@ const createEvaluationController = (deps) => {
     if (!application) return;
 
     const requesterId = userIdOf(req.user);
-    // كل رفض لتسجيل تقييم يُسجَّل warn (كود الرفض + سياق آمن)
+    
     const rejectEvaluation = (statusCode, code) => {
       log.warn("evaluation.submit", {
         code,
@@ -200,11 +191,11 @@ const createEvaluationController = (deps) => {
       return rejectEvaluation(403, "EVALUATION_LOCKED");
     }
 
-    // إذا كان المحكّم قد استُبدل سابقًا ثم أُعيد تكليفه، يُزال تقييمه القديم
-    // «المستبدل» حتى يتمكن من إدخال تقييم جديد دون الاصطدام بفهرس uniqueness.
+    
+    
     const previousEvaluation = await Evaluation.findOne({
       application: application._id,
-      judgmentId: requesterId,
+      judgeId: requesterId,
     });
     if (previousEvaluation) {
       if (previousEvaluation.statusOfJudgment !== REPLACED_STATUS) {
@@ -216,7 +207,7 @@ const createEvaluationController = (deps) => {
     const evaluation = new Evaluation({
       awardId: application.awardId,
       applicantId: application.applicantId,
-      judgmentId: requesterId,
+      judgeId: requesterId,
       application: application._id,
       evaluation: buildEvaluation(req.body.evaluation, application),
       statusOfJudgment: judgmentPendingStatus,
@@ -261,7 +252,7 @@ const createEvaluationController = (deps) => {
       return failJson(res, 404, "EVALUATION_NOT_FOUND");
     }
 
-    if (String(evaluation.judgmentId) !== userIdOf(req.user)) {
+    if (String(evaluation.judgeId) !== userIdOf(req.user)) {
       log.warn("evaluation.edit", {
         code: "FORBIDDEN_EDIT",
         applicationId: application._id,
@@ -316,7 +307,7 @@ const createEvaluationController = (deps) => {
     if (!application) {
       return failJson(res, 404, "APPLICATION_NOT_FOUND");
     }
-    // بعد إعلان النتيجة (تم التقييم) لا يُسمح بتغيير حالة التحكيم
+    
     if (application.status === STATUS.EVALUATED) {
       log.warn("evaluation.status-change", {
         code: "EVALUATION_LOCKED",
@@ -366,7 +357,7 @@ const createEvaluationController = (deps) => {
     if (!application) {
       return failJson(res, 404, "APPLICATION_NOT_FOUND");
     }
-    // بعد إعلان النتيجة (تم التقييم) لا يُسمح بحذف التقييمات
+    
     if (application.status === STATUS.EVALUATED) {
       log.warn("evaluation.delete", {
         code: "EVALUATION_LOCKED",
@@ -430,8 +421,9 @@ const createEvaluationController = (deps) => {
 
     const evaluation = await Evaluation.findOne({
       application: id,
-      judgmentId: userIdOf(req.user),
-    }).lean();
+      judgeId: userIdOf(req.user),
+    }).populate(EVALUATION_JUDGE_POPULATE)
+    .lean();
     if (!evaluation) {
       return failJson(res, 404, "EVALUATION_NOT_FOUND");
     }
@@ -468,7 +460,7 @@ const createEvaluationController = (deps) => {
         .lean(),
       Evaluation.findOne({
         application: application._id,
-        judgmentId: userIdOf(req.user),
+        judgeId: userIdOf(req.user),
       })
         .populate(EVALUATION_JUDGE_POPULATE)
         .lean(),

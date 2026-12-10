@@ -154,7 +154,7 @@ async function seedHumanTestData() {
     const evalDoc = await Evaluation.create({
       awardId: AWARD_ID,
       applicantId: APPLICANT_ID,
-      judgmentId: JUDGE_ID,
+      judgeId: JUDGE_ID,
       application: app._id,
       evaluation: {
         councilApprovedResearchScore: 35,

@@ -1,3 +1,4 @@
+// نموذج Mongoose لـجائزة النشر العلمي: مخطط البيانات.
 const journalEntrySchema = require("../../subschemas/journalEntry");
 const financialDetailsSchema = require("./financialDetails");
 const { RESEARCH_FILE_CATEGORIES } = require("../global/Attachment");

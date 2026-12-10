@@ -1,5 +1,4 @@
-// الحالة "الفعلية" للبحث: إذا وُجدت نتيجة بعد التظلم فتُقدم على الحالة الأصلية. يوجد نسخة JS ونسخة لـMongoDB aggregation.
-
+// أدوات مشترك: ENTRY_STATUS، ENTRY_STATUS_VALUES، ENTRY_STATUS_LABELS، getEffectiveStatus، getEffectiveRejectionReason، isEffectiveRejected، hasAnyRejectedEntry، getEffectiveStatusLabel.
 const ENTRY_STATUS = {
   PENDING: "pending",
   APPROVED: "approved",
@@ -8,7 +7,7 @@ const ENTRY_STATUS = {
 
 const ENTRY_STATUS_VALUES = Object.values(ENTRY_STATUS);
 
-/* الأسماء العربية للحالات */
+ 
 const ENTRY_STATUS_LABELS = {
   [ENTRY_STATUS.PENDING]: "معلّق",
   [ENTRY_STATUS.APPROVED]: "مقبول",
@@ -18,7 +17,7 @@ const ENTRY_STATUS_LABELS = {
 const isNonEmptyString = (value) =>
   typeof value === "string" && value.trim() !== "";
 
-/* الحالة الفعلية: نتيجة ما بعد التظلم إن وُجدت، وإلّا الحالة الأصلية */
+ 
 const getEffectiveStatus = (record) => {
   if (!record) return record;
   return isNonEmptyString(record.statusAfterGrievance)
@@ -26,7 +25,7 @@ const getEffectiveStatus = (record) => {
     : record.status;
 };
 
-/* سبب الرفض الفعلي: سبب ما بعد التظلم إن وُجد، وإلّا السبب الأصلي */
+ 
 const getEffectiveRejectionReason = (record) => {
   if (!record) return record;
   return isNonEmptyString(record.rejectionReasonAfterGrievance)
@@ -34,18 +33,18 @@ const getEffectiveRejectionReason = (record) => {
     : record.rejectionReason || null;
 };
 
-/* هل البحث مرفوض فعلياً؟ */
+ 
 const isEffectiveRejected = (record) =>
   getEffectiveStatus(record) === ENTRY_STATUS.REJECTED;
 
-/* هل يوجد أي بحث مرفوض فعليًا في القائمة؟ */
+ 
 const hasAnyRejectedEntry = (entries = []) => entries.some(isEffectiveRejected);
 
-/* الاسم العربي للحالة الفعلية */
+ 
 const getEffectiveStatusLabel = (record) =>
   ENTRY_STATUS_LABELS[getEffectiveStatus(record)] || getEffectiveStatus(record);
 
-/* نسخة من الـ object مضاف عليها effectiveStatus و effectiveRejectionReason */
+ 
 const withEffectiveFields = (doc) => {
   if (!doc) return doc;
   return {
@@ -55,7 +54,7 @@ const withEffectiveFields = (doc) => {
   };
 };
 
-/* نفس منطق getEffectiveStatus لكن داخل aggregation */
+ 
 const EFFECTIVE_STATUS_EXPR = {
   $cond: [
     {
@@ -73,7 +72,7 @@ const EFFECTIVE_STATUS_EXPR = {
   ],
 };
 
-/* نفس منطق getEffectiveRejectionReason لكن داخل aggregation */
+ 
 const EFFECTIVE_REJECTION_REASON_EXPR = {
   $cond: [
     {
@@ -93,12 +92,12 @@ const EFFECTIVE_REJECTION_REASON_EXPR = {
   ],
 };
 
-/* مرحلة $match على الحالة الفعلية */
+ 
 const matchEffectiveStatusValue = (status) => ({
   $match: { $expr: { $eq: [EFFECTIVE_STATUS_EXPR, status] } },
 });
 
-/* مرحلة $group تعدّ الأبحاث حسب الحالة الفعلية */
+ 
 const groupByEffectiveStatus = () => ({
   $group: { _id: EFFECTIVE_STATUS_EXPR, count: { $sum: 1 } },
 });

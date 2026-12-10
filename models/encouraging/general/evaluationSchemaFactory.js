@@ -1,5 +1,4 @@
-// بناء مخطط تقييم المحكّم من إعدادات الجائزة العلمية (كل السقوف من scoringConfig).
-
+// نموذج Mongoose لـالجائزة التشجيعية للقطاع العام: مخطط البيانات.
 const { Schema } = require("mongoose");
 
 const buildEvaluationSchema = (config) => {
@@ -31,17 +30,7 @@ const buildEvaluationSchema = (config) => {
     internationalResearchEvaluationScore: research,
     scientificActivity: activity,
     finalScore: { type: Number, min: 0, max: L.finalScore },
-    // المتوسط النهائي بين المحكّمين — مخزّن في مستند الـevaluation ويتحدّث مع أي حفظ
-    finalAvgScore: { type: Number, min: 0, max: L.finalScore, default: null },
-    // بيانات المحكّم في تذييل الاستمارة
-    reviewer: {
-      name: { type: String, trim: true, maxlength: 500, default: "" },
-      nationalId: { type: String, trim: true, maxlength: 500, default: "" },
-      mobile: { type: String, trim: true, maxlength: 500, default: "" },
-      specialization: { type: String, trim: true, maxlength: 500, default: "" },
-      signature: { type: String, trim: true, maxlength: 500, default: "" },
-    },
-    // ملاحظات البنود: مفتاح البند → نص الملاحظة
+    
     notes: { type: Schema.Types.Mixed, default: {} },
   };
 

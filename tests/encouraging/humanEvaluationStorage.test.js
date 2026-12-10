@@ -10,8 +10,8 @@ const { test } = require("node:test");
 
 const { createEvaluationController } = require("../../controller/encouraging/human/evaluationFactory");
 const { createApplicationController } = require("../../controller/encouraging/human/applicationFactory");
-const config = require("../../utils/encouraging/human/scoringConfig");
-const { normalizeEvaluation } = require("../../utils/encouraging/human/scoringCore");
+const config = require("../../utils/encouraging/human/scoring");
+const { normalizeEvaluation } = require("../../utils/encouraging/human/scoring");
 
 const JUDGMENT_PENDING_STATUS = "قيد المراجعة";
 const appRef = "507f1f77bcf86cd799439011";
@@ -91,8 +91,8 @@ const makeEvaluationStub = () => {
         store.find(
           (e) =>
             String(e.application) === String(criteria.application) &&
-            (criteria.judgmentId !== undefined
-              ? String(e.judgmentId) === String(criteria.judgmentId)
+            (criteria.judgeId !== undefined
+              ? String(e.judgeId) === String(criteria.judgeId)
               : criteria._id !== undefined
                 ? String(e._id) === String(criteria._id)
                 : true),
@@ -102,7 +102,15 @@ const makeEvaluationStub = () => {
     static async updateMany(filter, update) {
       calls.updateMany.push({ filter, update });
       for (const e of store) {
-        if (String(e.application) === String(filter.application)) Object.assign(e, update.$set);
+        if (String(e.application) !== String(filter.application)) continue;
+        if (Array.isArray(update)) {
+          // تحديث بـpipeline: درجة المحكّم نفسها تُنسخ إلى myFinalScore
+          if (update.some((stage) => stage.$set?.myFinalScore)) {
+            e.myFinalScore = e.evaluation?.finalScore ?? null;
+          }
+        } else if (update?.$set) {
+          Object.assign(e, update.$set);
+        }
       }
       return { modifiedCount: store.length };
     }
@@ -149,7 +157,7 @@ const makeReqRes = (user, params, body) => {
 const judge = (id) => ({ _id: id, role: "judge" });
 
 // ── 3) المتوسط بين محكّمين يتخزن في مستندات الـevaluations ويتحدّث ──
-test("encouraging-human: final average of two judges is stored in the evaluation docs and updated on edits", async () => {
+test("encouraging-human: final average lives on the application only while each judge's score stays on the evaluation", async () => {
   const application = {
     _id: appRef,
     status: "pending",
@@ -182,18 +190,30 @@ test("encouraging-human: final average of two judges is stored in the evaluation
   assert.equal(res.statusCode, 201, "second judge saved");
   assert.equal(response().data.summary.finalAvgScore, 20, "average of two judges");
   const stored = response().data.summary.finalAvgScore;
-  assert.equal(Evaluation.store.every((e) => e.finalAvgScore === stored), true, "avg stored on every evaluation doc");
-  assert.deepEqual(Evaluation.calls.updateMany.at(-1).update, { $set: { finalAvgScore: 20 } });
+  assert.equal(
+    application.updates.at(-1).update.$set.finalAvgScore,
+    stored,
+    "average stored on the application",
+  );
+  assert.equal(
+    Evaluation.store.every((e) => e.myFinalScore === e.evaluation.finalScore),
+    true,
+    "each judge's own score is stored on their evaluation",
+  );
 
   // تعديل درجة محكّم بعد الحفظ → المتوسط يتحدّث
-  const mine = Evaluation.store.find((e) => e.judgmentId === "judge-b");
+  const mine = Evaluation.store.find((e) => e.judgeId === "judge-b");
   ({ req, res, response } = makeReqRes(judge("judge-b"), { id: appRef, evaluationId: String(mine._id) }, {
     evaluation: { councilApprovedResearchScore: 25 },
   }));
   await ctrl.updateEvaluation(req, res);
   assert.equal(res.statusCode, 200, "edit saved");
   assert.equal(response().data.summary.finalAvgScore, 17.5, "average updated after edit");
-  assert.equal(Evaluation.store.every((e) => e.finalAvgScore === 17.5), true, "docs re-synced");
+  assert.equal(
+    application.updates.at(-1).update.$set.finalAvgScore,
+    17.5,
+    "average re-synced on the application",
+  );
 
   // محكّم ثالث → متوسط تلاتة
   ({ req, res, response } = makeReqRes(judge("judge-c"), { id: appRef }, {
@@ -201,7 +221,7 @@ test("encouraging-human: final average of two judges is stored in the evaluation
   }));
   await ctrl.createEvaluation(req, res);
   assert.equal(response().data.summary.finalAvgScore, 21.67, "average of three judges");
-  assert.equal(Evaluation.store.every((e) => e.finalAvgScore === 21.67), true);
+  assert.equal(application.updates.at(-1).update.$set.finalAvgScore, 21.67);
 });
 
 // ── 4) المسودة ممنوع يقيّمها المحكّم ──
@@ -284,8 +304,8 @@ test('encouraging-human: getApplication reads the final average from the evaluat
   const Evaluation = makeEvaluationStub();
   const store = Evaluation.store;
   store.push(
-    new Evaluation({ application: appRef, judgmentId: 'judge-a', statusOfJudgment: JUDGMENT_PENDING_STATUS, evaluation: { councilApprovedResearchScore: 10, finalScore: 10 } }),
-    new Evaluation({ application: appRef, judgmentId: 'judge-b', statusOfJudgment: JUDGMENT_PENDING_STATUS, evaluation: { councilApprovedResearchScore: 18, finalScore: 18 } }),
+    new Evaluation({ application: appRef, judgeId: 'judge-a', statusOfJudgment: JUDGMENT_PENDING_STATUS, evaluation: { councilApprovedResearchScore: 10, finalScore: 10 } }),
+    new Evaluation({ application: appRef, judgeId: 'judge-b', statusOfJudgment: JUDGMENT_PENDING_STATUS, evaluation: { councilApprovedResearchScore: 18, finalScore: 18 } }),
   );
   Evaluation.calls.updateMany.push({ update: { $set: { finalAvgScore: 14 } } });
   for (const e of store) e.finalAvgScore = 14;
@@ -324,7 +344,7 @@ test('encouraging-human: getApplication reads the final average from the evaluat
 });
 
 // ── 7) حفظ متزامن لمحكّمين: الاستعلام الحديث بعد كل كتابة يضبط المتوسط ──
-test('encouraging-human: concurrent saves still store the correct average on every evaluation doc', async () => {
+test('encouraging-human: concurrent saves still store the correct average on the application', async () => {
   const application = {
     _id: appRef,
     status: 'pending',
@@ -349,5 +369,9 @@ test('encouraging-human: concurrent saves still store the correct average on eve
   ]);
   const expected = Math.round(((10 + 18 + 18) / 3) * 100) / 100;
   assert.equal(Evaluation.store.length, 3, 'three evaluations saved');
-  assert.equal(Evaluation.store.every((e) => e.finalAvgScore === expected), true, 'avg synced after concurrent saves');
+  assert.equal(
+    application.updates.at(-1).update.$set.finalAvgScore,
+    expected,
+    'avg synced on the application after concurrent saves',
+  );
 });

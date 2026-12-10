@@ -5,8 +5,7 @@ const internationalPublishingSchema = new Schema({
   _id: { type: Schema.Types.ObjectId, auto: true },
   hIndex: { type: Number },
   citations: { type: Number },
-  pdf: { type: String },
-  image: { type: String },
+  file: { type: String },
 });
 
 module.exports = internationalPublishingSchema;

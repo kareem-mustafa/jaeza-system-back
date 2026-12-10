@@ -1,12 +1,12 @@
+// تحقق Zod لـمشترك: OBJECT_ID_REGEX، CHARS، ITEMS، DIGITS، digitsError، nonEmptyString، textField، enumOf.
 const { z } = require("zod");
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
-const OBJECT_ID_LENGTH = 24;
 
 const isMissing = (value) => value === undefined || value === null;
 const isSchema = (value) => typeof value?.safeParse === "function";
 
-// نصوص موحّدة: رسالة ودودة تبدأ بـ«يُرجى» وتنتهي بنقطة.
+
 const requiredText = (label) => `يُرجى إدخال ${label}.`;
 const typeText = (label, kind) => `يُرجى إدخال ${label} ${kind}.`;
 
@@ -36,13 +36,7 @@ const typeLabel = (input) => {
   }
 };
 
-const shorten = (text, max = 40) =>
-  text.length > max ? `${text.slice(0, max)}…` : text;
 
-const sentValue = (input) =>
-  ["string", "number", "boolean"].includes(typeof input)
-    ? ` (القيمة المُرسلة: "${shorten(String(input))}")`
-    : "";
 
 const requiredError = (requiredMsg, typeMsg) => (issue) => {
   if (isMissing(issue?.input)) return requiredMsg;
@@ -51,7 +45,7 @@ const requiredError = (requiredMsg, typeMsg) => (issue) => {
     : requiredMsg;
 };
 
-// رسالة لحقول الأرقام فقط: تميّز الحروف داخل الرقم عن الطول الخاطئ (دون عرض القيمة)
+
 const digitsError = (label, length, fallback) => (issue) => {
   const value = String(issue?.input ?? "");
   if (!/^\d+$/.test(value)) {
@@ -63,7 +57,6 @@ const digitsError = (label, length, fallback) => (issue) => {
   return fallback ?? `يُرجى إدخال ${label} بشكل صحيح.`;
 };
 
-const lengthOf = (issue) => String(issue?.input ?? "").length;
 
 const nonEmptyString = (label, second, third) => {
   const hasMsg = typeof second === "string";
@@ -124,7 +117,7 @@ const enumOf = (values, label) => {
   });
 };
 
-// نص رقمي يتحوّل إلى رقم قبل الفاليديشن، والنص الفاضي يُعامل كأنه غير مُرسل
+
 const NUMERIC_STRING = /^-?\d+(\.\d+)?$/;
 
 const coerceNumberInput = (value) => {
@@ -220,16 +213,16 @@ const objectIdField = (label) =>
     })
     .toLowerCase();
 
-const QUARTILES = ["q1", "q2", "q3", "q4", "other"];
+const QUARTILES = ["q1", "q2", "q3", "q4"];
 const JOURNAL_ROLES = ["باحث اول", "باحث مراسل", "غير ذلك"];
 
-// أرقام صحيحة فقط (المقارنة بين أرقام الصفحات بمنطق خاص بدلاً من الإكراه)
+
 const DIGITS_ONLY = /^\d+$/;
 
 const PAGE_RANGE_MESSAGE =
   "يُرجى التأكد من أن رقم الصفحة الابتدائية لا يتجاوز رقم الصفحة النهائية.";
 
-// تتم المقارنة فقط إذا كانت القيمتان رقمين صريحين؛ وإذا احتوتانا على حروف (مثل e1234) نتجاهلها
+
 const isInvalidPageRange = (from, to) => {
   const fromValue = String(from ?? "").trim();
   const toValue = String(to ?? "").trim();
@@ -240,7 +233,7 @@ const isInvalidPageRange = (from, to) => {
   );
 };
 
-// فحص نطاق الصفحات كـ superRefine، ويظهر الخطأ على pageCountTo
+
 const validatePageRange = (data, ctx) => {
   if (isInvalidPageRange(data.pageCountFrom, data.pageCountTo)) {
     ctx.addIssue({
@@ -251,7 +244,7 @@ const validatePageRange = (data, ctx) => {
   }
 };
 
-// رابط http/https صالح؟
+
 const isHttpUrl = (value) => {
   try {
     const { protocol } = new URL(value);
@@ -261,7 +254,7 @@ const isHttpUrl = (value) => {
   }
 };
 
-// رابط اختياري (يقبل نص فاضي أو رابط كامل)
+
 const optionalUrl = (label) =>
   z
     .string({ error: typeText(label, "كنص") })
@@ -272,7 +265,7 @@ const optionalUrl = (label) =>
     })
     .optional();
 
-// تاريخ اختياري (النص الفاضي يُعامل كأنه لم يُرسل)
+
 const optionalDate = (label) =>
   z.preprocess(
     (value) => (value === "" ? undefined : value),
@@ -281,20 +274,20 @@ const optionalDate = (label) =>
       .optional(),
   );
 
-// سبب اختياري بحد أقصى 1000 حرف
+
 const reasonSchema = textField("السبب", 1000).optional();
 
-// إذا كانت الحالة "rejected" فيكون السبب إجباريًا
+
 const withRejectionReason = (schema, message) =>
   schema.refine(
     (data) => data.status !== "rejected" || Boolean(data.reason?.trim?.()),
     { message, path: ["reason"] },
   );
 
-// حالة الطلب كـ enum
+
 const applicationStatusEnum = (values) => enumOf(values, "حالة الطلب", true);
 
-// تصنيف WOS أو Scopus (مفعّل أو لا + الربع)
+
 const classificationSchema = (quartileField, label) =>
   z
     .object({

@@ -1,3 +1,4 @@
+// مسارات مشترك على /api/notifications: POST /register-fcm-token، POST /send-notification-to-user، DELETE /unregister، GET /، GET /unread-count، PATCH /mark-all-seen، PATCH /:id/seen.
 const express = require("express");
 
 const router = express.Router();
@@ -26,7 +27,7 @@ router.post(
 );
 router.delete("/unregister", auth, unregisterFcmToken);
 
-// ✅ In-App Notifications — كل الـroutes محمية بنفس الـauth middleware
+
 router.get("/", auth, listNotifications);
 router.get("/unread-count", auth, getUnreadCount);
 router.patch("/mark-all-seen", auth, markAllAsSeen);

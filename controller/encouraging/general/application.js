@@ -1,12 +1,9 @@
-// كنترولر طلبات جائزة الجامعة التشجيعية — القطاع العلمي.
-// كل المنطق في المصنع المشترك (controller/encouraging/general/applicationFactory.js)،
-// وهنا الربط فقط: موديلات الجائزة + الفاليديشن.
-
+// متحكمات الجائزة التشجيعية للقطاع العام: createApplicationController.
 const { createApplicationController } = require("./applicationFactory");
 const Application = require("../../../models/encouraging/general/application");
 const Evaluation = require("../../../models/encouraging/general/evaluation");
-const { GENERAL_AWARD_STATUS_VALUES } = require("../../../utils/encouraging/general/applicationStatus");
-const { GENERAL_REQUIRED_ITEM_FILES } = require("../../../formRules/encouraging/general");
+const { GENERAL_AWARD_STATUS_VALUES } = require("../../../utils/encouraging/general/status");
+const { GENERAL_REQUIRED_ITEM_FILES } = require("../../../config/formRules");
 
 module.exports = createApplicationController({
   Application,

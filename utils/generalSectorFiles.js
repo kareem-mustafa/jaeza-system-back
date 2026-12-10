@@ -1,30 +1,15 @@
-// مساعدات ملفات الطلبات المشتركة بين الجوائز (القطاع العام + العلوم الإنسانية):
-//  - ملفات الأبحاث: add{index}_{category} (نفس أسلوب النشر العلمي).
-//  - ملفات عناصر الأنشطة المدمجة (pdf/image) تُجمَّع مباشرة كروابط في المستند،
-//    وتُحفظ تفاصيلها في مجموعة Attachment (itemType + itemId).
-// فئات ملفات البحث تختلف بين الجوائز، فتُمرَّر من موديل كل جائزة.
-
+// أدوات مشترك: groupResearchFilesByIndex، researchAttachmentsFromFiles، normalizeItemFieldPath، uploadedProofItemPaths، sanitizeAttachmentKey، ITEM_FILE_FIELDS، collectItemFileRefs، collectEmbeddedFileUrls.
 const { fileToUrl } = require("./files");
 
 const RESEARCH_FILE_REGEX = /^add(\d+)_([A-Za-z]+)$/;
 
-/*
- * صيغة المرفقات المباشرة من الواجهة الأمامية:
- *   internationalResearchEvaluation[{idx}][attachments][{اسم المرفق أو الملف}]
- * الاسم حر (مثل "2_scanned.pdf") — صورة أو ملف، ومفتاح المرفق هو نفسه.
- */
+ 
 const ENTRY_ATTACHMENT_FIELD_REGEX = /^internationalResearchEvaluation\[(\d+)\]\[attachments\]\[([^\[\]]+)\]$/;
 
-/* مقاطع خطرة ممنوعة كأسماء مرفقات (حماية من prototype pollution) */
+ 
 const UNSAFE_KEY_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
 
-/*
- * تنظيف اسم المرفق:
- *  - خالٍ أو أطول من 255 → مرفوض
- *  - مقاطع خطرة → مرفوض
- *  - تُستبدل النقطة بـ "_" لأن Mongoose Map لا تقبل مفاتيح فيها "."
- *    ("2_scanned.pdf" → "2_scanned_pdf")
- */
+ 
 const sanitizeAttachmentKey = (raw) => {
   const key = String(raw || "").trim();
   if (!key || key.length > 255) return null;
@@ -34,18 +19,14 @@ const sanitizeAttachmentKey = (raw) => {
   return key.replace(/\./g, "_");
 };
 
-/* كائن يمكن التنقل داخله (ليس Date ولا ObjectId) */
+ 
 const isTraversable = (value) =>
   !!value &&
   typeof value === "object" &&
   !(value instanceof Date) &&
   !value._bsontype;
 
-/* تجميع ملفات الأبحاث: index البحث → (مفتاح مرفق → ملف).
- * يدعم صيغتين:
- *   add{index}_{category} (نفس أسلوب النشر العلمي، الفئة من القائمة المسموحة)
- *   internationalResearchEvaluation[{index}][attachments][{اسم حر}]
- */
+ 
 const groupResearchFilesByIndex = (files = [], categories = []) => {
   const grouped = new Map();
 
@@ -53,7 +34,7 @@ const groupResearchFilesByIndex = (files = [], categories = []) => {
     if (!grouped.has(entryIndex)) grouped.set(entryIndex, new Map());
     const map = grouped.get(entryIndex);
 
-    // تجنّب تعارض المفاتيح داخل نفس البحث (ملفين بنفس الاسم)
+    
     let key = category;
     if (map.has(key)) {
       let n = 1;
@@ -82,25 +63,17 @@ const groupResearchFilesByIndex = (files = [], categories = []) => {
   return grouped;
 };
 
-/*
- * مسارات ملفات عناصر الأنشطة قد تصل بنقطتين (scientificActivity.a.b)
- * أو بأقواس مربعة (scientificActivity[a][b]) — نطبعها لنقاط قبل التقسيم.
- */
+ 
 const normalizeItemFieldPath = (raw) =>
   String(raw || "")
     .replace(/\[([^\]]+)\]/g, ".$1")
     .replace(/^\./, "")
     .replace(/\.$/, "");
 
-/* الجذور المسموح أن تحمل عناصر ملفات (نفس القائمة في applicationFactory) */
+ 
 const ITEM_FILE_ROOTS = new Set(["scientificActivity", "internationalPublishing"]);
 
-/*
- * مسارات عناصر اللي وصل ملف إثباتها باسم <مسار العنصر>[proof] في multipart.
- * القاعدة اللي بتشترط الإثبات عند التقديم بتتنادى في الـ validate middleware
- * قبل ما applyItemFiles يحوّل [proof] إلى pdf — فبنرجّع المسارات الجاهزة
- * عشان القاعدة تعتبر العنصر اللي عليه ملف مرفوع كمُوثَّق.
- */
+ 
 const uploadedProofItemPaths = (files = []) => {
   const flat = Array.isArray(files) ? files : Object.values(files || {}).flat();
   const paths = new Set();
@@ -117,7 +90,7 @@ const uploadedProofItemPaths = (files = []) => {
   return paths;
 };
 
-/* ملفات بحث (فئة → ملف) → { فئة: رابط } */
+ 
 const researchAttachmentsFromFiles = (entryFiles) => {
   const attachments = {};
   if (entryFiles) {
@@ -128,15 +101,10 @@ const researchAttachmentsFromFiles = (entryFiles) => {
   return attachments;
 };
 
-/* حقول الملف المفرد التي يدعمها أي عنصر نشاط */
-const ITEM_FILE_FIELDS = ["pdf", "image"];
+ 
+const ITEM_FILE_FIELDS = ["file"];
 
-/*
- * تجمع كل مراجع الملفات من شجرة عناصر الأنشطة:
- * يتحوّل كل عنصر (node) فيه pdf أو image إلى { itemType, itemId, category, url }
- *  - itemType = اسم الحقل الذي يقع العنصر تحته (مثل publishedWorks / award)
- *  - itemId   = معرّف العنصر الفرعي _id (ثابت لربط مرفقاته في Attachment)
- */
+ 
 const collectItemFileRefs = (scientificActivity, internationalPublishing) => {
   const refs = [];
 
@@ -169,21 +137,17 @@ const collectItemFileRefs = (scientificActivity, internationalPublishing) => {
   return refs;
 };
 
-/* كل روابط الملفات المدمجة في المستند (للمسح من الـ disk) */
+ 
 const collectEmbeddedFileUrls = (data) =>
   collectItemFileRefs(data?.scientificActivity, data?.internationalPublishing)
     .map((ref) => ref.url)
     .filter(Boolean);
 
-/*
- * تدمج الملفات القديمة (pdf/image) في العناصر الجديدة.
- * المطابقة بالـ _id أولًا، وإذا لم يكن للعنصر الجديد _id نرجع إلى الموقع (نفس الترتيب).
- * هذه الحقول لا تأتي من الفاليديشن، فيجب الحفاظ عليها من المستند القديم.
- */
+ 
 const mergeItemFiles = (oldRoot, newRoot) => {
   if (!oldRoot || !newRoot) return;
 
-  // فهرس كل عنصر قديم بالـ _id (للمطابقة الصريحة)
+  
   const oldById = new Map();
   const collect = (node) => {
     if (!isTraversable(node)) return;
@@ -206,7 +170,7 @@ const mergeItemFiles = (oldRoot, newRoot) => {
         if (item && typeof item === "object" && item._id) {
           oldItem = oldById.get(String(item._id)) ?? null;
         } else {
-          oldItem = oldArr[idx] ?? null; // بدائل بالموقع عندما لا يوجد _id
+          oldItem = oldArr[idx] ?? null; 
         }
         merge(oldItem, item);
       });
@@ -219,11 +183,8 @@ const mergeItemFiles = (oldRoot, newRoot) => {
         : oldNode;
 
     if (oldTarget && typeof oldTarget === "object") {
-      if (newNode.pdf === undefined && oldTarget.pdf) {
-        newNode.pdf = oldTarget.pdf;
-      }
-      if (newNode.image === undefined && oldTarget.image) {
-        newNode.image = oldTarget.image;
+      if (newNode.file === undefined && oldTarget.file) {
+        newNode.file = oldTarget.file;
       }
     }
 

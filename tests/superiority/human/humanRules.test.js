@@ -5,9 +5,9 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 
 const superiorityValidators = require("../../../validators/superiority/humanApplicationValidators");
-const { STRICT_RESEARCH_FIELDS, validateResearchSection } = require("../../../utils/superiority/human/researchSubmitRules");
+const { STRICT_RESEARCH_FIELDS, validateResearchSection } = require("../../../utils/superiority/human/research");
 const SuperiorityApplication = require("../../../models/superiority/human/application");
-const { forms: superiorityForms } = require("../../../formRules/superiority/human");
+const { FORMS: superiorityForms } = require("../../../config/formRules");
 const { formatZodError } = require("../../../middleware/validate");
 
 const applicationId = "507f1f77bcf86cd799439011";
@@ -237,14 +237,14 @@ test("superiority-human single researcherRole: 3 valid roles, scoring reads only
     assert.equal(Object.hasOwn(stripped, key), false, `${key} stripped`);
   }
 
-  //legacy: researcherRoles alone still read like the old keys
+  //legacy keys are not part of the التفوق entry shape anymore
   const legacy = legacyEntry();
 
   const hydrated = SuperiorityApplication.hydrate({
     internationalResearchEvaluation: [{ ...legacy, _id: legacyEntryId }],
   });
   const stored = hydrated.internationalResearchEvaluation[0];
-  assert.deepEqual(stored.researcherRoles, ["باحث اول", "باحث مراسل"], "legacy keys survive reads");
+  assert.equal(stored.researcherRoles, undefined, "legacy keys are dropped on read");
   assert.equal(stored.researcherRole, undefined, "no write-back during read");
 });
 
@@ -466,7 +466,7 @@ test("superiority-human status values and transitions follow the authenticated r
     HUMAN_APPLICANT_STATUS_VALUES,
     HUMAN_JUDGE_STATUS_VALUES,
     HUMAN_ADMIN_STATUS_VALUES,
-  } = require("../../../utils/superiority/human/applicationStatus");
+  } = require("../../../utils/superiority/human/status");
 
   const createAs = (role, payload) =>
     superiorityValidators.buildCreateHumanApplicationSchema(role).safeParse({
@@ -537,7 +537,7 @@ test("superiority-human translated-book files: defined in form rules, free on dr
   assert.ok(translationField, "bookTranslations must exist in superiorityHuman form rules");
   assert.equal(translationField.type, "array");
   assert.equal(translationField.maxItems, 100);
-  assert.deepEqual(Object.keys(translationField.fields), ["title", "pdf", "image"]);
+  assert.deepEqual(Object.keys(translationField.fields), ["title", "file"]);
   assert.equal(translationField.fields.title.hint, "يُرجى إدخال عنوان الكتاب المترجم.");
 
   const entry = (extra = {}) => ({ title: "كتاب مترجم", ...extra });
@@ -557,8 +557,8 @@ test("superiority-human translated-book files: defined in form rules, free on dr
     "كتاب مترجم",
   );
 
-  // التقديم: أي مستند (pdf أو صورة) مقبول.
-  for (const proof of [{ pdf: "/uploads/translation.pdf" }, { image: "/uploads/translation.png" }]) {
+  // التقديم: أي مستند (file أو صورة) مقبول.
+  for (const proof of [{ file: "/uploads/translation.file" }]) {
     const submitted = superiorityValidators.createHumanApplicationSchema.safeParse(
       payload("pending", entry(proof)),
     );
@@ -570,14 +570,14 @@ test("superiority-human translated-book files: defined in form rules, free on dr
   );
   assert.equal(missingFile.success, false);
   const fileError = formatZodError(missingFile.error).errors.find((error) =>
-    error.field.endsWith("bookTranslations.0.pdf"),
+    error.field.endsWith("bookTranslations.0.file"),
   );
   assert.ok(fileError, "missing proof must be reported on the translation entry index");
   assert.match(fileError.message, /إرفاق مستند إثبات الترجمة/);
   assert.match(fileError.hint, /PDF|JPG/);
 
   // الطلب الحقيقي multipart: الإثبات ملف باسم <مسار العنصر>[proof] — القاعدة تعتبره موثّقًا
-  const uploadedProofItemPaths = require("../../../utils/superiority/human/generalSectorFiles").uploadedProofItemPaths;
+  const uploadedProofItemPaths = require("../../../utils/superiority/human/files").uploadedProofItemPaths;
   const proofPaths = uploadedProofItemPaths([
     { fieldname: "scientificActivity[academicActivities][bookTranslations][1][proof]" },
   ]);
@@ -589,7 +589,7 @@ test("superiority-human translated-book files: defined in form rules, free on dr
       status: "pending",
       scientificActivity: {
         academicActivities: {
-          bookTranslations: [{ title: "كتاب من رابط محفوظ", pdf: "/uploads/old.pdf" }, entry()],
+          bookTranslations: [{ title: "كتاب من رابط محفوظ", file: "/uploads/old.file" }, entry()],
         },
       },
     });
@@ -603,7 +603,7 @@ test("superiority-human translated-book files: defined in form rules, free on dr
       __existingStatus: "draft",
       scientificActivity: {
         academicActivities: {
-          bookTranslations: [{ title: "كتاب من رابط محفوظ", pdf: "/uploads/old.pdf" }, entry()],
+          bookTranslations: [{ title: "كتاب من رابط محفوظ", file: "/uploads/old.file" }, entry()],
         },
       },
     });
@@ -624,12 +624,12 @@ test("superiority-human translated-book files: defined in form rules, free on dr
   assert.equal(multipartUpdateNoProof.success, false);
   assert.ok(
     formatZodError(multipartUpdateNoProof.error).errors.some((error) =>
-      error.field.endsWith("bookTranslations.0.pdf"),
+      error.field.endsWith("bookTranslations.0.file"),
     ),
   );
 
   const missingTitle = superiorityValidators.createHumanApplicationSchema.safeParse(
-    payload("pending", { pdf: "/uploads/translation.pdf" }),
+    payload("pending", { file: "/uploads/translation.file" }),
   );
   assert.equal(missingTitle.success, false);
   const titleError = formatZodError(missingTitle.error).errors.find((error) =>
@@ -640,20 +640,19 @@ test("superiority-human translated-book files: defined in form rules, free on dr
   assert.match(titleError.hint, /عنوان الكتاب المترجم/);
   assert.doesNotMatch(titleError.hint, /نوع النشاط/);
 
-  // الموديل يحفظ مساري الملف مع بعض (نفس شكل اللي بيبنيه الـ multipart).
+  // الموديل يحفظ ملف الترجمة (نفس شكل اللي بيبنيه الـ multipart).
   const doc = new SuperiorityApplication({
     awardId: applicationId,
     status: "pending",
     scientificActivity: {
       academicActivities: {
-        bookTranslations: [entry({ pdf: "/uploads/translation.pdf", image: "/uploads/translation.png" })],
+        bookTranslations: [entry({ file: "/uploads/translation.file" })],
       },
     },
   });
   await doc.validate();
   const stored = doc.scientificActivity.academicActivities.bookTranslations[0];
-  assert.equal(stored.pdf, "/uploads/translation.pdf");
-  assert.equal(stored.image, "/uploads/translation.png");
+  assert.equal(stored.file, "/uploads/translation.file");
 });
 
 test("require-graph smoke test", () => {
@@ -661,26 +660,25 @@ test("require-graph smoke test", () => {
     "../../../validators/superiority/human/applicationValidators",
     "../../../validators/superiority/humanApplicationValidators",
     "../../../middleware/validate",
-    "../../../subschemas/superiority/human/councilResearchEntry",
-    "../../../subschemas/superiority/human/internationalResearchEntry",
+    "../../../subschemas/superiority/human/councilResearch",
+    "../../../subschemas/superiority/human/internationalResearch",
     "../../../models/superiority/human/application",
-    "../../../utils/superiority/human/researchSubmitRules",
-    "../../../utils/superiority/human/scoringCore",
-    "../../../utils/superiority/human/scoringConfig",
+    "../../../utils/superiority/human/research",
+    "../../../utils/superiority/human/scoring",
+    "../../../utils/superiority/human/scoring",
     "../../../utils/superiority/human/files",
     "../../../utils/superiority/human/multer",
-    "../../../utils/superiority/human/academicRefs",
-    "../../../utils/superiority/human/awardStatus",
-    "../../../utils/superiority/human/judgeProgress",
-    "../../../utils/superiority/human/effectiveStatus",
+    "../../../utils/superiority/human/references",
+    "../../../utils/superiority/human/status",
+    "../../../utils/superiority/human/status",
+    "../../../utils/superiority/human/status",
     "../../../utils/superiority/human/fieldErrors",
-    "../../../utils/superiority/human/communityActivities",
-    "../../../utils/superiority/human/researchEnums",
-    "../../../utils/superiority/human/pdfRender",
+    "../../../utils/superiority/human/references",
+    "../../../utils/superiority/human/research",
+    "../../../utils/superiority/human/pdf",
     "../../../controller/superiority/human/applicationFactory",
     "../../../controller/superiority/human/application",
-    "../../../formRules/superiority/human",
-    "../../../utils/superiority/human/applicationStatus",
+    "../../../utils/superiority/human/status",
   ];
   for (const modulePath of modules) assert.ok(require(modulePath), modulePath);
 });

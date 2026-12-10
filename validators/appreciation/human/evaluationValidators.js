@@ -1,17 +1,19 @@
+// تحقق Zod لـالجائزة التقديرية للقطاع الإنساني: buildEvaluationValidators، JUDGMENT_PENDING_STATUS، JUDGMENT_STATUSES.
 const {
-  reviewerSchema,
+  researchScoresSchema,
+  councilApprovedScoresSchema,
   evaluationNotesSchema,
 } = require("./researchEvaluationsSchema");
-// مخططات Zod المشتركة لتقييم المحكّم في جائزتي التشجيعية والتقديرية
-// (قطاع العلوم الإنسانية). السقوف تُقرأ من scoringConfig كل جائزة.
+
+
 
 const { z } = require("zod");
 const { numberField, enumOf } = require("../../zodMessages");
 
-/* الحالة اللي التقييم بيتسجّل بيها أول ما المحكّم يقدّمه */
+ 
 const JUDGMENT_PENDING_STATUS = "قيد المراجعة";
 
-/* قرارات الـ supervisor على تقييم المحكّم */
+ 
 const JUDGMENT_STATUSES = ["مقبول", "مرفوض", "مستبدل"];
 
 const buildEvaluationValidators = (config) => {
@@ -77,11 +79,18 @@ const buildEvaluationValidators = (config) => {
       : {}),
     scientificActivity: scientificActivitySchema,
     ...(communitySchema ? { communityActivities: communitySchema } : {}),
-    reviewer: reviewerSchema,
+    researchScores: researchScoresSchema,
+    councilApproved: councilApprovedScoresSchema,
     notes: evaluationNotesSchema,
   }).refine(
     (payload) => {
       if (payload?.councilApprovedResearchScore !== undefined) return true;
+      if (Array.isArray(payload?.researchScores) && payload.researchScores.length > 0) {
+        return true;
+      }
+      if (Array.isArray(payload?.councilApproved) && payload.councilApproved.length > 0) {
+        return true;
+      }
       if (
         Object.values(payload?.scientificActivity || {}).some(
           (value) => value !== undefined,
@@ -99,7 +108,7 @@ const buildEvaluationValidators = (config) => {
     },
   );
 
-  /* المحكّم ما بيبعتش حالة الحكم — بتتسجّل "قيد المراجعة" تلقائيًا */
+   
   const createEvaluationSchema = z.object({
     evaluation: evaluationPayloadSchema,
   });

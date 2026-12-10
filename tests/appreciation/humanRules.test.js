@@ -5,9 +5,9 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 
 const appreciationValidators = require("../../validators/appreciation/humanApplicationValidators");
-const { STRICT_RESEARCH_FIELDS, validateResearchSection } = require("../../utils/appreciation/human/researchSubmitRules");
+const { STRICT_RESEARCH_FIELDS, validateResearchSection } = require("../../utils/appreciation/human/research");
 const AppreciationApplication = require("../../models/appreciation/human/application");
-const { forms: appreciationForms } = require("../../formRules/appreciation/human");
+const { FORMS: appreciationForms } = require("../../config/formRules");
 const { formatZodError } = require("../../middleware/validate");
 
 const applicationId = "507f1f77bcf86cd799439011";
@@ -237,14 +237,14 @@ test("appreciation-human single researcherRole: 3 valid roles, scoring reads onl
     assert.equal(Object.hasOwn(stripped, key), false, `${key} stripped`);
   }
 
-  //legacy: researcherRoles alone still read like the old keys
+  //legacy keys are not part of the schema anymore: stripped on read too
   const legacy = legacyEntry();
 
   const hydrated = AppreciationApplication.hydrate({
     internationalResearchEvaluation: [{ ...legacy, _id: legacyEntryId }],
   });
   const stored = hydrated.internationalResearchEvaluation[0];
-  assert.deepEqual(stored.researcherRoles, ["باحث اول", "باحث مراسل"], "legacy keys survive reads");
+  assert.equal(stored.researcherRoles, undefined, "legacy keys stripped on read");
   assert.equal(stored.researcherRole, undefined, "no write-back during read");
 });
 
@@ -466,7 +466,7 @@ test("appreciation-human status values and transitions follow the authenticated 
     HUMAN_APPLICANT_STATUS_VALUES,
     HUMAN_JUDGE_STATUS_VALUES,
     HUMAN_ADMIN_STATUS_VALUES,
-  } = require("../../utils/appreciation/human/applicationStatus");
+  } = require("../../utils/appreciation/human/status");
 
   const createAs = (role, payload) =>
     appreciationValidators.buildCreateHumanApplicationSchema(role).safeParse({
@@ -537,7 +537,7 @@ test("appreciation-human translated-book files: defined in form rules, free on d
   assert.ok(translationField, "bookTranslations must exist in appreciationHuman form rules");
   assert.equal(translationField.type, "array");
   assert.equal(translationField.maxItems, 100);
-  assert.deepEqual(Object.keys(translationField.fields), ["title", "pdf", "image"]);
+  assert.deepEqual(Object.keys(translationField.fields), ["title", "file"]);
   assert.equal(translationField.fields.title.hint, "يُرجى إدخال عنوان الكتاب المترجم.");
 
   const entry = (extra = {}) => ({ title: "كتاب مترجم", ...extra });
@@ -557,8 +557,8 @@ test("appreciation-human translated-book files: defined in form rules, free on d
     "كتاب مترجم",
   );
 
-  // التقديم: أي مستند (pdf أو صورة) مقبول.
-  for (const proof of [{ pdf: "/uploads/translation.pdf" }, { image: "/uploads/translation.png" }]) {
+  // التقديم: أي مستند (file أو صورة) مقبول.
+  for (const proof of [{ file: "/uploads/translation.file" }]) {
     const submitted = appreciationValidators.createHumanApplicationSchema.safeParse(
       payload("pending", entry(proof)),
     );
@@ -570,14 +570,14 @@ test("appreciation-human translated-book files: defined in form rules, free on d
   );
   assert.equal(missingFile.success, false);
   const fileError = formatZodError(missingFile.error).errors.find((error) =>
-    error.field.endsWith("bookTranslations.0.pdf"),
+    error.field.endsWith("bookTranslations.0.file"),
   );
   assert.ok(fileError, "missing proof must be reported on the translation entry index");
   assert.match(fileError.message, /إرفاق مستند إثبات الترجمة/);
   assert.match(fileError.hint, /PDF|JPG/);
 
   // الطلب الحقيقي multipart: الإثبات ملف باسم <مسار العنصر>[proof] — القاعدة تعتبره موثّقًا
-  const uploadedProofItemPaths = require("../../utils/appreciation/human/generalSectorFiles").uploadedProofItemPaths;
+  const uploadedProofItemPaths = require("../../utils/appreciation/human/files").uploadedProofItemPaths;
   const proofPaths = uploadedProofItemPaths([
     { fieldname: "scientificActivity[academicActivities][bookTranslations][1][proof]" },
   ]);
@@ -589,7 +589,7 @@ test("appreciation-human translated-book files: defined in form rules, free on d
       status: "pending",
       scientificActivity: {
         academicActivities: {
-          bookTranslations: [{ title: "كتاب من رابط محفوظ", pdf: "/uploads/old.pdf" }, entry()],
+          bookTranslations: [{ title: "كتاب من رابط محفوظ", file: "/uploads/old.file" }, entry()],
         },
       },
     });
@@ -603,7 +603,7 @@ test("appreciation-human translated-book files: defined in form rules, free on d
       __existingStatus: "draft",
       scientificActivity: {
         academicActivities: {
-          bookTranslations: [{ title: "كتاب من رابط محفوظ", pdf: "/uploads/old.pdf" }, entry()],
+          bookTranslations: [{ title: "كتاب من رابط محفوظ", file: "/uploads/old.file" }, entry()],
         },
       },
     });
@@ -624,12 +624,12 @@ test("appreciation-human translated-book files: defined in form rules, free on d
   assert.equal(multipartUpdateNoProof.success, false);
   assert.ok(
     formatZodError(multipartUpdateNoProof.error).errors.some((error) =>
-      error.field.endsWith("bookTranslations.0.pdf"),
+      error.field.endsWith("bookTranslations.0.file"),
     ),
   );
 
   const missingTitle = appreciationValidators.createHumanApplicationSchema.safeParse(
-    payload("pending", { pdf: "/uploads/translation.pdf" }),
+    payload("pending", { file: "/uploads/translation.file" }),
   );
   assert.equal(missingTitle.success, false);
   const titleError = formatZodError(missingTitle.error).errors.find((error) =>
@@ -640,20 +640,19 @@ test("appreciation-human translated-book files: defined in form rules, free on d
   assert.match(titleError.hint, /عنوان الكتاب المترجم/);
   assert.doesNotMatch(titleError.hint, /نوع النشاط/);
 
-  // الموديل يحفظ مساري الملف مع بعض (نفس شكل اللي بيبنيه الـ multipart).
+  // الموديل يحفظ ملف الترجمة (نفس شكل اللي بيبنيه الـ multipart).
   const doc = new AppreciationApplication({
     awardId: applicationId,
     status: "pending",
     scientificActivity: {
       academicActivities: {
-        bookTranslations: [entry({ pdf: "/uploads/translation.pdf", image: "/uploads/translation.png" })],
+        bookTranslations: [entry({ file: "/uploads/translation.file" })],
       },
     },
   });
   await doc.validate();
   const stored = doc.scientificActivity.academicActivities.bookTranslations[0];
-  assert.equal(stored.pdf, "/uploads/translation.pdf");
-  assert.equal(stored.image, "/uploads/translation.png");
+  assert.equal(stored.file, "/uploads/translation.file");
 });
 
 test("require-graph smoke test", () => {
@@ -661,25 +660,24 @@ test("require-graph smoke test", () => {
     "../../validators/appreciation/human/applicationValidators",
     "../../validators/appreciation/humanApplicationValidators",
     "../../middleware/validate",
-    "../../subschemas/appreciation/human/councilResearchEntry",
-    "../../subschemas/appreciation/human/internationalResearchEntry",
+    "../../subschemas/appreciation/human/councilResearch",
+    "../../subschemas/appreciation/human/internationalResearch",
     "../../models/appreciation/human/application",
-    "../../utils/appreciation/human/researchSubmitRules",
-    "../../utils/appreciation/human/scoringCore",
-    "../../utils/appreciation/human/scoringConfig",
+    "../../utils/appreciation/human/research",
+    "../../utils/appreciation/human/scoring",
+    "../../utils/appreciation/human/scoring",
     "../../utils/appreciation/human/files",
     "../../utils/appreciation/human/multer",
-    "../../utils/appreciation/human/academicRefs",
-    "../../utils/appreciation/human/awardStatus",
-    "../../utils/appreciation/human/judgeProgress",
-    "../../utils/appreciation/human/effectiveStatus",
+    "../../utils/appreciation/human/references",
+    "../../utils/appreciation/human/status",
+    "../../utils/appreciation/human/status",
+    "../../utils/appreciation/human/status",
     "../../utils/appreciation/human/fieldErrors",
-    "../../utils/appreciation/human/communityActivities",
-    "../../utils/appreciation/human/researchEnums",
-    "../../utils/appreciation/human/pdfRender",
+    "../../utils/appreciation/human/references",
+    "../../utils/appreciation/human/research",
+    "../../utils/appreciation/human/pdf",
     "../../controller/appreciation/human/applicationFactory",
     "../../controller/appreciation/human/application",
-    "../../formRules/appreciation/human",
     "../../controller/appreciation/general/application",
   ];
   for (const modulePath of modules) assert.ok(require(modulePath), modulePath);

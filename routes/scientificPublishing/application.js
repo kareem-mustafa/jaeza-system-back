@@ -1,3 +1,4 @@
+// مسارات جائزة النشر العلمي على /api/scientific-publishing/applications: POST /، PUT /:id، GET /grievance/list، PATCH /:id/grievance، GET /user/:userId، GET /all، GET /judge، GET /:id، وغيرها (14 مسارًا).
 const express = require("express");
 const auth = require("../../middleware/auth");
 const { allowRoles } = require("../../middleware/auth");
@@ -135,7 +136,7 @@ router.patch(
   updateJournalEntryStatus,
 );
 
-// بوابة الجائزة المفتوحة للمحكّم فقط — الإدارة تقدر تعدّل الحالة وقت ما تحتاج
+
 const judgeAwardNotOpenGate = async (req, res, next) => {
   if (req.user?.role !== "judge") return next();
   return awardNotOpenGate(req, res, next);

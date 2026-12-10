@@ -1,12 +1,9 @@
-// كنترولر طلبات جائزة الجامعة للتفوق — القطاع العلمي.
-// كل المنطق في المصنع المشترك (controller/superiority/general/applicationFactory.js)،
-// وهنا الربط فقط: موديلات الجائزة + الفاليديشن.
-
+// متحكمات جائزة التفوق للقطاع العام: createApplicationController.
 const { createApplicationController } = require("./applicationFactory");
 const Application = require("../../../models/superiority/general/application");
 const Evaluation = require("../../../models/superiority/general/evaluation");
-const { GENERAL_AWARD_STATUS_VALUES } = require("../../../utils/superiority/general/applicationStatus");
-const { GENERAL_REQUIRED_ITEM_FILES } = require("../../../formRules/superiority/general");
+const { GENERAL_AWARD_STATUS_VALUES } = require("../../../utils/superiority/general/status");
+const { GENERAL_REQUIRED_ITEM_FILES } = require("../../../config/formRules");
 
 module.exports = createApplicationController({
   Application,

@@ -5,10 +5,10 @@ const awardsGrantsPatentsSchema = require("./awardsGrantsPatents");
 const scientificBodyMembershipSchema = require("./scientificBodyMembership");
 const conferenceParticipationSchema = require("./conferenceParticipation");
 const thesisSupervisionSchema = require("./thesisSupervision");
-const publicationEntrySchema = require("./publicationEntry");
+const publicationSchema = require("./publication");
 const reviewActivitiesSchema = require("./reviewActivities");
 const fundedResearchSchema = require("./fundedResearch");
-const communityActivityEntrySchema = require("./communityActivityEntry");
+const communityActivitySchema = require("./communityActivity");
 const administrativePositionSchema = require("./administrativePosition");
 
 const scientificActivitySchema = new Schema(
@@ -17,10 +17,10 @@ const scientificActivitySchema = new Schema(
     scientificBodyMembership: scientificBodyMembershipSchema,
     conferenceParticipation: conferenceParticipationSchema,
     thesisSupervision: thesisSupervisionSchema,
-    publishedWorks: [publicationEntrySchema],
+    publishedWorks: [publicationSchema],
     reviewActivities: reviewActivitiesSchema,
     fundedResearch: fundedResearchSchema,
-    communityActivities: [communityActivityEntrySchema],
+    communityActivities: [communityActivitySchema],
     administrativePositions: [administrativePositionSchema],
   },
   { _id: false },

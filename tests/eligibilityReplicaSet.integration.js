@@ -30,11 +30,6 @@ const {
 } = require("../services/eligibilityService");
 const ApplicantEligibility = require("../models/global/ApplicantEligibility");
 const ApplicationParticipation = require("../models/global/ApplicationParticipation");
-const {
-  activateFourthArbitrator,
-  mergeJudgeProgress,
-} = require("../services/fourthArbitratorService");
-const { FOURTH_ARBITRATOR_STATUS } = require("../config/arbitration");
 
 const APP_ID = "507f1f77bcf86cd799439011";
 const JUDGES = [
@@ -228,122 +223,6 @@ test("replica set: participation is idempotent per application", async () => {
   const rows = await ApplicationParticipation.find({ applicationId }).lean();
   assert.equal(rows.length, 1);
   assert.equal(rows[0].submissionYear, 2025);
-});
-
-test("replica set: only one of 8 parallel fourth-arbitrator activations wins", async () => {
-  const applicationId = oid();
-  await Application.collection.insertOne({
-    _id: applicationId,
-    applicantId: oid(),
-    awardId: oid(),
-    status: "under_review",
-    judgmentIds: JUDGES.map((id) => new mongoose.Types.ObjectId(id)),
-    judgeProgress: JUDGES.map((id) => ({
-      judgeId: new mongoose.Types.ObjectId(id),
-      slot: "primary",
-      status: "finished",
-      startedAt: new Date(),
-      finishedAt: new Date(),
-    })),
-    fourthArbitrator: {
-      judgeId: null,
-      status: FOURTH_ARBITRATOR_STATUS.DISABLED,
-      assignedAt: null,
-      activatedAt: null,
-      activatedBy: null,
-      reason: null,
-    },
-    fourthArbitratorEligible: true,
-    fourthArbitratorEligibleAt: new Date(),
-  });
-
-  const results = await Promise.all(
-    Array.from({ length: 8 }, () =>
-      activateFourthArbitrator(Application, {
-        applicationId,
-        judgeId: FOURTH,
-        actorId: String(oid()),
-      }),
-    ),
-  );
-  assert.equal(results.filter(Boolean).length, 1, "exactly one activation succeeds");
-
-  const doc = await Application.findById(applicationId).lean();
-  assert.equal(doc.fourthArbitrator.status, FOURTH_ARBITRATOR_STATUS.ACTIVE);
-  assert.equal(String(doc.fourthArbitrator.judgeId), FOURTH);
-  assert.equal(
-    doc.judgmentIds.filter((id) => String(id) === FOURTH).length,
-    1,
-    "the fourth is added once",
-  );
-  assert.equal(
-    doc.judgeProgress.filter((entry) => entry.slot === "fourth").length,
-    1,
-    "one fourth progress row",
-  );
-});
-
-test("replica set: assigning primaries after activation neither drops nor resets the fourth", async () => {
-  const applicationId = oid();
-  const replacement = String(oid());
-  await Application.collection.insertOne({
-    _id: applicationId,
-    applicantId: oid(),
-    awardId: oid(),
-    status: "under_review",
-    judgmentIds: [...JUDGES, FOURTH].map((id) => new mongoose.Types.ObjectId(id)),
-    judgeProgress: [
-      ...JUDGES.map((id) => ({
-        judgeId: new mongoose.Types.ObjectId(id),
-        slot: "primary",
-        status: "finished",
-        startedAt: new Date(),
-        finishedAt: new Date(),
-      })),
-      {
-        judgeId: new mongoose.Types.ObjectId(FOURTH),
-        slot: "fourth",
-        status: "finished",
-        startedAt: new Date(),
-        finishedAt: new Date(),
-      },
-    ],
-    fourthArbitrator: {
-      judgeId: new mongoose.Types.ObjectId(FOURTH),
-      status: FOURTH_ARBITRATOR_STATUS.ACTIVE,
-      assignedAt: new Date(),
-      activatedAt: new Date(),
-      activatedBy: null,
-      reason: null,
-    },
-    fourthArbitratorEligible: true,
-  });
-
-  const doc = await Application.findById(applicationId);
-  // محاكاة تعيين محكّمين أساسيين جدد من الكنترولر
-  doc.judgmentIds = [JUDGES[0], JUDGES[1], replacement].map(
-    (id) => new mongoose.Types.ObjectId(id),
-  );
-  // نفس الدالة التي يستخدمها الكنترولر في تعيين المحكّمين
-  mergeJudgeProgress(doc, doc.judgmentIds, (judgeId) => ({
-    judgeId,
-    slot: "primary",
-    status: "not_started",
-    startedAt: null,
-    finishedAt: null,
-  }));
-  await doc.save();
-
-  const saved = await Application.findById(applicationId).lean();
-  assert.equal(saved.fourthArbitrator.status, FOURTH_ARBITRATOR_STATUS.ACTIVE);
-  assert.equal(saved.fourthArbitrator.activatedAt instanceof Date, true);
-  assert.ok(
-    saved.judgmentIds.some((id) => String(id) === FOURTH),
-    "the fourth stays assigned",
-  );
-  const fourthProgress = saved.judgeProgress.find((entry) => entry.slot === "fourth");
-  assert.ok(fourthProgress, "the fourth keeps a progress row");
-  assert.equal(fourthProgress.status, "finished", "progress is not reset to not_started");
 });
 
 test("backfill dry-run on seeded legacy data reports the right numbers", async () => {

@@ -1,5 +1,4 @@
 // الجوائز والمنح وبراءات الاختراع — القطاع العلمي.
-// عالمي: جوائز/منح/براءات (2)، إقليمي: جوائز/منح (1)، محلي: جوائز (0.5).
 const { Schema } = require("mongoose");
 const itemFlagSchema = require("./itemFlag");
 

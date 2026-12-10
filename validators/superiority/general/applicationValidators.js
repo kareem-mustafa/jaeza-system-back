@@ -1,6 +1,4 @@
-// مخططات Zod لطلبات جائزة الجامعة للتفوق — القطاع العلمي (استمارة X1).
-// نفس بنية مخططات القطاع الإنساني: مسودة متسامحة + تقديم صارم، والحالة تُفحص حسب الدور.
-
+// تحقق Zod لـجائزة التفوق للقطاع العام: buildApplicationValidators، buildStatusAwareValidators، QUARTILES، APPLICANT_ROLES، PUBLICATION_SCOPES.
 const { z } = require("zod");
 const {
   enumOf,
@@ -8,8 +6,10 @@ const {
   boolField,
   numberField,
   arrayField,
+  dateField,
   objectIdField,
   optionalUrl,
+  optionalDate,
   reasonSchema,
   applicationStatusEnum,
 } = require("../../zodMessages");
@@ -22,33 +22,32 @@ const {
   generalStatusValuesForRole,
   canTransitionGeneralStatus,
   MAX_GENERAL_RESEARCH_ENTRIES,
-} = require("../../../utils/superiority/general/applicationStatus");
+} = require("../../../utils/superiority/general/status");
 const {
   ADMINISTRATIVE_POSITIONS,
-} = require("../../../utils/superiority/general/communityActivities");
+  COMMUNITY_ACTIVITY_TITLE_ENUM,
+  normalizeCommunityAndPositions,
+} = require("../../../utils/superiority/general/references");
 const {
-  normalizeApplicantRole,
+  normalizeResearcherRole,
   normalizeQuartile,
-} = require("../../../utils/superiority/general/researchEnums");
-const config = require("../../../utils/superiority/general/scoringConfig");
+} = require("../../../utils/superiority/general/research");
+const config = require("../../../utils/superiority/general/scoring");
 
 const APPLICANT_STATUSES = [STATUS.DRAFT, STATUS.PENDING];
 const REVIEW_STATUSES = GENERAL_AWARD_CHANGEABLE_STATUSES;
 
 const QUARTILES = config.enums.quartiles;
 const APPLICANT_ROLES = config.enums.applicantRoles;
-// أسماء عربية لعرض دور الباحث في رسائل التحقق (القيم نفسها تبقى إنجليزية في البيانات).
-const APPLICANT_ROLE_LABELS = {
+
+const RESEARCHER_ROLE_LABELS = {
   first_author: "باحث أول",
   corresponding_author: "باحث مراسل",
   other: "مشارك",
 };
 const PUBLICATION_SCOPES = config.enums.publicationScopes;
 
-/**
- * يبني مخططات الحقول. strictResearch=false للمسودة (كل شيء اختياري)،
- * وstrictResearch=true للتقديم (حقول بطاقة البحث والأقسام مطلوبة).
- */
+ 
 const buildApplicationValidators = ({
   strictResearch = false,
   statusSchema = applicationStatusEnum(APPLICANT_STATUSES),
@@ -67,6 +66,33 @@ const buildApplicationValidators = ({
       ? numberField(label, `يُرجى إدخال ${label}.`, opts)
       : numberField(label, undefined, opts).optional();
 
+  const reqUrl = (label) =>
+    strictResearch
+      ? z
+          .string({ error: `يُرجى إدخال ${label}.` })
+          .trim()
+          .min(1, { error: `يُرجى إدخال ${label}.`, abort: true })
+          .refine((value) => /^https?:\/\/\S+$/i.test(value), {
+            error: `يُرجى إدخال ${label} كرابط كامل يبدأ بـ http:// أو https://.`,
+          })
+      : optionalUrl(label);
+
+  const reqDate = (label) =>
+    strictResearch
+      ? z.preprocess((value) => (value === "" ? undefined : value), dateField(label))
+      : optionalDate(label);
+
+  const reqBool = (label, message) =>
+    strictResearch ? boolField(label, message) : boolField(label).optional();
+
+  const normalizeIsWosIndexed = (value) => {
+    if (typeof value === "boolean" || value === null || value === undefined) return value;
+    const flag = String(value).trim().toLowerCase();
+    if (["true", "1"].includes(flag)) return true;
+    if (["false", "0"].includes(flag)) return false;
+    return value;
+  };
+
   const attachmentsSchema = z
     .record(z.string(), z.string(), {
       error: "يُرجى إرسال المرفقات مع تحديد اسم كل مرفق ورابطه.",
@@ -75,7 +101,7 @@ const buildApplicationValidators = ({
 
   const optionalFile = (label) => textField(label, 500).optional();
 
-  /* ───── أ) النشر العلمي الدولي ───── */
+   
   const internationalPublishingSchema = z
     .object({
       _id: objectIdField("معرّف العنصر").optional(),
@@ -89,34 +115,51 @@ const buildApplicationValidators = ({
         int: true,
         minMsg: "يُرجى إدخال عدد الاقتباسات بقيمة غير سالبة.",
       }).optional(),
-      pdf: optionalFile("ملف إثبات النشر العلمي"),
-      image: optionalFile("صورة إثبات النشر العلمي"),
+      file: optionalFile("ملف إثبات النشر العلمي"),
     })
     .optional();
 
-  /* ───── ب) الأبحاث: قسم مستقل، 6 أبحاث كحد أقصى ───── */
+   
   const researchEntryBase = z.object({
-    title: reqText("عنوان البحث", 500),
-    journalName: reqText("اسم المجلة", 500),
-    publicationYear: reqNumber("سنة النشر", {
-      min: 1900,
-      max: 2100,
-      int: true,
-      minMsg: "سنة النشر أقل من الحد الأدنى المسموح (1900).",
-      maxMsg: "سنة النشر أكبر من الحد الأقصى المسموح (2100).",
+    journalTitle: reqText("عنوان المجلة", 500),
+    journalUrl: reqUrl("رابط المجلة"),
+    researchTitle: reqText("عنوان البحث", 500),
+    researchUrl: reqUrl("رابط البحث"),
+    journal_ISSN: reqText("رقم المجلة", 100),
+    publishDate: reqDate("تاريخ النشر"),
+    pageCountFrom: reqText("رقم الصفحة الابتدائية", 20),
+    pageCountTo: reqText("رقم الصفحة النهائية", 20),
+    DOIFactor: reqText("DOI", 255),
+    impactFactor: reqNumber("معامل التأثير", {
+      min: 0,
+      minMsg: "يُرجى إدخال معامل التأثير بقيمة غير سالبة.",
     }),
     quartile: z.preprocess(normalizeQuartile, reqEnum(QUARTILES, "الربع (Quartile)")),
-    applicantRole: z.preprocess(
-      normalizeApplicantRole,
-      z.enum(APPLICANT_ROLES, {
-          error: (issue) =>
-            issue?.input === undefined || String(issue?.input).trim() === ""
-              ? "يُرجى اختيار دور الباحث."
-              : "يُرجى اختيار دور الباحث من القيم المتاحة: " +
-                APPLICANT_ROLES.map((value) => APPLICANT_ROLE_LABELS[value] || value).join("، ") +
-                ".",
-        }),
+    researcherRole: z.preprocess(
+      normalizeResearcherRole,
+      strictResearch
+        ? z.enum(APPLICANT_ROLES, {
+            error: (issue) =>
+              issue?.input === undefined || String(issue?.input).trim() === ""
+                ? "يُرجى اختيار دور الباحث."
+                : "يُرجى اختيار دور الباحث من القيم المتاحة: " +
+                  APPLICANT_ROLES.map((value) => RESEARCHER_ROLE_LABELS[value] || value).join("، ") +
+                  ".",
+          })
+        : z.enum(APPLICANT_ROLES, {
+            error: (issue) =>
+              issue?.input === undefined || String(issue?.input).trim() === ""
+                ? "يُرجى اختيار دور الباحث."
+                : "يُرجى اختيار دور الباحث من القيم المتاحة: " +
+                  APPLICANT_ROLES.map((value) => RESEARCHER_ROLE_LABELS[value] || value).join("، ") +
+                  ".",
+          }).optional(),
     ),
+    isWosIndexed: z.preprocess(
+      normalizeIsWosIndexed,
+      reqBool("مصنفة في Web of Science", "يُرجى تحديد ما إذا كانت المجلة مصنفة في Web of Science."),
+    ),
+    file: optionalFile("ملف البحث"),
   });
 
   const researchEntryCreateSchema = researchEntryBase;
@@ -125,14 +168,14 @@ const buildApplicationValidators = ({
     attachments: attachmentsSchema,
   });
 
-  const researchesArray = (entrySchema, label) =>
+  const internationalResearchArray = (entrySchema, label) =>
     arrayField(label, undefined, entrySchema, {
       max: MAX_GENERAL_RESEARCH_ENTRIES,
       maxMsg: `يُرجى ألا يزيد عدد الأبحاث في الطلب عن ${MAX_GENERAL_RESEARCH_ENTRIES}.`,
     });
 
-  /* ───── ج) النشاط العلمي ───── */
-  const itemFlag = (withIssuingBody = false) =>
+   
+  const itemFlag = (maxCount) =>
     z
       .object({
         _id: objectIdField("معرّف العنصر").optional(),
@@ -140,12 +183,9 @@ const buildApplicationValidators = ({
         count: numberField("العدد", undefined, {
           min: 0,
           minMsg: "يُرجى إدخال العدد بقيمة غير سالبة.",
+          ...(maxCount ? { max: maxCount, maxMsg: `يُرجى ألا يزيد العدد عن ${maxCount}.` } : {}),
         }).optional(),
-        ...(withIssuingBody
-          ? { issuingBody: textField("اسم الجهة المانحة للبراءة", 255).optional() }
-          : {}),
-        pdf: optionalFile("ملف العنصر"),
-        image: optionalFile("صورة العنصر"),
+        file: optionalFile("ملف العنصر"),
       })
       .optional();
 
@@ -155,50 +195,50 @@ const buildApplicationValidators = ({
   const awardsGrantsPatentsSchema = z
     .object({
       isGlobal: scopeSchema({
-        award: itemFlag(),
-        grants: itemFlag(),
-        patents: itemFlag(true),
+        award: itemFlag(12),
+        grants: itemFlag(12),
+        patents: itemFlag(12),
       }),
-      isRegional: scopeSchema({ award: itemFlag(), grants: itemFlag() }),
-      isLocal: scopeSchema({ award: itemFlag() }),
+      isRegional: scopeSchema({ award: itemFlag(12), grants: itemFlag(12) }),
+      isLocal: scopeSchema({ award: itemFlag(12) }),
     })
     .optional();
 
   const scientificBodyMembershipSchema = z
     .object({
-      isInternational: itemFlag(),
-      isSpecial: itemFlag(),
-      isLocal: itemFlag(),
+      isInternational: itemFlag(8),
+      isSpecial: itemFlag(8),
+      isLocal: itemFlag(8),
     })
     .optional();
 
   const conferenceParticipationSchema = z
     .object({
-      isInternationalConference: itemFlag(),
-      isLocalConference: itemFlag(),
-      isOrganizing: itemFlag(),
+      isInternationalConference: itemFlag(8),
+      isLocalConference: itemFlag(8),
+      isOrganizing: itemFlag(8),
     })
     .optional();
 
-  const thesisSupervisionSchema = z.object({ isSupervised: itemFlag() }).optional();
+  const thesisSupervisionSchema = z.object({ isSupervised: itemFlag(12) }).optional();
 
   const reviewActivitiesSchema = z
     .object({
-      isInternational: itemFlag(),
-      isThesis: itemFlag(),
-      isBook: itemFlag(),
+      isInternational: itemFlag(6),
+      isThesis: itemFlag(6),
+      isBook: itemFlag(6),
     })
     .optional();
 
   const fundedResearchSchema = z
     .object({
-      isMain: itemFlag(),
-      isParticipant: itemFlag(),
-      isCenterOrLab: itemFlag(),
+      isMain: itemFlag(12),
+      isParticipant: itemFlag(12),
+      isCenterOrLab: itemFlag(12),
     })
     .optional();
 
-  const publicationEntrySchema = z.object({
+  const publicationSchema = z.object({
     _id: objectIdField("معرّف العنصر").optional(),
     scope: enumOf(PUBLICATION_SCOPES, "نوع النشر").optional(),
     link: optionalUrl("الرابط"),
@@ -208,23 +248,38 @@ const buildApplicationValidators = ({
       min: 1900,
       max: 2100,
     }).optional(),
-    pdf: optionalFile("ملف المؤلفات العلمية"),
-    image: optionalFile("صورة المؤلفات العلمية"),
+    file: optionalFile("ملف المؤلفات العلمية"),
   });
 
-  const communityActivityEntrySchema = z.object({
+  const communityActivitySchema = z.object({
     _id: objectIdField("معرّف العنصر").optional(),
-    title: arrayField("نوع النشاط", undefined, textField("عنوان النشاط", 255)).optional(),
-    administrativePosition: enumOf(ADMINISTRATIVE_POSITIONS, "المنصب الإداري").optional(),
+    title: arrayField(
+      "نوع النشاط",
+      undefined,
+      enumOf(COMMUNITY_ACTIVITY_TITLE_ENUM, "نوع النشاط"),
+    ).optional(),
     count: numberField("العدد", undefined, {
       min: 0,
+      max: 10,
       minMsg: "يُرجى إدخال العدد بقيمة غير سالبة.",
+      maxMsg: "يُرجى ألا يزيد العدد عن 10.",
     }).optional(),
-    pdf: optionalFile("ملف النشاط"),
-    image: optionalFile("صورة النشاط"),
+    // صف قديم: المنصب الحقيقي محفوظ هنا — يُرحَّل للمناصب الإدارية في التحويل أدناه.
+    administrativePosition: textField("المنصب الإداري", 255).optional(),
+    file: optionalFile("ملف النشاط"),
   });
 
-  const scientificActivitySchema = z
+  const administrativePositionSchema = z.object({
+    _id: objectIdField("معرّف العنصر").optional(),
+    title: arrayField(
+      "المنصب الإداري",
+      undefined,
+      enumOf(ADMINISTRATIVE_POSITIONS, "المنصب الإداري"),
+    ).optional(),
+    file: optionalFile("ملف المنصب"),
+  });
+
+  const scientificActivityBaseSchema = z
     .object({
       awardsGrantsPatents: awardsGrantsPatentsSchema,
       scientificBodyMembership: scientificBodyMembershipSchema,
@@ -233,7 +288,7 @@ const buildApplicationValidators = ({
       publishedWorks: arrayField(
         "المؤلفات العلمية",
         undefined,
-        publicationEntrySchema,
+        publicationSchema,
         Number.isFinite(maxListItems) && maxListItems > 0 ? { max: maxListItems } : undefined,
       ).optional(),
       reviewActivities: reviewActivitiesSchema,
@@ -241,33 +296,41 @@ const buildApplicationValidators = ({
       communityActivities: arrayField(
         "الأنشطة المجتمعية",
         undefined,
-        communityActivityEntrySchema,
+        communityActivitySchema,
         Number.isFinite(maxListItems) && maxListItems > 0 ? { max: maxListItems } : undefined,
       ).optional(),
       administrativePositions: arrayField(
         "المناصب الإدارية",
         undefined,
-        z.object({
-          _id: objectIdField("معرّف العنصر").optional(),
-          title: arrayField("المنصب", undefined, textField("المنصب", 255)).optional(),
-          pdf: optionalFile("ملف المنصب"),
-        }),
+        administrativePositionSchema,
       ).optional(),
-    })
+    });
+
+  // (ب-6) توحيد قبل التحقق: أسماء الأنشطة القديمة ← المعياري، وصفوف «مناصب إدارية»
+  // القديمة داخل الأنشطة المجتمعية ← المناصب الإدارية (بنفس الملف) — بلا أي تعارض
+  // بين ما تعرضه الواجهة وما يقبله الباك عند الإرسال أو الاستدعاء.
+  const scientificActivitySchema = z
+    .preprocess(
+      (value) =>
+        value && typeof value === "object" && !Array.isArray(value)
+          ? normalizeCommunityAndPositions(value)
+          : value,
+      scientificActivityBaseSchema,
+    )
     .optional();
 
   const createGeneralApplicationSchema = z.object({
     awardId: objectIdField("معرّف الجائزة"),
     status: statusSchema.optional().default("draft"),
     internationalPublishing: internationalPublishingSchema,
-    researches: researchesArray(researchEntryCreateSchema, "الأبحاث").optional().default([]),
+    internationalResearchEvaluation: internationalResearchArray(researchEntryCreateSchema, "الأبحاث").optional().default([]),
     scientificActivity: scientificActivitySchema,
   });
 
   const updateGeneralApplicationSchema = z.object({
     status: statusSchema.optional(),
     internationalPublishing: internationalPublishingSchema,
-    researches: researchesArray(researchEntryUpdateSchema, "الأبحاث").optional(),
+    internationalResearchEvaluation: internationalResearchArray(researchEntryUpdateSchema, "الأبحاث").optional(),
     scientificActivity: scientificActivitySchema,
   });
 
@@ -278,15 +341,14 @@ const buildApplicationValidators = ({
       objectIdField("معرّف المحكّم"),
       {
         min: 1,
-        max: JUDGES_COUNT,
+        max: JUDGES_COUNT + 1,
         minMsg: "يُرجى تعيين محكّم واحد على الأقل.",
-        maxMsg: `يُرجى ألا يزيد عدد المحكّمين عن ${JUDGES_COUNT}.`,
+        maxMsg: `يُرجى ألا يزيد عدد المحكّمين عن ${JUDGES_COUNT + 1}.`,
       },
     ).refine(
       (ids) => new Set(ids.map((id) => String(id).toLowerCase())).size === ids.length,
       { error: "يُرجى عدم اختيار المحكّم نفسه أكثر من مرة." },
     ),
-    reason: textField("سبب استبدال المحكّم", 500).optional(),
   });
 
   const updateGeneralApplicationStatusSchema = z.object({
@@ -307,9 +369,7 @@ const buildApplicationValidators = ({
   };
 };
 
-/**
- * المسودة حرة والتقديم صارم. الحالة تُفحص من req.user (عبر الدور) لا من body.
- */
+ 
 const buildStatusAwareValidators = ({ role = "applicant", maxListItems = 100 } = {}) => {
   const roleKey = generalStatusRoleOf(role);
   const statusValues = generalStatusValuesForRole(role);
@@ -338,7 +398,7 @@ const buildStatusAwareValidators = ({ role = "applicant", maxListItems = 100 } =
   const statusHint = `الحالات المسموحة لدوركم: ${statusWords}.`;
 
   const touchesResearch = (value) =>
-    isRecord(value) && Array.isArray(value.researches);
+    isRecord(value) && Array.isArray(value.internationalResearchEvaluation);
 
   const needsStrictResearch = (value, creating) => {
     const finalStatus =
@@ -369,7 +429,7 @@ const buildStatusAwareValidators = ({ role = "applicant", maxListItems = 100 } =
     }
   };
 
-  // المسودة تقبل النصوص الفارغة في أي حقل (حقل لم يُملأ بعد)؛ التقديم لا يفعل ذلك.
+  
   const blankToUndefined = (value) => {
     if (value === null || value === undefined) return undefined;
     if (typeof value === "string") return value.trim() === "" ? undefined : value;

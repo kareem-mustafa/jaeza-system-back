@@ -1,3 +1,4 @@
+// وسيط Express لـمشترك: auth.
 const jwt = require("jsonwebtoken");
 const { promisify } = require("util");
 const { GLOBAL_ERRORS } = require("../config/formRules");
@@ -15,7 +16,7 @@ async function auth(req, res, next) {
       .json({ success: false, code: "UNAUTHENTICATED", ...GLOBAL_ERRORS.UNAUTHENTICATED });
   }
 
-  // يدعم "Bearer <token>" أو التوكن خام
+  
   const token = authorization.startsWith("Bearer ")
     ? authorization.slice(7).trim()
     : authorization.trim();

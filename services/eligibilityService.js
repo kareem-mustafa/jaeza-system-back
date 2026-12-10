@@ -1,18 +1,4 @@
-/**
- * خدمة أهلية التقديم — المصدر الوحيد لقيد الخمس سنوات.
- *
- * - checkApplicantEligibility: قراءة أحدث مشاركة وحساب سنة السماح، مع تحرير
- *   أي حجز عالق انتهت صلاحيته ولم تُسجَّل له مشاركة.
- * - bookEligibilitySlot: حجز ذرّي عند الإرسال النهائي (findOneAndUpdate شرطي
- *   على سجل واحد لكل مستخدم) — يمنع تجاوز القيد بالطلبات المتزامنة، ولا
- *   يمنع طلبًا ثانيًا في السنة المسموحة نفسها.
- * - releaseEligibilitySlot: تراجع عن الحجز إذا فشل الإرسال بعد الحجز.
- * - recordParticipation: تسجيل المشاركة (Idempotent) من الطلب المُرسل نهائيًا.
- *
- * مصدر الحقيقة للمشاركة هو ApplicationParticipation، وسجل ApplicantEligibility
- * حارسُ تزامن فقط.
- */
-
+// خدمات مشترك: RESTRICTION_YEARS، ELIGIBILITY_TIME_ZONE، BOOKING_TTL_SECONDS، COUNTED_APPLICATION_STATUSES، computeEligibility، isStaleBooking، checkApplicantEligibility، bookEligibilitySlot.
 const ApplicationParticipation = require("../models/global/ApplicationParticipation");
 const ApplicantEligibility = require("../models/global/ApplicantEligibility");
 const Award = require("../models/global/Award");
@@ -25,11 +11,7 @@ const {
 } = require("../config/eligibility");
 const { yearInTimeZone, startOfYearInTimeZone } = require("../utils/timeZone");
 
-/**
- * حساب الأهلية من سنة آخر مشاركة (دالة نقية قابلة للاختبار).
- * تقديم 2025 ⇒ المنع في 2026–2029 ⇒ السماح من 2030.
- * الطلب الثاني في السنة المسموحة نفسها مسموح (2030 بعد تقديم 2030).
- */
+ 
 const computeEligibility = ({ lastParticipationYear = null, at = new Date() } = {}) => {
   const currentYear = yearInTimeZone(new Date(at), ELIGIBILITY_TIME_ZONE);
   if (!lastParticipationYear) {
@@ -54,10 +36,7 @@ const computeEligibility = ({ lastParticipationYear = null, at = new Date() } = 
   };
 };
 
-/**
- * هل السجل حجزٌ عالق؟ (انتهت صلاحيته ولم تُسجَّل مشاركة بتلك السنة)
- * لو سُجِّلت مشاركة فعلية بنفس سنة الحجز فالسجل ليس عالقًا حتى لو انتهى وقته.
- */
+ 
 const isStaleBooking = (lock, participation, at = new Date()) => {
   if (!lock?.bookingExpiresAt) return false;
   const expiresAt = new Date(lock.bookingExpiresAt).getTime();
@@ -67,7 +46,7 @@ const isStaleBooking = (lock, participation, at = new Date()) => {
   return lockedYear > recordedYear;
 };
 
-/** إعادة سجل الحجز إلى حالته المشتقة من المشاركات المسجّلة فعلًا */
+ 
 const resetLockFromParticipations = async (userId, participation) => {
   const lastYear = participation?.submissionYear ?? null;
   await ApplicantEligibility.updateOne(
@@ -87,12 +66,7 @@ const resetLockFromParticipations = async (userId, participation) => {
   return { lastParticipationYear: lastYear, nextEligibleYear: lastYear ? lastYear + RESTRICTION_YEARS : null };
 };
 
-/**
- * فحص أهلية المتقدّم.
- * @returns {Promise<{eligible:boolean,lastParticipationYear:number|null,
- *   nextEligibleYear:number|null,blockedUntil:Date|null,
- *   lastParticipation:object|null}>}
- */
+ 
 const checkApplicantEligibility = async (
   userId,
   {
@@ -108,8 +82,8 @@ const checkApplicantEligibility = async (
     LockModel.findOne({ userId }).lean(),
   ]);
 
-  // حجز عالق من محاولة توقفت قبل الحفظ: يُحرَّر هنا فلا يبقى المتقدم محجوبًا
-  // بلا مشاركة مسجّلة. (مصدر الحقيقة هو سجل المشاركة.)
+  
+  
   let activeLock = lock;
   if (lock && isStaleBooking(lock, lastParticipation, at)) {
     await resetLockFromParticipations(userId, lastParticipation);
@@ -130,17 +104,7 @@ const checkApplicantEligibility = async (
   return { ...result, lastParticipation: lastParticipation || null };
 };
 
-/**
- * حجز ذرّي لسنة التقديم الحالية.
- *
- * مصدر الحقيقة هو سجل المشاركة: لا يكفي وجود سجل حجز (أو غيابه) للحكم، لأن
- * الحجز لا يُنشأ إلا عند الإرسال. لذلك يُقرأ سجل المشاركة أولًا، ثم يُنفَّذ
- * الحجز الشرطي (upsert) الذي يضمن سجلًا واحدًا ويُسلسِل الطلبات المتزامنة.
- *
- * يقبل الحجز إذا: لا يوجد منع سابق، أو انقضت سنوات المنع، أو أن آخر مشاركة
- * كانت في السنة الحالية نفسها (تعدد الطلبات في السنة المسموحة).
- * المحجوب لا يُكتب له شيء أبدًا.
- */
+ 
 const bookEligibilitySlot = async (userId, { at = new Date() } = {}) => {
   const now = new Date(at);
   const currentYear = yearInTimeZone(now, ELIGIBILITY_TIME_ZONE);
@@ -187,8 +151,8 @@ const bookEligibilitySlot = async (userId, { at = new Date() } = {}) => {
       );
       return { booked: true, currentYear, record: doc, expiresAt: bookingExpiresAt };
     } catch (err) {
-      // سجل أُنشئ للتوّ من طلب متزامن: نعيد المحاولة على الوثيقة الموجودة،
-      // وشرط «نفس السنة» يسمح بها إن كانت السنة مسموحة.
+      
+      
       if (err?.code !== 11000) throw err;
     }
   }
@@ -201,10 +165,7 @@ const bookEligibilitySlot = async (userId, { at = new Date() } = {}) => {
   };
 };
 
-/**
- * التراجع عن الحجز (عند فشل الإرسال بعد الحجز): يُعاد احتساب سنة الأهلية
- * من المشاركات المسجّلة فعليًا، فلا يبقى حجز بلا مشاركة.
- */
+ 
 const releaseEligibilitySlot = async (userId) => {
   const last = await ApplicationParticipation.findOne({ userId })
     .sort({ submissionYear: -1, submittedAt: -1 })
@@ -212,10 +173,7 @@ const releaseEligibilitySlot = async (userId) => {
   return resetLockFromParticipations(userId, last);
 };
 
-/**
- * تسجيل مشاركة لطلب أُرسل نهائيًا. آمن للتكرار: Unique Index على applicationId
- * مع $setOnInsert، فأي استدعاء لاحق لا يغيّر السنة أو تاريخ الإرسال.
- */
+ 
 const recordParticipation = async ({
   applicationId,
   userId,
@@ -231,9 +189,11 @@ const recordParticipation = async ({
   const submitted = submittedAt ? new Date(submittedAt) : new Date();
   const submissionYear = yearInTimeZone(submitted, ELIGIBILITY_TIME_ZONE);
   let sectorId = null;
+  let prizeId = null;
   if (awardId) {
-    const award = await Award.findById(awardId).select("category").lean();
+    const award = await Award.findById(awardId).select("type category").lean();
     sectorId = award?.category ?? null;
+    prizeId = award?.type ?? null;
   }
 
   try {
@@ -244,6 +204,7 @@ const recordParticipation = async ({
           applicationId,
           userId,
           awardId: awardId ?? null,
+          prizeId,
           sectorId,
           submissionYear,
           submittedAt: submitted,
@@ -260,7 +221,25 @@ const recordParticipation = async ({
   }
 };
 
-/** تحديث/إنشاء سجل الأهلية من المشاركات المسجّلة (يُستخدم في الـ backfill) */
+ 
+const findSubAwardApplication = async (
+  userId,
+  { awardId, excludeApplicationId = null, ParticipationModel = ApplicationParticipation } = {},
+) => {
+  if (!userId || !awardId) return null;
+  const award = await Award.findById(awardId).select("type category").lean();
+  if (!award) return null;
+
+  const filter = {
+    userId,
+    prizeId: award.type ?? null,
+    sectorId: award.category ?? null,
+  };
+  if (excludeApplicationId) filter.applicationId = { $ne: excludeApplicationId };
+  return ParticipationModel.findOne(filter).lean();
+};
+
+ 
 const syncEligibilityFromParticipations = async (userId) => {
   const last = await ApplicationParticipation.findOne({ userId })
     .sort({ submissionYear: -1, submittedAt: -1 })
@@ -279,5 +258,6 @@ module.exports = {
   bookEligibilitySlot,
   releaseEligibilitySlot,
   recordParticipation,
+  findSubAwardApplication,
   syncEligibilityFromParticipations,
 };

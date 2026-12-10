@@ -1,5 +1,4 @@
-// كنترولر أنواع الجوائز: إضافة وتعديل وحذف وعرض الأنواع (عنوان النوع فريد).
-
+// متحكمات مشترك: addPrize، updatePrize، deletePrize، getPrize، getPrizeById، getPrizeByTitle.
 const mongoose = require("mongoose");
 const { GLOBAL_ERRORS } = require("../../config/formRules");
 const { logActivity } = require("../../middleware/activityLogger");
@@ -61,7 +60,7 @@ const updatePrize = async (req, res, next) => {
   }
 };
 
-/* حذف نوع جائزة (ممنوع لو مستخدم في جوائز موجودة) */
+ 
 const deletePrize = async (req, res, next) => {
   try {
     const { id } = req.params;

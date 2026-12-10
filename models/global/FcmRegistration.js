@@ -1,3 +1,4 @@
+// نموذج Mongoose لـمشترك: model FcmRegistration، الحقول: _id، userId، fid، lastSeenAt.
 const { Schema, model } = require("mongoose");
 
 const fcmRegistrationSchema = new Schema(

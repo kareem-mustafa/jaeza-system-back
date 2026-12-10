@@ -1,6 +1,6 @@
-// تقييم المحكّم — جائزة الجامعة التشجيعية، قطاع العلوم الإنسانية.
+// نموذج Mongoose لـالجائزة التشجيعية للقطاع الإنساني: model EncouragingEvaluationHumanSector، الحقول: _id، awardId، applicantId، judgeId، application، evaluation، myFinalScore، statusOfJudgment.
 const { Schema, model } = require("mongoose");
-const config = require("../../../utils/encouraging/human/scoringConfig");
+const config = require("../../../utils/encouraging/human/scoring");
 const {
   buildEvaluationSchema,
 } = require("./evaluationSchemaFactory");
@@ -12,14 +12,14 @@ const evaluationHumanSectorSchema = new Schema(
     _id: { type: Schema.Types.ObjectId, auto: true },
     awardId: { type: Schema.Types.ObjectId, ref: "Award" },
     applicantId: { type: Schema.Types.ObjectId, ref: "User" },
-    judgmentId: { type: Schema.Types.ObjectId, ref: "User" },
+    judgeId: { type: Schema.Types.ObjectId, ref: "User" },
     application: {
       type: Schema.Types.ObjectId,
       ref: "EncouragingApplicationHumanSector",
     },
     evaluation: evaluationSchema,
-    // متوسط درجات المحكّمين المحتسبة (snapshot يُكتب في كل حفظ/تغيير حالة)
-    finalAvgScore: {
+    
+    myFinalScore: {
       type: Number,
       min: 0,
       max: config.limits.finalScore,
@@ -36,8 +36,8 @@ const evaluationHumanSectorSchema = new Schema(
 );
 
 evaluationHumanSectorSchema.index(
-  { application: 1, judgmentId: 1 },
-  { unique: true },
+  { application: 1, judgeId: 1 },
+  { unique: true, partialFilterExpression: { judgeId: { $type: "objectId" } } },
 );
 
 module.exports = model(

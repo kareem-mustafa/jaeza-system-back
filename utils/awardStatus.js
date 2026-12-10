@@ -1,6 +1,4 @@
-// مصدر الحقيقة الوحيد لحالات الجائزة وثوابتها (الموديل والكنترولر وحالات الطلب تستورده).
-
-/* كل حالات الجائزة الممكنة */
+// أدوات مشترك: AWARD_STATUS، AWARD_STATUS_VALUES، AWARD_STATUS_LABELS، AWARD_OPEN_STATUS، AWARD_GRIEVANCE_STATUS، SCIENTIFIC_PUBLISHING_TITLE، isAwardOpen، isInGrievancePeriod.
 const AWARD_STATUS = {
   DRAFT: "draft",
   OPEN: "open",
@@ -11,7 +9,7 @@ const AWARD_STATUS = {
 
 const AWARD_STATUS_VALUES = Object.values(AWARD_STATUS);
 
-/* الأسماء العربية للحالات (تظهر في الرسائل والإشعارات) */
+ 
 const AWARD_STATUS_LABELS = {
   [AWARD_STATUS.DRAFT]: "مسودة",
   [AWARD_STATUS.OPEN]: "مفتوحة",
@@ -20,26 +18,23 @@ const AWARD_STATUS_LABELS = {
   [AWARD_STATUS.FINISHED]: "مُنجزة",
 };
 
-/* الحالة الوحيدة التي يُقبل فيها تقديم طلب جديد */
+ 
 const AWARD_OPEN_STATUS = AWARD_STATUS.OPEN;
 
-/* الحالة التي يُقبل فيها تقديم تظلم */
+ 
 const AWARD_GRIEVANCE_STATUS = AWARD_STATUS.GRIEVANCE;
 
-/* عنوان نوع جائزة النشر العلمي (هذا النوع بلا فئة). يستخدمه الموديل والكنترولر */
+ 
 const SCIENTIFIC_PUBLISHING_TITLE = "جائزة مساهمة تكليف النشر العلمى";
 
-/* هل الجائزة مفتوحة للتقديم؟ */
+ 
 const isAwardOpen = (award) => award?.status === AWARD_OPEN_STATUS;
 
-/* هل الجائزة في فترة التظلم؟ */
+ 
 const isInGrievancePeriod = (award) =>
   award?.status === AWARD_GRIEVANCE_STATUS;
 
-/*
- * بوابة التحكيم: تُرفض عمليات التحكيم الكتابية ما دام باب التقديم مفتوحًا.
- * تُثبَّت على المسارات، وتقرأ حالة الجائزة فقط.
- */
+ 
 const makeAwardNotOpenGate = (Application) => async (req, res, next) => {
   try {
     const application = await Application.findById(req.params.id)

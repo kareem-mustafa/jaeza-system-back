@@ -1,18 +1,14 @@
-// بيسجّل نشاط المستخدمين في ActivityLog: تلقائياً من الـ middleware (حسب الـ route وجدول ACTIONS)
-// أو يدوياً بـ logActivity، مع إخفاء البيانات الحساسة وتقصير القيم الكبيرة.
-// فشل التسجيل مبيأثرش على الطلب.
-
+// وسيط Express لـمشترك: معالجة الطلبات.
 "use strict";
 
 const ActivityLog = require("../models/global/ActivityLog");
 const { ACTIONS, DUPLICATE_KEYS } = require("./activityActions");
 
-// ───────── الإعدادات ─────────
 
-// أقصى عدد حقول بتظهر في نص الحدث (الباقي بيتلخّص "و3 حقول أخرى")
+
 const MAX_VISIBLE_FIELDS = 3;
 
-// حدود تنضيف الـ details قبل الحفظ
+
 const MAX_ARRAY_ITEMS = 20;
 const MAX_OBJECT_KEYS = 30;
 const MAX_STRING_LENGTH = 500;
@@ -22,10 +18,10 @@ const MAX_TITLE_LENGTH = 80;
 const MAX_EMAIL_LENGTH = 254;
 const MAX_USER_AGENT_LENGTH = 200;
 
-// تسجيل الـ IP والـ User-Agent مع كل حدث
+
 const INCLUDE_CLIENT_INFO = true;
 
-// بادئات الـ mount اللي بتتشال من اسم الـ route (auth_login → login)
+
 const MOUNT_PREFIXES = ["auth_"];
 
 const GUEST_ACTOR = "زائر (بدون تسجيل دخول)";
@@ -41,14 +37,13 @@ const MESSAGES = {
   fieldsSeparator: "، ",
 };
 
-// ───────── Helpers ─────────
 
 const isPlainObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
-// أول قيمة نصية مش فاضية
+
 const firstString = (...values) => values.find((v) => typeof v === "string" && v.trim())?.trim() ?? null;
 
-// نص في سطر واحد: يشيل رموز التحكم والمسافات الزايدة ويقصّ الطويل
+
 const singleLine = (text, max) => {
   const flat = String(text)
     .replace(/[\u0000-\u001f\u007f]+/g, " ")
@@ -57,12 +52,12 @@ const singleLine = (text, max) => {
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 };
 
-// هل الجزء من الـ URL معرّف (ObjectId / UUID / رقم)؟
+
 const ID_LIKE_PATTERN =
   /^(?:[0-9a-f]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+)$/i;
 const isIdLike = (segment) => ID_LIKE_PATTERN.test(segment);
 
-// تحذير مرة واحدة (في التطوير فقط)
+
 const warnedMessages = new Set();
 const warnOnce = (message) => {
   if (process.env.NODE_ENV === "production" || warnedMessages.has(message)) return;
@@ -72,10 +67,9 @@ const warnOnce = (message) => {
 
 DUPLICATE_KEYS.forEach((key) => warnOnce(`duplicate ACTIONS key: ${key}`));
 
-// ───────── الحقول الحساسة ─────────
 
-// بنطبّع اسم الحقل (lowercase + شيل الرموز) وبعدين نطابق بـ pattern،
-// عشان نمسك currentPassword / refreshToken / national_id ...
+
+
 const SENSITIVE_PATTERN =
   /password|passwd|secret|token|authorization|cookie|apikey|jwt|credential|privatekey|session|cvv|cardnumber|nationalid|phone|^nid|nid$|^otp|otp$|^ssn|ssn$|^iban|iban$/;
 
@@ -84,7 +78,7 @@ const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const normalizeKey = (key) => String(key).toLowerCase().replace(/[^a-z0-9]/g, "");
 const isSensitiveKey = (key) => SENSITIVE_PATTERN.test(normalizeKey(key));
 
-// الأسماء العربية للحقول اللي بتظهر في نص الحدث (أسماء بس، مش قيم)
+
 const FIELD_LABELS = new Map(
   Object.entries({
     title: "العنوان",
@@ -143,11 +137,10 @@ const FIELD_LABELS = new Map(
   }),
 );
 
-// ───────── تحديد الفعل من الـ route ─────────
 
 const toKey = (parts) => parts.filter(Boolean).join("_");
 
-// تقسيم المسار لأجزاء بعد شيل /api و/api/v1
+
 const splitPath = (path) =>
   String(path)
     .replace(/^\/?api(?:\/v\d+)?\//, "")
@@ -155,11 +148,11 @@ const splitPath = (path) =>
     .split("/")
     .filter(Boolean);
 
-// تعريف الـ route (ثابت لكل route) فبنخزّن نتيجته؛ الحد بيمنع النمو لو الـ baseUrl فيه معرّفات
+
 const ROUTE_PATTERN_CACHE_MAX = 500;
 const routePatternCache = new Map();
 
-// اسم الـ route من تعريفه في Express (/:id بتتحول لـ *)
+
 const patternFromRoute = (req) => {
   const routePath = req.route?.path;
   if (typeof routePath !== "string") return null;
@@ -177,7 +170,7 @@ const patternFromRoute = (req) => {
 
 const PARAM_NAME_SEGMENTS = new Set(["title", "type", "category", "status"]);
 
-// بديل لو مفيش req.route: بنخمّن من الـ URL نفسه
+
 const patternFromUrl = (req) => {
   const url = String(req.originalUrl || req.path || "").split("?")[0];
   const parts = splitPath(url);
@@ -193,7 +186,7 @@ const patternFromUrl = (req) => {
 
 const actionFromRoute = (req) => patternFromRoute(req) || patternFromUrl(req) || "unknown";
 
-// مفتاح الفعل المناسب: route+method الأول، وبعدين route لوحده (قراءة، أو تعديل مهم)
+
 const matchKey = (route, method) => {
   const withMethod = `${route}_${method}`;
   if (ACTIONS[withMethod]) return withMethod;
@@ -215,13 +208,8 @@ const resolveActionKey = (req) => {
   return `${route}_${req.method}`;
 };
 
-// ───────── بيانات الحدث ─────────
 
-/*
- * الإيميل اللي بيظهر في الحدث. الأولوية للإيميل المستهدف (body/query/params)
- * قبل إيميل المستخدم الحالي، عشان إنشاء حساب بواسطة أدمن يتسجل بإيميل الحساب
- * الجديد مش إيميل الأدمن.
- */
+ 
 const getEmail = (req, user) => {
   const email = firstString(req.body?.email, req.query?.email, req.params?.email, user?.email, req.user?.email);
   return email ? singleLine(email, MAX_EMAIL_LENGTH).toLowerCase() : null;
@@ -234,14 +222,14 @@ const getTitle = (req) => {
 
 const SAFE_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,39}$/;
 
-// اسم الحقل للعرض: الاسم العربي، أو الاسم نفسه لو آمن، أو null لو حساس
+
 const fieldLabel = (key) => {
   const label = FIELD_LABELS.get(key);
   if (label) return label;
   return !isSensitiveKey(key) && SAFE_KEY_PATTERN.test(key) ? key : null;
 };
 
-// صياغة "حقل آخر / حقلين آخرين / 5 حقول أخرى / 12 حقلاً آخر"
+
 const remainingFieldsLabel = (n) => {
   if (n === 1) return "حقل آخر";
   if (n === 2) return "حقلين آخرين";
@@ -249,7 +237,7 @@ const remainingFieldsLabel = (n) => {
   return `${n} حقلاً آخر`;
 };
 
-// نص الحقول المتغيّرة: "الاسم، الوصف، السعر و3 حقول أخرى"
+
 const getChangedFieldsLabel = (req) => {
   if (!isPlainObject(req.body)) return null;
 
@@ -261,7 +249,7 @@ const getChangedFieldsLabel = (req) => {
   return `${visible} و${remainingFieldsLabel(labels.length - MAX_VISIBLE_FIELDS)}`;
 };
 
-// بيبني نص الحدث، ويضيف العنوان والحقول والإيميل حسب `uses`
+
 const composeEvent = (def, req, user) => {
   const uses = def.uses ?? [];
   let text = def.event ?? def.label;
@@ -281,9 +269,8 @@ const composeEvent = (def, req, user) => {
   return text;
 };
 
-// ───────── بيانات الفاعل ─────────
 
-// الـ actor بييجي من req.user بس. الإيميل في الـ body مش موثوق، فبنسجله في attemptedEmail
+
 const getActor = (req, user) => {
   const u = user || req.user;
   if (!u) return GUEST_ACTOR;
@@ -296,7 +283,7 @@ const getAttemptedEmail = (req, user) => {
   return email ? { attemptedEmail: email } : {};
 };
 
-// بيانات تعريف المستخدم (id / email / role) لو مسجّل دخول
+
 const identifyUser = (req, user) => {
   const u = user || req.user;
   return u ? { userId: u._id || u.id, email: u.email, role: u.role } : {};
@@ -312,12 +299,8 @@ const getClientInfo = (req) => {
   };
 };
 
-// ───────── التنضيف والحفظ ─────────
 
-/*
- * تنضيف أي قيمة قبل الحفظ: بيشيل الفاضي والدوال، بيخفي الحقول الحساسة [REDACTED]،
- * بيقصّ النصوص والمصفوفات والعمق، وبيتفادى المراجع الدائرية.
- */
+ 
 const clean = (value, depth = 0, ancestors = new WeakSet()) => {
   if (value === null || value === undefined) return undefined;
 
@@ -372,7 +355,7 @@ const clean = (value, depth = 0, ancestors = new WeakSet()) => {
   }
 };
 
-// حفظ السجل (لو فشل بيتسجل في الـ console بس ومبيأثرش على الطلب)
+
 const persist = async (doc) => {
   try {
     await ActivityLog.create(clean(doc) || {});
@@ -392,9 +375,8 @@ const buildRecord = (req, { user, actionKey, action, event, details }) => ({
   details: { ...details, ...getClientInfo(req) },
 });
 
-// ───────── التسجيل اليدوي ─────────
 
-// نداء صريح من الكنترولر: بيتسجل دايمًا ويمنع الـ auto logger من تسجيله مرة تانية
+
 const logActivity = (req, { user = null, action = null, details = null, event: eventOverride } = {}) => {
   try {
     const actionKey = action || resolveActionKey(req);
@@ -412,10 +394,9 @@ const logActivity = (req, { user = null, action = null, details = null, event: e
   }
 };
 
-// ───────── التسجيل التلقائي ─────────
 
-// بيرجّع سجل جاهز للحفظ أو null لو الطلب ميتسجلش.
-// نص الحدث بيتبني بعد ما نتأكد إن الطلب هيتسجل (أغلب الطلبات قراءة وبتتجاهل).
+
+
 const autoLogRecord = (req, status) => {
   const isSuccess = status >= 200 && status < 300;
   const isClientError = status >= 400 && status < 500;
@@ -431,13 +412,13 @@ const autoLogRecord = (req, status) => {
 
   const record = { user: req.user, actionKey };
 
-  // نجاح: المهم بس (التعديلات)
+  
   if (isSuccess) {
     if (def.important === false) return null;
     return buildRecord(req, { ...record, action: def.label, event: composeEvent(def, req, req.user) });
   }
 
-  // فشل 4xx: اللي عليها audit بس
+  
   if (def.audit !== true) return null;
   return buildRecord(req, {
     ...record,
@@ -447,7 +428,7 @@ const autoLogRecord = (req, status) => {
   });
 };
 
-// 2xx بيسجل الأحداث المهمة بس، و4xx بيسجل اللي عليها audit، و429 بيتتجاهل
+
 const activityLogger = (req, res, next) => {
   res.once("finish", () => {
     try {

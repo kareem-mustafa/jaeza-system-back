@@ -1,5 +1,4 @@
-// كنترولر الهيكل الأكاديمي: الجامعات والكليات والأقسام (إضافة وتعديل وحذف وعرض)، وكل جامعة بتتعمل لها كلية "اخرى" وقسم "آخر" تلقائياً.
-
+// متحكمات مشترك: resolveAcademicRefs، addUniversity، updateUniversity، deleteUniversity، getUniversities، getAcademicStructureTree، addCollege، updateCollege، وغيرها.
 const mongoose = require("mongoose");
 const { logActivity } = require("../../middleware/activityLogger");
 const University = require("../../models/global/University");
@@ -30,11 +29,7 @@ const titleRegex = (title) => ({
   $options: "i",
 });
 
-/*
- * بيتأكد إن الجامعة والكلية والقسم موجودين وكل واحد تابع للي فوقه.
- * currentUniversity / currentCollege للتعديل لما حاجة منهم مش مبعوتة.
- * بيرجّع { error } أو { university, college, department } (الموجود منهم بس).
- */
+ 
 const resolveAcademicRefs = async ({
   university,
   college,
@@ -48,7 +43,7 @@ const resolveAcademicRefs = async ({
 
   if (!hasUniversity && !hasCollege && !hasDepartment) return {};
 
-  // الاستعلامات مستقلة فبتشتغل مع بعض، والفحوصات تحت بنفس ترتيب الأخطاء
+  
   const [universityDoc, collegeDoc, departmentDoc] = await Promise.all([
     hasUniversity && isValidId(university)
       ? University.findById(university).select("_id title").lean()
@@ -127,7 +122,7 @@ const isOtherDepartment = (title) => sameTitle(title, "آخر");
 const createDefaultDepartment = (collegeId) =>
   Department.create({ college: collegeId, title: "آخر" });
 
-// كلية "اخرى" مع قسمها الافتراضي، ولو القسم فشل الكلية بتتمسح
+
 const createDefaultCollege = async (universityId) => {
   const college = await College.create({
     university: universityId,
@@ -144,7 +139,7 @@ const createDefaultCollege = async (universityId) => {
   return college;
 };
 
-// لو الكلية أو القسم الافتراضي فشلوا الجامعة بتتمسح
+
 const addUniversity = async (req, res, next) => {
   try {
     const { title } = req.body;
@@ -217,10 +212,7 @@ const updateUniversity = async (req, res, next) => {
   }
 };
 
-/*
- * ممنوع حذف جامعة فيها كليات أو أقسام حقيقية (غير الافتراضية) أو مرتبطة بمستخدمين.
- * الحذف أقسام ← كليات ← جامعة، عشان لو فشل في النص مفيش حاجة تبقى يتيمة.
- */
+ 
 const deleteUniversity = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -274,21 +266,6 @@ const getUniversities = async (req, res, next) => {
   try {
     const universities = await University.find().sort({ title: 1 }).lean();
     return res.status(200).json({ success: true, data: universities });
-  } catch (error) {
-    return next(error);
-  }
-};
-
-const getUniversityById = async (req, res, next) => {
-  try {
-    const { id } = req.params;
-
-    const university = await University.findById(id).lean();
-    if (!university) {
-      return res.status(404).json({ success: false, code: "UNIVERSITY_NOT_FOUND", ...GLOBAL_ERRORS.UNIVERSITY_NOT_FOUND });
-    }
-
-    return res.status(200).json({ success: true, data: university });
   } catch (error) {
     return next(error);
   }
@@ -374,7 +351,7 @@ const getCollegeDepartmentTree = async (req, res, next) => {
   }
 };
 
-// لو القسم الافتراضي فشل الكلية بتتمسح
+
 const addCollege = async (req, res, next) => {
   try {
     const { university, title } = req.body;
@@ -469,10 +446,7 @@ const updateCollege = async (req, res, next) => {
   }
 };
 
-/*
- * ممنوع حذف كلية فيها أقسام حقيقية (غير الافتراضي) أو مرتبطة بمستخدمين.
- * الأقسام بتتمسح قبل الكلية عشان مفيش حاجة تبقى يتيمة لو حصل خطأ.
- */
+ 
 const deleteCollege = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -720,7 +694,6 @@ module.exports = {
   updateUniversity,
   deleteUniversity,
   getUniversities,
-  getUniversityById,
   getAcademicStructureTree,
   addCollege,
   updateCollege,

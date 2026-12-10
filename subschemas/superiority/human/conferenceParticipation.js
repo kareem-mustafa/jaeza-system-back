@@ -6,7 +6,7 @@ const conferenceParticipationSchema = new Schema(
   {
     isInternationalConference: itemFlagSchema,
     isLocalConference: itemFlagSchema,
-    isParticipatingConference: itemFlagSchema,
+    isOrganizing: itemFlagSchema,
     isInternationalArtsExhibition: itemFlagSchema,
     isLocalArtsExhibition: itemFlagSchema,
   },

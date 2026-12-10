@@ -97,11 +97,11 @@ describe('buildReadableBaseName', () => {
 
 describe('labelFromStoredName', () => {
   test('يستخرج التسمية من اسم مسودة قديم أو اسم بعد التقديم', () => {
-    assert.equal(labelFromStoredName('tmp-6099-ملف المجلة.pdf'), 'ملف المجلة');
-    assert.equal(labelFromStoredName('tmp-a1b2c3-ترجمة كتاب 1.pdf'), 'ترجمة كتاب 1');
-    assert.equal(labelFromStoredName('SPA-0001-ملف المجلة-2.pdf'), 'ملف المجلة');
+    assert.equal(labelFromStoredName('tmp-6099-ملف المجلة.file'), 'ملف المجلة');
+    assert.equal(labelFromStoredName('tmp-a1b2c3-ترجمة كتاب 1.file'), 'ترجمة كتاب 1');
+    assert.equal(labelFromStoredName('SPA-0001-ملف المجلة-2.file'), 'ملف المجلة');
     assert.equal(
-      labelFromStoredName(encodeURIComponent('tmp-6099-ترجمة كتاب 1.pdf')),
+      labelFromStoredName(encodeURIComponent('tmp-6099-ترجمة كتاب 1.file')),
       'ترجمة كتاب 1'
     );
   });
@@ -114,15 +114,15 @@ describe('labelFromStoredName', () => {
 describe('labelForField', () => {
   const CASES = [
     ['مرفق بحث بالمفتاح المسطّح', 'add0_journalFile', 'بحث 1 المجلة'],
-    ['بند نشاط علمي (مؤلف علمي)', 'pdf__scientificActivity.publishedWorks', 'مؤلف علمي'],
+    ['بند نشاط علمي (مؤلف علمي)', 'file__scientificActivity.publishedWorks', 'مؤلف علمي'],
     [
       'رقم العنصر جزء من التسمية',
-      'pdf__scientificActivity.publishedWorks[2].pdf',
+      'file__scientificActivity.publishedWorks[2].file',
       'مؤلف علمي 3',
     ],
     [
       'ترجمة كتاب في التقديرية الإنسانية',
-      'pdf__scientificActivity.academicActivities.bookTranslations[0].pdf',
+      'file__scientificActivity.academicActivities.bookTranslations[0].file',
       'ترجمة كتاب 1',
     ],
     [
@@ -151,30 +151,30 @@ describe('labelForField', () => {
 describe('resolveUniquePath', () => {
   test('يرجع المسار نفسه إذا كان متاحًا', async (t) => {
     const dir = makeTempDir(t);
-    const p = await resolveUniquePath(dir, 'اسم', '.pdf');
+    const p = await resolveUniquePath(dir, 'اسم', '.file');
 
-    assert.equal(path.basename(p), 'اسم.pdf');
+    assert.equal(path.basename(p), 'اسم.file');
     assert.ok(!fs.existsSync(p), 'يجب أن يكون المسار المُرجَع فارغًا');
   });
 
   test('يضيف لاحقة قصيرة إذا كان الاسم مأخوذًا', async (t) => {
     const dir = makeTempDir(t);
-    writeFile(dir, 'اسم.pdf');
+    writeFile(dir, 'اسم.file');
 
-    const p = await resolveUniquePath(dir, 'اسم', '.pdf');
+    const p = await resolveUniquePath(dir, 'اسم', '.file');
 
-    assert.equal(path.basename(p), 'اسم-2.pdf');
+    assert.equal(path.basename(p), 'اسم-2.file');
     assert.ok(!fs.existsSync(p), 'يجب أن يكون المسار المُرجَع فارغًا');
   });
 
   test('يكمل العدّ إذا كان الاسم و -2 مأخوذين', async (t) => {
     const dir = makeTempDir(t);
-    writeFile(dir, 'اسم.pdf');
-    writeFile(dir, 'اسم-2.pdf');
+    writeFile(dir, 'اسم.file');
+    writeFile(dir, 'اسم-2.file');
 
-    const p = await resolveUniquePath(dir, 'اسم', '.pdf');
+    const p = await resolveUniquePath(dir, 'اسم', '.file');
 
-    assert.equal(path.basename(p), 'اسم-3.pdf');
+    assert.equal(path.basename(p), 'اسم-3.file');
   });
 });
 
@@ -188,12 +188,12 @@ describe('renameStoredFile', () => {
 
   test('تنفّذ rename على القرص وترجع الاسم المرتبط بالطلب', async (t) => {
     const dir = makeUploadsSandbox(t);
-    const original = writeFile(dir, 'original.pdf', 'test');
+    const original = writeFile(dir, 'original.file', 'test');
 
     const result = await renameStoredFile(original, OPTIONS);
 
     assert.ok(result, 'يجب أن تُرجِع نتيجة');
-    assert.equal(result.fileName, `${EXPECTED_BASE}.pdf`);
+    assert.equal(result.fileName, `${EXPECTED_BASE}.file`);
     assert.ok(fs.existsSync(result.path), 'يجب أن يكون الملف الجديد موجودًا');
     assert.ok(!fs.existsSync(original), 'يجب أن يُمسح الملف القديم من مكانه');
     assert.equal(fs.readFileSync(result.path, 'utf8'), 'test', 'يجب ألا يتغير المحتوى');
@@ -202,7 +202,7 @@ describe('renameStoredFile', () => {
 
   test('إعادة التسمية مرة تانية لنفس الملف ما تضيفش لاحقة', async (t) => {
     const dir = makeUploadsSandbox(t);
-    const original = writeFile(dir, 'original.pdf');
+    const original = writeFile(dir, 'original.file');
 
     const first = await renameStoredFile(original, OPTIONS);
     const second = await renameStoredFile(first.path, OPTIONS);
@@ -213,7 +213,7 @@ describe('renameStoredFile', () => {
 
   test('يظل الملف في المجلد نفسه (rename وليس نقلًا)', async (t) => {
     const dir = makeUploadsSandbox(t);
-    const original = writeFile(dir, 'original.pdf');
+    const original = writeFile(dir, 'original.file');
 
     const result = await renameStoredFile(original, OPTIONS);
 
@@ -222,7 +222,7 @@ describe('renameStoredFile', () => {
 
   test('الرابط معمول له encoding مرة واحدة بس ويفتح الاسم العربي', async (t) => {
     const dir = makeUploadsSandbox(t);
-    const original = writeFile(dir, 'original.pdf');
+    const original = writeFile(dir, 'original.file');
 
     const { url, fileName } = await renameStoredFile(original, OPTIONS);
 
@@ -241,13 +241,13 @@ describe('renameStoredFile', () => {
 
   test('عند وجود تعارض تُضاف لاحقة قصيرة فقط', async (t) => {
     const dir = makeUploadsSandbox(t);
-    const firstPath = writeFile(dir, `${EXPECTED_BASE}.pdf`, 'a');
-    const second = writeFile(dir, 'second.pdf', 'b');
+    const firstPath = writeFile(dir, `${EXPECTED_BASE}.file`, 'a');
+    const second = writeFile(dir, 'second.file', 'b');
 
     const result = await renameStoredFile(second, OPTIONS);
 
     assert.ok(result, 'يجب أن تُرجِع نتيجة');
-    assert.equal(result.fileName, `${EXPECTED_BASE}-2.pdf`);
+    assert.equal(result.fileName, `${EXPECTED_BASE}-2.file`);
     assert.equal(fs.readFileSync(firstPath, 'utf8'), 'a', 'يجب ألا يُلمس الملف الأول');
     assert.equal(fs.readFileSync(result.path, 'utf8'), 'b', 'يجب أن ينتقل محتوى الملف الثاني سليمًا');
     assert.ok(!fs.existsSync(second), 'يجب أن يُمسح الملف الأصلي من مكانه');
@@ -255,14 +255,14 @@ describe('renameStoredFile', () => {
 
   test('المسودة تاخد رقم بسيط من معرّف الطلب', async (t) => {
     const dir = makeUploadsSandbox(t);
-    const original = writeFile(dir, 'original.pdf');
+    const original = writeFile(dir, 'original.file');
 
     const result = await renameStoredFile(original, {
       label: 'ملف المجلة',
       draftId: 'abc123',
     });
 
-    assert.equal(result.fileName, `tmp-${draftNumber('abc123')}-ملف المجلة.pdf`);
+    assert.equal(result.fileName, `tmp-${draftNumber('abc123')}-ملف المجلة.file`);
   });
 });
 
@@ -278,26 +278,26 @@ describe('renameUploadedFiles', () => {
       originalname: name,
       filename: name,
       path: writeFile(dir, name),
-      mimetype: 'application/pdf',
+      mimetype: 'application/file',
     });
     const files = [
-      makeFile('a.pdf', 'pdf__scientificActivity.academicActivities.bookTranslations[0].pdf'),
-      makeFile('b.pdf', 'add0_journalFile'),
+      makeFile('a.file', 'file__scientificActivity.academicActivities.bookTranslations[0].file'),
+      makeFile('b.file', 'add0_journalFile'),
     ];
 
     await renameUploadedFiles(files, { applicationId: 'abc123' });
     assert.deepEqual(
       files.map((f) => f.filename),
       [
-        `tmp-${draftNumber('abc123')}-ترجمة كتاب 1.pdf`,
-        `tmp-${draftNumber('abc123')}-بحث 1 المجلة.pdf`,
+        `tmp-${draftNumber('abc123')}-ترجمة كتاب 1.file`,
+        `tmp-${draftNumber('abc123')}-بحث 1 المجلة.file`,
       ]
     );
 
     await renameUploadedFiles(files, { applicationCode: 'SPA-0001', applicationId: 'abc123' });
     assert.deepEqual(
       files.map((f) => f.filename),
-      ['SPA-0001-ترجمة كتاب 1.pdf', 'SPA-0001-بحث 1 المجلة.pdf']
+      ['SPA-0001-ترجمة كتاب 1.file', 'SPA-0001-بحث 1 المجلة.file']
     );
     assert.ok(files.every((f) => fs.existsSync(f.path)), 'الملفات لازم تفضل موجودة بعد إعادة التسمية');
   });
@@ -310,13 +310,13 @@ describe('renameUploadedFiles', () => {
 describe('renameApplicationFiles', () => {
   test('يعيد تسمية الروابط المدمجة في المستند حتى لو ما كانش Attachment', async (t) => {
     const dir = makeUploadsSandbox(t);
-    const original = writeFile(dir, 'tmp-6099-ترجمة كتاب 1.pdf', 'pdf');
+    const original = writeFile(dir, 'tmp-6099-ترجمة كتاب 1.file', 'file');
     const oldUrl = relativeUrl(original);
     const application = {
       _id: 'abc123',
       scientificActivity: {
         academicActivities: {
-          bookTranslations: [{ title: 'كتاب', pdf: oldUrl }],
+          bookTranslations: [{ title: 'كتاب', file: oldUrl }],
         },
       },
     };
@@ -329,9 +329,9 @@ describe('renameApplicationFiles', () => {
 
     assert.equal(result.renamed, 1);
     assert.equal(
-      application.scientificActivity.academicActivities.bookTranslations[0].pdf,
-      relativeUrl(path.join(dir, 'SPA-0001-ترجمة كتاب 1.pdf'))
+      application.scientificActivity.academicActivities.bookTranslations[0].file,
+      relativeUrl(path.join(dir, 'SPA-0001-ترجمة كتاب 1.file'))
     );
-    assert.ok(fs.existsSync(path.join(dir, 'SPA-0001-ترجمة كتاب 1.pdf')));
+    assert.ok(fs.existsSync(path.join(dir, 'SPA-0001-ترجمة كتاب 1.file')));
   });
 });

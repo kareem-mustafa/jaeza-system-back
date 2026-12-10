@@ -1,3 +1,4 @@
+// متحكمات جائزة النشر العلمي: createApplication، updateApplication، deleteJournalEntry، deleteApplication، getApplication، getAllApplications، getJudgeApplications، getApplicationByUserId، وغيرها.
 const mongoose = require("mongoose");
 const Application = require("../../models/scientificPublishing/Application");
 const Attachment = require("../../models/global/Attachment");
@@ -54,11 +55,10 @@ const {
   GLOBAL_ERRORS,
 } = require("../../config/formRules");
 
-// ───────── 1) الثوابت والرسائل ─────────
 
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
 
-/** حقول البحث التي يتحكم بها السيرفر وحده؛ تُحذف إن وصلت من الفرونت. */
+ 
 const SERVER_MANAGED_ENTRY_FIELDS = [
   "_id",
   "status",
@@ -71,13 +71,12 @@ const SERVER_MANAGED_ENTRY_FIELDS = [
   "__v",
 ];
 
-/** الحقول النصية المطلوبة عند التقديم (المصدر: config/formRules.js). */
+ 
 const REQUIRED_TEXT_FIELDS = SCIENTIFIC_REQUIRED_TEXT_FIELDS.map(([field]) => field);
 
-/** الحقول التي يحتاجها الرد من مستند المرفق (لتقليل حجم القراءة). */
+ 
 const ATTACHMENT_RESPONSE_FIELDS = "applicationId journalEntryId category url fileName mimeType";
 
-// ───────── 2) دوال مساعدة عامة ─────────
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 const getRequesterId = (req) => String(req.user._id || req.user.id);
@@ -89,7 +88,7 @@ const isOwnerOf = (application, userId) =>
 const isAssignedJudge = (application, userId) =>
   (application.judgmentIds || []).some((judge) => String(judge?._id || judge) === userId);
 
-// صاحبه دائمًا | المسودة له فقط | الإدارة أي طلب غير مسودة | المحكّم المعيّن عليه
+
 const canViewApplication = (application, user) => {
   const userId = String(user._id || user.id);
   if (isOwnerOf(application, userId)) return true;
@@ -115,7 +114,7 @@ const warnOnce = (message, key = message) => {
   console.warn(`[application] ${message}`);
 };
 
-/** ينفّذ المهمة في الخلفية: الرد لا ينتظرها، والفشل يُسجَّل فقط. */
+ 
 const runInBackground = (label, fn) => {
   Promise.resolve()
     .then(fn)
@@ -124,16 +123,14 @@ const runInBackground = (label, fn) => {
 
 const notifyInBackground = (label, fn) => runInBackground(`${label} (فشل إرسال الإشعارات)`, fn);
 
-// ───────── 3) الردود ومعالجة الأخطاء ─────────
 
 
 
-/** دالة إنهاء الطلب مبكرًا: تحذف الملفات المرفوعة ثم ترد بالخطأ. */
-/** يجلب الطلب، وإن تعذّر يرد بالخطأ بنفسه ويرجّع null. */
+ 
+ 
 const getAwardInfo = (awardId) =>
   Award.findById(awardId).select("status title category type").lean();
 
-// ───────── 5) الرقم المرجعي (عدّاد ذرّي: SPA-0001) ─────────
 
 const getNextReferenceCode = async () => {
   const counter = await Counter.findByIdAndUpdate(
@@ -144,11 +141,7 @@ const getNextReferenceCode = async () => {
   return `SPA-${String(counter.seq).padStart(4, "0")}`;
 };
 
-/**
- * بعد حصول الطلب على رقمه المرجعي تُعاد تسمية ملفاته على الـdisk بالاسم العربي
- * المقروء، وتُحدَّث الروابط في قاعدة البيانات. لا يحفظ الطلب (الحفظ على المستدعي).
- * @returns {Promise<boolean>} هل تغيّرت الروابط فعلًا
- */
+ 
 const renameApplicationFilesWithCode = async (application) => {
   if (!application?.referenceCode) return false;
   try {
@@ -167,15 +160,14 @@ const renameApplicationFilesWithCode = async (application) => {
     application.markModified("internationalResearchEvaluation");
     return true;
   } catch (err) {
-    // فشل إعادة التسمية لا يوقف حفظ الطلب
+    
     logError("renameApplicationFiles", err);
     return false;
   }
 };
 
-// ───────── 6) المرفقات (تحويلات الشكل) ─────────
 
-/** Map أو object أو فارغ ← object عادي { فئة: رابط }. */
+ 
 const getAttachmentsObj = (attachments) => {
   if (!attachments) return {};
   if (attachments instanceof Map) return Object.fromEntries(attachments);
@@ -193,7 +185,6 @@ const attachmentsFromFiles = (entryFiles) => {
 
 const sanitizeEntry = (entry) => omit(entry, SERVER_MANAGED_ENTRY_FIELDS);
 
-// ───────── 7) فحص بيانات الأبحاث ─────────
 
 const PAYMENT_CHECKS = [
   ["valueNumber", (p) => p.valueNumber != null && Number(p.valueNumber) >= 0],
@@ -227,10 +218,10 @@ const checkBasicFields = (entry, ctx) => {
   requireAt(entryPath(idx, "impactFactor"), entry.impactFactor != null);
 };
 
-/** تصنيف WOS / Scopus: إن كان مفعّلًا فيجب تحديد الربع. */
+ 
 const checkClassifications = (entry, ctx) => {
   const { idx, requireAt } = ctx;
-  // السلوك القائم: يُفحص التصنيف فقط للأبحاث المعلَّمة isDrafted
+  
   if (!entry.isDrafted) return;
 
   if (entry.wosClassification?.active) {
@@ -247,7 +238,7 @@ const checkClassifications = (entry, ctx) => {
   }
 };
 
-/** بيانات الدفع مطلوبة فقط إن كان المتقدم هو الدافع. */
+ 
 const checkPayment = (financial, ctx) => {
   const { idx, requireAt } = ctx;
   const payment = financial.payment || {};
@@ -257,11 +248,7 @@ const checkPayment = (financial, ctx) => {
   }
 };
 
-/**
- * يجب تحديد الجهة التي دفعت:
- *  - المتقدم: فاتورة + تأكيدها + بيانات الدفع
- *  - غيره: ملف الإقرار فقط
- */
+ 
 const checkFinancial = (entry, ctx) => {
   const { idx, requireAt } = ctx;
   const financial = entry.financialDetails || {};
@@ -286,12 +273,7 @@ const checkFinancial = (entry, ctx) => {
   }
 };
 
-/**
- * الفحص قبل التقديم؛ كل نقص يُجمَّع كخطأ مستقل لكل حقل.
- * التسمية والرسالة والتلميح تأتي من قواعد الحقل في config/formRules.js.
- *  - mode = "draft"  : الصيغ فقط (بدون الحقول المطلوبة)
- *  - mode = "submit" : كل القواعد
- */
+ 
 const validatePendingApplicationData = (entries, { mode = "submit" } = {}) => {
   const { requireRequiredFields } = VALIDATION_MODES[mode] || VALIDATION_MODES.submit;
   const list = entries || [];
@@ -349,7 +331,6 @@ const validatePendingApplicationData = (entries, { mode = "submit" } = {}) => {
   return { errors, errorsByField };
 };
 
-// ───────── 8) تجهيز الرد للفرونت ─────────
 
 const getAttachmentDocs = (applicationIds) =>
   Attachment.find({ applicationId: { $in: applicationIds } })
@@ -374,7 +355,7 @@ const buildAttachmentsList = (application, attachmentDocs) => {
   }));
 };
 
-/** يضيف الحالات الفعلية والمرفقات على object عادي. */
+ 
 const shapeApplication = (data, attachmentDocs) => {
   for (const entry of data.internationalResearchEvaluation || []) {
     entry.attachments = getAttachmentsObj(entry.attachments);
@@ -402,7 +383,7 @@ const populateRefs = async (application) => {
   }
 };
 
-/** طلب واحد (document) ← JSON كامل. الـ populate والمرفقات يعملان بالتوازي. */
+ 
 const toApiApplication = async (application, attachmentDocs) => {
   const [docs] = await Promise.all([
     attachmentDocs ?? getAttachmentDocs([application._id]),
@@ -411,7 +392,7 @@ const toApiApplication = async (application, attachmentDocs) => {
   return shapeApplication(application.toObject({ flattenMaps: true }), docs);
 };
 
-/** قائمة طلبات (lean أو documents) باستعلام واحد للمرفقات. */
+ 
 const toApiApplications = async (applications) => {
   if (applications.length === 0) return [];
 
@@ -423,7 +404,7 @@ const toApiApplications = async (applications) => {
     docsByApplication.get(key).push(doc);
   }
 
-  // GET متسامح: السجل الذي يتعذر بناؤه يُتخطى مع تسجيل الخطأ بدل رد 500
+  
   const list = [];
   for (const app of applications) {
     try {
@@ -437,16 +418,9 @@ const toApiApplications = async (applications) => {
   return list;
 };
 
-/** استعلام موحّد للقوائم (lean أسرع كثيرًا من الـdocuments). */
-const listApplications = (filter, { withJudges = false, sort = { createdAt: -1 } } = {}) => {
-  const query = Application.find(filter)
-    .populate("awardId")
-    .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS));
-  if (withJudges) query.populate(judgePopulate(JUDGE_PROFILE_FIELDS));
-  return query.sort(sort).lean();
-};
+ 
+const AWARD_LIST_FIELDS = "title name type category status startDate endDate";
 
-// ───────── 9) الملفات على الـ disk (كلها في الخلفية) ─────────
 
 const unlinkFilesLater = (urls) => {
   if (urls.length === 0) return;
@@ -460,16 +434,13 @@ const discardUploadsLater = (files) => {
   runInBackground("حذف الملفات المرفوعة", () => deleteMulterFiles(files));
 };
 
-/** يمسح الملفات المرفوعة التي لم تُستخدم في أي مرفق نهائي. */
+ 
 const discardUnusedUploads = (uploadedFiles, attachmentMaps) => {
   const used = new Set(attachmentMaps.flatMap((attachments) => Object.values(attachments)));
   discardUploadsLater(uploadedFiles.filter((file) => !used.has(fileToUrl(file))));
 };
 
-/**
- * يسمّي الملفات المرفوعة بالاسم العربي المقروء.
- * تتابعيًا عن قصد: الملفات المتطابقة التسمية قد تتعارض إن أُعيدت تسميتها معًا.
- */
+ 
 const renameUploads = async (files, options = {}) => {
   for (const file of files) {
     await renameUploadedFile(file, { label: labelForField(file?.fieldname), ...options });
@@ -491,7 +462,6 @@ const buildAttachmentDocs = (application, filesByEntry, uploadedBy) =>
     })),
   );
 
-// ───────── 10) الإشعارات (تُنفَّذ في الخلفية) ─────────
 
 const awardMeta = (application, award) => ({
   category: award?.category,
@@ -572,12 +542,8 @@ const notifyApplicantOfEntryStatus = async ({
   });
 };
 
-// ───────── 11) أدوات التعديل: النسخة الاحتياطية وخطة الأبحاث والمرفقات ─────────
 
-/**
- * يأخذ نسخة من الطلب والمرفقات قبل التعديل، ويرجّع دالة استرجاع.
- * استعلام المرفقات يبدأ فورًا ويعمل بالتوازي مع باقي الخطوات.
- */
+ 
 const createRestorer = (application) => {
   const appSnapshot = application.toObject();
   const attachmentSnapshot = Attachment.find({ applicationId: application._id })
@@ -612,14 +578,7 @@ const createRestorer = (application) => {
   };
 };
 
-/**
- * يقارن الأبحاث الجديدة بالقديمة ويُخرج خطة:
- *  - بحث له _id موجود: يُربط بنظيره القديم
- *  - بحث بلا _id: يُربط بالقديم الواقع في الترتيب نفسه
- *  - بحث بلا نظير: جديد (isNew) | بحث قديم بلا نظير: محذوف (removedEntries)
- *  - المرفقات: "remove" تحذف، والملف الجديد يضيف أو يستبدل
- *  - filesToDelete: الملفات التي يجب حذفها من الـdisk
- */
+ 
 const prepareEntries = (application, incomingEntries, filesByEntry) => {
   const oldEntries = application.internationalResearchEvaluation;
   const oldById = new Map(oldEntries.map((entry) => [String(entry._id), entry]));
@@ -655,7 +614,7 @@ const prepareEntries = (application, incomingEntries, filesByEntry) => {
     const entryFiles = filesByEntry.get(idx);
     Object.assign(finalAttachments, attachmentsFromFiles(entryFiles));
 
-    // الحالة والمرفقات يتحكم بهما السيرفر، لا الفرونت
+    
     const base = oldEntry ? omit(oldEntry.toObject(), ["attachments", "status"]) : {};
 
     return {
@@ -690,7 +649,7 @@ const toEntryPayload = (entry) => ({
   attachments: entry.finalAttachments,
 });
 
-/** يطابق جدول Attachment مع الحالة الجديدة بعملية bulkWrite واحدة. */
+ 
 const syncAttachmentDocs = async (application, plan, uploadedBy) => {
   const { entries, removedEntries } = plan;
   const ops = [];
@@ -699,7 +658,7 @@ const syncAttachmentDocs = async (application, plan, uploadedBy) => {
   entries.forEach(({ entryFiles }, idx) => {
     const savedEntry = application.internationalResearchEvaluation[idx];
 
-    // ملف جديد: إضافة أو استبدال على (طلب + بحث + فئة)
+    
     for (const [category, file] of entryFiles || []) {
       ops.push({
         updateOne: {
@@ -724,14 +683,14 @@ const syncAttachmentDocs = async (application, plan, uploadedBy) => {
       });
     }
 
-    // أي مرفق فئته لم تعد ضمن المرفقات النهائية
+    
     staleFilters.push({
       journalEntryId: savedEntry._id,
       category: { $nin: Object.keys(getAttachmentsObj(savedEntry.attachments)) },
     });
   });
 
-  // كل مرفقات الأبحاث المحذوفة
+  
   if (removedEntries.length > 0) {
     staleFilters.push({ journalEntryId: { $in: removedEntries.map((entry) => entry._id) } });
   }
@@ -744,21 +703,15 @@ const syncAttachmentDocs = async (application, plan, uploadedBy) => {
   if (ops.length > 0) await Attachment.bulkWrite(ops);
 };
 
-// ───────── 12) إنشاء الطلب وتعديله وحذفه ─────────
 
-/** يلغي إنشاء طلب فشل جزء منه: يحذف الطلب ومرفقاته معًا. */
+ 
 const rollbackCreation = (applicationId) =>
   Promise.all([
     Application.deleteOne({ _id: applicationId }),
     Attachment.deleteMany({ applicationId }),
   ]).catch((err) => logError("createApplication: فشل التراجع", err));
 
-/**
- * إنشاء طلب (مسودة أو تقديم مباشر). للمتقدم أكثر من طلب على الجائزة نفسها.
- * ترتيب التنفيذ يقلّل زمن الرد:
- *  1) فحص البيانات (بدون قاعدة بيانات) ثم جلب الجائزة
- *  2) حفظ الطلب وإدخال المرفقات بالتوازي (الـ _id يُولَّد قبل الحفظ)
- */
+ 
 const createApplication = async (req, res, next) => {
   const uploadedFiles = getRequestFiles(req);
 
@@ -777,7 +730,7 @@ const createApplication = async (req, res, next) => {
       return res.status(400).json({ success: false, code: "INVALID_STATUS", ...GLOBAL_ERRORS.INVALID_STATUS });
     }
 
-    // معرّف الطلب يتولّد قبل الملفات عشان كل اسم يبقى مرتبط بالطلب من أول رفعة.
+    
     const draftId = new Application()._id;
     await renameUploads(uploadedFiles, { applicationId: draftId });
 
@@ -789,7 +742,7 @@ const createApplication = async (req, res, next) => {
       attachments: attachmentsFromFiles(filesByEntry.get(idx)),
     }));
 
-    // مسودة = صيغ فقط، تقديم = كل القواعد
+    
     const dataCheck = validatePendingApplicationData(entries, {
       mode: isPending ? "submit" : "draft",
     });
@@ -832,13 +785,13 @@ const createApplication = async (req, res, next) => {
     }
     let savedAttachments = insertResult.value;
 
-    // الرقم المرجعي يُولَّد بعد نجاح كل شيء حتى لا تضيع أرقام
+    
     if (isPending) {
       try {
         application.referenceCode = await getNextReferenceCode();
         const renamed = await renameApplicationFilesWithCode(application);
         await application.save();
-        // الروابط تغيّرت بعد إعادة التسمية، فتُجلب المرفقات من جديد
+        
         if (renamed) savedAttachments = undefined;
       } catch (refErr) {
         await rollbackCreation(application._id);
@@ -862,13 +815,7 @@ const createApplication = async (req, res, next) => {
   }
 };
 
-/**
- * تعديل طلب (من req._existingApplication الذي يضعه الـmiddleware).
- *  - المالك يعدّل فقط وهو مسودة / معلّق / تعديل بعد التظلم
- *  - الأدمن والمحكّم المعيّن يعدّلان في أي حالة
- *  - الحالة تتغير من هنا في حالتين: تقديم المسودة، وإعادة إرسال تعديلات التظلم
- *  - أثناء وجود تظلم تبقى الحالة ثابتة ويُمنع الحذف
- */
+ 
 const updateApplication = async (req, res, next) => {
   const uploadedFiles = getRequestFiles(req);
   const application = req._existingApplication;
@@ -882,25 +829,25 @@ const updateApplication = async (req, res, next) => {
     const canEditAnyStatus = privileged || isReviewer;
     const previousStatus = application.status;
 
-    // أثناء وجود تظلم مفتوح تبقى الحالة ثابتة مهما أرسل الفرونت
+    
     const inGrievance = Boolean(application.grievanceAt);
     const requestedStatus = inGrievance ? undefined : incomingStatus;
 
-    // المالك يرسل "grievance" لإنهاء "التعديل بعد التظلم" وإعادة الطلب للمراجعة،
-    // أما الحفظ العادي فيُبقيه في grievance_editing ليكمل تعديله.
+    
+    
     const finishingGrievanceEditing =
       previousStatus === STATUS.GRIEVANCE_EDITING &&
       isOwner &&
       incomingStatus === STATUS.GRIEVANCE;
     const isSubmission = previousStatus === STATUS.DRAFT && requestedStatus === STATUS.PENDING;
 
-    // --- الصلاحيات ---
+    
     if (!isOwner && !canEditAnyStatus) {
       discardUploadsLater(uploadedFiles);
       return res.status(403).json({ success: false, code: "FORBIDDEN_EDIT", ...GLOBAL_ERRORS.FORBIDDEN_EDIT });
     }
 
-    // المحكّم لا شأن له بالمسودة ولا بالتقديم
+    
     const reviewerOnly = isReviewer && !isOwner && !privileged;
     if (reviewerOnly && (previousStatus === STATUS.DRAFT || isSubmission)) {
       discardUploadsLater(uploadedFiles);
@@ -911,7 +858,7 @@ const updateApplication = async (req, res, next) => {
       return res.status(403).json({ success: false, code: "CANNOT_EDIT_AFTER_REVIEW", ...GLOBAL_ERRORS.CANNOT_EDIT_AFTER_REVIEW });
     }
 
-    // --- الحالة ---
+    
     if (requestedStatus === STATUS.DRAFT && previousStatus !== STATUS.DRAFT) {
       discardUploadsLater(uploadedFiles);
       return res.status(400).json({ success: false, code: "CANNOT_REVERT_DRAFT", ...GLOBAL_ERRORS.CANNOT_REVERT_DRAFT });
@@ -926,7 +873,7 @@ const updateApplication = async (req, res, next) => {
       return res.status(400).json({ success: false, code: "CANNOT_CHANGE_STATUS_HERE", ...GLOBAL_ERRORS.CANNOT_CHANGE_STATUS_HERE });
     }
 
-    // --- خطة الأبحاث ---
+    
     await renameUploads(uploadedFiles, {
       applicationCode: application.referenceCode,
       applicationId: application._id,
@@ -942,7 +889,7 @@ const updateApplication = async (req, res, next) => {
         discardUploadsLater(uploadedFiles);
         return res.status(403).json({ success: false, code: "GRIEVANCE_NO_DELETE", ...GLOBAL_ERRORS.GRIEVANCE_NO_DELETE });
       }
-      // غير الإداريين لا يحذفون بحثًا تم البت فيه
+      
       const removedDecided = plan.removedEntries.some(
         (entry) => getEffectiveStatus(entry) !== ENTRY_STATUS.PENDING,
       );
@@ -952,7 +899,7 @@ const updateApplication = async (req, res, next) => {
       }
     }
 
-    // النسخة الاحتياطية تُؤخذ قبل أي تعديل في الذاكرة
+    
     const restore = plan ? createRestorer(application) : null;
 
     const award = isSubmission ? await getAwardInfo(application.awardId) : null;
@@ -968,7 +915,7 @@ const updateApplication = async (req, res, next) => {
       }
     }
 
-    // --- تطبيق التعديلات في الذاكرة ---
+    
     if (plan) {
       application.internationalResearchEvaluation = plan.entries.map(toEntryPayload);
     }
@@ -984,7 +931,7 @@ const updateApplication = async (req, res, next) => {
       });
     }
 
-    // الفحص الصارم: عند التقديم، وأثناء التظلم، وأثناء التعديل بعد التظلم
+    
     const needsStrictCheck =
       application.status === STATUS.PENDING ||
       inGrievance ||
@@ -1006,7 +953,7 @@ const updateApplication = async (req, res, next) => {
       }
     }
 
-    // إنهاء "التعديل بعد التظلم": يعود الطلب "قيد تظلم" والتظلم نفسه يبقى مفتوحًا
+    
     if (finishingGrievanceEditing) {
       application.status = STATUS.GRIEVANCE;
       application.statusHistory.push({
@@ -1017,7 +964,7 @@ const updateApplication = async (req, res, next) => {
       });
     }
 
-    // --- الحفظ ومزامنة المرفقات بالتوازي (وعند فشل أي منهما تُسترجع النسخة الاحتياطية) ---
+    
     const [saveResult, attachResult] = await Promise.allSettled([
       application.save(),
       plan ? syncAttachmentDocs(application, plan, requesterId) : Promise.resolve(),
@@ -1033,7 +980,7 @@ const updateApplication = async (req, res, next) => {
       plan ? plan.entries.map((entry) => entry.finalAttachments) : [],
     );
 
-    // --- إشعار الأدمن (عند تقديم المالك أو إضافته أبحاثًا بعد التقديم) ---
+    
     const wasDraft = previousStatus === STATUS.DRAFT;
     const addedEntries = plan ? plan.entries.filter((entry) => entry.isNew).length : 0;
     const justSubmitted = wasDraft && application.status === STATUS.PENDING;
@@ -1057,7 +1004,7 @@ const updateApplication = async (req, res, next) => {
   }
 };
 
-/** حذف طلب كامل: الأدمن أي طلب، والمالك مسودته فقط، وممنوع أثناء التظلم. */
+ 
 const deleteApplication = async (req, res, next) => {
   try {
     if (!isValidId(req.params.id)) {
@@ -1083,7 +1030,7 @@ const deleteApplication = async (req, res, next) => {
       return res.status(403).json({ success: false, code: "FORBIDDEN_DELETE", ...GLOBAL_ERRORS.FORBIDDEN_DELETE });
     }
 
-    // قراءة المرفقات وحذف الطلب مستقلان، فيعملان بالتوازي
+    
     const [attachments] = await Promise.all([
       Attachment.find({ applicationId: application._id }).select("url").lean(),
       application.deleteOne(),
@@ -1098,7 +1045,7 @@ const deleteApplication = async (req, res, next) => {
       ].filter(Boolean),
     );
 
-    // التنظيف بعد الحذف في الخلفية
+    
     runInBackground("deleteApplication: تنظيف المرفقات", () =>
       Attachment.deleteMany({ applicationId: application._id }),
     );
@@ -1111,10 +1058,7 @@ const deleteApplication = async (req, res, next) => {
   }
 };
 
-/**
- * حذف بحث واحد (journal_id هو _id البحث).
- * ممنوع أثناء التظلم، ولا يُحذف آخر بحث في طلب مقدَّم.
- */
+ 
 const deleteJournalEntry = async (req, res, next) => {
   try {
     if (!isValidId(req.params.journal_id)) return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
@@ -1170,17 +1114,16 @@ const deleteJournalEntry = async (req, res, next) => {
   }
 };
 
-// ───────── 13) عرض الطلبات ─────────
 
 const getApplication = async (req, res, next) => {
   try {
     const { id } = req.params;
     if (!isValidId(id)) return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
 
-    // الطلب والمرفقات بالتوازي
+    
     const [application, attachmentDocs] = await Promise.all([
       Application.findById(id)
-        .populate("awardId")
+        .populate("awardId", AWARD_LIST_FIELDS)
         .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS))
         .populate(judgePopulate(JUDGE_PROFILE_FIELDS)),
       getAttachmentDocs([id]),
@@ -1198,35 +1141,44 @@ const getApplication = async (req, res, next) => {
   }
 };
 
-/** كل الطلبات عدا المسودات (للإدارة؛ الصلاحية على مستوى الـroute). */
+ 
 const getAllApplications = async (req, res, next) => {
   try {
     const applications = await listApplications(
       { status: { $ne: STATUS.DRAFT } },
       { withJudges: true },
     );
-    return res.status(200).json({ success: true, data: await toApiApplications(applications) });
+    return res.status(200).json({
+      success: true,
+      data: await toApiApplications(applications),
+    });
   } catch (error) {
     logError("getAllApplications", error);
     return next(error);
   }
 };
 
-/** الطلبات المعيّن عليها المحكّم الحالي (عدا المسودات). */
+ 
 const getJudgeApplications = async (req, res, next) => {
   try {
-    const applications = await listApplications({
-      judgmentIds: getRequesterId(req),
-      status: { $ne: STATUS.DRAFT },
+    const applications = await listApplications(
+      {
+        judgmentIds: getRequesterId(req),
+        status: { $ne: STATUS.DRAFT },
+      },
+      {},
+    );
+    return res.status(200).json({
+      success: true,
+      data: await toApiApplications(applications),
     });
-    return res.status(200).json({ success: true, data: await toApiApplications(applications) });
   } catch (error) {
     logError("getJudgeApplications", error);
     return next(error);
   }
 };
 
-/** طلبات مستخدم: صاحب الحساب يرى كل شيء، والإدارة ترى غير المسودات. */
+ 
 const getApplicationByUserId = async (req, res, next) => {
   try {
     const requesterId = getRequesterId(req);
@@ -1242,17 +1194,19 @@ const getApplicationByUserId = async (req, res, next) => {
     const filter = { applicantId: targetUserId };
     if (!isOwner) filter.status = { $ne: STATUS.DRAFT };
 
-    const applications = await listApplications(filter);
-    return res.status(200).json({ success: true, data: await toApiApplications(applications) });
+    const applications = await listApplications(filter, {});
+    return res.status(200).json({
+      success: true,
+      data: await toApiApplications(applications),
+    });
   } catch (error) {
     logError("getApplicationByUserId", error);
     return next(error);
   }
 };
 
-// ───────── 14) المراجعة: المحكّمون وحالات الأبحاث والطلب ─────────
 
-/** القائمة الجديدة تحل محل القديمة. العدد المطلوب = MAX_JUDGES بالضبط. */
+ 
 const assignJudgers = async (req, res, next) => {
   try {
     if (!isValidId(req.params.id)) {
@@ -1296,7 +1250,7 @@ const assignJudgers = async (req, res, next) => {
       });
     }
 
-    // يجب أن يكونوا جميعًا محكّمين نشطين
+    
     const activeJudgesCount = await User.countDocuments({
       _id: { $in: uniqueJudgeIds },
       role: "judge",
@@ -1312,7 +1266,7 @@ const assignJudgers = async (req, res, next) => {
     application.judgmentIds = uniqueJudgeIds;
     await application.save();
 
-    // الإشعار للمعيّنين الجدد فقط
+    
     if (newlyAssigned.length > 0) {
       notifyInBackground("assignJudgers", async () => {
         const award = await getAwardInfo(application.awardId);
@@ -1320,7 +1274,7 @@ const assignJudgers = async (req, res, next) => {
           userIds: newlyAssigned,
           title: "تم تعيينك محكمًا على بحث جديد",
           message: `تم تعيينك محكمًا لتقييم بحث مقدَّم على جائزة "${award?.title || ""}"`,
-          notificationType: "JUDGERS_ASSIGNED",
+          notificationType: "JUDGES_ASSIGNED",
           ...awardMeta(application, award),
           link: "judge/assigned-applications",
         });
@@ -1334,11 +1288,7 @@ const assignJudgers = async (req, res, next) => {
   }
 };
 
-/**
- * تغيير حالة بحث (مقبول / مرفوض / معلّق).
- * إن كان الطلب في تظلم أو سبق تقييم البحث بعد تظلم، تُكتب النتيجة في
- * statusAfterGrievance ويبقى القرار الأصلي محفوظًا.
- */
+ 
 const updateJournalEntryStatus = async (req, res, next) => {
   try {
     if (!isValidId(req.params.journal_id)) return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
@@ -1374,7 +1324,7 @@ const updateJournalEntryStatus = async (req, res, next) => {
     const writeToAfterGrievance =
       Boolean(application.grievanceAt) || hasText(entry.statusAfterGrievance);
 
-    // الموديل يقبل مقبول/مرفوض فقط في statusAfterGrievance
+    
     if (writeToAfterGrievance && newStatus === ENTRY_STATUS.PENDING) {
       return res.status(400).json({ success: false, code: "ENTRY_REVERT_AFTER_GRIEVANCE", ...GLOBAL_ERRORS.ENTRY_REVERT_AFTER_GRIEVANCE });
     }
@@ -1408,10 +1358,7 @@ const updateJournalEntryStatus = async (req, res, next) => {
   }
 };
 
-/**
- * تغيير حالة الطلب كله: أي حالة إلى أي حالة عدا الرجوع لمسودة.
- * الدخول في التظلم وإنهاؤه يعدّلان بيانات التظلم على مستوى الطلب فقط.
- */
+ 
 const updateApplicationStatus = async (req, res, next) => {
   try {
     if (!isValidId(req.params.id)) {
@@ -1429,11 +1376,11 @@ const updateApplicationStatus = async (req, res, next) => {
     const { status: newStatus, reason } = req.body;
     const previousStatus = application.status;
 
-    // المحكّم لا يغيّر حالة الطلب إلى «تم التقييم» (للإدارة والمشرف فقط)
+    
     if (newStatus === STATUS.EVALUATED && req.user.role === "judge") {
       return res.status(403).json({ success: false, code: "JUDGE_EVALUATED_ADMIN_ONLY", ...GLOBAL_ERRORS.JUDGE_EVALUATED_ADMIN_ONLY });
     }
-    // ولا يرجّع طلب «تم التقييم» لورا
+    
     if (previousStatus === STATUS.EVALUATED && req.user.role === "judge") {
       return res.status(403).json({ success: false, code: "EVALUATION_LOCKED", ...GLOBAL_ERRORS.EVALUATION_LOCKED });
     }
@@ -1449,7 +1396,7 @@ const updateApplicationStatus = async (req, res, next) => {
       return res.status(400).json({ success: false, code: "APPLICATION_SAME_STATUS", ...GLOBAL_ERRORS.APPLICATION_SAME_STATUS });
     }
 
-    // الجائزة مطلوبة هنا للفحص في حالة واحدة فقط؛ وفيما عداها تُجلب في الخلفية للإشعار
+    
     let award = null;
     if (newStatus === STATUS.GRIEVANCE_EDITING) {
       if (!application.grievanceAt) {
@@ -1473,18 +1420,18 @@ const updateApplicationStatus = async (req, res, next) => {
     });
 
     if (newStatus === STATUS.GRIEVANCE) {
-      // دخول التظلم من الإدارة
+      
       application.statusBeforeGrievance = previousStatus;
       application.grievanceReason =
         cleanReason || "تم تحويل الطلب إلى حالة تظلم بواسطة الإدارة";
       application.grievanceAt = new Date();
     } else if (newStatus === STATUS.GRIEVANCE_EDITING) {
-      // التظلم يبقى مفتوحًا؛ statusBeforeGrievance للتوضيح فقط (ليس للإرجاع)
+      
       if (!hasText(application.statusBeforeGrievance)) {
         application.statusBeforeGrievance = previousStatus;
       }
     } else if (application.grievanceAt) {
-      // خروج نهائي من التظلم: تُمسح بيانات الطلب، ونتائج الأبحاث تبقى محفوظة
+      
       application.statusBeforeGrievance = null;
       application.grievanceReason = null;
       application.grievanceAt = null;
@@ -1504,9 +1451,8 @@ const updateApplicationStatus = async (req, res, next) => {
   }
 };
 
-// ───────── 15) التظلم ─────────
 
-/** إشعار المحكّمين المعيّنين وكل الإدارة بوجود تظلم جديد. */
+ 
 const notifyGrievanceRecipients = async (application, award, applicantName, reason) => {
   const recipients = new Set((application.judgmentIds || []).map(String));
 
@@ -1529,7 +1475,7 @@ const notifyGrievanceRecipients = async (application, award, applicantName, reas
   });
 };
 
-/** @returns {{status: number, code: string} | null} */
+ 
 const grievanceAccessError = (req, application) => {
   if (!isOwnerOf(application, getRequesterId(req)) && !isPrivileged(req.user.role)) {
     return { status: 403, code: "FORBIDDEN_EDIT" };
@@ -1551,10 +1497,7 @@ const grievanceAwardError = (award) => {
   return null;
 };
 
-/**
- * الشروط بالترتيب: صلاحية ← الجائزة في فترة التظلم ← وجود بحث مرفوض ← حفظ وإشعار.
- * تقديم التظلم لا يحوّل الطلب إلى "قيد تظلم"، بل تبقى حالته كما هي.
- */
+ 
 const submitGrievance = async (req, res, next) => {
   try {
     if (!isValidId(req.params.id)) return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
@@ -1594,7 +1537,7 @@ const submitGrievance = async (req, res, next) => {
   }
 };
 
-/** فلتر قائمة التظلمات حسب الدور؛ null يعني غير مسموح. */
+ 
 const grievanceListFilter = (user, requesterId, scope) => {
   const base = { grievanceAt: { $ne: null } };
 
@@ -1607,7 +1550,7 @@ const grievanceListFilter = (user, requesterId, scope) => {
   return isPrivileged(user.role) ? base : null;
 };
 
-/** المتقدم يرى طلباته، والمحكّم المعيّن عليه، والإدارة الكل. المتقدم لا يرى من غيّر الحالة. */
+ 
 const listGrievanceApplications = async (req, res, next) => {
   try {
     const filter = grievanceListFilter(req.user, getRequesterId(req), req.query.scope);
@@ -1616,6 +1559,7 @@ const listGrievanceApplications = async (req, res, next) => {
     const applications = await listApplications(filter, {
       withJudges: true,
       sort: { grievanceAt: -1, createdAt: -1 },
+     
     });
     const list = await toApiApplications(applications);
 
@@ -1625,7 +1569,7 @@ const listGrievanceApplications = async (req, res, next) => {
       }
     }
 
-    return res.status(200).json({ success: true, data: list });
+    return res.status(200).json({ success: true, data: list, });
   } catch (error) {
     logError("listGrievanceApplications", error);
     return next(error);

@@ -1,9 +1,8 @@
-// Zod schemas للجامعات والكليات والأقسام: إضافة وتعديل، والـ id في الـ params أو الـ query.
-
+// تحقق Zod لـمشترك: addUniversitySchema، updateUniversitySchema، addCollegeSchema، updateCollegeSchema، addDepartmentSchema، updateDepartmentSchema، universityIdParamsSchema، collegeIdParamsSchema.
 const { z } = require("zod");
 const { nonEmptyString, objectIdField } = require("./zodMessages");
 
-/* العنوان مطلوب وبحد أقصى 200 حرف (نفس الحد لكل الجامعات والكليات والأقسام) */
+ 
 const titleField = nonEmptyString("العنوان", "يُرجى إدخال العنوان.", {
   max: 200,
   maxMsg: "يُرجى ألا يزيد العنوان عن 200 حرف.",
@@ -37,7 +36,7 @@ const departmentIdParamsSchema = z.object({ id: departmentIdField });
 
 const collegeParamSchema = z.object({ collegeId: collegeIdField });
 
-// فلترة اختيارية: ?universityId= للكليات و ?collegeId= للأقسام (تُتجاهل القيم غير الصالحة)
+
 const collegesQuerySchema = z.object({
   universityId: universityIdField.optional().catch(undefined),
 });

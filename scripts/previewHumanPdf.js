@@ -10,7 +10,7 @@ process.env.PDF_PREWARM = "0";
 
 // درجات كاملة (كل بند عند سقفه) للتأكد إن الإجمالي يطلع 100
 function buildAppreciationSample() {
-  const cfg = require("../utils/appreciation/human/scoringConfig");
+  const cfg = require("../utils/appreciation/human/scoring");
   return {
     evaluation: {
       councilApprovedResearchScore: cfg.limits.publishing,
@@ -35,7 +35,7 @@ function buildAppreciationSample() {
 }
 
 function buildEncouragingSample() {
-  const cfg = require("../utils/encouraging/human/scoringConfig");
+  const cfg = require("../utils/encouraging/human/scoring");
   return {
     evaluation: {
       councilApprovedResearchScore: cfg.limits.publishing,
@@ -61,7 +61,7 @@ function buildEncouragingSample() {
 }
 
 function buildSuperioritySample() {
-  const cfg = require("../utils/superiority/human/scoringConfig");
+  const cfg = require("../utils/superiority/human/scoring");
   return {
     evaluation: {
       councilApprovedResearchScore: cfg.limits.publishing,
@@ -84,17 +84,17 @@ function buildSuperioritySample() {
 const TREES = {
   appreciation: {
     label: "التقديرية",
-    evaluationPdf: require("../utils/appreciation/human/evaluationPdf"),
+    evaluationPdf: require("../utils/appreciation/human/pdf"),
     sample: buildAppreciationSample(),
   },
   encouraging: {
     label: "التشجيعية",
-    evaluationPdf: require("../utils/encouraging/human/evaluationPdf"),
+    evaluationPdf: require("../utils/encouraging/human/pdf"),
     sample: buildEncouragingSample(),
   },
   superiority: {
     label: "التفوق",
-    evaluationPdf: require("../utils/superiority/human/evaluationPdf"),
+    evaluationPdf: require("../utils/superiority/human/pdf"),
     sample: buildSuperioritySample(),
   },
 };

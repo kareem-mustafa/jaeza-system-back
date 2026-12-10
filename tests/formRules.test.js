@@ -48,11 +48,9 @@ test('قاعدة تعيين المحكّمين: التفوق العام من 1 �
   assert.ok(judgeIds.messages.range.includes('3'), 'يجب أن تذكر رسالة النطاق الرقم 3');
 });
 
-test('سبب الاستبدال: حقل موجود برسالة وتلميح', () => {
+test('سبب استبدال المحكّم: لا يوجد حقل له في قاعدة تعيين المحكّمين', () => {
   const { reason } = getFormRules().forms.judgeAssignment.fields;
-  assert.ok(reason, 'يجب أن يوجد حقل لسبب الاستبدال');
-  assert.ok(reason.messages.required, 'يجب أن توجد رسالة "مطلوب"');
-  assert.ok(reason.hint.includes('استبدال'), 'يجب أن يذكر التلميح الاستبدال');
+  assert.equal(reason, undefined);
 });
 
 // ---------------------------------------------------------------------------
@@ -109,19 +107,26 @@ test('حالات المحكّم: لكل حالة تسمية ولون', () => {
 // الأنشطة المجتمعية
 // ---------------------------------------------------------------------------
 
-test('الأنشطة المجتمعية: قائمة المناصب + قاعدة «مناصب إدارية» + ملف دايمًا ظاهر', () => {
+test('المناصب الإدارية: قائمة مستقلة بلا نشاط أب', () => {
   const rules = getFormRules();
-  assert.ok(
+  assert.equal(
     rules.communityActivityTitles.includes(rules.administrativePositionParent),
-    'يجب أن تحتوي قائمة الأنشطة على النشاط الأب "مناصب إدارية"'
+    false,
+    'النشاط الأب "مناصب إدارية" لم يبق في قائمة الأنشطة'
   );
   assert.ok(rules.administrativePositions.length > 0, 'قائمة المناصب الإدارية فارغة');
 
-  const community = rules.forms.superiority.fields.scientificActivity.fields.communityActivities;
-  const position = community.fields.administrativePosition;
-  assert.ok(position, 'حقل المنصب الإداري غير موجود');
-  assert.equal(position.requiredWhen.value, rules.administrativePositionParent);
-  assert.equal(community.fields.pdf.alwaysVisible, true);
+  const scientificActivity = rules.forms.superiority.fields.scientificActivity.fields;
+  assert.equal(
+    scientificActivity.communityActivities.fields.administrativePosition,
+    undefined,
+    'حقل المنصب لازم يختفي من عنصر النشاط'
+  );
+
+  const positions = scientificActivity.administrativePositions;
+  assert.ok(positions.fields.title, 'حقل عنوان المنصب غير موجود');
+  assert.deepEqual(positions.fields.title.allowedValues, rules.administrativePositions);
+  assert.ok(positions.fields.file, 'حقل ملف المنصب غير موجود');
 });
 
 // ---------------------------------------------------------------------------
@@ -135,18 +140,29 @@ const HUMAN_ONLY_RESEARCH_FIELDS = [
   'internationalResearchEvaluation.*.researcherRole',
 ];
 
-test('superiority و scientificPublishing لا تحتويان حقول Human V2 الأربعة', () => {
+test('superiority و scientificPublishing لا تحتويان حقول الإنسانية الخاصة', () => {
   const forms = getFormRules().forms;
 
-  for (const key of ['superiority', 'scientificPublishing']) {
-    for (const field of HUMAN_ONLY_RESEARCH_FIELDS) {
-      assert.equal(
-        forms[key].fields[field],
-        undefined,
-        `${key} يجب ألا تعرّف الحقل ${field}`
-      );
-    }
+  for (const field of [
+    'internationalResearchEvaluation.*.isSpecialized',
+    'internationalResearchEvaluation.*.councilRatingBand',
+  ]) {
+    assert.equal(
+      forms.superiority.fields[field],
+      undefined,
+      `superiority يجب ألا تعرّف الحقل ${field}`
+    );
   }
+  for (const field of HUMAN_ONLY_RESEARCH_FIELDS) {
+    assert.equal(
+      forms.scientificPublishing.fields[field],
+      undefined,
+      `scientificPublishing يجب ألا تعرّف الحقل ${field}`
+    );
+  }
+  assert.ok(forms.superiority.fields['internationalResearchEvaluation.*.quartile']);
+  assert.ok(forms.superiority.fields['internationalResearchEvaluation.*.researcherRole']);
+  assert.ok(forms.superiority.fields['internationalResearchEvaluation.*.isWosIndexed']);
 });
 
 test('superiorityHuman تحتوي حقول Human V2 الأربعة وكلها requiredOnSubmit', () => {
@@ -170,10 +186,9 @@ test('تقديرية العلوم الإنسانية: حقل ترجمة الكت
   const bookTranslations = academic.fields.bookTranslations;
   assert.ok(bookTranslations, 'حقل تحقيق وترجمة الكتب غير موجود');
   assert.equal(bookTranslations.maxItems, 100);
-  assert.deepEqual(Object.keys(bookTranslations.fields), ['title', 'pdf', 'image']);
+  assert.deepEqual(Object.keys(bookTranslations.fields), ['title', 'file']);
   assert.equal(bookTranslations.fields.title.type, 'text');
-  assert.equal(bookTranslations.fields.pdf.type, 'file');
-  assert.equal(bookTranslations.fields.image.type, 'file');
+  assert.equal(bookTranslations.fields.file.type, 'file');
 });
 
 test('تلميح حقل داخل مصفوفة يستخدم المسار بدون رقم العنصر', () => {
@@ -181,7 +196,7 @@ test('تلميح حقل داخل مصفوفة يستخدم المسار بدون
   assert.equal(hint, 'يُرجى إدخال عنوان الكتاب المترجم.');
 });
 
-test('superiorityHuman نسخة من superiority مع فروق حقول Human V2 فقط', () => {
+test('superiorityHuman: لا نشر دولي، ولها فروقها الخاصة عن superiority', () => {
   const forms = getFormRules().forms;
   const base = forms.superiority;
   const human = forms.superiorityHuman;
@@ -189,19 +204,23 @@ test('superiorityHuman نسخة من superiority مع فروق حقول Human V2
   assert.equal(human.key, 'superiorityHuman');
   assert.equal(human.title, base.title);
   assert.equal(human.maxEntries, base.maxEntries);
+  assert.equal(human.fields.internationalPublishing, undefined);
 
-  const humanOnly = new Set(HUMAN_ONLY_RESEARCH_FIELDS);
-  const baseKeys = Object.keys(base.fields).sort();
-  const humanKeys = Object.keys(human.fields)
-    .filter((key) => !humanOnly.has(key))
-    .sort();
+  const basePub = base.fields.internationalPublishing.fields;
+  assert.equal(basePub.hIndex.type, 'number');
+  assert.equal(basePub.hIndex.max, undefined);
+  assert.equal(basePub.citations.max, undefined);
+  assert.ok(basePub.file);
+  assert.equal(JSON.stringify(base.fields).includes('"image"'), false, 'general بلا حقل صورة');
 
-  assert.deepEqual(humanKeys, baseKeys, 'مفاتيح الحقول يجب أن تتطابق');
-  for (const key of baseKeys) {
-    assert.deepEqual(
-      human.fields[key],
-      base.fields[key],
-      `الحقل ${key} يجب أن يطابق نسخته في superiority`
-    );
-  }
+  const humanSA = human.fields.scientificActivity.fields;
+  assert.ok(humanSA.academicActivities.fields.bookTranslations);
+  assert.ok(humanSA.conferenceParticipation.fields.isOrganizing);
+  assert.ok(humanSA.conferenceParticipation.fields.isInternationalArtsExhibition);
+  assert.ok(humanSA.fundedResearch.fields.isUni);
+
+  const baseSA = base.fields.scientificActivity.fields;
+  assert.ok(baseSA.conferenceParticipation.fields.isOrganizing);
+  assert.equal(baseSA.conferenceParticipation.fields.isParticipatingConference, undefined);
+  assert.equal(baseSA.fundedResearch.fields.isUni, undefined);
 });

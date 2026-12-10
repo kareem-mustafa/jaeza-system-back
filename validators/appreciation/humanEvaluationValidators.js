@@ -1,6 +1,5 @@
-// مخططات تقييم المحكّم — جائزة الجامعة التقديرية، العلوم الإنسانية.
-
-const config = require("../../utils/appreciation/human/scoringConfig");
+// تحقق Zod لـالجائزة التقديرية: buildEvaluationValidators.
+const config = require("../../utils/appreciation/human/scoring");
 const {
   buildEvaluationValidators,
 } = require("./human/evaluationValidators");

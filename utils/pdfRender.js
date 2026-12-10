@@ -1,7 +1,8 @@
+// أدوات مشترك: loadFontCss، REMOTE_FONT_LINKS، getBrowser، closeBrowser، renderPdf، renderPdfCached، withSlot، PAGE_W.
 "use strict";
 
-// البنية المشتركة لعرض استمارات التقييم PDF (لا تعرف أي جائزة):
-// تشغيل Chrome، تحميل خط Cairo وتضمينه، تحويل HTML لـPDF، ضبط الصفحة الواحدة، وكاش LRU.
+
+
 
 const fs = require("fs");
 const os = require("os");
@@ -9,9 +10,8 @@ const path = require("path");
 const crypto = require("crypto");
 const puppeteer = require("puppeteer");
 
-// ───────── خط Cairo ─────────
-// يُحمّل من Google مرة واحدة ويُخزّن في الذاكرة مضمّنًا كـbase64، فكل PDF بعد ذلك
-// يستخدمه بدون انتظار شبكة. إذا فشل التحميل نحاول مرة أخرى بعد دقيقة.
+
+
 
 const FONT_CSS_URL = "https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&display=swap";
 const FONT_UA =
@@ -46,7 +46,7 @@ const fetchFontCss = async () => {
   return css.replace(FONT_URL_PATTERN, (_, url) => `url(${dataUris.get(url)})`);
 };
 
-// لا يرفع خطأ أبدًا: إذا فشل يُعاد بإرجاع "" ويعود الـHTML إلى الـlink العادي
+
 const loadFontCss = async () => {
   if (!fontCssPromise && Date.now() - fontFailedAt > FONT_RETRY_MS) {
     fontCssPromise = fetchFontCss().catch((err) => {
@@ -59,19 +59,18 @@ const loadFontCss = async () => {
   return fontCssPromise ?? "";
 };
 
-loadFontCss(); // تسخين مبكر
+loadFontCss(); 
 
-// احتياطي في حال فشل تحميل الخط (أبطأ لأن الصفحة تنتظر الشبكة)
+
 const REMOTE_FONT_LINKS = `
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />`;
 
 
-// مشغّل المتصفح في البنية المشتركة (utils/pdfBrowser.js).
+
 const { getBrowser, closeBrowser } = require("./pdfBrowser");
 
-// ───────── التحكم في التوازي ─────────
 
 const CONCURRENCY = Math.max(
   1,
@@ -80,7 +79,7 @@ const CONCURRENCY = Math.max(
 const waiting = [];
 let running = 0;
 
-// يحدّ عدد الصفحات المفتوحة في الوقت نفسه، وينتظر الباقي في الطابور
+
 const withSlot = async (task) => {
   if (running >= CONCURRENCY) await new Promise((resolve) => waiting.push(resolve));
   else running += 1;
@@ -88,14 +87,13 @@ const withSlot = async (task) => {
   try {
     return await task();
   } finally {
-    // إذا كان هناك مُنتظر نسلّمه الـslot مباشرة بدون تقليل العدّاد
+    
     const next = waiting.shift();
     if (next) next();
     else running -= 1;
   }
 };
 
-// ───────── التحويل لـ PDF (صفحة واحدة) + الكاش ─────────
 
 const PAGE_W = 726;
 const PAGE_H = 1061;
@@ -110,7 +108,7 @@ const pageToPdf = async (page, zoom) => {
   return Buffer.from(await page.pdf({ printBackground: true, preferCSSPageSize: true }));
 };
 
-// يحاول ضغط الاستمارة في صفحة واحدة (زووم حتى MIN_ZOOM) وإلّا يتركها صفحتين
+
 const fitToSinglePage = async (page) => {
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   if (height <= PAGE_H) return pageToPdf(page, 1);
@@ -125,7 +123,7 @@ const fitToSinglePage = async (page) => {
   return countPages(smallest) <= 1 ? smallest : pageToPdf(page, 1);
 };
 
-// waitForNetwork = true فقط عندما لا يكون الخط مضمّنًا (نحتاج انتظار تحميله من Google)
+
 const renderPdf = (html, waitForNetwork) =>
   withSlot(async () => {
     const browser = await getBrowser();
@@ -137,14 +135,14 @@ const renderPdf = (html, waitForNetwork) =>
         timeout: 60000,
       });
       await page.evaluate("document.fonts.ready");
-      return await fitToSinglePage(page); // الـawait ضروري كي لا تُغلق الصفحة قبل أن ننتهي
+      return await fitToSinglePage(page); 
     } finally {
       await page.close().catch(() => {});
     }
   });
 
-// كاش LRU: نفس الـHTML = نفس الـPDF (أي تغيير في البيانات أو التاريخ يغيّر المفتاح).
-// نخزّن الـpromise نفسه، فتشارك الطلبات المتزامنة على التقرير نفسه عملية render واحدة.
+
+
 const CACHE_MAX = Math.max(0, Number.parseInt(process.env.PDF_CACHE_MAX, 10) || 50);
 const pdfCache = new Map();
 
@@ -155,7 +153,7 @@ const renderPdfCached = (html, waitForNetwork) => {
 
   const hit = pdfCache.get(key);
   if (hit) {
-    // نحرّكه إلى آخر الـMap ليكون الأحدث استخدامًا
+    
     pdfCache.delete(key);
     pdfCache.set(key, hit);
     return hit;

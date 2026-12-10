@@ -1,5 +1,4 @@
-// Zod schemas لكتالوج الجوائز: الأنواع (Prize) والفئات (Category) والجوائز (Award).
-
+// تحقق Zod لـمشترك: PRIZE_TITLES، CATEGORY_TITLES، addPrizeSchema، updatePrizeSchema، addCategorySchema، updateCategorySchema، addAwardSchema، updateAwardSchema.
 const { z } = require("zod");
 const {
   nonEmptyString,
@@ -45,7 +44,7 @@ const STATUSES = AWARD_STATUS_VALUES;
 
 const statusEnum = enumOf(STATUSES, "حالة الجائزة", true);
 
-/* الحقول المشتركة بين الإضافة والتعديل (الفئة اختيارية لأن جائزة النشر العلمي لا فئة لها) */
+ 
 const baseAwardShape = {
   category: objectIdField("معرّف الفئة").optional(),
   type: objectIdField("معرّف نوع الجائزة"),
@@ -63,11 +62,11 @@ const baseAwardShape = {
   }),
   startDate: dateField("تاريخ البداية", "تاريخ البداية مطلوب"),
   endDate: dateField("تاريخ النهاية", "تاريخ النهاية مطلوب"),
-  /* دورة الجائزة النصية (اختياري) مثل: 2025-2026 */
+   
   year: textField("دورة الجائزة", 50).optional(),
 };
 
-/* تاريخ النهاية يجب أن يكون بعد البداية (إذا كان أحد التاريخين خاطئًا تُعتمد رسالته الأصلية) */
+ 
 const withDateOrderCheck = (schema) =>
   schema.refine(
     (data) =>
@@ -79,7 +78,7 @@ const withDateOrderCheck = (schema) =>
     },
   );
 
-/* إضافة جائزة (الحالة اختيارية والافتراضي مسودة) */
+ 
 const addAwardSchema = withDateOrderCheck(
   z.object({
     ...baseAwardShape,
@@ -87,10 +86,10 @@ const addAwardSchema = withDateOrderCheck(
   }),
 );
 
-/* تعديل بيانات الجائزة (بدون الحالة) */
+ 
 const updateAwardSchema = withDateOrderCheck(z.object(baseAwardShape));
 
-/* تغيير حالة الجائزة */
+ 
 const updateAwardStatusSchema = z.object({
   status: statusEnum,
 });

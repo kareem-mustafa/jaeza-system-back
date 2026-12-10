@@ -1,3 +1,4 @@
+// متحكمات مشترك: FirstRegister، SecondRegister، verifyEmail، resendOTP، login، logout، updateUser، createApplicant، وغيرها.
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
@@ -146,7 +147,7 @@ const canManageError = (requester, target) => {
   return null;
 };
 
-// الاسم الكامل إجباري للأدمن ورئيس اللجنة (بيتفحص على الدور والاسم النهائيين)
+
 const fullNameError = (role, fullName) => {
   if (ADMIN_LIKE_ROLES.includes(role) && !String(fullName ?? "").trim()) {
     return { status: 400, code: "ADMIN_NAME_REQUIRED" };
@@ -154,7 +155,7 @@ const fullNameError = (role, fullName) => {
   return null;
 };
 
-// أخطاء الـ cooldown بترجع بنفس رسالتها وحالتها، وأي فشل تاني بيرجع 503
+
 const sendOtp = async (sender, user) => {
   try {
     await sender(user.email, user._id);
@@ -261,7 +262,7 @@ const SecondRegister = async (req, res, next) => {
   try {
     const { userId, university, college, department } = req.body;
 
-    // المستخدم والمراجع الأكاديمية مستقلين فبيتجابوا مع بعض، والفحوصات بنفس الترتيب
+    
     const [found, resolved] = await Promise.all([
       findUser(userId),
       resolveAcademic({ university, college, department }),
@@ -627,7 +628,7 @@ const resetpassword = async (req, res, next) => {
       return res.status(400).json({ success: false, code: "OTP_INVALID", ...GLOBAL_ERRORS.OTP_INVALID });
     }
 
-    // حذف سجل الـ OTP هو اللي بيخلّي الرمز يتستخدم مرة واحدة
+    
     const [record, found] = await Promise.all([
       Otp.findOneAndDelete({
         _id: decoded.otpRecordId,

@@ -1,3 +1,4 @@
+// نموذج Mongoose لـمشترك: model Otp، الحقول: _id، userId، email، otp، type، expiresAt، consumed، attempts.
 const { Schema, model, Types } = require("mongoose");
 
 const OTP_TTL_MINUTES = 10;
@@ -25,6 +26,6 @@ const otpSchema = new Schema(
 );
 
 otpSchema.index({ userId: 1, type: 1, createdAt: -1 });
-otpSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 }); // TTL: المونجو بيمسح السجل لوحده
+otpSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 }); 
 
 module.exports = model("Otp", otpSchema);

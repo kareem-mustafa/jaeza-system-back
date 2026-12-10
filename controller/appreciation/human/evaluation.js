@@ -1,10 +1,9 @@
-﻿// كنترولر تقييمات جائزة الجامعة التقديرية — العلوم الإنسانية.
-
+// متحكمات الجائزة التقديرية للقطاع الإنساني: createEvaluationController.
 const { createEvaluationController } = require("./evaluationFactory");
 const Application = require("../../../models/appreciation/human/application");
 const Evaluation = require("../../../models/appreciation/human/evaluation");
-const config = require("../../../utils/appreciation/human/scoringConfig");
-const { normalizeEvaluation } = require("../../../utils/appreciation/human/scoringCore");
+const config = require("../../../utils/appreciation/human/scoring");
+const { normalizeEvaluation } = require("../../../utils/appreciation/human/scoring");
 const {
   JUDGMENT_PENDING_STATUS,
 } = require("../../../validators/appreciation/humanEvaluationValidators");

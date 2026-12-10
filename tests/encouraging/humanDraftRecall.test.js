@@ -22,28 +22,35 @@ const draftPayload = {
       researchTitle: "بحث دولي ناقص البيانات",
       researcherRole: "مراسل",
       publishDate: "2019-03-05",
-      attachments: { proof: "/files/encouraging/human/research-1.pdf" },
+      attachments: { proof: "/files/encouraging/human/research-1.file" },
     },
   ],
   councilApprovedResearch: [
     {
       researchTitle: "بحث مجلس ناقص",
       councilRatingBand: "7",
-      attachments: { proof: "/files/encouraging/human/council-1.pdf" },
+      attachments: { proof: "/files/encouraging/human/council-1.file" },
+    },
+  ],
+  scientificInternationalResearch: [
+    {
+      researchTitle: "بحث علمي دولي ناقص",
+      classification: "council",
+      councilRatingBand: "1-3",
+      researcherRole: "وحيد",
     },
   ],
   scientificActivity: {
     communityActivities: [
-      { title: ["المشروعات القومية"], count: 3, pdf: "/files/encouraging/human/activity-1.pdf" },
+      { title: ["المشروعات القومية"], count: 3, file: "/files/encouraging/human/activity-1.file" },
+    ],
+    administrativePositions: [
       {
-        title: ["مناصب إدارية"],
-        administrativePosition: "رئيس قسم",
-        pdf: "/files/encouraging/human/position-1.pdf",
-        image: "/files/encouraging/human/position-1.png",
+        title: ["رئيس قسم"],
+        file: "/files/encouraging/human/position-1.file",
       },
     ],
   },
-  internationalPublishing: { hIndex: 7, citations: 40 },
 };
 
 test("encouraging-human draft save accepts an incomplete application without validation", async () => {
@@ -56,8 +63,8 @@ test("encouraging-human draft save accepts an incomplete application without val
     status: "draft",
   });
   // السيرفر يضيف مرفقات الأبحاث من الملفات المرفوعة (وليس من الـJSON)
-  doc.internationalResearchEvaluation[0].attachments = { proof: "/files/encouraging/human/research-1.pdf" };
-  doc.councilApprovedResearch[0].attachments = { proof: "/files/encouraging/human/council-1.pdf" };
+  doc.internationalResearchEvaluation[0].attachments = { proof: "/files/encouraging/human/research-1.file" };
+  doc.councilApprovedResearch[0].attachments = { proof: "/files/encouraging/human/council-1.file" };
 
   // المسودة: كل الحقول اختيارية — لا يوجد أي خطأ إلزام
   await doc.validate();
@@ -69,8 +76,8 @@ test("encouraging-human recall returns every saved field as the frontend sent it
   assert.equal(parsed.success, true);
 
   const doc = new Application({ ...parsed.data, applicantId, status: "draft" });
-  doc.internationalResearchEvaluation[0].attachments = { proof: "/files/encouraging/human/research-1.pdf" };
-  doc.councilApprovedResearch[0].attachments = { proof: "/files/encouraging/human/council-1.pdf" };
+  doc.internationalResearchEvaluation[0].attachments = { proof: "/files/encouraging/human/research-1.file" };
+  doc.councilApprovedResearch[0].attachments = { proof: "/files/encouraging/human/council-1.file" };
   await doc.validate();
   const recalled = doc.toObject({ flattenMaps: true });
 
@@ -78,25 +85,29 @@ test("encouraging-human recall returns every saved field as the frontend sent it
   const intl = recalled.internationalResearchEvaluation[0];
   assert.equal(intl.researchTitle, "بحث دولي ناقص البيانات");
   assert.equal(intl.researcherRole, "مراسل");
-  assert.equal(intl.attachments.proof, "/files/encouraging/human/research-1.pdf");
+  assert.equal(intl.attachments.proof, "/files/encouraging/human/research-1.file");
 
   const council = recalled.councilApprovedResearch[0];
   assert.equal(council.researchTitle, "بحث مجلس ناقص");
   assert.equal(council.councilRatingBand, "7");
-  assert.equal(council.attachments.proof, "/files/encouraging/human/council-1.pdf");
+  assert.equal(council.attachments.proof, "/files/encouraging/human/council-1.file");
 
   // الأنشطة: بروف كل نشاط والـcount
   const activities = recalled.scientificActivity.communityActivities;
-  assert.equal(activities.length, 2);
+  assert.equal(activities.length, 1);
   assert.equal(activities[0].count, 3);
-  assert.equal(activities[0].pdf, "/files/encouraging/human/activity-1.pdf");
-  assert.equal(activities[1].administrativePosition, "رئيس قسم");
-  assert.equal(activities[1].pdf, "/files/encouraging/human/position-1.pdf");
-  assert.equal(activities[1].image, "/files/encouraging/human/position-1.png");
+  assert.equal(activities[0].file, "/files/encouraging/human/activity-1.file");
+  const positions = recalled.scientificActivity.administrativePositions;
+  assert.equal(positions.length, 1);
+  assert.deepEqual(positions[0].title, ["رئيس قسم"]);
+  assert.equal(positions[0].file, "/files/encouraging/human/position-1.file");
 
-  // النشر الدولي
-  assert.equal(recalled.internationalPublishing.hIndex, 7);
-  assert.equal(recalled.internationalPublishing.citations, 40);
+  // التقييم العلمي للبحوث الدولية
+  const scientific = recalled.scientificInternationalResearch[0];
+  assert.equal(scientific.researchTitle, "بحث علمي دولي ناقص");
+  assert.equal(scientific.classification, "council");
+  assert.equal(scientific.councilRatingBand, "1-3");
+  assert.equal(scientific.researcherRole, "وحيد");
 
   // المؤلفون محذوفون نهائيًا من أي شكل يُرجَّع للفرونت
   assert.equal("researchAuthors" in intl, false);

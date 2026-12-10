@@ -425,7 +425,7 @@ async function main() {
     const evaluation = await Evaluation.create({
       awardId: award._id,
       applicantId: applicant._id,
-      judgmentId: judge._id,
+      judgeId: judge._id,
       application: app._id,
       evaluation: evaluationData,
       statusOfJudgment: "قيد المراجعة",

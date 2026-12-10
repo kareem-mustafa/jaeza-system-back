@@ -1,4 +1,5 @@
-﻿const express = require("express");
+// مسارات جائزة التفوق للقطاع العام: POST /، PUT /:id، GET /user/:userId، GET /all، GET /judge، GET /:id، DELETE /:id، DELETE /:id/researches/:research_id، وغيرها (21 مسارًا).
+const express = require("express");
 const auth = require("../../../middleware/auth");
 const { allowRoles } = require("../../../middleware/auth");
 const validate = require("../../../middleware/validate");
@@ -10,21 +11,11 @@ const { upload, verifyUploadedFiles } = require("../../../utils/superiority/gene
 const parseFormDataBody = require("../../../middleware/parseFormDataBody");
 const { makeEligibilityGate } = require("../../../middleware/eligibilityGate");
 const {
-  makeFourthArbitratorEvaluationGate,
-} = require("../../../middleware/fourthArbitratorGate");
-const {
-  makeFourthArbitratorController,
-} = require("../../../controller/global/fourthArbitrator");
-const { getModuleByApplicationModel } = require("../../../services/awardRegistry");
-const {
-  activateFourthArbitratorSchema,
-} = require("../../../validators/fourthArbitratorValidators");
-const {
   makeLoadApplicationForUpdate,
 } = require("../../../middleware/loadApplicationForUpdate");
 const Application = require("../../../models/superiority/general/application");
-const { uploadedProofItemPaths } = require("../../../utils/superiority/general/generalSectorFiles");
-const { makeAwardNotOpenGate } = require("../../../utils/superiority/general/awardStatus");
+const { uploadedProofItemPaths } = require("../../../utils/superiority/general/files");
+const { makeAwardNotOpenGate } = require("../../../utils/superiority/general/status");
 const {
   buildCreateGeneralApplicationSchema,
   buildUpdateGeneralApplicationSchema,
@@ -35,7 +26,6 @@ const {
   createApplication,
   updateApplication,
   deleteResearchEntry,
-  deleteProof,
   deleteApplication,
   getApplication,
   getAllApplications,
@@ -70,14 +60,9 @@ router.use(generalLimiter);
 const loadApplicationForUpdate = makeLoadApplicationForUpdate(Application);
 const awardNotOpenGate = makeAwardNotOpenGate(Application);
 const eligibilityGate = makeEligibilityGate();
-const fourthArbitratorEvaluationGate = makeFourthArbitratorEvaluationGate(Application);
-const fourthArbitrator = makeFourthArbitratorController({
-  Application,
-  Evaluation: getModuleByApplicationModel(Application).Evaluation,
-});
 
-// المسودة حرة والتقديم صارم: نمرّر حالة الطلب المحمّل إلى مخطط Zod دون أن تظهر
-// في البيانات نفسها (خاصية غير قابلة للعدّ، فيتجاهلها الموديل والـ JSON).
+
+
 const markExistingStatusForValidation = (req, _res, next) => {
   const status = req._existingApplication?.status;
   if (status && req.body && typeof req.body === "object") {
@@ -90,6 +75,11 @@ const markExistingStatusForValidation = (req, _res, next) => {
   next();
 };
 
+// حالة الطلب في إنشاء/تعديل الطلب تتبع صاحبه لا دور المحكّم:
+// المحكّم الذي يقدّم طلبه الخاص يُعامل كمتقدّم، والمحكّم المُسنَد فقط يُعامل كمحكّم.
+const statusValidationRole = (req) =>
+  req._editorRole === "owner" ? "applicant" : req.user?.role;
+
 const allFiles = upload.any();
 
 router.post(
@@ -101,7 +91,7 @@ router.post(
   verifyUploadedFiles,
   parseFormDataBody,
   validate(
-    (req) => buildCreateGeneralApplicationSchema(req.user?.role, uploadedProofItemPaths(req.files)),
+    (req) => buildCreateGeneralApplicationSchema("applicant", uploadedProofItemPaths(req.files)),
     "body",
   ),
   eligibilityGate,
@@ -119,7 +109,7 @@ router.put(
   parseFormDataBody,
   markExistingStatusForValidation,
   validate(
-    (req) => buildUpdateGeneralApplicationSchema(req.user?.role, uploadedProofItemPaths(req.files)),
+    (req) => buildUpdateGeneralApplicationSchema(statusValidationRole(req), uploadedProofItemPaths(req.files)),
     "body",
   ),
   eligibilityGate,
@@ -150,14 +140,6 @@ router.delete(
   allowRoles("applicant", "judge", "admin", "supervisor"),
   writeLimiter,
   deleteResearchEntry,
-);
-
-router.delete(
-  "/:id/proofs",
-  auth,
-  allowRoles("applicant", "judge", "admin", "supervisor"),
-  writeLimiter,
-  deleteProof,
 );
 
 router.patch(
@@ -223,7 +205,6 @@ router.post(
   allowRoles("judge"),
   writeLimiter,
   awardNotOpenGate,
-  fourthArbitratorEvaluationGate,
   parseFormDataBody,
   validate(createEvaluationSchema),
   createEvaluation,
@@ -234,7 +215,6 @@ router.put(
   allowRoles("judge"),
   writeLimiter,
   awardNotOpenGate,
-  fourthArbitratorEvaluationGate,
   parseFormDataBody,
   validate(updateEvaluationSchema),
   updateEvaluation,
@@ -269,22 +249,4 @@ router.get(
   allowRoles("admin", "supervisor"),
   supervisorEvaluationPdf,
 );
-/* المحكم الرابع: استعلام الأهلية ثم التفعيل بعد اكتمال المحكّمين الثلاثة */
-router.get(
-  "/:id/fourth-arbitrator",
-  auth,
-  allowRoles("admin", "supervisor"),
-  fourthArbitrator.status,
-);
-router.post(
-  "/:id/fourth-arbitrator",
-  auth,
-  allowRoles("admin", "supervisor"),
-  writeLimiter,
-  awardNotOpenGate,
-  parseFormDataBody,
-  validate(activateFourthArbitratorSchema),
-  fourthArbitrator.activate,
-);
-
 module.exports = router;

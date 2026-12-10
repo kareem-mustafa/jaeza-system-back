@@ -1,21 +1,10 @@
-/**
- * حارس قيد التقديم (خمس سنوات) — مستقل عن نوع الجائزة.
- *
- * يُثبَّت على مسارات إنشاء/تعديل الطلب في الجوائز الست. يعمل على مستوى
- * الخادم فقط، ولا يعتمد على أي إخفاء في الواجهة الأمامية.
- *
- * - الفحص دائمًا على **صاحب الطلب** (applicantId) لا على المنفّذ، فلو أنشأ
- *   أدمن/محكّم طلبًا بالنيابة عن متقدم يُفحص المتقدم.
- * - أي طلب جديد (مسودة أو نهائي) من مستخدم محجوب يُرفض.
- * - التحويل من مسودة إلى إرسال نهائي يُحجز له حجز ذرّي قبل تنفيذ الكنترولر.
- * - إن فشل الطلب بعد الحجز (4xx/5xx) يُلغى الحجز تلقائيًا.
- */
-
+// وسيط Express لـمشترك: makeEligibilityGate، submissionIntent، PRIVILEGED_ROLES، APPLICANT_ROLES.
 const { SUBMISSION_STATUS, DRAFT_STATUS } = require("../config/eligibility");
 const {
   checkApplicantEligibility,
   bookEligibilitySlot,
   releaseEligibilitySlot,
+  findSubAwardApplication,
 } = require("../services/eligibilityService");
 
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
@@ -48,7 +37,25 @@ const sendBlocked = (res, eligibility) => {
   });
 };
 
-/** هل هذه العملية إرسال نهائي؟ (إنشاء بحالة نهائية أو مسودة → نهائي) */
+ 
+const sendDuplicateSubAward = (res) =>
+  res.status(403).json({
+    success: false,
+    code: "SUB_AWARD_ALREADY_APPLIED",
+    message:
+      "نعتذر منكم، سبق تقديم طلب على هذه الجائزة الفرعية، ولا يُسمح بأكثر من طلب واحد على الجائزة الفرعية نفسها.",
+    hint: "يمكنكم متابعة الطلب السابق من صفحة «طلباتي»، أو التقديم على جائزة فرعية أخرى بعد انقضاء خمس سنوات.",
+    errors: [
+      {
+        code: "SUB_AWARD_ALREADY_APPLIED",
+        field: "awardId",
+        message: "سبق التقديم على هذه الجائزة الفرعية.",
+        hint: "لا يُسمح بأكثر من طلب واحد على نفس الجائزة الفرعية.",
+      },
+    ],
+  });
+
+ 
 const submissionIntent = (req) => {
   const target = req.body?.status;
   if (req.method === "POST") {
@@ -69,6 +76,7 @@ const makeEligibilityGate = (deps = {}) => {
   const checkEligibility = deps.checkEligibility || checkApplicantEligibility;
   const bookSlot = deps.bookSlot || bookEligibilitySlot;
   const releaseSlot = deps.releaseSlot || releaseEligibilitySlot;
+  const findSubAward = deps.findSubAward || findSubAwardApplication;
 
   return async (req, res, next) => {
     try {
@@ -78,13 +86,21 @@ const makeEligibilityGate = (deps = {}) => {
       const intent = submissionIntent(req);
       if (!intent.canCreate && !intent.submitting) return next();
 
-      // صاحب الطلب هو من يُفحص، وليس المنفّذ
+      
       const ownerId = req._existingApplication?.applicantId
         ? String(req._existingApplication.applicantId)
         : actorId;
 
-      // الإدارة/المحكّم على طلبها هي لا تخضع لقيد المتقدمين
+      
       if (!APPLICANT_ROLES.includes(req.user?.role) && ownerId === actorId) return next();
+
+      
+      const awardId = req._existingApplication?.awardId || req.body?.awardId;
+      const duplicate = await findSubAward(ownerId, {
+        awardId,
+        excludeApplicationId: req._existingApplication?._id || null,
+      });
+      if (duplicate) return sendDuplicateSubAward(res);
 
       const eligibility = await checkEligibility(ownerId);
       if (!eligibility.eligible) {
@@ -97,12 +113,12 @@ const makeEligibilityGate = (deps = {}) => {
         return sendBlocked(res, eligibility);
       }
 
-      // المسودة لا تستهلك سنة، فلا حجز. الإرسال النهائي فقط يحجز.
+      
       if (!intent.submitting) return next();
 
       let booking = await bookSlot(ownerId);
       if (!booking.booked) {
-        // فحص ثانٍ: ربما كان حجزًا عالقًا انتهت صلاحيته فحُرِّر الآن
+        
         const fresh = await checkEligibility(ownerId);
         if (!fresh.eligible) return sendBlocked(res, fresh);
         booking = await bookSlot(ownerId);
@@ -112,7 +128,7 @@ const makeEligibilityGate = (deps = {}) => {
         }
       }
 
-      // لو فشل الطلب بعد الحجز نرجّع سجل الأهلية لحالته السابقة
+      
       let released = false;
       const release = async () => {
         if (released || res.statusCode < 400) return;

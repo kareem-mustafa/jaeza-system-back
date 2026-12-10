@@ -1,13 +1,11 @@
-// Middleware بيحوّل بيانات الفورم (multipart) من مفاتيح زي items[0][title] لـ objects ومصفوفات حقيقية،
-// وبيحوّل الأرقام والـ booleans من نص، وبيحمي من الأسماء الخطرة والطلبات الضخمة.
-
+// وسيط Express لـمشترك: parseFormDataBody.
 const NUMBER_FIELDS = new Set(["impactFactor", "valueNumber", "count", "hIndex", "citations", "publishYear"]);
 const BOOLEAN_FIELDS = new Set([
   "isDrafted", "active", "isPaidByApplicant", "isSpecialized",
   "isScopusIndexed", "isFirstAuthor", "isCorrespondingAuthor",
 ]);
 const ARRAY_FIELDS = new Set(["researcherRoles"]);
-// أسماء ممنوعة (حماية من prototype pollution)
+
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 const MAX_KEYS = 1000;
@@ -16,7 +14,7 @@ const MAX_ARRAY_INDEX = 200;
 
 const NUMBER_REGEX = /^-?\d+(\.\d+)?$/;
 const INDEX_REGEX = /^\d+$/;
-const KEY_REGEX = /^([^[\]]+)((?:\[[^[\]]+\])*)$/; // name[a][0][b]
+const KEY_REGEX = /^([^[\]]+)((?:\[[^[\]]+\])*)$/; 
 const KEY_PART_REGEX = /\[([^[\]]+)\]/g;
 
 const MSG = {
@@ -44,7 +42,6 @@ const assertSafeKey = (key) => {
   if (FORBIDDEN_KEYS.has(key)) badRequest(MSG.FORBIDDEN_KEY(key));
 };
 
-// ───────── تحويل القيم ─────────
 
 const coerceBoolean = (value) => {
   if (value === "true" || value === "1") return true;
@@ -52,7 +49,7 @@ const coerceBoolean = (value) => {
   return value;
 };
 
-// نص فاضي → undefined، وأي قيمة مش رقم صالح بتفضل نص عشان الـ validator يرفضها
+
 const coerceNumber = (value) => {
   const trimmed = value.trim();
   if (trimmed === "") return undefined;
@@ -86,9 +83,8 @@ const coerceValue = (key, value, depth = 0) => {
   return value;
 };
 
-// ───────── المفاتيح المتداخلة ─────────
 
-// "items[0][title]" → ["items", "0", "title"]
+
 const parseKeyPath = (key) => {
   const match = KEY_REGEX.exec(key);
   if (!match) badRequest(MSG.INVALID_KEY(key));
@@ -104,7 +100,7 @@ const parseKeyPath = (key) => {
   return parts;
 };
 
-// بيكتب القيمة في المسار، وبيرفض أي تعارض (مثلاً a=1 مع a[b]=2)
+
 const setNestedValue = (obj, parts, value, originalKey) => {
   let current = obj;
   const last = parts.length - 1;
@@ -128,12 +124,11 @@ const setNestedValue = (obj, parts, value, originalKey) => {
   current[parts[last]] = value;
 };
 
-// ───────── الـ middleware ─────────
 
 const assignEntry = (result, key, value) => {
   if (key.includes("[")) {
     const parts = parseKeyPath(key);
-    // نوع التحويل بيتحدد باسم آخر جزء (مثلاً items[0][count] → count)
+    
     setNestedValue(result, parts, coerceValue(parts[parts.length - 1], value), key);
     return;
   }

@@ -1,6 +1,6 @@
-//المناصب الادارية
+// المناصب الإدارية
 const { Schema } = require("mongoose");
-const { ADMINISTRATIVE_POSITIONS } = require("../../../utils/appreciation/human/communityActivities");
+const { ADMINISTRATIVE_POSITIONS } = require("../../../utils/appreciation/human/references");
 
 const administrativePositionSchema = new Schema({
   _id: { type: Schema.Types.ObjectId, auto: true },
@@ -10,7 +10,7 @@ const administrativePositionSchema = new Schema({
       enum: ADMINISTRATIVE_POSITIONS,
     },
   ],
-  pdf: { type: String },
+  file: { type: String },
 });
 
 module.exports = administrativePositionSchema;

@@ -1,5 +1,5 @@
-// استمارة PDF لجائزة الجامعة للتفوق — القطاع العلمي.
-const { generateSuperiorityGeneralReportPDF } = require("../../../utils/superiority/general/evaluationPdf");
+// متحكمات جائزة التفوق للقطاع العام: منطق الطلبات.
+const { generateSuperiorityGeneralReportPDF } = require("../../../utils/superiority/general/pdf");
 
 const judgeEvaluationPdf = (req, res) => generateSuperiorityGeneralReportPDF(req, res);
 

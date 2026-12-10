@@ -1,9 +1,4 @@
-// حالات حكم المحكّم على الطلب (التفوق) — مصدر واحد.
-//
-// الشكل موحّد مع حالات تقدّم المحكّم: { value, label, color, next }.
-// تصدّرها الواجهة الخلفية في GET /api/config/form-rules وتعرضها الواجهة الأمامية كما هي
-// (لا توجد أسماء حالات ولا ألوان مكتوبة يدويًا في الواجهة).
-
+// أدوات مشترك: JUDGMENT_STATUS، JUDGMENT_STATUS_VALUES، JUDGMENT_STATUS_LABELS، JUDGMENT_STATUS_COLORS، JUDGMENT_STATUS_TRANSITIONS، getJudgmentStatusRules.
 const JUDGMENT_STATUS = {
   PENDING: "قيد المراجعة",
   ACCEPTED: "مقبول",
@@ -13,7 +8,7 @@ const JUDGMENT_STATUS = {
 
 const JUDGMENT_STATUS_VALUES = Object.values(JUDGMENT_STATUS);
 
-/* تسميات الحالة (نفس القيمة) + اللون + الانتقالات المسموحة */
+ 
 const JUDGMENT_STATUS_LABELS = {
   [JUDGMENT_STATUS.PENDING]: "قيد المراجعة",
   [JUDGMENT_STATUS.ACCEPTED]: "مقبول",

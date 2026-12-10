@@ -1,29 +1,37 @@
-// النشاط العلمي لجائزة التقديرية (القطاع العلمي) — استمارة (21):
-// ب) الأنشطة العلمية (بنود 1-7 بمجموع 40) + ج) الأنشطة المجتمعية والمناصب الإدارية (20).
-// كل بند قائمة عناصر، وكل عنصر له ملف إثباته (pdf/image) بنفس آلية القطاع الإنساني.
+// بنود النشاط العلمي والمجتمعي — القطاع العلمي (6 بنود، الرابع مدموج).
 const { Schema } = require("mongoose");
 
-const awardsGrantsPatentsEntrySchema = require("./awardsGrantsPatentsEntry");
-const scientificBodyMembershipEntrySchema = require("./scientificBodyMembershipEntry");
-const conferenceParticipationEntrySchema = require("./conferenceParticipationEntry");
-const thesisSupervisionEntrySchema = require("./thesisSupervisionEntry");
-const publicationEntrySchema = require("./publicationEntry");
-const reviewActivitiesEntrySchema = require("./reviewActivitiesEntry");
-const fundedResearchEntrySchema = require("./fundedResearchEntry");
-const communityActivityEntrySchema = require("./communityActivityEntry");
-const administrativePositionEntrySchema = require("./administrativePositionEntry");
+const awardsGrantsPatentsSchema = require("./awardsGrantsPatents");
+const scientificBodyMembershipSchema = require("./scientificBodyMembership");
+const conferenceParticipationSchema = require("./conferenceParticipation");
+const thesisSupervisionSchema = require("./thesisSupervision");
+const publicationSchema = require("./publication");
+const reviewActivitiesSchema = require("./reviewActivities");
+const fundedResearchSchema = require("./fundedResearch");
+const communityActivitySchema = require("./communityActivity");
+const administrativePositionSchema = require("./administrativePosition");
+
+const academicActivitiesSchema = new Schema(
+  {
+    thesisSupervision: thesisSupervisionSchema,
+    publishedWorks: [publicationSchema],
+    reviewActivities: reviewActivitiesSchema,
+  },
+  { _id: false },
+);
 
 const scientificActivitySchema = new Schema(
   {
-    awardsGrantsPatents: [awardsGrantsPatentsEntrySchema],
-    scientificBodyMembership: [scientificBodyMembershipEntrySchema],
-    conferenceParticipation: [conferenceParticipationEntrySchema],
-    thesisSupervision: [thesisSupervisionEntrySchema],
-    publishedWorks: [publicationEntrySchema],
-    reviewActivities: [reviewActivitiesEntrySchema],
-    fundedResearch: [fundedResearchEntrySchema],
-    communityActivities: [communityActivityEntrySchema],
-    administrativePositions: [administrativePositionEntrySchema],
+    awardsGrantsPatents: awardsGrantsPatentsSchema,
+    scientificBodyMembership: scientificBodyMembershipSchema,
+    conferenceParticipation: conferenceParticipationSchema,
+    academicActivities: academicActivitiesSchema,
+    thesisSupervision: thesisSupervisionSchema,
+    publishedWorks: [publicationSchema],
+    reviewActivities: reviewActivitiesSchema,
+    fundedResearch: fundedResearchSchema,
+    communityActivities: [communityActivitySchema],
+    administrativePositions: [administrativePositionSchema],
   },
   { _id: false },
 );

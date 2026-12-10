@@ -1,16 +1,13 @@
-// كنترولر طلبات جائزة الجامعة التشجيعية — قطاع العلوم الإنسانية والتربوية والتجارية.
-// كل المنطق في المصنع المشترك (controller/encouraging/human/applicationFactory.js)،
-// وهنا الربط فقط: موديلات الجائزة + الفاليديشن.
-
+// متحكمات الجائزة التشجيعية للقطاع الإنساني: createApplicationController.
 const { createApplicationController } = require("./applicationFactory");
 const Application = require("../../../models/encouraging/human/application");
 const Evaluation = require("../../../models/encouraging/human/evaluation");
 const {
   HUMAN_AWARD_STATUS_VALUES,
-} = require("../../../utils/encouraging/human/applicationStatus");
+} = require("../../../utils/encouraging/human/status");
 const {
   HUMAN_REQUIRED_ITEM_FILES,
-} = require("../../../formRules/encouraging/human");
+} = require("../../../config/formRules");
 
 module.exports = createApplicationController({
   Application,

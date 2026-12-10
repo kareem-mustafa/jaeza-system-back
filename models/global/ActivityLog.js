@@ -1,3 +1,4 @@
+// نموذج Mongoose لـمشترك: model ActivityLog، الحقول: _id، userId، email، role، actor، action، actionKey، event.
 const { Schema, model, Types } = require("mongoose");
 
 const activityLogSchema = new Schema(

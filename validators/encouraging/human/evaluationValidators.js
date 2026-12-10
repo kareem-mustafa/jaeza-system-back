@@ -1,17 +1,19 @@
+// تحقق Zod لـالجائزة التشجيعية للقطاع الإنساني: buildEvaluationValidators، JUDGMENT_PENDING_STATUS، JUDGMENT_STATUSES.
 const {
-  reviewerSchema,
   evaluationNotesSchema,
+  councilApprovedScoresSchema,
+  researchScoresSchema,
 } = require("./researchEvaluationsSchema");
-// مخططات Zod لتقييم المحكّم في جائزة التشجيعية (العلوم الإنسانية) — نسخة الجائزة الخاصة
-// (قطاع العلوم الإنسانية). السقوف تُقرأ من scoringConfig كل جائزة.
+
+
 
 const { z } = require("zod");
 const { numberField, enumOf } = require("../../zodMessages");
 
-/* الحالة اللي التقييم بيتسجّل بيها أول ما المحكّم يقدّمه */
+ 
 const JUDGMENT_PENDING_STATUS = "قيد المراجعة";
 
-/* قرارات الـ supervisor على تقييم المحكّم */
+ 
 const JUDGMENT_STATUSES = ["مقبول", "مرفوض", "مستبدل"];
 
 const buildEvaluationValidators = (config) => {
@@ -72,16 +74,23 @@ const buildEvaluationValidators = (config) => {
 
   const evaluationPayloadSchema = z.object({
     councilApprovedResearchScore: councilScoreSchema,
+    councilApproved: councilApprovedScoresSchema,
+    researchScores: researchScoresSchema,
     ...(internationalSchema
       ? { internationalResearchEvaluationScore: internationalSchema }
       : {}),
     scientificActivity: scientificActivitySchema,
     ...(communitySchema ? { communityActivities: communitySchema } : {}),
-    reviewer: reviewerSchema,
     notes: evaluationNotesSchema,
   }).refine(
     (payload) => {
       if (payload?.councilApprovedResearchScore !== undefined) return true;
+      if (Array.isArray(payload?.researchScores) && payload.researchScores.length > 0) {
+        return true;
+      }
+      if (Array.isArray(payload?.councilApproved) && payload.councilApproved.length > 0) {
+        return true;
+      }
       if (
         Object.values(payload?.scientificActivity || {}).some(
           (value) => value !== undefined,
@@ -99,7 +108,7 @@ const buildEvaluationValidators = (config) => {
     },
   );
 
-  /* المحكّم ما بيبعتش حالة الحكم — بتتسجّل "قيد المراجعة" تلقائيًا */
+   
   const createEvaluationSchema = z.object({
     evaluation: evaluationPayloadSchema,
   });

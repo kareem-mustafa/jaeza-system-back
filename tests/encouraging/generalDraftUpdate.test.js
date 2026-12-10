@@ -75,11 +75,19 @@ const controller = createApplicationController({
 });
 
 const completeResearch = {
-  title: "بحث مكتمل",
-  journalName: "مجلة علمية",
-  publicationYear: 2024,
-  quartile: "Q1",
-  applicantRole: "باحث رئيسي",
+  journalTitle: "مجلة علمية",
+  journalUrl: "https://journal.example.com",
+  researchTitle: "بحث مكتمل",
+  researchUrl: "https://research.example.com",
+  journal_ISSN: "1234-5678",
+  publishDate: "2024-01-15",
+  pageCountFrom: "1",
+  pageCountTo: "10",
+  DOIFactor: "10.1234/abc",
+  impactFactor: 2.5,
+  quartile: "q1",
+  researcherRole: "first_author",
+  isWosIndexed: true,
 };
 
 const makeApplication = (overrides = {}) => {
@@ -162,8 +170,8 @@ test("حفظ مسودة فارغة (بلا researches) ينجح ويحافظ ع�
 
 test("حفظ مسودة ناقصة يقبل الحقول الناقصة ويسترجعها كما أُرسلت", async () => {
   const application = makeApplication();
-  const incomplete = { ...completeResearch, journalName: "" };
-  delete incomplete.publicationYear;
+  const incomplete = { ...completeResearch, journalTitle: "" };
+  delete incomplete.publishDate;
 
   const res = await runUpdate(application, {
     status: "draft",
@@ -174,9 +182,9 @@ test("حفظ مسودة ناقصة يقبل الحقول الناقصة ويست
   assert.equal(res.body.data.status, "draft");
   // الاسترجاع (نفس شكل GET) يحتفظ بالبحث الناقص كما هو.
   assert.equal(res.body.data.researches.length, 1);
-  assert.equal(res.body.data.researches[0].title, "بحث مكتمل");
-  assert.equal(res.body.data.researches[0].journalName, "");
-  assert.equal("publicationYear" in res.body.data.researches[0], false);
+  assert.equal(res.body.data.researches[0].researchTitle, "بحث مكتمل");
+  assert.equal(res.body.data.researches[0].journalTitle, "");
+  assert.equal("publishDate" in res.body.data.researches[0], false);
 });
 
 test("التقديم النهائي بلا أبحاث يُرفض بأخطاء حقول مفصّلة", async () => {
@@ -220,11 +228,11 @@ test("التقديم النهائي ببحث مكتمل ينجح ويصبح pend
 const savedEntry = (overrides = {}) => {
   const data = {
     _id: "507f1f77bcf86cd799439021",
-    title: "بحث قديم",
-    journalName: "مجلة قديمة",
-    publicationYear: 2020,
+    researchTitle: "بحث قديم",
+    journalTitle: "مجلة قديمة",
+    publishDate: "2020-01-01",
     quartile: "q2",
-    applicantRole: "other",
+    researcherRole: "other",
     attachments: {},
     ...overrides,
   };
@@ -243,11 +251,11 @@ test("تحديث مسودة يحافظ على _id البحث ويحفظ حقول
     researches: [
       {
         _id: existing._id,
-        title: "عنوان محدّث",
-        journalName: "مجلة محدّثة",
-        publicationYear: 2023,
+        researchTitle: "عنوان محدّث",
+        journalTitle: "مجلة محدّثة",
+        publishDate: "2023-01-01",
         quartile: "q3",
-        applicantRole: "first_author",
+        researcherRole: "first_author",
       },
     ],
   });
@@ -255,16 +263,16 @@ test("تحديث مسودة يحافظ على _id البحث ويحفظ حقول
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   assert.equal(res.body.data.researches.length, 1);
   assert.equal(res.body.data.researches[0]._id, existing._id);
-  assert.equal(res.body.data.researches[0].title, "عنوان محدّث");
-  assert.equal(res.body.data.researches[0].journalName, "مجلة محدّثة");
-  assert.equal(res.body.data.researches[0].publicationYear, 2023);
+  assert.equal(res.body.data.researches[0].researchTitle, "عنوان محدّث");
+  assert.equal(res.body.data.researches[0].journalTitle, "مجلة محدّثة");
+  assert.equal(String(res.body.data.researches[0].publishDate).slice(0, 10), "2023-01-01");
   assert.equal(res.body.data.researches[0].quartile, "q3");
-  assert.equal(res.body.data.researches[0].applicantRole, "first_author");
+  assert.equal(res.body.data.researches[0].researcherRole, "first_author");
 });
 
 test("حذف مرفق بحث محفوظ يُرسل كـ remove فيُزال ويبقى الباقي", async () => {
   const existing = savedEntry({
-    attachments: { journalFile: "/old.pdf", other: "/keep.pdf" },
+    attachments: { journalFile: "/old.file", other: "/keep.file" },
   });
   const application = makeApplication({ researches: [existing] });
 
@@ -273,7 +281,7 @@ test("حذف مرفق بحث محفوظ يُرسل كـ remove فيُزال وي
     researches: [
       {
         _id: existing._id,
-        title: "بحث قديم",
+        researchTitle: "بحث قديم",
         attachments: { journalFile: "remove" },
       },
     ],
@@ -281,7 +289,7 @@ test("حذف مرفق بحث محفوظ يُرسل كـ remove فيُزال وي
 
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   assert.deepEqual(res.body.data.researches[0].attachments, {
-    other: "/keep.pdf",
+    other: "/keep.file",
   });
 });
 
@@ -349,7 +357,7 @@ test("تحديث مسودة يحافظ على _id وملف عنصر النشاط
           publishingHousesName: "جهة النشر",
           publisherName: "الناشر",
           publishYear: 2020,
-          image: imageUrl,
+          file: imageUrl,
         },
       ],
     },
@@ -364,7 +372,7 @@ test("تحديث مسودة يحافظ على _id وملف عنصر النشاط
     journalEntryId: null,
     itemType: "publishedWorks",
     itemId,
-    category: "image",
+    category: "file",
     url: imageUrl,
     fileName: "file.png",
     originalName: "file.png",
@@ -396,7 +404,7 @@ test("تحديث مسودة يحافظ على _id وملف عنصر النشاط
     assert.equal(res.statusCode, 200, JSON.stringify(res.body));
     const work = application.scientificActivity.publishedWorks[0];
     assert.equal(String(work._id), itemId);
-    assert.equal(work.image, imageUrl);
+    assert.equal(work.file, imageUrl);
 
     // حفظ ثانٍ في نفس الجلسة (قبل إعادة التحميل) لا يغيّر الهوية ولا يحذف الملف.
     const res2 = await runUpdate(application, {
@@ -415,7 +423,7 @@ test("تحديث مسودة يحافظ على _id وملف عنصر النشاط
     assert.equal(res2.statusCode, 200, JSON.stringify(res2.body));
     const work2 = application.scientificActivity.publishedWorks[0];
     assert.equal(String(work2._id), itemId);
-    assert.equal(work2.image, imageUrl);
+    assert.equal(work2.file, imageUrl);
     assert.equal(operations.some((op) => op.deleteOne), false);
   } finally {
     Attachment.find = originalFind;
@@ -423,8 +431,8 @@ test("تحديث مسودة يحافظ على _id وملف عنصر النشاط
   }
 });
 
-test("بيانات مرفق البحث تستخدم عنوان البحث من title", async () => {
-  const existing = savedEntry({ attachments: { journalFile: "/old.pdf" } });
+test("بيانات مرفق البحث تستخدم عنوان البحث من researchTitle", async () => {
+  const existing = savedEntry({ attachments: { journalFile: "/old.file" } });
   const application = makeApplication({ researches: [existing] });
   const originalFind = Attachment.find;
 
@@ -435,10 +443,10 @@ test("بيانات مرفق البحث تستخدم عنوان البحث من t
         applicationId,
         journalEntryId: existing._id,
         category: "journalFile",
-        url: "/old.pdf",
-        fileName: "old.pdf",
-        originalName: "old.pdf",
-        mimeType: "application/pdf",
+        url: "/old.file",
+        fileName: "old.file",
+        originalName: "old.file",
+        mimeType: "application/file",
       },
     ],
   });
@@ -450,7 +458,7 @@ test("بيانات مرفق البحث تستخدم عنوان البحث من t
       (item) => item.kind === "research",
     );
     assert.ok(attachment, "مرفق البحث لازم يظهر في GET");
-    assert.equal(attachment.researchTitle, existing.title);
+    assert.equal(attachment.researchTitle, existing.researchTitle);
   } finally {
     Attachment.find = originalFind;
   }

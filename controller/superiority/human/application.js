@@ -1,16 +1,13 @@
-// كنترولر طلبات جائزة الجامعة للتفوق — قطاع العلوم الإنسانية والتربوية والتجارية.
-// كل المنطق في المصنع المشترك (controller/superiority/human/applicationFactory.js)،
-// وهنا الربط فقط: موديلات الجائزة + الفاليديشن.
-
+// متحكمات جائزة التفوق للقطاع الإنساني: createApplicationController.
 const { createApplicationController } = require("./applicationFactory");
 const Application = require("../../../models/superiority/human/application");
 const Evaluation = require("../../../models/superiority/human/evaluation");
 const {
   HUMAN_AWARD_STATUS_VALUES,
-} = require("../../../utils/superiority/human/applicationStatus");
+} = require("../../../utils/superiority/human/status");
 const {
   HUMAN_REQUIRED_ITEM_FILES,
-} = require("../../../formRules/superiority/human");
+} = require("../../../config/formRules");
 
 module.exports = createApplicationController({
   Application,

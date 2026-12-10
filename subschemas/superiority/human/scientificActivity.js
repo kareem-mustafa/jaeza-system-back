@@ -5,22 +5,16 @@ const awardsGrantsPatentsSchema = require("./awardsGrantsPatents");
 const scientificBodyMembershipSchema = require("./scientificBodyMembership");
 const conferenceParticipationSchema = require("./conferenceParticipation");
 const thesisSupervisionSchema = require("./thesisSupervision");
-const publicationEntrySchema = require("./publicationEntry");
+const publicationSchema = require("./publication");
 const reviewActivitiesSchema = require("./reviewActivities");
 const fundedResearchSchema = require("./fundedResearch");
 const bookTranslationSchema = require("./bookTranslation");
-const bookTranslationEntrySchema = require("./bookTranslationEntry");
-const communityActivityEntrySchema = require("./communityActivityEntry");
+const communityActivitySchema = require("./communityActivity");
 const administrativePositionSchema = require("./administrativePosition");
 
 const academicActivitiesSchema = new Schema(
   {
-    thesisSupervision: thesisSupervisionSchema,
-    publishedWorks: [publicationEntrySchema],
-    reviewActivities: reviewActivitiesSchema,
-    // بند العدّ القديم + قائمة الترجمات بعناوين (العلوم الإنسانية)
-    bookTranslation: bookTranslationSchema,
-    bookTranslations: [bookTranslationEntrySchema],
+    bookTranslations: [bookTranslationSchema],
   },
   { _id: false },
 );
@@ -31,11 +25,11 @@ const scientificActivitySchema = new Schema(
     scientificBodyMembership: scientificBodyMembershipSchema,
     conferenceParticipation: conferenceParticipationSchema,
     thesisSupervision: thesisSupervisionSchema,
-    publishedWorks: [publicationEntrySchema],
+    publishedWorks: [publicationSchema],
     reviewActivities: reviewActivitiesSchema,
     fundedResearch: fundedResearchSchema,
     academicActivities: academicActivitiesSchema,
-    communityActivities: [communityActivityEntrySchema],
+    communityActivities: [communityActivitySchema],
     administrativePositions: [administrativePositionSchema],
   },
   { _id: false },

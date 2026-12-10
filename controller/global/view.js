@@ -1,3 +1,4 @@
+// متحكمات مشترك: viewAttachment، downloadAttachment، viewReport، downloadReport.
 const fs = require("fs");
 const path = require("path");
 const mongoose = require("mongoose");
@@ -14,12 +15,7 @@ const {
 
 const fsp = fs.promises;
 
-/*
- * بيبث الملف للعميل مع معالجة أخطاء القراءة:
- * - Content-Length بيتبعت صراحةً، فالمتصفح يعرف إن الرد خلص والـsocket يتحرر
- *   حتى لو الطلب اتلغى (من غيرها بيروح chunked وكروم ممكن يفضل Pending).
- * - لو القراءة فشلت بعد إرسال الـheaders بنقفل الرد، وقبلها بنرجع 404.
- */
+ 
 const streamFile = (res, diskPath, size) => {
   res.setHeader("Content-Length", size);
 
@@ -34,7 +30,7 @@ const streamFile = (res, diskPath, size) => {
     res.status(404).json({ success: false, code: "FILE_NOT_FOUND", ...GLOBAL_ERRORS.FILE_NOT_FOUND });
   });
 
-  // لو العميل قفل الاتصال نوقف القراءة
+  
   res.on("close", () => stream.destroy());
 
   return stream.pipe(res);
@@ -48,7 +44,7 @@ const hasAccess = async (applicationId, user) => {
 
   const application = await findApplicationById(applicationId, "applicantId judgmentIds");
 
-  // الطلب المرتبط مش موجود (سجل ناقص) → الوصول مرفوض
+  
   if (!application) {
     console.warn(
       "view hasAccess: application not found",
@@ -66,7 +62,7 @@ const hasAccess = async (applicationId, user) => {
   return false;
 };
 
-// stat بدل access عشان الحجم يتستخدم في Content-Length من غير استدعاء تاني
+
 const buildAttachmentResult = async (attachment) => {
   const diskPath = await resolveExistingUploadPath(attachment.url);
   if (!diskPath) return { code: "FILE_NOT_FOUND", status: 404 };
@@ -117,7 +113,7 @@ const resolveFile = async ({ id, url, filename }, user) => {
       return { code: "INVALID_ID", status: 400 };
     }
 
-    // الـID ممكن يكون مرفق أو تقرير، فبنبحث في الاتنين مع بعض
+    
     const [attachment, report] = await Promise.all([
       Attachment.findById(id).lean(),
       Report.findById(id).lean(),

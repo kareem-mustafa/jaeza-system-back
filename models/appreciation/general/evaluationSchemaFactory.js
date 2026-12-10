@@ -1,5 +1,4 @@
-// بناء مخطط تقييم المحكّم من إعدادات القطاع (نفس السقوف ونفس البنود — مصدر واحد).
-
+// نموذج Mongoose لـالجائزة التقديرية للقطاع العام: مخطط البيانات.
 const { Schema } = require("mongoose");
 
 const buildEvaluationSchema = (config) => {
@@ -29,19 +28,8 @@ const buildEvaluationSchema = (config) => {
     scientificActivity: activity,
     communityActivity: community,
     finalScore: { type: Number, min: 0, max: L.finalScore },
-    // المتوسط النهائي بين المحكّمين — مخزّن في مستند الـevaluation نفسه ويتحدّث مع أي حفظ
-    finalAvgScore: { type: Number, min: 0, max: L.finalScore, default: null },
 
-    // بيانات المحكّم في تذييل الاستمارة (تُحفَظ مع التقييم).
-    reviewer: {
-      name: { type: String, trim: true, maxlength: 500, default: "" },
-      nationalId: { type: String, trim: true, maxlength: 500, default: "" },
-      mobile: { type: String, trim: true, maxlength: 500, default: "" },
-      specialization: { type: String, trim: true, maxlength: 500, default: "" },
-      signature: { type: String, trim: true, maxlength: 500, default: "" },
-    },
-
-    // ملاحظات البنود: مفتاح البند → نص الملاحظة.
+    
     notes: { type: Schema.Types.Mixed, default: {} },
   };
 

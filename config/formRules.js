@@ -1,21 +1,4 @@
-﻿/**
- * مصدر الحقيقة الوحيد لقواعد فورمات جائزتي النشر العلمي والتفوق.
- *
- * - الباك اند يستورد من هنا: حدود الملفات والمحكّمين والأبحاث، وتسميات الحقول،
- *   والحقول المطلوبة عند التقديم، ومفاتيح بنود النشاط التي تحتاج ملف إثبات.
- * - الفرونت اند يقرأ نفس البيانات من GET /api/config/form-rules، فلا توجد
- *   نسخة ثانية مكتوبة يدويًا في الواجهة.
- *
- * أي تعديل في القواعد أو الرسائل يتم هنا فقط.
- *
- * أسلوب الرسائل (موحّد في الملف كله):
- *   - اللغة: عربية فصحى مبسّطة، بدون عامية.
- *   - الرسالة (message): تذكر المشكلة، ثم الشرط عند الحاجة: «{الحقل} غير صالح، ...».
- *   - التلميح (hint): جملة أمرية تذكر المطلوب، وتنتهي بنقطة،
- *     ومعها مثال بالصيغة «(مثال: ...)» عند الحاجة.
- *   - الأرقام والحدود تأتي من الثوابت (LIMITS وغيرها) ولا تُكتب يدويًا داخل النص.
- */
-
+// إعدادات مشترك: JUDGES_COUNT، SCIENTIFIC_PUBLISHING_JUDGES_COUNT، MAX_ENTRIES، MAX_GENERAL_RESEARCH_ENTRIES، MAX_ENCOURAGING_RESEARCH_ENTRIES، FILE_RULES، LABELS، HINTS.
 const {
   JUDGES_COUNT,
   MAX_ENTRIES,
@@ -30,9 +13,11 @@ const { SCIENTIFIC_DEGREES } = require("../utils/academicDegrees");
 const { PASSWORD_MIN, PASSWORD_MAX_BYTES } = require("../utils/passwordPolicy");
 const { PRIZE_TITLES, CATEGORY_TITLES } = require("../validators/catalogValidators");
 const { AWARD_STATUS_VALUES } = require("../utils/awardStatus");
-const { EVALUATION_LIMITS } = require("../utils/superiority/general/scoringConfig");
-const { EVALUATION_LIMITS: ENCOURAGING_EVALUATION_LIMITS } = require("../utils/encouraging/general/scoringConfig");
-const HUMAN_APPRECIATION_SCORING = require("../utils/appreciation/human/scoringConfig");
+const { EVALUATION_LIMITS } = require("../utils/superiority/general/scoring");
+const { EVALUATION_LIMITS: ENCOURAGING_EVALUATION_LIMITS } = require("../utils/encouraging/general/scoring");
+const HUMAN_APPRECIATION_SCORING = require("../utils/appreciation/human/scoring");
+const RESEARCH_SCORE_MAX = HUMAN_APPRECIATION_SCORING.limits.researchScoreMax ?? 5;
+const RESEARCHER_ROLE_SCORE_MAX = HUMAN_APPRECIATION_SCORING.limits.researcherRoleScoreMax ?? 2;
 const {
   ADMINISTRATIVE_POSITION_PARENT,
   ADMINISTRATIVE_POSITIONS,
@@ -40,8 +25,6 @@ const {
 } = require("../utils/communityActivities");
 const { getJudgeProgressRules } = require("../utils/judgeProgress");
 const { getJudgmentStatusRules } = require("../utils/judgmentStatus");
-
-/* ───────────────────────── ثوابت عامة ───────────────────────── */
 
 const CURRENCIES = ["USD", "EUR", "CHF", "GBP", "JPY", "EGP", "SAR"];
 const PAYMENT_METHODS = ["نقدي", "تحويل من حساب", "فيزا"];
@@ -65,7 +48,7 @@ const ENCOURAGING_TITLE = "جائزة الجامعة التشجيعية";
 
 const MAX_FILE_MB = 100;
 
-/* حدود الأطوال والأعداد — تُستخدم في القواعد وفي نصوص التلميحات معًا. */
+ 
 const LIMITS = {
   longTitle: 500,
   url: 2048,
@@ -75,7 +58,7 @@ const LIMITS = {
   text: 255,
   receipt: 100,
   fullName: 150,
-  // حدود عددية عليا افتراضية لقوائم بعض الجوائز الأخرى (لا تُطبَّق على التقديرية الإنسانية).
+  
   publishedWorks: 100,
   bookTranslations: 100,
   communityActivities: 100,
@@ -90,42 +73,35 @@ const LIMITS = {
   affiliation: 150,
   reasonMin: 10,
   reasonMax: 1000,
-  replacementReason: 500,
   publishYearMin: 1900,
   publishYearMax: 2100,
 };
 
 const ACTIVE_LABEL = "مفعّل";
 
-/* ───────────────────────── صياغة الأعداد ───────────────────────── */
-
-/* صياغة عربية سليمة لعدد المحكّمين: محكّم واحد / محكّمين / 3 محكّمين */
+ 
 const judgesCountLabel = (count) => {
   if (count === 1) return "محكّم واحد";
   if (count === 2) return "محكّمين";
   return `${count} محكّمين`;
 };
 
-/* الرسالة الموحّدة لخطأ عدد المحكّمين (عدد ثابت) — تستخدمها طلبات النشر العلمي */
+ 
 const judgesCountMessage = (count) =>
   `يُرجى تعيين ${judgesCountLabel(count)} بالضبط.`;
 
-/* رسالة نطاق المحكّمين (من محكّم واحد إلى الحد الأقصى) — تستخدمها طلبات التفوق */
+ 
 const judgesRangeMessage = (max) =>
   `يُرجى تعيين محكّم واحد على الأقل وبحد أقصى ${judgesCountLabel(max)}.`;
 
-/* صياغة عدد العناصر في رسائل المصفوفات: عنصر واحد / عنصرين / 3 عناصر / 11 عنصرًا */
+ 
 const itemsLabel = (count) => {
   if (count === 1) return "عنصر واحد";
   if (count === 2) return "عنصرين";
   return count <= 10 ? `${count} عناصر` : `${count} عنصرًا`;
 };
 
-/* ───────────────────────── الأنماط (Regex) ─────────────────────────
- * مصدر واحد: الباك يستخدمها في الـvalidators، والفرونت يقرؤها عبر
- * GET /api/config/form-rules فلا توجد نسخة Regex ثانية في الواجهة.
- * بجانب كل نمط مثال حتى يقول التلميح «ما الصحيح» مع مثال.
- */
+ 
 const PATTERNS = {
   universityEmail: {
     source: "^[^\\s@]+@([a-z0-9-]+\\.)*(svu|svnu)\\.edu\\.eg$",
@@ -182,19 +158,16 @@ const PATTERNS = {
 const FILE_RULES = {
   maxFileSize: MAX_FILE_MB * 1024 * 1024,
   maxFileSizeMb: MAX_FILE_MB,
-  allowedMimeTypes: ["application/pdf", "image/jpeg", "image/png"],
-  allowedExtensions: [".pdf", ".jpg", ".jpeg", ".png"],
-  hint: `يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG، بحد أقصى ${MAX_FILE_MB} ميجابايت.`,
+  allowedMimeTypes: ["application/pdf", "image/jpeg", "image/png", "image/webp"],
+  allowedExtensions: [".pdf", ".jpg", ".jpeg", ".png", ".webp"],
+  hint: `يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى ${MAX_FILE_MB} ميجابايت.`,
 };
 
-/* ───────────────────────── تسميات الحقول ─────────────────────────
- * مستخدمة في رسائل الباك وفي الفرونت.
- */
+ 
 const LABELS = {
   awardId: "الجائزة",
   status: "حالة الطلب",
   judgeIds: "قائمة المحكّمين",
-  replacementReason: "سبب استبدال المحكّم",
   internationalResearchEvaluation: "قائمة الأبحاث العلمية",
   journalTitle: "عنوان المجلة",
   journalUrl: "رابط المجلة",
@@ -238,8 +211,7 @@ const LABELS = {
   administrativePositions: "المناصب الإدارية",
   title: "نوع النشاط",
   count: "العدد",
-  pdf: "ملف الإثبات",
-  image: "صورة الإثبات",
+  file: "ملف الإثبات",
   administrativePosition: "المنصب الإداري",
   scope: "نوع النشر",
   link: "الرابط",
@@ -247,7 +219,7 @@ const LABELS = {
   publisherName: "اسم الناشر",
   publishYear: "سنة النشر",
 
-  /* ── الحساب وكلمة المرور ── */
+   
   email: "البريد الإلكتروني",
   password: "كلمة المرور",
   newPassword: "كلمة المرور الجديدة",
@@ -263,7 +235,7 @@ const LABELS = {
   department: "القسم",
   role: "الدور",
 
-  /* ── إدارة الجوائز والفئات وأنواع الجوائز ── */
+   
   awardTitle: "عنوان الجائزة",
   description: "وصف الجائزة",
   prize: "نوع الجائزة",
@@ -274,12 +246,12 @@ const LABELS = {
   categoryTitle: "اسم الفئة",
   prizeTitle: "اسم الجائزة",
 
-  /* ── الهيكل الأكاديمي ── */
+   
   structureTitle: "الاسم",
 
   job: "الوظيفة",
 
-  /* ── التظلم ومراجعة الطلبات ── */
+   
   reason: "السبب",
   referenceCode: "الرقم المرجعي",
   journalStatus: "حالة البحث",
@@ -288,17 +260,16 @@ const LABELS = {
   councilRatingBand: "تقييم المجلس الأعلى",
   quartile: "الربع (Quartile)",
   researcherRole: "دور الباحث",
+  isWosIndexed: "مصنفة في Web of Science",
 
-  /* ── تقييم التفوق ── */
+   
   hindexScore: "درجة h-index",
   citationsScore: "درجة الاقتباسات",
   researchRoleScore: "درجة دور الباحث",
   quartileScore: "درجة الربع (Quartile)",
 };
 
-/* ───────────────────────── التلميحات ─────────────────────────
- * المبدأ: الناقص → ما المطلوب، والغلط → ما الصحيح مع مثال.
- */
+ 
 const DATE_HINT = `يُرجى استخدام الصيغة YYYY-MM-DD (مثال: ${PATTERNS.isoDate.example}).`;
 const URL_HINT = "يُرجى إدخال رابط كامل يبدأ بـ http:// أو https://.";
 const urlHint = (what) => `يُرجى إدخال رابط ${what} كاملًا، على أن يبدأ بـ http:// أو https://.`;
@@ -309,13 +280,12 @@ const scoreRangeHint = (max, example) =>
   `يُرجى إدخال عدد صحيح من 0 إلى ${max} (مثال: ${example}).`;
 
 const HINTS = {
-  /* ── طلبات الجوائز ── */
+   
   awardId: "يُرجى اختيار الجائزة المتاحة للتقديم من القائمة.",
   status: "يُرجى اختيار «مسودة» للحفظ دون تقديم، أو «معلّق» لتقديم الطلب.",
   reviewStatus: oneOfHint("اختيار", "حالة الطلب", REVIEW_STATUSES),
-  judgeIds: `يُرجى اختيار محكّم واحد على الأقل وحتى ${judgesCountLabel(JUDGES_COUNT)} محكّمين نشطين. لاستبدال محكّم أو إزالته، يُرجى حذفه من القائمة وكتابة السبب، وسيُسجَّل المحكّم السابق في سجل الاستبدالات.`,
+  judgeIds: `يُرجى اختيار محكّم واحد على الأقل وحتى ${judgesCountLabel(JUDGES_COUNT)} محكّمين نشطين، ولا يمكن تعيين مقدّم الطلب محكّمًا على طلبه.`,
   scientificPublishingJudgeIds: `يُرجى اختيار ${judgesCountLabel(SCIENTIFIC_PUBLISHING_JUDGES_COUNT)} بالضبط لطلبات النشر العلمي.`,
-  replacementReason: "يُرجى كتابة سبب استبدال المحكّم أو إزالته (مثال: اعتذار المحكّم أو طلبه إنهاء عمله).",
   journalTitle: `يُرجى كتابة الاسم الكامل للمجلة كما هو منشور (حتى ${LIMITS.longTitle} حرف).`,
   journalUrl: urlHint("المجلة"),
   journalRole: oneOfHint("اختيار", "دورك في البحث", JOURNAL_ROLES),
@@ -331,6 +301,7 @@ const HINTS = {
   councilRatingBand: oneOfHint("اختيار", "تقييم المجلس الأعلى", ["7", "5-6", "3-4", "1-2"]),
   quartile: "يُرجى اختيار الربع (Quartile) من: Q1، Q2، Q3، Q4.",
   researcherRole: oneOfHint("اختيار", "دورك في البحث", ["وحيد", "مراسل", "مشارك"]),
+  isWosIndexed: "يُرجى تحديد ما إذا كانت المجلة مصنفة في Web of Science.",
   wosQuartile: oneOfHint("اختيار", "ربع WOS", QUARTILES),
   scopusQuartile: oneOfHint("اختيار", "ربع Scopus", QUARTILES),
   valueNumber: "يُرجى إدخال قيمة الدفع كرقم غير سالب.",
@@ -351,15 +322,14 @@ const HINTS = {
   bookTitle: "يُرجى إدخال عنوان الكتاب المترجم.",
   administrativePosition: oneOfHint("اختيار", "المنصب الإداري", ADMINISTRATIVE_POSITIONS),
   title: "يُرجى اختيار نوع النشاط من القائمة.",
-  pdf: FILE_RULES.hint,
-  image: FILE_RULES.hint,
+  file: FILE_RULES.hint,
   link: URL_HINT,
   publishingHousesName: `يُرجى كتابة اسم دار النشر (حتى ${LIMITS.text} حرفًا).`,
   publisherName: `يُرجى كتابة اسم الناشر (حتى ${LIMITS.text} حرفًا).`,
   publishYear: `يُرجى إدخال سنة النشر بين ${LIMITS.publishYearMin} و${LIMITS.publishYearMax}.`,
   scope: "يُرجى اختيار نوع النشر من: دولي، محلي، فصل من كتاب، مراجعة.",
 
-  /* ── الحساب وكلمة المرور ── */
+   
   email: `يُرجى إدخال بريدك الجامعي الذي ينتهي بـ svu.edu.eg أو svnu.edu.eg (مثال: ${PATTERNS.universityEmail.example}).`,
   password: `يُرجى إدخال كلمة مرور من ${PASSWORD_MIN} أحرف على الأقل، على ألا تتكوّن من مسافات فقط (مثال: J3za@2026).`,
   newPassword: `يُرجى إدخال كلمة مرور جديدة من ${PASSWORD_MIN} أحرف على الأقل، على ألا تتكوّن من مسافات فقط (مثال: J3za@2026).`,
@@ -375,7 +345,7 @@ const HINTS = {
   department: "يُرجى اختيار القسم من القائمة (بعد اختيار الكلية).",
   role: oneOfHint("اختيار", "الدور", USER_ROLES),
 
-  /* ── الجوائز والفئات والهيكل والتظلم ── */
+   
   awardTitle: `يُرجى كتابة اسم الجائزة (${LIMITS.awardTitleMin} أحرف على الأقل، مثال: جائزة النشر العلمي 2026).`,
   description: `يُرجى كتابة وصف الجائزة (${LIMITS.awardDescriptionMin} أحرف على الأقل، مثال: جائزة تشجيعية للباحثين في علوم الحاسوب).`,
   prize: oneOfHint("اختيار", "نوع الجائزة", PRIZE_TITLES),
@@ -391,7 +361,7 @@ const HINTS = {
   journalStatus: oneOfHint("اختيار", "حالة البحث", JOURNAL_STATUSES),
   journalRejectionReason: "يُرجى كتابة سبب رفض البحث (إلزامي عندما تكون الحالة «rejected»).",
 
-  /* ── تقييم التفوق (تلميحات عامة للرسائل؛ قواعد الاحتساب في فورم التقييم) ── */
+   
   hindexScore: scoreRangeHint(EVALUATION_LIMITS.scipScore.hindexScore, 5),
   citationsScore: scoreRangeHint(EVALUATION_LIMITS.scipScore.citationsScore, 3),
   researchRoleScore: scoreRangeHint(
@@ -404,11 +374,7 @@ const HINTS = {
   ),
 };
 
-/*
- * عكس LABELS → HINTS.
- * المصانع (textField/urlField/dateField/...) تأخذ التسمية فتجد التلميح الغني
- * تلقائيًا بدل كتابة نسخة ثانية منه.
- */
+ 
 const HINT_BY_LABEL = Object.fromEntries(
   Object.entries(LABELS)
     .map(([key, label]) => [label, HINTS[key]])
@@ -417,9 +383,7 @@ const HINT_BY_LABEL = Object.fromEntries(
 
 const hintForLabel = (label) => HINT_BY_LABEL[label] || "";
 
-/* ───────────────────────── مصانع الحقول ───────────────────────── */
-
-/* حقل بتسمية وتلميح من LABELS/HINTS بمفتاحه (أو بمفتاح تلميح مختلف). */
+ 
 const f = (key, rule, hintKey = key) => ({
   ...rule,
   label: LABELS[key],
@@ -478,14 +442,23 @@ const fileField = (label, hint) => ({
   hint: hint || FILE_RULES.hint,
 });
 
-/* بند نشاط: مفعّل + ملف إثبات (PDF) + صورة إثبات */
-const flagField = (label) => ({
+ 
+const flagField = (label, maxCount) => ({
   type: "object",
   label,
   fields: {
     active: booleanField(ACTIVE_LABEL),
-    pdf: fileField(LABELS.pdf),
-    image: fileField(LABELS.image),
+    ...(maxCount
+      ? {
+          count: numberField(LABELS.count, {
+            min: 0,
+            max: maxCount,
+            integer: true,
+            hint: `يُرجى ألا يزيد العدد عن ${maxCount}.`,
+          }),
+        }
+      : {}),
+    file: fileField(LABELS.file),
   },
 });
 
@@ -495,14 +468,15 @@ const objectField = (label, fields) => ({
   fields: { active: booleanField(ACTIVE_LABEL), ...fields },
 });
 
-/* مجموعة بنود جوائز/منح: كل عنصر زوج [مفتاح، تسمية] */
-const awardScope = (label, entries) =>
+
+ 
+const awardScope = (label, entries, maxCount) =>
   objectField(
     label,
-    Object.fromEntries(entries.map(([key, entryLabel]) => [key, flagField(entryLabel)])),
+    Object.fromEntries(entries.map(([key, entryLabel]) => [key, flagField(entryLabel, maxCount)])),
   );
 
-/* تصنيف المجلة (WOS / Scopus) */
+ 
 const classificationField = (label, quartileKey, quartileLabel, quartileHint) => ({
   type: "object",
   label,
@@ -525,7 +499,6 @@ const statusField = () => ({
   required: true,
 });
 
-/* ───────── حقول الأبحاث (مشتركة بين فورمَي النشر العلمي والتفوق) ───────── */
 const RESEARCH_PATH = "internationalResearchEvaluation.*";
 const researchPath = (name) => `${RESEARCH_PATH}.${name}`;
 
@@ -536,6 +509,14 @@ const researchListField = (max) => ({
   minItemsOnSubmit: 1,
   hint: `يُرجى إضافة بحث واحد على الأقل، وبحد أقصى ${max} أبحاث.`,
 });
+
+const withResearchPath = (fields, path) =>
+  Object.fromEntries(
+    Object.entries(fields).map(([key, value]) => [
+      key.replace(/^internationalResearchEvaluation\./, `${path}.`),
+      value,
+    ]),
+  );
 
 const researchEntryFields = ({
   withDraftFlag = false,
@@ -626,7 +607,6 @@ const researchEntryFields = ({
   },
 });
 
-/* ───────────────────────── فورم النشر العلمي ───────────────────────── */
 const scientificPublishing = {
   key: "scientificPublishing",
   title: SCIENTIFIC_PUBLISHING_TITLE,
@@ -672,7 +652,6 @@ const scientificPublishing = {
   },
 };
 
-/* ───────────────────────── فورم التفوق ───────────────────────── */
 const superiority = {
   key: "superiority",
   title: SUPERIORITY_TITLE,
@@ -681,18 +660,34 @@ const superiority = {
     awardId: awardIdField(),
     status: statusField(),
     internationalResearchEvaluation: researchListField(MAX_GENERAL_RESEARCH_ENTRIES),
-    ...researchEntryFields({ impactFactorRequired: true }),
+    [researchPath("journalTitle")]: { ...textField(LABELS.journalTitle, LIMITS.longTitle), requiredOnSubmit: true },
+    [researchPath("journalUrl")]: { ...urlField(LABELS.journalUrl), requiredOnSubmit: true },
+    [researchPath("researchTitle")]: { ...textField(LABELS.researchTitle, LIMITS.longTitle), requiredOnSubmit: true },
+    [researchPath("researchUrl")]: { ...urlField(LABELS.researchUrl), requiredOnSubmit: true },
+    [researchPath("journal_ISSN")]: { ...textField(LABELS.journal_ISSN, LIMITS.issn), requiredOnSubmit: true },
+    [researchPath("publishDate")]: { ...dateField(LABELS.publishDate), requiredOnSubmit: true },
+    [researchPath("pageCountFrom")]: { ...textField(LABELS.pageCountFrom, LIMITS.pageNumber), requiredOnSubmit: true },
+    [researchPath("pageCountTo")]: { ...textField(LABELS.pageCountTo, LIMITS.pageNumber), requiredOnSubmit: true, rule: "pageRange" },
+    [researchPath("DOIFactor")]: { ...textField(LABELS.DOIFactor, LIMITS.doi), requiredOnSubmit: true },
+    [researchPath("impactFactor")]: { ...numberField(LABELS.impactFactor, { min: 0, hint: HINTS.impactFactor }), requiredOnSubmit: true },
+    [researchPath("quartile")]: { ...enumField(LABELS.quartile, ["q1", "q2", "q3", "q4"], HINTS.quartile), requiredOnSubmit: true },
+    [researchPath("researcherRole")]: {
+      ...enumField(LABELS.researcherRole, ["first_author", "corresponding_author", "other"], "يُرجى اختيار دورك في البحث: باحث أول، باحث مراسل، أو غير ذلك."),
+      requiredOnSubmit: true,
+    },
+    [researchPath("isWosIndexed")]: {
+      type: "boolean",
+      label: LABELS.isWosIndexed,
+      hint: HINTS.isWosIndexed,
+      requiredOnSubmit: true,
+    },
     internationalPublishing: {
       type: "object",
       label: LABELS.internationalPublishing,
       fields: {
-        hIndex: numberField(LABELS.hIndex, { min: 0, integer: true, hint: HINTS.hIndex }),
-        citations: numberField(LABELS.citations, {
-          min: 0,
-          integer: true,
-          hint: HINTS.citations,
-        }),
-        image: fileField(LABELS.image),
+        hIndex: numberField(LABELS.hIndex, { min: 0, integer: true, hint: "يُرجى إدخال معامل h-index (درجة لكل h-index، بحد أقصى 20 درجة)." }),
+        citations: numberField(LABELS.citations, { min: 0, integer: true, hint: "يُرجى إدخال عدد الاقتباسات (درجة لكل 50 استشهادًا، بحد أقصى 15 درجة)." }),
+        file: fileField(LABELS.file),
       },
     },
     scientificActivity: {
@@ -707,36 +702,36 @@ const superiority = {
               ["award", "جوائز"],
               ["grants", "منح"],
               ["patents", "براءات اختراع"],
-            ]),
+            ], 12),
             isRegional: awardScope("جوائز إقليمية", [
               ["award", "جوائز"],
               ["grants", "منح"],
-            ]),
-            isLocal: awardScope("جوائز محلية", [["award", "جوائز"]]),
+            ], 12),
+            isLocal: awardScope("جوائز محلية", [["award", "جوائز"]], 12),
           },
         },
         scientificBodyMembership: {
           type: "object",
           label: LABELS.scientificBodyMembership,
           fields: {
-            isInternational: flagField("عضوية هيئة علمية دولية"),
-            isSpecial: flagField("عضوية جمعية علمية متخصصة"),
+            isInternational: flagField("عضوية هيئة علمية دولية", 8),
+            isSpecial: flagField("عضوية جمعية علمية متخصصة", 8),
+            isLocal: flagField("عضوية هيئة تحرير مجلة محلية", 8),
           },
         },
         conferenceParticipation: {
           type: "object",
           label: LABELS.conferenceParticipation,
           fields: {
-            isInternationalConference: flagField("مؤتمر دولي"),
-            isLocalConference: flagField("مؤتمر محلي"),
-            isParticipatingConference: flagField("مشاركة في مؤتمر"),
-            isArtsExhibition: flagField("المشاركة في المعارض الفنية"),
+            isInternationalConference: flagField("مؤتمر دولي", 8),
+            isLocalConference: flagField("مؤتمر محلي", 8),
+            isOrganizing: flagField("تنظيم مؤتمر أو ورشة أو رئاسة جلسات", 8),
           },
         },
         thesisSupervision: {
           type: "object",
           label: LABELS.thesisSupervision,
-          fields: { isSupervised: flagField("الإشراف على رسائل علمية") },
+          fields: { isSupervised: flagField("الإشراف على رسائل علمية", 12) },
         },
         publishedWorks: {
           type: "array",
@@ -758,27 +753,25 @@ const superiority = {
               integer: true,
               hint: HINTS.publishYear,
             }),
-            pdf: fileField(LABELS.pdf),
-            image: fileField(LABELS.image),
+            file: fileField(LABELS.file),
           },
         },
         reviewActivities: {
           type: "object",
           label: LABELS.reviewActivities,
           fields: {
-            isInternational: flagField("تحكيم مجلات دولية"),
-            isThesis: flagField("تحكيم رسائل علمية"),
-            isBook: flagField("تحكيم كتب"),
+            isInternational: flagField("تحكيم مجلات دولية", 6),
+            isThesis: flagField("تحكيم رسائل علمية", 6),
+            isBook: flagField("تحكيم كتب", 6),
           },
         },
         fundedResearch: {
           type: "object",
           label: LABELS.fundedResearch,
           fields: {
-            isMain: flagField("باحث رئيسي في بحث ممول"),
-            isParticipant: flagField("مشارك في بحث ممول"),
-            isCenterOrLab: flagField("عمل في مركز أو معمل بحثي"),
-            isUni: flagField("بحث ممول من الجامعة"),
+            isMain: flagField("باحث رئيسي في بحث ممول", 12),
+            isParticipant: flagField("مشارك في بحث ممول", 12),
+            isCenterOrLab: flagField("عمل في مركز أو معمل بحثي", 12),
           },
         },
         communityActivities: {
@@ -792,17 +785,29 @@ const superiority = {
               maxItems: LIMITS.activityTypes,
               allowedValues: COMMUNITY_ACTIVITY_TITLES,
             }),
-            /* القائمة الثانية: تظهر فقط عندما يكون النوع «مناصب إدارية» */
-            administrativePosition: f("administrativePosition", {
-              type: "enum",
-              allowedValues: ADMINISTRATIVE_POSITIONS,
-              requiredWhen: {
-                field: "title",
-                value: ADMINISTRATIVE_POSITION_PARENT,
-              },
+             
+            count: numberField(LABELS.count, {
+              min: 0,
+              max: 10,
+              integer: true,
+              hint: "يُرجى ألا يزيد العدد عن 10.",
             }),
-            /* ملف الإثبات: ظاهر ومتاح لكل أنواع الأنشطة */
-            pdf: { ...fileField(LABELS.pdf), alwaysVisible: true },
+            file: { ...fileField(LABELS.file), alwaysVisible: true },
+          },
+        },
+        administrativePositions: {
+          type: "array",
+          label: LABELS.administrativePositions,
+          hint: "يُرجى إضافة المناصب الإدارية التي شغلها المتقدم مع مستند الإثبات لكل منصب.",
+          fields: {
+            title: {
+              type: "array",
+              label: LABELS.administrativePosition,
+              hint: HINTS.administrativePosition,
+              allowedValues: ADMINISTRATIVE_POSITIONS,
+              items: { type: "string", label: LABELS.administrativePosition },
+            },
+            file: fileField(LABELS.file),
           },
         },
       },
@@ -810,23 +815,73 @@ const superiority = {
   },
 };
 
-/* ─────────────── فورم التفوق — قطاع العلوم الإنسانية والتربوية والتجارية ───────────────
- * نفس قواعد التفوق العام (`superiority`) مع الحقول الخاصة بالقطاع الإنساني فقط.
- * هذه الحقول لا توجد في قواعد التفوق العام.
- */
+ 
 const superiorityHuman = {
   key: "superiorityHuman",
   title: SUPERIORITY_TITLE,
   maxEntries: MAX_GENERAL_RESEARCH_ENTRIES,
   fields: {
-    ...superiority.fields,
+    ...Object.fromEntries(
+      Object.entries(superiority.fields).filter(
+        ([key]) =>
+          key !== "internationalPublishing" &&
+          key !== "researches" &&
+          !key.startsWith("researches.") &&
+          !key.startsWith("internationalResearchEvaluation."),
+      ),
+    ),
+    scientificActivity: {
+      ...superiority.fields.scientificActivity,
+      fields: {
+        ...superiority.fields.scientificActivity.fields,
+        conferenceParticipation: {
+          type: "object",
+          label: LABELS.conferenceParticipation,
+          fields: {
+            isInternationalConference: flagField("مؤتمر دولي", 14),
+            isLocalConference: flagField("مؤتمر محلي", 14),
+            isOrganizing: flagField("تنظيم مؤتمر أو ورشة أو رئاسة جلسات", 14),
+            isInternationalArtsExhibition: flagField("معرض فني دولي", 14),
+            isLocalArtsExhibition: flagField("معرض فني محلي", 14),
+          },
+        },
+        fundedResearch: {
+          type: "object",
+          label: LABELS.fundedResearch,
+          fields: {
+            isMain: flagField("باحث رئيسي في بحث ممول", 14),
+            isParticipant: flagField("مشارك في بحث ممول", 14),
+            isCenterOrLab: flagField("عمل في مركز أو معمل بحثي", 14),
+            isUni: flagField("بحث ممول من الجامعة", 14),
+          },
+        },
+        academicActivities: {
+          type: "object",
+          label: LABELS.academicActivities,
+          hint: "يُرجى إضافة أعمال تحقيق أو ترجمة الكتب، مع مستند إثبات لكل عمل.",
+          fields: {
+            bookTranslations: {
+              type: "array",
+              label: LABELS.bookTranslations,
+              hint: "أضِف أعمال تحقيق أو ترجمة الكتب مع عنوان الكتاب ومستند الإثبات لكل عمل.",
+              maxItems: LIMITS.bookTranslations,
+              fields: {
+                title: textField(LABELS.bookTitle, LIMITS.text, HINTS.bookTitle),
+                file: fileField(LABELS.file),
+              },
+            },
+          },
+        },
+      },
+    },
+    internationalResearchEvaluation: researchListField(MAX_GENERAL_RESEARCH_ENTRIES),
     ...researchEntryFields({ impactFactorRequired: true, withHumanV2Fields: true }),
   },
 };
 
-/* ───────────────────── فورم جائزة الجامعة التشجيعية ───────────────────── */
-// نسخة القطاع العلمي القديمة: أساس حقول الجائزة فقط.
-// الاستجابة الفعلية لمفتاح encouraging تأتي من formRules/encouraging/general.js عبر السجل.
+
+
+
 const encouraging = {
   key: "encouraging",
   title: ENCOURAGING_TITLE,
@@ -834,19 +889,29 @@ const encouraging = {
   fields: {
     awardId: awardIdField(),
     status: statusField(),
-    internationalResearchEvaluation: researchListField(
-      MAX_ENCOURAGING_RESEARCH_ENTRIES,
-    ),
-    /* تصنيف WOS فقط (بدون Scopus) وبدون إلزام معامل التأثير */
-    ...researchEntryFields({ impactFactorRequired: false }),
-    /*
-     * تاريخ النشر إلزامي عند التقديم، لكن بدون فحص نطاق: أي تاريخ قديم يُحفظ كما هو،
-     * والتقييم وحده يستبعد ما هو خارج نافذة آخر 5 سنوات.
-     */
-    [researchPath("publishDate")]: {
-      ...dateField(LABELS.publishDate),
+    researches: researchListField(MAX_ENCOURAGING_RESEARCH_ENTRIES),
+    ["researches.*.journalTitle"]: { ...textField(LABELS.journalTitle, LIMITS.longTitle), requiredOnSubmit: true },
+    ["researches.*.journalUrl"]: { ...urlField(LABELS.journalUrl), requiredOnSubmit: true },
+    ["researches.*.researchTitle"]: { ...textField(LABELS.researchTitle, LIMITS.longTitle), requiredOnSubmit: true },
+    ["researches.*.researchUrl"]: { ...urlField(LABELS.researchUrl), requiredOnSubmit: true },
+    ["researches.*.journal_ISSN"]: { ...textField(LABELS.journal_ISSN, LIMITS.issn), requiredOnSubmit: true },
+    ["researches.*.publishDate"]: { ...dateField(LABELS.publishDate), requiredOnSubmit: true },
+    ["researches.*.pageCountFrom"]: { ...textField(LABELS.pageCountFrom, LIMITS.pageNumber), requiredOnSubmit: true },
+    ["researches.*.pageCountTo"]: { ...textField(LABELS.pageCountTo, LIMITS.pageNumber), requiredOnSubmit: true, rule: "pageRange" },
+    ["researches.*.DOIFactor"]: { ...textField(LABELS.DOIFactor, LIMITS.doi), requiredOnSubmit: true },
+    ["researches.*.impactFactor"]: { ...numberField(LABELS.impactFactor, { min: 0, hint: HINTS.impactFactor }), requiredOnSubmit: true },
+    ["researches.*.quartile"]: { ...enumField(LABELS.quartile, ["q1", "q2", "q3", "q4"], HINTS.quartile), requiredOnSubmit: true },
+    ["researches.*.researcherRole"]: {
+      ...enumField(LABELS.researcherRole, ["first_author", "corresponding_author", "other"], "يُرجى اختيار دورك في البحث: باحث أول، باحث مراسل، أو غير ذلك."),
       requiredOnSubmit: true,
     },
+    ["researches.*.isWosIndexed"]: {
+      type: "boolean",
+      label: LABELS.isWosIndexed,
+      hint: HINTS.isWosIndexed,
+      requiredOnSubmit: true,
+    },
+    ["researches.*.file"]: fileField(LABELS.file),
     internationalPublishing: {
       type: "object",
       label: LABELS.internationalPublishing,
@@ -857,7 +922,7 @@ const encouraging = {
           integer: true,
           hint: HINTS.citations,
         }),
-        image: fileField(LABELS.image),
+        file: fileField(LABELS.file),
       },
     },
     scientificActivity: {
@@ -872,30 +937,30 @@ const encouraging = {
               ["award", "جوائز"],
               ["grants", "منح"],
               ["patents", "براءات اختراع"],
-            ]),
+            ], 10),
             isRegional: awardScope("جوائز إقليمية", [
               ["award", "جوائز"],
               ["grants", "منح"],
-            ]),
-            isLocal: awardScope("جوائز محلية", [["award", "جوائز"]]),
+            ], 10),
+            isLocal: awardScope("جوائز محلية", [["award", "جوائز"]], 10),
           },
         },
         scientificBodyMembership: {
           type: "object",
           label: LABELS.scientificBodyMembership,
           fields: {
-            isInternational: flagField("عضوية هيئة علمية دولية"),
-            isSpecial: flagField("عضوية جمعية علمية متخصصة"),
+            isInternational: flagField("عضوية هيئة علمية دولية", 10),
+            isSpecial: flagField("عضوية جمعية علمية متخصصة", 10),
+            isLocal: flagField("عضوية هيئة تحرير مجلة محلية", 10),
           },
         },
         conferenceParticipation: {
           type: "object",
           label: LABELS.conferenceParticipation,
           fields: {
-            isInternationalConference: flagField("مؤتمر دولي"),
-            isLocalConference: flagField("مؤتمر محلي"),
-            isParticipatingConference: flagField("مشاركة في مؤتمر"),
-            isArtsExhibition: flagField("المشاركة في المعارض الفنية"),
+            isInternationalConference: flagField("مؤتمر دولي", 10),
+            isLocalConference: flagField("مؤتمر محلي", 10),
+            isOrganizing: flagField("تنظيم مؤتمر أو ورشة أو رئاسة جلسات", 10),
           },
         },
         academicActivities: {
@@ -906,7 +971,7 @@ const encouraging = {
             thesisSupervision: {
               type: "object",
               label: LABELS.thesisSupervision,
-              fields: { isSupervised: flagField("الإشراف على رسائل علمية") },
+              fields: { isSupervised: flagField("الإشراف على رسائل علمية", 10) },
             },
             publishedWorks: {
               type: "array",
@@ -932,15 +997,16 @@ const encouraging = {
                   integer: true,
                   hint: HINTS.publishYear,
                 }),
-                pdf: fileField(LABELS.pdf),
-                image: fileField(LABELS.image),
+                file: fileField(LABELS.file),
               },
             },
             reviewActivities: {
               type: "object",
               label: LABELS.reviewActivities,
               fields: {
-                isInternational: flagField("تحكيم مجلات دولية"),
+                isInternational: flagField("تحكيم مجلات دولية", 10),
+                isThesis: flagField("تحكيم رسائل علمية", 10),
+                isBook: flagField("تحكيم كتب", 10),
               },
             },
           },
@@ -949,9 +1015,9 @@ const encouraging = {
           type: "object",
           label: LABELS.fundedResearch,
           fields: {
-            isMain: flagField("باحث رئيسي في بحث ممول"),
-            isParticipant: flagField("مشارك في بحث ممول"),
-            isCenterOrLab: flagField("عمل في مركز أو معمل بحثي"),
+            isMain: flagField("باحث رئيسي في بحث ممول", 10),
+            isParticipant: flagField("مشارك في بحث ممول", 10),
+            isCenterOrLab: flagField("عمل في مركز أو معمل بحثي", 10),
           },
         },
         communityActivities: {
@@ -965,17 +1031,28 @@ const encouraging = {
               maxItems: LIMITS.activityTypes,
               allowedValues: COMMUNITY_ACTIVITY_TITLES,
             }),
-            /* القائمة الثانية: تظهر فقط عندما يكون النوع «مناصب إدارية» */
-            administrativePosition: f("administrativePosition", {
-              type: "enum",
-              allowedValues: ADMINISTRATIVE_POSITIONS,
-              requiredWhen: {
-                field: "title",
-                value: ADMINISTRATIVE_POSITION_PARENT,
-              },
+            count: numberField(LABELS.count, {
+              min: 0,
+              max: 10,
+              integer: true,
+              hint: "يُرجى ألا يزيد العدد عن 10.",
             }),
-            /* ملف الإثبات: ظاهر ومتاح لكل أنواع الأنشطة */
-            pdf: { ...fileField(LABELS.pdf), alwaysVisible: true },
+            file: { ...fileField(LABELS.file), alwaysVisible: true },
+          },
+        },
+        administrativePositions: {
+          type: "array",
+          label: LABELS.administrativePositions,
+          hint: "يُرجى إضافة المناصب الإدارية التي شغلها المتقدم مع مستند الإثبات لكل منصب.",
+          fields: {
+            title: {
+              type: "array",
+              label: LABELS.administrativePosition,
+              hint: HINTS.administrativePosition,
+              allowedValues: ADMINISTRATIVE_POSITIONS,
+              items: { type: "string", label: LABELS.administrativePosition },
+            },
+            file: fileField(LABELS.file),
           },
         },
       },
@@ -983,7 +1060,8 @@ const encouraging = {
   },
 };
 
-/* الحقول النصية المطلوبة عند التقديم (pending) — الباك والفرونت يستوردانها */
+ 
+
 const SCIENTIFIC_REQUIRED_TEXT_FIELDS = [
   ["researchTitle", LABELS.researchTitle],
   ["researchUrl", LABELS.researchUrl],
@@ -1010,7 +1088,7 @@ const SUPERIORITY_REQUIRED_TEXT_FIELDS = [
   ["DOIFactor", LABELS.DOIFactor],
 ];
 
-/* الملفات المطلوبة لبنود النشاط عند التقديم (التفوق) */
+ 
 const SUPERIORITY_REQUIRED_ITEM_FILES = [
   ["scientificActivity.awardsGrantsPatents.isGlobal.award", "جوائز عالمية"],
   ["scientificActivity.awardsGrantsPatents.isGlobal.grants", "منح عالمية"],
@@ -1022,8 +1100,7 @@ const SUPERIORITY_REQUIRED_ITEM_FILES = [
   ["scientificActivity.scientificBodyMembership.isSpecial", "عضوية جمعية علمية متخصصة"],
   ["scientificActivity.conferenceParticipation.isInternationalConference", "مؤتمر دولي"],
   ["scientificActivity.conferenceParticipation.isLocalConference", "مؤتمر محلي"],
-  ["scientificActivity.conferenceParticipation.isParticipatingConference", "مشاركة في مؤتمر"],
-  ["scientificActivity.conferenceParticipation.isArtsExhibition", "المشاركة في المعارض الفنية"],
+  ["scientificActivity.conferenceParticipation.isOrganizing", "تنظيم مؤتمر أو ورشة أو رئاسة جلسات"],
   ["scientificActivity.thesisSupervision.isSupervised", "الإشراف على رسائل علمية"],
   ["scientificActivity.reviewActivities.isInternational", "تحكيم مجلات دولية"],
   ["scientificActivity.reviewActivities.isThesis", "تحكيم رسائل علمية"],
@@ -1031,10 +1108,9 @@ const SUPERIORITY_REQUIRED_ITEM_FILES = [
   ["scientificActivity.fundedResearch.isMain", "باحث رئيسي في بحث ممول"],
   ["scientificActivity.fundedResearch.isParticipant", "مشارك في بحث ممول"],
   ["scientificActivity.fundedResearch.isCenterOrLab", "عمل في مركز أو معمل بحثي"],
-  ["scientificActivity.fundedResearch.isUni", "بحث ممول من الجامعة"],
 ];
 
-/* الملفات المطلوبة لبنود النشاط عند التقديم (التشجيعية) */
+ 
 const ENCOURAGING_REQUIRED_TEXT_FIELDS = [
   ["journalTitle", LABELS.journalTitle],
   ["journalUrl", LABELS.journalUrl],
@@ -1073,9 +1149,7 @@ const ENCOURAGING_REQUIRED_ITEM_FILES = [
   ["scientificActivity.fundedResearch.isCenterOrLab", "عمل في مركز أو معمل بحثي"],
 ];
 
-/* ───────── جوائز العلوم الإنسانية (التشجيعية + التقديرية) ───────── */
-
-/* حقول البحث المطلوبة عند التقديم — نفس الحقول في الاستمارتين */
+ 
 const HUMAN_REQUIRED_TEXT_FIELDS = [
   ["journalTitle", LABELS.journalTitle],
   ["journalUrl", LABELS.journalUrl],
@@ -1088,10 +1162,10 @@ const HUMAN_REQUIRED_TEXT_FIELDS = [
   ["DOIFactor", LABELS.DOIFactor],
 ];
 
-/* لا مرفقات لإثبات بنود النشاط في جوائز العلوم الإنسانية. */
+ 
 const HUMAN_REQUIRED_ITEM_FILES = [];
+const GENERAL_REQUIRED_ITEM_FILES = [];
 
-/* ───────── فورم الحساب وكلمة المرور (تسجيل / دخول / استعادة) ───────── */
 const auth = {
   key: "auth",
   title: "الحساب وكلمة المرور",
@@ -1133,7 +1207,6 @@ const auth = {
   },
 };
 
-/* ───────── فورم الملف الشخصي (تعديل بيانات الحساب) ───────── */
 const profile = {
   key: "profile",
   title: "الملف الشخصي",
@@ -1146,13 +1219,12 @@ const profile = {
     university: { ...auth.fields.university },
     college: { ...auth.fields.college },
     department: { ...auth.fields.department },
-    // كلمة المرور اختيارية في التعديل (للمستخدم أن يغيّرها أو لا).
+    
     password: { ...auth.fields.password, required: false },
     confirmPassword: { ...auth.fields.confirmPassword, required: false },
   },
 };
 
-/* ───────── فورم إدارة المستخدمين (إنشاء / تعديل) ───────── */
 const usersManagement = {
   key: "usersManagement",
   title: "إدارة المستخدمين",
@@ -1170,7 +1242,6 @@ const usersManagement = {
   },
 };
 
-/* ───────── فورم إدارة الجوائز ───────── */
 const awardManagement = {
   key: "awardManagement",
   title: "إدارة الجوائز",
@@ -1209,7 +1280,6 @@ const awardManagement = {
   },
 };
 
-/* ───────── فورم إدارة الفئات ───────── */
 const categoryManagement = {
   key: "categoryManagement",
   title: "إدارة الفئات",
@@ -1223,7 +1293,6 @@ const categoryManagement = {
   },
 };
 
-/* ───────── فورم إدارة أنواع الجوائز ───────── */
 const prizeManagement = {
   key: "prizeManagement",
   title: "إدارة أنواع الجوائز",
@@ -1236,7 +1305,6 @@ const prizeManagement = {
   },
 };
 
-/* ───────── فورم الهيكل الأكاديمي (جامعة / كلية / قسم) ───────── */
 const academicStructure = {
   key: "academicStructure",
   title: "الهيكل الأكاديمي",
@@ -1252,7 +1320,6 @@ const academicStructure = {
   },
 };
 
-/* ───────── فورم التظلم ───────── */
 const grievance = {
   key: "grievance",
   title: "التظلم",
@@ -1266,11 +1333,10 @@ const grievance = {
   },
 };
 
-/* ───────── فورم تعيين المحكّمين (من محكّم واحد إلى JUDGES_COUNT) ───────── */
 const judgeAssignment = {
   key: "judgeAssignment",
   title: "تعيين المحكّمين",
-  /* الحد الأقصى للمحكّمين النشطين؛ يجوز تعيين أقل (محكّم واحد على الأقل). الاستبدال مسموح (عدا النشر العلمي). */
+   
   activeJudgesCount: JUDGES_COUNT,
   minJudgesCount: 1,
   replacementAllowed: true,
@@ -1286,14 +1352,9 @@ const judgeAssignment = {
         range: judgesRangeMessage(JUDGES_COUNT),
       },
     }),
-    reason: f("replacementReason", {
-      type: "text",
-      maxLength: LIMITS.replacementReason,
-    }),
   },
 };
 
-/* ───────── تعيين محكّم طلبات النشر العلمي: عدد ثابت ───────── */
 const scientificPublishingJudgeAssignment = {
   key: "scientificPublishingJudgeAssignment",
   title: "تعيين محكّم طلب النشر العلمي",
@@ -1314,7 +1375,6 @@ const scientificPublishingJudgeAssignment = {
   },
 };
 
-/* ───────── فورم مراجعة الطلب (الأدمن / المحكّم) ───────── */
 const applicationReview = {
   key: "applicationReview",
   title: "مراجعة الطلب",
@@ -1337,7 +1397,6 @@ const applicationReview = {
   },
 };
 
-/* ───────── فورم تقييم التفوق (المحكّم) ───────── */
 const scoreField = (key, max, hint) => ({
   type: "number",
   required: true,
@@ -1516,7 +1575,7 @@ const appreciation = {
       fields: {
         hIndex: { type: "number", label: LABELS.hIndex, min: 0, integer: true, hint: HINTS.hIndex, requiredOnSubmit: true },
         citations: { type: "number", label: LABELS.citations, min: 0, integer: true, hint: HINTS.citations, requiredOnSubmit: true },
-        image: { type: "file", label: LABELS.image },
+        file: fileField(LABELS.file),
       },
     },
     scientificActivity: {
@@ -1526,20 +1585,33 @@ const appreciation = {
         awardsGrantsPatents: { type: "object", label: LABELS.awardsGrantsPatents },
         scientificBodyMembership: { type: "object", label: LABELS.scientificBodyMembership },
         conferenceParticipation: { type: "object", label: LABELS.conferenceParticipation },
+        academicActivities: { type: "object", label: LABELS.academicActivities },
         thesisSupervision: { type: "object", label: LABELS.thesisSupervision },
         publishedWorks: { type: "array", label: LABELS.publishedWorks },
         reviewActivities: { type: "object", label: LABELS.reviewActivities },
         fundedResearch: { type: "object", label: LABELS.fundedResearch },
         communityActivities: { type: "array", label: LABELS.communityActivities },
-        administrativePositions: { type: "array", label: LABELS.administrativePositions },
+        administrativePositions: {
+          type: "array",
+          label: LABELS.administrativePositions,
+          hint: "يُرجى إضافة المناصب الإدارية التي شغلها المتقدم مع مستند الإثبات لكل منصب.",
+          fields: {
+            title: {
+              type: "array",
+              label: LABELS.administrativePosition,
+              hint: HINTS.administrativePosition,
+              allowedValues: ADMINISTRATIVE_POSITIONS,
+              items: { type: "string", label: LABELS.administrativePosition },
+            },
+            file: fileField(LABELS.file),
+          },
+        },
       },
     },
   },
 };
 
-/* التقديرية — العلوم الإنسانية: نفس استمارة التقديرية العامة، مع إضافة
- * قائمة تحقيق/ترجمة الكتب (عنوان + ملف إثبات لكل ترجمة). الحقل اختياري
- * في المسودة ويصبح من إلزاميات التقديم عبر فاليديشن Zod في القطاع الإنساني. */
+ 
 const appreciationHuman = {
   ...appreciation,
   key: "appreciationHuman",
@@ -1572,12 +1644,11 @@ const appreciationHuman = {
               hint: HINTS.publishYear,
             },
             link: { ...textField(LABELS.link, LIMITS.url, HINTS.link), required: false },
-            pdf: fileField(LABELS.pdf),
-            image: fileField(LABELS.image),
+            file: fileField(LABELS.file),
           },
         },
-        // بنود التحكيم التي تظهر على استمارة القطاع الإنساني فقط:
-        // التحكيم المحلي (0.5) والتحكيم للجان العلمية «الترقيات» (1).
+        
+        
         reviewActivities: {
           type: "object",
           label: LABELS.reviewActivities,
@@ -1588,6 +1659,29 @@ const appreciationHuman = {
             isThesis: flagField("تحكيم رسائل علمية"),
             isBook: flagField("تحكيم كتب"),
             isPromotionCommittee: flagField("التحكيم للجان العلمية (الترقيات)"),
+          },
+        },
+        conferenceParticipation: {
+          type: "object",
+          label: "المشاركة في المؤتمرات الدولية وورش العمل - المشاركة في المعارض الفنية",
+          hint: "حضور مؤتمر دولي بإلقاء بحث=1، حضور مؤتمر محلي بإلقاء=0.5، تنظيم مؤتمر أو ورشة عمل علمية أو رئاسة جلسات=0.5، معرض فني دولي=2، معرض فني محلي=1 — بحد أقصى 5 درجات.",
+          fields: {
+            isInternationalConference: flagField("حضور مؤتمر دولي بإلقاء بحث", 5),
+            isLocalConference: flagField("حضور مؤتمر محلي بإلقاء بحث", 10),
+            isParticipatingConference: flagField("المشاركة في تنظيم مؤتمر أو ورشة عمل علمية أو رئاسة جلسات", 10),
+            isInternationalArtsExhibition: flagField("معرض فني دولي", 10),
+            isLocalArtsExhibition: flagField("معرض فني محلي", 10),
+          },
+        },
+        fundedResearch: {
+          type: "object",
+          label: "المشاركة في المشروعات البحثية الممولة",
+          hint: "باحث رئيسي في مشروع ممول من الأكاديمية أو تمويل دولي=2، باحث مشارك في مشروع ممول من الأكاديمية=1، مشارك في مشروع ممول من الجامعة=0.5.",
+          fields: {
+            isMain: flagField("باحث رئيسي في مشروع ممول من الأكاديمية أو تمويل دولي", 5),
+            isParticipant: flagField("باحث مشارك في مشروع ممول من الأكاديمية", 10),
+            isUni: flagField("مشارك في مشروع ممول من الجامعة", 20),
+            isCenterOrLab: flagField("مركز أو معمل بحثي", 10),
           },
         },
         academicActivities: {
@@ -1602,8 +1696,7 @@ const appreciationHuman = {
               maxItems: LIMITS.bookTranslations,
               fields: {
                 title: textField(LABELS.bookTitle, LIMITS.text, HINTS.bookTitle),
-                pdf: fileField(LABELS.pdf),
-                image: fileField(LABELS.image),
+                file: fileField(LABELS.file),
               },
             },
           },
@@ -1619,16 +1712,8 @@ const appreciationHuman = {
               hint: HINTS.title,
               items: { type: "string", label: LABELS.title },
             },
-            administrativePosition: {
-              type: "enum",
-              label: LABELS.administrativePosition,
-              options: ADMINISTRATIVE_POSITIONS,
-              hint: HINTS.administrativePosition,
-              required: false,
-            },
             count: { type: "number", label: LABELS.count, min: 0, hint: HINTS.count },
-            pdf: fileField(LABELS.pdf),
-            image: fileField(LABELS.image),
+            file: fileField(LABELS.file),
           },
         },
       },
@@ -1636,10 +1721,7 @@ const appreciationHuman = {
   },
 };
 
-/* ── حقول أبحاث القطاع الإنساني ──
- * بلا journalRole (لا يُخزَّن لهذه الجائزة)،
- * والربع (quartile) لا يُلزم من القواعد هنا لأنه مطلوب فقط للأبحاث المفهرسة
- * في Scopus (يفرضه محقق التقديم ومطابق لمنطق الفرونت). */
+ 
 const appreciationHumanResearchRules = researchEntryFields({
   impactFactorRequired: true,
   withHumanV2Fields: true,
@@ -1649,7 +1731,7 @@ appreciationHumanResearchRules[researchPath("quartile")] = {
   ...appreciationHumanResearchRules[researchPath("quartile")],
   requiredOnSubmit: false,
 };
-// استمارة القطاع الإنساني لا تتضمن بند h-index/الاقتباسات؛ النشر يُحتسب من الأبحاث فقط.
+
 delete appreciationHuman.fields.internationalPublishing;
 Object.assign(appreciationHuman.fields, {
   internationalResearchEvaluation: {
@@ -1665,13 +1747,31 @@ Object.assign(appreciationHuman.fields, {
   ...appreciationHumanResearchRules,
 });
 
-/* فورم التشجيعية (القطاع الإنساني) — نسخة من قواعد التقديرية (القطاع الإنساني)
- * معدّلة على نموذج التشجيعية الإنسانية: بلا حقول الدور القديمة (الباك يحذفها من
- * المدخلات) والأنشطة المجتمعية بلا حقل العدّ. */
+ 
 const {
   count: encouragingHumanRemovedCount,
   ...encouragingHumanCommunityActivityFields
 } = appreciationHuman.fields.scientificActivity.fields.communityActivities.fields;
+
+const scientificInternationalResearchRules = withResearchPath(
+  researchEntryFields({ impactFactorRequired: true, withHumanV2Fields: true }),
+  "scientificInternationalResearch",
+);
+delete scientificInternationalResearchRules["scientificInternationalResearch.journalRole"];
+scientificInternationalResearchRules["scientificInternationalResearch.councilRatingBand"] = {
+  ...enumField(LABELS.councilRatingBand, ["1-3", "4-7"], "يُرجى اختيار فئة المجلس الأعلى: 1-3 أو 4-7."),
+  requiredOnSubmit: true,
+};
+scientificInternationalResearchRules["scientificInternationalResearch.classification"] = {
+  ...enumField("تصنيف البحث", ["scopusWos", "council"], "يُرجى اختيار تصنيف البحث: Scopus/WOS أو المجلس الأعلى للجامعات."),
+  requiredOnSubmit: true,
+};
+scientificInternationalResearchRules["scientificInternationalResearch.isScopusIndexed"] = {
+  type: "boolean",
+  label: "مفهرسة في Scopus/WOS",
+  requiredOnSubmit: true,
+};
+scientificInternationalResearchRules["scientificInternationalResearch.file"] = fileField(LABELS.file);
 
 const encouragingHuman = {
   ...appreciationHuman,
@@ -1679,6 +1779,12 @@ const encouragingHuman = {
   title: "جائزة الجامعة التشجيعية (العلوم الإنسانية)",
   fields: {
     ...appreciationHuman.fields,
+    scientificInternationalResearch: {
+      type: "array",
+      label: "الأبحاث الدولية (التقييم العلمي)",
+      hint: "يُرجى إضافة أبحاثكم الدولية لآخر 5 سنوات مع اختيار تصنيف كل بحث ومستنداته.",
+    },
+    ...scientificInternationalResearchRules,
     scientificActivity: {
       ...appreciationHuman.fields.scientificActivity,
       fields: {
@@ -1692,8 +1798,7 @@ const encouragingHuman = {
   },
 };
 
-/* فورم تقييم التقديرية (القطاع الإنساني) — يُبنى من إعدادات الدرجات الخاصة
- * بالجائزة، لا من فورم التقديرية (العلوم) الذي يستخدم حقولًا وسقوفًا أخرى. */
+ 
 const humanScoreField = (path, max) => ({
   type: "number",
   required: true,
@@ -1759,8 +1864,8 @@ const appreciationHumanEvaluation = {
 
 const FORMS = {
   scientificPublishing,
-  // نسخة القطاع العام القديمة: أساس حقول superiorityHuman فقط.
-  // الاستجابة الفعلية لمفتاح superiority تأتي من formRules/superiority/general.js عبر السجل.
+  
+  
   superiority,
   superiorityHuman,
   auth,
@@ -1778,17 +1883,17 @@ const FORMS = {
   encouraging,
   encouragingHuman,
   encouragingEvaluation,
-  // مفاتيح التقديرية (العلوم): الاستجابة الفعلية تأتي من formRules/appreciation/general.js
-  // عبر السجل (routes/global/config.js) — استمارة 21 الجديدة. الـconst القديم
-  // `appreciation` يبقى أساسًا لبناء appreciationHuman/encouragingHuman فقط.
+  
+  
+  
   appreciationHuman,
   appreciationHumanEvaluation,
+  appreciation: {"key":"appreciation","title":"جائزة الجامعة التقديرية (علوم)","maxEntries":null,"fields":{"awardId":{"type":"objectId","label":"الجائزة","required":true,"requiredOnSubmit":true,"hint":"يُرجى اختيار الجائزة المتاحة للتقديم من القائمة.","messages":{"required":"الجائزة مطلوبة","pattern":"الجائزة غير صالحة، معرّف من 24 خانة (أرقام وحروف a-f) (مثال: 66a1b2c3d4e5f60718293a4b)"}},"status":{"type":"text","label":"حالة الطلب","messages":{"required":"حالة الطلب مطلوبة","type":"حالة الطلب يجب أن تكون نصًا"}},"internationalPublishing":{"type":"object","label":"النشر العلمي الدولي","hint":"درجة واحدة لكل H-index (بحد أقصى 25)، ودرجة واحدة لكل 100 استشهاد Citations (بحد أقصى 15)، مع مستند إثباته.","fields":{"hIndex":{"type":"number","label":"عدد H-index","min":0,"integer":true,"hint":"درجة واحدة لكل H-index، بحد أقصى 25 درجة.","requiredOnSubmit":true,"messages":{"required":"عدد H-index مطلوب","min":"عدد H-index أقل من الحد الأدنى المسموح (0)","type":"عدد H-index يجب أن يكون رقمًا","integer":"عدد H-index يجب أن يكون رقمًا صحيحًا دون كسور"}},"citations":{"type":"number","label":"عدد الاستشهادات Citations","min":0,"integer":true,"hint":"درجة واحدة لكل 100 استشهاد Citations، بحد أقصى 15 درجة.","requiredOnSubmit":true,"messages":{"required":"عدد الاستشهادات Citations مطلوب","min":"عدد الاستشهادات Citations أقل من الحد الأدنى المسموح (0)","type":"عدد الاستشهادات Citations يجب أن يكون رقمًا","integer":"عدد الاستشهادات Citations يجب أن يكون رقمًا صحيحًا دون كسور"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"النشر العلمي الدولي مطلوب"}},"scientificActivity":{"type":"object","label":"النشاط العلمي","hint":"الأنشطة العلمية (ب) بمجموع 40 درجة، والأنشطة الإدارية والمجتمعية (ج) بمجموع 20 درجة.","fields":{"awardsGrantsPatents":{"type":"object","label":"الجوائز والمنح وبراءات الاختراع","fields":{"isGlobal":{"type":"object","label":"جوائز عالمية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"award":{"type":"object","label":"جوائز","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"جوائز مطلوب"}},"grants":{"type":"object","label":"منح","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"منح مطلوب"}},"patents":{"type":"object","label":"براءات اختراع","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"براءات اختراع مطلوب"}}},"messages":{"required":"جوائز عالمية مطلوب"}},"isRegional":{"type":"object","label":"جوائز إقليمية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"award":{"type":"object","label":"جوائز","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"جوائز مطلوب"}},"grants":{"type":"object","label":"منح","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"منح مطلوب"}}},"messages":{"required":"جوائز إقليمية مطلوب"}},"isLocal":{"type":"object","label":"جوائز محلية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"award":{"type":"object","label":"جوائز","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"جوائز مطلوب"}}},"messages":{"required":"جوائز محلية مطلوب"}}},"messages":{"required":"الجوائز والمنح وبراءات الاختراع مطلوبة"},"hint":"عالمي=2، إقليمي=1، محلي=0.5؛ جوائز النشر الجامعية لا تُحتسب. بحد أقصى 5 درجات."},"scientificBodyMembership":{"type":"object","label":"الانضمام لهيئات النشر الدولية أو عضوية الجمعيات العلمية المتخصصة","fields":{"isInternational":{"type":"object","label":"عضوية هيئة علمية دولية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"عضوية هيئة علمية دولية مطلوبة"}},"isSpecial":{"type":"object","label":"عضوية جمعية علمية متخصصة","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"عضوية جمعية علمية متخصصة مطلوبة"}},"isLocal":{"type":"object","label":"عضوية محلية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"عضوية محلية مطلوبة"}}},"messages":{"required":"عضوية الهيئات العلمية مطلوبة"},"hint":"هيئة تحرير مجلة دولية في Scopus/WoS=1، عضوية جمعية علمية متخصصة=1، هيئة تحرير مجلة محلية=0.5. بحد أقصى 5 درجات."},"conferenceParticipation":{"type":"object","label":"المشاركة في المؤتمرات الدولية وورش العمل","hint":"حضور مؤتمر دولي=1، حضور مؤتمر محلي=0.5، تنظيم مؤتمر أو ورشة عمل أو رئاسة جلسات=0.5. بحد أقصى 5 درجات.","fields":{"isInternationalConference":{"type":"object","label":"مؤتمر دولي","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"مؤتمر دولي مطلوب"}},"isLocalConference":{"type":"object","label":"مؤتمر محلي","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"مؤتمر محلي مطلوب"}},"isOrganizing":{"type":"object","label":"تنظيم مؤتمر أو ورشة عمل","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"تنظيم مؤتمر أو ورشة عمل مطلوب"}}},"messages":{"required":"المشاركات في المؤتمرات مطلوبة"}},"academicActivities":{"type":"object","label":"الأنشطة الأكاديمية","hint":"يُرجى إضافة الإشراف على الرسائل والمؤلفات العلمية والتحكيم الخارجي في مكان واحد، مع رفع إثبات لكل بند.","fields":{"thesisSupervision":{"type":"object","label":"الإشراف على الرسائل العلمية","fields":{"isSupervised":{"type":"object","label":"الإشراف على رسائل علمية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"الإشراف على رسائل علمية مطلوب"}}},"messages":{"required":"الإشراف على الرسائل العلمية مطلوب"}},"publishedWorks":{"type":"array","label":"المؤلفات العلمية","fields":{"scope":{"type":"enum","label":"نوع النشر","options":["international","local","chapter","review"],"hint":"يُرجى الاختيار من: international، local، chapter، review.","required":false,"messages":{"required":"نوع النشر مطلوب","allowedValues":"نوع النشر غير صالح، القيم المسموحة: international، local، chapter، review"}},"publishingHousesName":{"type":"text","label":"اسم دار النشر","maxLength":255,"hint":"يُرجى كتابة اسم دار النشر (حتى 255 حرفًا).","messages":{"required":"اسم دار النشر مطلوب","maxLength":"اسم دار النشر طويل جدًا، الحد الأقصى 255 حرف","type":"اسم دار النشر يجب أن يكون نصًا"}},"publisherName":{"type":"text","label":"اسم الناشر","maxLength":255,"hint":"يُرجى كتابة اسم الناشر (حتى 255 حرفًا).","messages":{"required":"اسم الناشر مطلوب","maxLength":"اسم الناشر طويل جدًا، الحد الأقصى 255 حرف","type":"اسم الناشر يجب أن يكون نصًا"}},"publishYear":{"type":"number","label":"سنة النشر","min":1900,"max":2100,"integer":true,"hint":"يُرجى إدخال سنة النشر بين 1900 و2100.","messages":{"required":"سنة النشر مطلوبة","min":"سنة النشر أقل من الحد الأدنى المسموح (1900)","max":"سنة النشر أكبر من الحد الأقصى المسموح (2100)","type":"سنة النشر يجب أن تكون رقمًا","integer":"سنة النشر يجب أن تكون رقمًا صحيحًا دون كسور"}},"link":{"type":"text","label":"الرابط","maxLength":2048,"hint":"يُرجى إدخال رابط كامل يبدأ بـ http:// أو https://.","required":false,"messages":{"required":"الرابط مطلوب","maxLength":"الرابط طويل جدًا، الحد الأقصى 2048 حرف","type":"الرابط يجب أن يكون نصًا"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"المؤلفات العلمية مطلوبة"}},"reviewActivities":{"type":"object","label":"أنشطة التحكيم","fields":{"isInternational":{"type":"object","label":"تحكيم مجلات دولية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"تحكيم مجلات دولية مطلوب"}},"isThesis":{"type":"object","label":"تحكيم رسائل علمية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"تحكيم رسائل علمية مطلوب"}},"isBook":{"type":"object","label":"تحكيم كتب","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"تحكيم كتب مطلوب"}},"isPromotionCommittee":{"type":"object","label":"تحكيم لجان ترقيات","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"تحكيم لجان ترقيات مطلوب"}}},"messages":{"required":"أنشطة التحكيم مطلوبة"}}},"messages":{"required":"الأنشطة الأكاديمية مطلوبة"}},"thesisSupervision":{"type":"object","label":"الإشراف على الرسائل العلمية","fields":{"isSupervised":{"type":"object","label":"الإشراف على رسائل علمية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"الإشراف على رسائل علمية مطلوب"}}},"messages":{"required":"الإشراف على الرسائل العلمية مطلوب"},"hint":"درجة واحدة لكل 3 رسائل ماجستير أو دكتوراه. بحد أقصى 5 درجات."},"publishedWorks":{"type":"array","label":"مؤلفات علمية نشرتها دور نشر دولية","hint":"كتاب دولي=2، كتاب محلي=1، فصل من كتاب=0.5، ورقة مراجعة=0.5. بحد أقصى 5 درجات. يُرفق ملف PDF مع الرابط لكل مؤلف.","fields":{"scope":{"type":"enum","label":"نوع النشر","options":["international","local","chapter","review"],"hint":"يُرجى الاختيار من: international، local، chapter، review.","required":false,"messages":{"required":"نوع النشر مطلوب","allowedValues":"نوع النشر غير صالح، القيم المسموحة: international، local، chapter، review"}},"publishingHousesName":{"type":"text","label":"اسم دار النشر","maxLength":255,"hint":"يُرجى كتابة اسم دار النشر (حتى 255 حرفًا).","messages":{"required":"اسم دار النشر مطلوب","maxLength":"اسم دار النشر طويل جدًا، الحد الأقصى 255 حرف","type":"اسم دار النشر يجب أن يكون نصًا"}},"publisherName":{"type":"text","label":"اسم الناشر","maxLength":255,"hint":"يُرجى كتابة اسم الناشر (حتى 255 حرفًا).","messages":{"required":"اسم الناشر مطلوب","maxLength":"اسم الناشر طويل جدًا، الحد الأقصى 255 حرف","type":"اسم الناشر يجب أن يكون نصًا"}},"publishYear":{"type":"number","label":"سنة النشر","min":1900,"max":2100,"integer":true,"hint":"يُرجى إدخال سنة النشر بين 1900 و2100.","messages":{"required":"سنة النشر مطلوبة","min":"سنة النشر أقل من الحد الأدنى المسموح (1900)","max":"سنة النشر أكبر من الحد الأقصى المسموح (2100)","type":"سنة النشر يجب أن تكون رقمًا","integer":"سنة النشر يجب أن تكون رقمًا صحيحًا دون كسور"}},"link":{"type":"text","label":"الرابط","maxLength":2048,"hint":"يُرجى إدخال رابط كامل يبدأ بـ http:// أو https://.","required":false,"messages":{"required":"الرابط مطلوب","maxLength":"الرابط طويل جدًا، الحد الأقصى 2048 حرف","type":"الرابط يجب أن يكون نصًا"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"المؤلفات العلمية مطلوبة"}},"reviewActivities":{"type":"object","label":"التحكيم العلمي للمجلات المتخصصة والتحكيم الخارجي للرسائل والكتب ولجان الترقيات","fields":{"isInternational":{"type":"object","label":"تحكيم مجلات دولية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"تحكيم مجلات دولية مطلوب"}},"isThesis":{"type":"object","label":"تحكيم رسائل علمية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"تحكيم رسائل علمية مطلوب"}},"isBook":{"type":"object","label":"تحكيم كتب","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"تحكيم كتب مطلوب"}},"isPromotionCommittee":{"type":"object","label":"تحكيم لجان ترقيات","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"تحكيم لجان ترقيات مطلوب"}}},"messages":{"required":"أنشطة التحكيم مطلوبة"},"hint":"0.5 لكل مجلة مفهرسة في Scopus/WoS، و0.5 لكل رسالة أو كتاب أو لجنة علمية. بحد أقصى 5 درجات."},"fundedResearch":{"type":"object","label":"الحصول على منح المشروعات البحثية الممولة أو إنشاء المعامل والمراكز البحثية","fields":{"isMain":{"type":"object","label":"باحث رئيسي في بحث ممول","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"باحث رئيسي في بحث ممول مطلوب"}},"isParticipant":{"type":"object","label":"مشارك في بحث ممول","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"مشارك في بحث ممول مطلوب"}},"isCenterOrLab":{"type":"object","label":"عمل في مركز أو معمل بحثي","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"عمل في مركز أو معمل بحثي مطلوب"}},"isUni":{"type":"object","label":"بحث ممول من الجامعة","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"بحث ممول من الجامعة مطلوب"}}},"messages":{"required":"البحث الممول مطلوب"},"hint":"باحث رئيسي (أكاديمية أو دولي)=1.5، باحث مشارك=1، مشروع ممول من الجامعة=0.5، إنشاء معمل تخصصي أو مركز بحثي=2. بحد أقصى 10 درجات."},"communityActivities":{"type":"array","label":"الأنشطة الإدارية والمجتمعية","hint":"درجة واحدة عن كل نشاط مختلف. بحد أقصى 15 درجة.","fields":{"title":{"type":"array","label":"نوع النشاط","hint":"يُرجى اختيار نوع النشاط من القائمة.","items":{"type":"enum","label":"نوع النشاط","options":["المشاركة في إعداد وتنفيذ البرامج الدراسية","المشروعات القومية","برامج ذات مردود مجتمعي","القوافل","عضوية لجان علمية بالجامعة أو خارجها","استشارات وخدمات مجتمعية وثقافية","الاشتراك في جمعيات خيرية ومنظمات المجتمع المدني","المشاركة في الأعمال الإنشائية","المشاركة في أعمال الجودة","مدير وحدة الجودة بالكلية","رئيس معيار","عضو بأحد المعايير","الأنشطة الجامعية","أنشطة طلابية ومجتمعية","عضوية لجان ترقيات","مشاركة في أعمال إنشائية"]},"messages":{"required":"نوع النشاط مطلوب"}},"count":{"type":"number","label":"العدد","min":0,"hint":"يُرجى إدخال عدد صحيح غير سالب.","messages":{"required":"العدد مطلوب","min":"العدد أقل من الحد الأدنى المسموح (0)","type":"العدد يجب أن يكون رقمًا"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"الأنشطة الإدارية والمجتمعية مطلوبة"}},"administrativePositions":{"type":"array","label":"المناصب الإدارية","hint":"رئيس جامعة/نائب رئيس جامعة/مناصب مرموقة خارج الجامعة=5، عميد كلية/وكيل كلية=4، رئيس قسم/مدير برنامج أكاديمي=3. بحد أقصى 5 درجات.","fields":{"title":{"type":"array","label":"المنصب الإداري","hint":"يُرجى اختيار المنصب الإداري من القائمة (درجة كل منصب معروضة في وصف البند).","items":{"type":"enum","label":"المنصب الإداري","options":["رئيس جامعة","نائب رئيس جامعة","مناصب مرموقة خارج الجامعة","عميد كلية","وكيل كلية","رئيس قسم","مدير برنامج أكاديمي"]},"messages":{"required":"المنصب الإداري مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"المناصب الإدارية مطلوبة"}}},"messages":{"required":"النشاط العلمي مطلوب"}}}},
+  appreciationEvaluation: {"key": "appreciationEvaluation", "title": "تقييم جائزة التقديرية", "maxTotal": 100, "minimumPercentHint": "يجب حصول المتقدم أو المرشح على 75% من جملة التقييم.", "groups": [{"key": "scipScore", "title": "النشر العلمي الدولي", "maxTotal": 40}, {"key": "scientificActivity", "title": "الأنشطة العلمية", "maxTotal": 40}, {"key": "communityActivity", "title": "الأنشطة الإدارية والمجتمعية", "maxTotal": 20}], "fields": {"scipScore": {"type": "object", "label": "Ø¥Ø¬Ù…Ø§Ù„ÙŠ Ø§Ù„Ù†Ø´Ø± Ø§Ù„Ø¹Ù„Ù…ÙŠ Ø§Ù„Ø¯ÙˆÙ„ÙŠ", "fields": {"hindexScore": {"type": "number", "required": true, "min": 0, "max": 25, "label": "Ø¹Ø¯Ø¯ H-index", "hint": "Ø¯Ø±Ø¬Ø© ÙˆØ§Ø­Ø¯Ø© Ù„ÙƒÙ„ H-indexØŒ Ø¨Ø­Ø¯ Ø£Ù‚ØµÙ‰ 25 Ø¯Ø±Ø¬Ø©", "messages": {"required": "Ø¹Ø¯Ø¯ H-index مطلوب", "min": "Ø¹Ø¯Ø¯ H-index أقل من الحد الأدنى المسموح (0)", "max": "Ø¹Ø¯Ø¯ H-index أكبر من الحد الأقصى المسموح (25)", "type": "Ø¹Ø¯Ø¯ H-index يجب أن يكون رقمًا"}}, "citationsScore": {"type": "number", "required": true, "min": 0, "max": 15, "label": "Ù…Ø¹Ø¯Ù„ Ø¹Ø¯Ø¯ Ø§Ù„Ø§Ø³ØªØ´Ù‡Ø§Ø¯Ø§Øª Citations", "hint": "Ø¯Ø±Ø¬Ø© ÙˆØ§Ø­Ø¯Ø© Ù„ÙƒÙ„ 100 Ø§Ø³ØªØ´Ù‡Ø§Ø¯ CitationsØŒ Ø¨Ø­Ø¯ Ø£Ù‚ØµÙ‰ 15 Ø¯Ø±Ø¬Ø©", "messages": {"required": "Ù…Ø¹Ø¯Ù„ Ø¹Ø¯Ø¯ Ø§Ù„Ø§Ø³ØªØ´Ù‡Ø§Ø¯Ø§Øª Citations مطلوب", "min": "Ù…Ø¹Ø¯Ù„ Ø¹Ø¯Ø¯ Ø§Ù„Ø§Ø³ØªØ´Ù‡Ø§Ø¯Ø§Øª Citations أقل من الحد الأدنى المسموح (0)", "max": "Ù…Ø¹Ø¯Ù„ Ø¹Ø¯Ø¯ Ø§Ù„Ø§Ø³ØªØ´Ù‡Ø§Ø¯Ø§Øª Citations أكبر من الحد الأقصى المسموح (15)", "type": "Ù…Ø¹Ø¯Ù„ Ø¹Ø¯Ø¯ Ø§Ù„Ø§Ø³ØªØ´Ù‡Ø§Ø¯Ø§Øª Citations يجب أن يكون رقمًا"}}}, "messages": {"required": "إجمالي النشر العلمي الدولي مطلوب"}}, "scientificActivity": {"type": "object", "label": "إجمالي الأنشطة العلمية", "fields": {"awardsGrantsPatents": {"type": "number", "required": true, "min": 0, "max": 5, "label": "Ø§Ù„Ø¬ÙˆØ§Ø¦Ø² ÙˆØ§Ù„Ù…Ù†Ø­ ÙˆØ¨Ø±Ø§Ø¡Ø§Øª Ø§Ù„Ø§Ø®ØªØ±Ø§Ø¹", "hint": "Ø¹Ø§Ù„Ù…ÙŠ=2ØŒ Ø¥Ù‚Ù„ÙŠÙ…ÙŠ=1ØŒ Ù…Ø­Ù„ÙŠ=0.5Ø› Ø¬ÙˆØ§Ø¦Ø² Ø§Ù„Ù†Ø´Ø± Ø§Ù„Ø¬Ø§Ù…Ø¹ÙŠØ© Ù„Ø§ ØªÙØ­ØªØ³Ø¨ØŒ ÙˆØ¨Ø±Ø§Ø¡Ø§Øª Ø§Ù„Ø§Ø®ØªØ±Ø§Ø¹ Ø¨ØºÙŠØ± Ø¬Ù‡Ø© Ø¥ØµØ¯Ø§Ø± Ù…Ø³ØªØ¨Ø¹Ø¯Ø©ØŒ Ø¨Ø­Ø¯ Ø£Ù‚ØµÙ‰ 5", "messages": {"required": "Ø§Ù„Ø¬ÙˆØ§Ø¦Ø² ÙˆØ§Ù„Ù…Ù†Ø­ ÙˆØ¨Ø±Ø§Ø¡Ø§Øª Ø§Ù„Ø§Ø®ØªØ±Ø§Ø¹ مطلوب", "min": "Ø§Ù„Ø¬ÙˆØ§Ø¦Ø² ÙˆØ§Ù„Ù…Ù†Ø­ ÙˆØ¨Ø±Ø§Ø¡Ø§Øª Ø§Ù„Ø§Ø®ØªØ±Ø§Ø¹ أقل من الحد الأدنى المسموح (0)", "max": "Ø§Ù„Ø¬ÙˆØ§Ø¦Ø² ÙˆØ§Ù„Ù…Ù†Ø­ ÙˆØ¨Ø±Ø§Ø¡Ø§Øª Ø§Ù„Ø§Ø®ØªØ±Ø§Ø¹ أكبر من الحد الأقصى المسموح (5)", "type": "Ø§Ù„Ø¬ÙˆØ§Ø¦Ø² ÙˆØ§Ù„Ù…Ù†Ø­ ÙˆØ¨Ø±Ø§Ø¡Ø§Øª Ø§Ù„Ø§Ø®ØªØ±Ø§Ø¹ يجب أن يكون رقمًا"}}, "scientificBodyMembership": {"type": "number", "required": true, "min": 0, "max": 5, "label": "Ø§Ù„Ø§Ù†Ø¶Ù…Ø§Ù… Ù„Ù‡ÙŠØ¦Ø§Øª Ø§Ù„Ù†Ø´Ø± Ø§Ù„Ø¯ÙˆÙ„ÙŠØ© Ø£Ùˆ Ø¹Ø¶ÙˆÙŠØ© Ø§Ù„Ø¬Ù…Ø¹ÙŠØ§Øª Ø§Ù„Ø¹Ù„Ù…ÙŠØ© Ø§Ù„Ù…ØªØ®ØµØµØ©", "hint": "Ù‡ÙŠØ¦Ø© ØªØ­Ø±ÙŠØ± Ù…Ø¬Ù„Ø© Ø¯ÙˆÙ„ÙŠØ© Ù…ÙÙ‡Ø±Ø³Ø© ÙÙŠ Scopus/WoS=1ØŒ Ø¹Ø¶ÙˆÙŠØ© Ø¬Ù…Ø¹ÙŠØ© Ø¹Ù„Ù…ÙŠØ© Ù…ØªØ®ØµØµØ©=1ØŒ Ù‡ÙŠØ¦Ø© ØªØ­Ø±ÙŠØ± Ù…Ø¬Ù„Ø© Ù…Ø­Ù„ÙŠØ©=0.5ØŒ Ø¨Ø­Ø¯ Ø£Ù‚ØµÙ‰ 5", "messages": {"required": "Ø§Ù„Ø§Ù†Ø¶Ù…Ø§Ù… Ù„Ù‡ÙŠØ¦Ø§Øª Ø§Ù„Ù†Ø´Ø± Ø§Ù„Ø¯ÙˆÙ„ÙŠØ© Ø£Ùˆ Ø¹Ø¶ÙˆÙŠØ© Ø§Ù„Ø¬Ù…Ø¹ÙŠØ§Øª Ø§Ù„Ø¹Ù„Ù…ÙŠØ© Ø§Ù„Ù…ØªØ®ØµØµØ© مطلوب", "min": "Ø§Ù„Ø§Ù†Ø¶Ù…Ø§Ù… Ù„Ù‡ÙŠØ¦Ø§Øª Ø§Ù„Ù†Ø´Ø± Ø§Ù„Ø¯ÙˆÙ„ÙŠØ© Ø£Ùˆ Ø¹Ø¶ÙˆÙŠØ© Ø§Ù„Ø¬Ù…Ø¹ÙŠØ§Øª Ø§Ù„Ø¹Ù„Ù…ÙŠØ© Ø§Ù„Ù…ØªØ®ØµØµØ© أقل من الحد الأدنى المسموح (0)", "max": "Ø§Ù„Ø§Ù†Ø¶Ù…Ø§Ù… Ù„Ù‡ÙŠØ¦Ø§Øª Ø§Ù„Ù†Ø´Ø± Ø§Ù„Ø¯ÙˆÙ„ÙŠØ© Ø£Ùˆ Ø¹Ø¶ÙˆÙŠØ© Ø§Ù„Ø¬Ù…Ø¹ÙŠØ§Øª Ø§Ù„Ø¹Ù„Ù…ÙŠØ© Ø§Ù„Ù…ØªØ®ØµØµØ© أكبر من الحد الأقصى المسموح (5)", "type": "Ø§Ù„Ø§Ù†Ø¶Ù…Ø§Ù… Ù„Ù‡ÙŠØ¦Ø§Øª Ø§Ù„Ù†Ø´Ø± Ø§Ù„Ø¯ÙˆÙ„ÙŠØ© Ø£Ùˆ Ø¹Ø¶ÙˆÙŠØ© Ø§Ù„Ø¬Ù…Ø¹ÙŠØ§Øª Ø§Ù„Ø¹Ù„Ù…ÙŠØ© Ø§Ù„Ù…ØªØ®ØµØµØ© يجب أن يكون رقمًا"}}, "conferenceParticipation": {"type": "number", "required": true, "min": 0, "max": 5, "label": "Ø§Ù„Ù…Ø´Ø§Ø±ÙƒØ© ÙÙŠ Ø§Ù„Ù…Ø¤ØªÙ…Ø±Ø§Øª Ø§Ù„Ø¯ÙˆÙ„ÙŠØ© ÙˆÙˆØ±Ø´ Ø§Ù„Ø¹Ù…Ù„", "hint": "Ø­Ø¶ÙˆØ± Ù…Ø¤ØªÙ…Ø± Ø¯ÙˆÙ„ÙŠ=1ØŒ Ø­Ø¶ÙˆØ± Ù…Ø¤ØªÙ…Ø± Ù…Ø­Ù„ÙŠ=0.5ØŒ ØªÙ†Ø¸ÙŠÙ… Ù…Ø¤ØªÙ…Ø± Ø£Ùˆ ÙˆØ±Ø´Ø© Ø¹Ù…Ù„ Ø£Ùˆ Ø±Ø¦Ø§Ø³Ø© Ø¬Ù„Ø³Ø§Øª=0.5ØŒ Ø¨Ø­Ø¯ Ø£Ù‚ØµÙ‰ 5", "messages": {"required": "Ø§Ù„Ù…Ø´Ø§Ø±ÙƒØ© ÙÙŠ Ø§Ù„Ù…Ø¤ØªÙ…Ø±Ø§Øª Ø§Ù„Ø¯ÙˆÙ„ÙŠØ© ÙˆÙˆØ±Ø´ Ø§Ù„Ø¹Ù…Ù„ مطلوب", "min": "Ø§Ù„Ù…Ø´Ø§Ø±ÙƒØ© ÙÙŠ Ø§Ù„Ù…Ø¤ØªÙ…Ø±Ø§Øª Ø§Ù„Ø¯ÙˆÙ„ÙŠØ© ÙˆÙˆØ±Ø´ Ø§Ù„Ø¹Ù…Ù„ أقل من الحد الأدنى المسموح (0)", "max": "Ø§Ù„Ù…Ø´Ø§Ø±ÙƒØ© ÙÙŠ Ø§Ù„Ù…Ø¤ØªÙ…Ø±Ø§Øª Ø§Ù„Ø¯ÙˆÙ„ÙŠØ© ÙˆÙˆØ±Ø´ Ø§Ù„Ø¹Ù…Ù„ أكبر من الحد الأقصى المسموح (5)", "type": "Ø§Ù„Ù…Ø´Ø§Ø±ÙƒØ© ÙÙŠ Ø§Ù„Ù…Ø¤ØªÙ…Ø±Ø§Øª Ø§Ù„Ø¯ÙˆÙ„ÙŠØ© ÙˆÙˆØ±Ø´ Ø§Ù„Ø¹Ù…Ù„ يجب أن يكون رقمًا"}}, "thesisSupervision": {"type": "number", "required": true, "min": 0, "max": 5, "label": "Ø§Ù„Ø¥Ø´Ø±Ø§Ù Ø¹Ù„Ù‰ Ø§Ù„Ø±Ø³Ø§Ø¦Ù„ Ø§Ù„Ø¹Ù„Ù…ÙŠØ©", "hint": "Ø¯Ø±Ø¬Ø© ÙˆØ§Ø­Ø¯Ø© Ù„ÙƒÙ„ 3 Ø±Ø³Ø§Ø¦Ù„ Ù…Ø§Ø¬Ø³ØªÙŠØ± Ø£Ùˆ Ø¯ÙƒØªÙˆØ±Ø§Ù‡ØŒ Ø¨Ø­Ø¯ Ø£Ù‚ØµÙ‰ 5", "messages": {"required": "Ø§Ù„Ø¥Ø´Ø±Ø§Ù Ø¹Ù„Ù‰ Ø§Ù„Ø±Ø³Ø§Ø¦Ù„ Ø§Ù„Ø¹Ù„Ù…ÙŠØ© مطلوب", "min": "Ø§Ù„Ø¥Ø´Ø±Ø§Ù Ø¹Ù„Ù‰ Ø§Ù„Ø±Ø³Ø§Ø¦Ù„ Ø§Ù„Ø¹Ù„Ù…ÙŠØ© أقل من الحد الأدنى المسموح (0)", "max": "Ø§Ù„Ø¥Ø´Ø±Ø§Ù Ø¹Ù„Ù‰ Ø§Ù„Ø±Ø³Ø§Ø¦Ù„ Ø§Ù„Ø¹Ù„Ù…ÙŠØ© أكبر من الحد الأقصى المسموح (5)", "type": "Ø§Ù„Ø¥Ø´Ø±Ø§Ù Ø¹Ù„Ù‰ Ø§Ù„Ø±Ø³Ø§Ø¦Ù„ Ø§Ù„Ø¹Ù„Ù…ÙŠØ© يجب أن يكون رقمًا"}}, "publishedWorks": {"type": "number", "required": true, "min": 0, "max": 5, "label": "Ù…Ø¤Ù„ÙØ§Øª Ø¹Ù„Ù…ÙŠØ© Ù†Ø´Ø±ØªÙ‡Ø§ Ø¯ÙˆØ± Ù†Ø´Ø± Ø¯ÙˆÙ„ÙŠØ©", "hint": "ÙƒØªØ§Ø¨ Ø¯ÙˆÙ„ÙŠ=2ØŒ ÙƒØªØ§Ø¨ Ù…Ø­Ù„ÙŠ=1ØŒ ÙØµÙ„ Ù…Ù† ÙƒØªØ§Ø¨=0.5ØŒ ÙˆØ±Ù‚Ø© Ù…Ø±Ø§Ø¬Ø¹Ø©=0.5ØŒ Ø¨Ø­Ø¯ Ø£Ù‚ØµÙ‰ 5", "messages": {"required": "Ù…Ø¤Ù„ÙØ§Øª Ø¹Ù„Ù…ÙŠØ© Ù†Ø´Ø±ØªÙ‡Ø§ Ø¯ÙˆØ± Ù†Ø´Ø± Ø¯ÙˆÙ„ÙŠØ© مطلوب", "min": "Ù…Ø¤Ù„ÙØ§Øª Ø¹Ù„Ù…ÙŠØ© Ù†Ø´Ø±ØªÙ‡Ø§ Ø¯ÙˆØ± Ù†Ø´Ø± Ø¯ÙˆÙ„ÙŠØ© أقل من الحد الأدنى المسموح (0)", "max": "Ù…Ø¤Ù„ÙØ§Øª Ø¹Ù„Ù…ÙŠØ© Ù†Ø´Ø±ØªÙ‡Ø§ Ø¯ÙˆØ± Ù†Ø´Ø± Ø¯ÙˆÙ„ÙŠØ© أكبر من الحد الأقصى المسموح (5)", "type": "Ù…Ø¤Ù„ÙØ§Øª Ø¹Ù„Ù…ÙŠØ© Ù†Ø´Ø±ØªÙ‡Ø§ Ø¯ÙˆØ± Ù†Ø´Ø± Ø¯ÙˆÙ„ÙŠØ© يجب أن يكون رقمًا"}}, "reviewActivities": {"type": "number", "required": true, "min": 0, "max": 5, "label": "Ø§Ù„ØªØ­ÙƒÙŠÙ… Ø§Ù„Ø¹Ù„Ù…ÙŠ Ù„Ù„Ù…Ø¬Ù„Ø§Øª Ø§Ù„Ù…ØªØ®ØµØµØ© ÙˆØ§Ù„ØªØ­ÙƒÙŠÙ… Ø§Ù„Ø®Ø§Ø±Ø¬ÙŠ Ù„Ù„Ø±Ø³Ø§Ø¦Ù„ ÙˆØ§Ù„ÙƒØªØ¨ ÙˆÙ„Ø¬Ø§Ù† Ø§Ù„ØªØ±Ù‚ÙŠØ§Øª", "hint": "0.5 Ù„ÙƒÙ„ Ù…Ø¬Ù„Ø© Ù…ÙÙ‡Ø±Ø³Ø© ÙÙŠ Scopus/WoSØŒ Ùˆ0.5 Ù„ÙƒÙ„ Ø±Ø³Ø§Ù„Ø© Ø£Ùˆ ÙƒØªØ§Ø¨ Ø£Ùˆ Ù„Ø¬Ù†Ø© Ø¹Ù„Ù…ÙŠØ©ØŒ Ø¨Ø­Ø¯ Ø£Ù‚ØµÙ‰ 5", "messages": {"required": "Ø§Ù„ØªØ­ÙƒÙŠÙ… Ø§Ù„Ø¹Ù„Ù…ÙŠ Ù„Ù„Ù…Ø¬Ù„Ø§Øª Ø§Ù„Ù…ØªØ®ØµØµØ© ÙˆØ§Ù„ØªØ­ÙƒÙŠÙ… Ø§Ù„Ø®Ø§Ø±Ø¬ÙŠ Ù„Ù„Ø±Ø³Ø§Ø¦Ù„ ÙˆØ§Ù„ÙƒØªØ¨ ÙˆÙ„Ø¬Ø§Ù† Ø§Ù„ØªØ±Ù‚ÙŠØ§Øª مطلوب", "min": "Ø§Ù„ØªØ­ÙƒÙŠÙ… Ø§Ù„Ø¹Ù„Ù…ÙŠ Ù„Ù„Ù…Ø¬Ù„Ø§Øª Ø§Ù„Ù…ØªØ®ØµØµØ© ÙˆØ§Ù„ØªØ­ÙƒÙŠÙ… Ø§Ù„Ø®Ø§Ø±Ø¬ÙŠ Ù„Ù„Ø±Ø³Ø§Ø¦Ù„ ÙˆØ§Ù„ÙƒØªØ¨ ÙˆÙ„Ø¬Ø§Ù† Ø§Ù„ØªØ±Ù‚ÙŠØ§Øª أقل من الحد الأدنى المسموح (0)", "max": "Ø§Ù„ØªØ­ÙƒÙŠÙ… Ø§Ù„Ø¹Ù„Ù…ÙŠ Ù„Ù„Ù…Ø¬Ù„Ø§Øª Ø§Ù„Ù…ØªØ®ØµØµØ© ÙˆØ§Ù„ØªØ­ÙƒÙŠÙ… Ø§Ù„Ø®Ø§Ø±Ø¬ÙŠ Ù„Ù„Ø±Ø³Ø§Ø¦Ù„ ÙˆØ§Ù„ÙƒØªØ¨ ÙˆÙ„Ø¬Ø§Ù† Ø§Ù„ØªØ±Ù‚ÙŠØ§Øª أكبر من الحد الأقصى المسموح (5)", "type": "Ø§Ù„ØªØ­ÙƒÙŠÙ… Ø§Ù„Ø¹Ù„Ù…ÙŠ Ù„Ù„Ù…Ø¬Ù„Ø§Øª Ø§Ù„Ù…ØªØ®ØµØµØ© ÙˆØ§Ù„ØªØ­ÙƒÙŠÙ… Ø§Ù„Ø®Ø§Ø±Ø¬ÙŠ Ù„Ù„Ø±Ø³Ø§Ø¦Ù„ ÙˆØ§Ù„ÙƒØªØ¨ ÙˆÙ„Ø¬Ø§Ù† Ø§Ù„ØªØ±Ù‚ÙŠØ§Øª يجب أن يكون رقمًا"}}, "fundedResearch": {"type": "number", "required": true, "min": 0, "max": 10, "label": "Ø§Ù„Ø­ØµÙˆÙ„ Ø¹Ù„Ù‰ Ù…Ù†Ø­ Ø§Ù„Ù…Ø´Ø±ÙˆØ¹Ø§Øª Ø§Ù„Ø¨Ø­Ø«ÙŠØ© Ø§Ù„Ù…Ù…ÙˆÙ„Ø© Ø£Ùˆ Ø¥Ù†Ø´Ø§Ø¡ Ø§Ù„Ù…Ø¹Ø§Ù…Ù„ ÙˆØ§Ù„Ù…Ø±Ø§ÙƒØ² Ø§Ù„Ø¨Ø­Ø«ÙŠØ©", "hint": "Ø¨Ø§Ø­Ø« Ø±Ø¦ÙŠØ³ÙŠ Ù„Ù…Ø´Ø±ÙˆØ¹ Ù…Ù…ÙˆÙ„ Ù…Ù† Ø£ÙƒØ§Ø¯ÙŠÙ…ÙŠØ© Ø§Ù„Ø¨Ø­Ø« Ø§Ù„Ø¹Ù„Ù…ÙŠ Ø£Ùˆ Ø¬Ù‡Ø© Ø¯ÙˆÙ„ÙŠØ©=1.5ØŒ Ø¨Ø§Ø­Ø« Ù…Ø´Ø§Ø±Ùƒ=1ØŒ Ù…Ø´Ø±ÙˆØ¹ Ù…Ù…ÙˆÙ„ Ù…Ù† Ø§Ù„Ø¬Ø§Ù…Ø¹Ø©=0.5ØŒ Ø¥Ù†Ø´Ø§Ø¡ Ù…Ø¹Ù…Ù„ ØªØ®ØµØµÙŠ Ø£Ùˆ Ù…Ø±ÙƒØ² Ø¨Ø­Ø«ÙŠ=2ØŒ Ø¨Ø­Ø¯ Ø£Ù‚ØµÙ‰ 10", "messages": {"required": "Ø§Ù„Ø­ØµÙˆÙ„ Ø¹Ù„Ù‰ Ù…Ù†Ø­ Ø§Ù„Ù…Ø´Ø±ÙˆØ¹Ø§Øª Ø§Ù„Ø¨Ø­Ø«ÙŠØ© Ø§Ù„Ù…Ù…ÙˆÙ„Ø© Ø£Ùˆ Ø¥Ù†Ø´Ø§Ø¡ Ø§Ù„Ù…Ø¹Ø§Ù…Ù„ ÙˆØ§Ù„Ù…Ø±Ø§ÙƒØ² Ø§Ù„Ø¨Ø­Ø«ÙŠØ© مطلوب", "min": "Ø§Ù„Ø­ØµÙˆÙ„ Ø¹Ù„Ù‰ Ù…Ù†Ø­ Ø§Ù„Ù…Ø´Ø±ÙˆØ¹Ø§Øª Ø§Ù„Ø¨Ø­Ø«ÙŠØ© Ø§Ù„Ù…Ù…ÙˆÙ„Ø© Ø£Ùˆ Ø¥Ù†Ø´Ø§Ø¡ Ø§Ù„Ù…Ø¹Ø§Ù…Ù„ ÙˆØ§Ù„Ù…Ø±Ø§ÙƒØ² Ø§Ù„Ø¨Ø­Ø«ÙŠØ© أقل من الحد الأدنى المسموح (0)", "max": "Ø§Ù„Ø­ØµÙˆÙ„ Ø¹Ù„Ù‰ Ù…Ù†Ø­ Ø§Ù„Ù…Ø´Ø±ÙˆØ¹Ø§Øª Ø§Ù„Ø¨Ø­Ø«ÙŠØ© Ø§Ù„Ù…Ù…ÙˆÙ„Ø© Ø£Ùˆ Ø¥Ù†Ø´Ø§Ø¡ Ø§Ù„Ù…Ø¹Ø§Ù…Ù„ ÙˆØ§Ù„Ù…Ø±Ø§ÙƒØ² Ø§Ù„Ø¨Ø­Ø«ÙŠØ© أكبر من الحد الأقصى المسموح (10)", "type": "Ø§Ù„Ø­ØµÙˆÙ„ Ø¹Ù„Ù‰ Ù…Ù†Ø­ Ø§Ù„Ù…Ø´Ø±ÙˆØ¹Ø§Øª Ø§Ù„Ø¨Ø­Ø«ÙŠØ© Ø§Ù„Ù…Ù…ÙˆÙ„Ø© Ø£Ùˆ Ø¥Ù†Ø´Ø§Ø¡ Ø§Ù„Ù…Ø¹Ø§Ù…Ù„ ÙˆØ§Ù„Ù…Ø±Ø§ÙƒØ² Ø§Ù„Ø¨Ø­Ø«ÙŠØ© يجب أن يكون رقمًا"}}}, "messages": {"required": "إجمالي الأنشطة العلمية مطلوب"}}, "communityActivity": {"type": "object", "label": "إجمالي الأنشطة الإدارية والمجتمعية", "fields": {"communityActivitySub": {"type": "number", "required": true, "min": 0, "max": 15, "label": "Ø§Ù„Ø£Ù†Ø´Ø·Ø© Ø§Ù„Ø¥Ø¯Ø§Ø±ÙŠØ© ÙˆØ§Ù„Ù…Ø¬ØªÙ…Ø¹ÙŠØ©", "hint": "Ø¯Ø±Ø¬Ø© ÙˆØ§Ø­Ø¯Ø© Ø¹Ù† ÙƒÙ„ Ù†Ø´Ø§Ø· Ù…Ø®ØªÙ„ÙØŒ Ø¨Ø­Ø¯ Ø£Ù‚ØµÙ‰ 15", "messages": {"required": "Ø§Ù„Ø£Ù†Ø´Ø·Ø© Ø§Ù„Ø¥Ø¯Ø§Ø±ÙŠØ© ÙˆØ§Ù„Ù…Ø¬ØªÙ…Ø¹ÙŠØ© مطلوب", "min": "Ø§Ù„Ø£Ù†Ø´Ø·Ø© Ø§Ù„Ø¥Ø¯Ø§Ø±ÙŠØ© ÙˆØ§Ù„Ù…Ø¬ØªÙ…Ø¹ÙŠØ© أقل من الحد الأدنى المسموح (0)", "max": "Ø§Ù„Ø£Ù†Ø´Ø·Ø© Ø§Ù„Ø¥Ø¯Ø§Ø±ÙŠØ© ÙˆØ§Ù„Ù…Ø¬ØªÙ…Ø¹ÙŠØ© أكبر من الحد الأقصى المسموح (15)", "type": "Ø§Ù„Ø£Ù†Ø´Ø·Ø© Ø§Ù„Ø¥Ø¯Ø§Ø±ÙŠØ© ÙˆØ§Ù„Ù…Ø¬ØªÙ…Ø¹ÙŠØ© يجب أن يكون رقمًا"}}, "administrativePositions": {"type": "number", "required": true, "min": 0, "max": 5, "label": "Ø§Ù„Ù…Ù†Ø§ØµØ¨ Ø§Ù„Ø¥Ø¯Ø§Ø±ÙŠØ©", "hint": "Ø±Ø¦ÙŠØ³ Ø¬Ø§Ù…Ø¹Ø©/Ù†Ø§Ø¦Ø¨ Ø±Ø¦ÙŠØ³ Ø¬Ø§Ù…Ø¹Ø©/Ù…Ù†Ø§ØµØ¨ Ù…Ø±Ù…ÙˆÙ‚Ø© Ø®Ø§Ø±Ø¬ Ø§Ù„Ø¬Ø§Ù…Ø¹Ø©=5ØŒ Ø¹Ù…ÙŠØ¯ ÙƒÙ„ÙŠØ©/ÙˆÙƒÙŠÙ„ ÙƒÙ„ÙŠØ©=4ØŒ Ø±Ø¦ÙŠØ³ Ù‚Ø³Ù…/Ù…Ø¯ÙŠØ± Ø¨Ø±Ù†Ø§Ù…Ø¬ Ø£ÙƒØ§Ø¯ÙŠÙ…ÙŠ=3ØŒ Ø¨Ø­Ø¯ Ø£Ù‚ØµÙ‰ 5", "messages": {"required": "Ø§Ù„Ù…Ù†Ø§ØµØ¨ Ø§Ù„Ø¥Ø¯Ø§Ø±ÙŠØ© مطلوب", "min": "Ø§Ù„Ù…Ù†Ø§ØµØ¨ Ø§Ù„Ø¥Ø¯Ø§Ø±ÙŠØ© أقل من الحد الأدنى المسموح (0)", "max": "Ø§Ù„Ù…Ù†Ø§ØµØ¨ Ø§Ù„Ø¥Ø¯Ø§Ø±ÙŠØ© أكبر من الحد الأقصى المسموح (5)", "type": "Ø§Ù„Ù…Ù†Ø§ØµØ¨ Ø§Ù„Ø¥Ø¯Ø§Ø±ÙŠØ© يجب أن يكون رقمًا"}}}, "messages": {"required": "إجمالي الأنشطة الإدارية والمجتمعية مطلوب"}}}},
+  superiorityHumanEvaluation: {"key": "superiorityHumanEvaluation", "title": "تقييم جائزة الجامعة للتفوق (العلوم الإنسانية)", "maxTotal": 100, "groups": [{"key": "councilApprovedResearchScore", "title": "النشر العلمي", "maxTotal": 55}, {"key": "scientificActivity", "title": "الأنشطة العلمية والمجتمعية", "maxTotal": 45}], "fields": {"councilApprovedResearchScore": {"type": "number", "required": true, "min": 0, "max": 55, "label": "النشر العلمي (أبحاث المجلس + الأبحاث الدولية)", "hint": "جدول أبحاث المجلس الأعلى (أ-1 بحد أقصى 20) + جدول الأبحاث الدولية (أ-2 بحد أقصى 35)، لآخر 5 سنوات، بحد أقصى 55", "messages": {"required": "النشر العلمي (أبحاث المجلس + الأبحاث الدولية) مطلوب", "min": "النشر العلمي (أبحاث المجلس + الأبحاث الدولية) أقل من الحد الأدنى المسموح (0)", "max": "النشر العلمي (أبحاث المجلس + الأبحاث الدولية) أكبر من الحد الأقصى المسموح (55)", "type": "النشر العلمي (أبحاث المجلس + الأبحاث الدولية) يجب أن يكون رقمًا"}}, "scientificActivity": {"type": "object", "label": "إجمالي الأنشطة العلمية والمجتمعية", "fields": {"awardsGrantsPatents": {"type": "number", "required": true, "min": 0, "max": 7, "label": "الجوائز والمنح وبراءات الاختراع", "hint": "عالمي=2، إقليمي=1، محلي=0.5، بحد أقصى 7", "messages": {"required": "الجوائز والمنح وبراءات الاختراع مطلوب", "min": "الجوائز والمنح وبراءات الاختراع أقل من الحد الأدنى المسموح (0)", "max": "الجوائز والمنح وبراءات الاختراع أكبر من الحد الأقصى المسموح (7)", "type": "الجوائز والمنح وبراءات الاختراع يجب أن يكون رقمًا"}}, "scientificBodyMembership": {"type": "number", "required": true, "min": 0, "max": 7, "label": "الانضمام لهيئات النشر أو عضوية الجمعيات العلمية المتخصصة", "hint": "هيئة تحرير مجلة دولية في Scopus/WOS=1، جمعية علمية متخصصة=0.5، بحد أقصى 7", "messages": {"required": "الانضمام لهيئات النشر أو عضوية الجمعيات العلمية المتخصصة مطلوب", "min": "الانضمام لهيئات النشر أو عضوية الجمعيات العلمية المتخصصة أقل من الحد الأدنى المسموح (0)", "max": "الانضمام لهيئات النشر أو عضوية الجمعيات العلمية المتخصصة أكبر من الحد الأقصى المسموح (7)", "type": "الانضمام لهيئات النشر أو عضوية الجمعيات العلمية المتخصصة يجب أن يكون رقمًا"}}, "conferenceParticipation": {"type": "number", "required": true, "min": 0, "max": 7, "label": "المشاركة في المؤتمرات الدولية وورش العمل والمعارض الفنية", "hint": "مؤتمر دولي بإلقاء بحث=1، محلي=0.5، تنظيم/رئاسة جلسات=0.5، المعارض الفنية=0.5، بحد أقصى 7", "messages": {"required": "المشاركة في المؤتمرات الدولية وورش العمل والمعارض الفنية مطلوب", "min": "المشاركة في المؤتمرات الدولية وورش العمل والمعارض الفنية أقل من الحد الأدنى المسموح (0)", "max": "المشاركة في المؤتمرات الدولية وورش العمل والمعارض الفنية أكبر من الحد الأقصى المسموح (7)", "type": "المشاركة في المؤتمرات الدولية وورش العمل والمعارض الفنية يجب أن يكون رقمًا"}}, "thesisSupervision": {"type": "number", "required": true, "min": 0, "max": 7, "label": "الإشراف على الرسائل العلمية", "hint": "درجة لكل رسالة ماجستير أو دكتوراه، بحد أقصى 7", "messages": {"required": "الإشراف على الرسائل العلمية مطلوب", "min": "الإشراف على الرسائل العلمية أقل من الحد الأدنى المسموح (0)", "max": "الإشراف على الرسائل العلمية أكبر من الحد الأقصى المسموح (7)", "type": "الإشراف على الرسائل العلمية يجب أن يكون رقمًا"}}, "combinedGroupScore": {"type": "number", "required": true, "min": 0, "max": 7, "label": "المؤلفات العلمية والتحكيم والمشروعات البحثية الممولة وتحقيق وترجمة الكتب", "hint": "كتاب دولي=2، محلي=1، فصل=1؛ تحكيم دولي أو لجان ترقيات=1، تحكيم محلي أو رسائل أو كتب=0.5؛ تحقيق وترجمة=3/كتاب؛ مشروع ممول=2/1/0.5؛ بحد أقصى 7", "messages": {"required": "المؤلفات العلمية والتحكيم والمشروعات البحثية الممولة وتحقيق وترجمة الكتب مطلوب", "min": "المؤلفات العلمية والتحكيم والمشروعات البحثية الممولة وتحقيق وترجمة الكتب أقل من الحد الأدنى المسموح (0)", "max": "المؤلفات العلمية والتحكيم والمشروعات البحثية الممولة وتحقيق وترجمة الكتب أكبر من الحد الأقصى المسموح (7)", "type": "المؤلفات العلمية والتحكيم والمشروعات البحثية الممولة وتحقيق وترجمة الكتب يجب أن يكون رقمًا"}}, "block6": {"type": "number", "required": true, "min": 0, "max": 10, "label": "الأنشطة المجتمعية والمناصب الإدارية", "hint": "برامج دراسية=2، مشاريع قومية=3، استشارات=2، برامج ذات مردود=2، جمعيات خيرية=2، أعمال إنشائية=2، مدير وحدة جودة=3، رئيس معيار=2، عضو معيار=1، أنشطة طلابية ومجتمعية=2، رئيس/نائب/مرموق=5، عميد/وكيل=4، رئيس قسم/مدير برنامج=3، بحد أقصى 10", "messages": {"required": "الأنشطة المجتمعية والمناصب الإدارية مطلوب", "min": "الأنشطة المجتمعية والمناصب الإدارية أقل من الحد الأدنى المسموح (0)", "max": "الأنشطة المجتمعية والمناصب الإدارية أكبر من الحد الأقصى المسموح (10)", "type": "الأنشطة المجتمعية والمناصب الإدارية يجب أن يكون رقمًا"}}}, "messages": {"required": "إجمالي الأنشطة العلمية والمجتمعية مطلوب"}}}},
 };
 
-/* ───────────────────────── رسائل الأخطاء ─────────────────────────
- * التذكير والتأنيث: الرسالة تُبنى حسب أول كلمة في التسمية.
- * أسماء التسميات المؤنثة (أو الجمع لغير العاقل) تُضاف هنا فقط.
- */
+ 
 const FEMININE_HEADS = new Set([
   "الجائزة",
   "الجوائز",
@@ -1818,11 +1923,7 @@ const FEMININE_HEADS = new Set([
 
 const isFeminine = (label) => FEMININE_HEADS.has(String(label).trim().split(/\s+/)[0]);
 
-/*
- * بناء رسائل الخطأ لكل حقل من قواعده.
- * النتيجة: الفرونت لا يكتب أي رسالة، بل يقرأ `rule.messages[kind]` جاهزة.
- * يمكن لأي قاعدة أن تحدد `messages` خاصة بها، وتتغلّب على المولَّدة.
- */
+ 
 const buildMessages = (rule) => {
   if (!rule || typeof rule !== "object" || !rule.label) return {};
 
@@ -1834,8 +1935,8 @@ const buildMessages = (rule) => {
   const tooLong = feminine ? "طويلة" : "طويل";
   const include = feminine ? "تتضمن" : "يتضمن";
 
-  // رسالة «مطلوب» متاحة لكل حقل (حتى لو لم يكن إلزاميًا دائمًا) حتى يبنيها
-  // الفرونت من الباك بدل كتابتها يدويًا.
+  
+  
   const messages = { required: `${label} ${feminine ? "مطلوبة" : "مطلوب"}` };
 
   if (rule.minLength !== undefined) {
@@ -1907,7 +2008,7 @@ const buildMessages = (rule) => {
   return messages;
 };
 
-/* يضيف `messages` لكل قاعدة (مولّدة من القواعد نفسها) مع احترام الرسائل المحددة يدويًا. */
+ 
 const withMessages = (rule, seen) => {
   if (!rule || typeof rule !== "object" || seen.has(rule)) return rule;
   seen.add(rule);
@@ -1923,7 +2024,6 @@ for (const form of Object.values(FORMS)) {
   for (const rule of Object.values(form.fields)) withMessages(rule, seenRules);
 }
 
-/* ───────────────────────── فهرس الحقول (مسار → قاعدة) ───────────────────────── */
 const normalizeRulePath = (path) =>
   String(path ?? "")
     .replace(/\[([^\]]+)\]/g, ".$1")
@@ -1951,22 +2051,19 @@ const FIELD_INDEX = buildFieldIndex();
 
 const lastSegment = (path) => normalizeRulePath(path).split(".").pop() || "";
 
-/**
- * يرجّع قاعدة الحقل من مساره (مثل `internationalResearchEvaluation.0.journalTitle`).
- * إن لم يوجد المسار يحاول بآخر جزء فيه (مثل `journalTitle`).
- */
+ 
 const fieldRule = (path) => {
   const normalized = normalizeRulePath(path);
   if (!normalized) return undefined;
   if (FIELD_INDEX.has(normalized)) return FIELD_INDEX.get(normalized);
-  // مسارات عناصر المصفوفات تُطبَّع إلى `*` (مثل publishedWorks.*.scope)،
-  // بينما الفهرس يخزّن المسار بدون رقم العنصر — نجرّبه قبل الرجوع لآخر جزء.
+  
+  
   const withoutIndexes = normalized.replace(/\.\*/g, "");
   if (FIELD_INDEX.has(withoutIndexes)) return FIELD_INDEX.get(withoutIndexes);
   return FIELD_INDEX.get(lastSegment(path));
 };
 
-/** تسمية الحقل من مصدر القواعد (غير مكتوبة يدويًا في أي مكان آخر). */
+ 
 const fieldLabel = (path) => {
   const rule = fieldRule(path);
   if (rule?.label) return rule.label;
@@ -1974,19 +2071,14 @@ const fieldLabel = (path) => {
   return LABELS[leaf] || leaf;
 };
 
-/** تلميح الحقل من مصدر القواعد، وفيه ما الصحيح + مثال. */
+ 
 const fieldHint = (path) => {
   const rule = fieldRule(path);
   if (rule?.hint) return rule.hint;
   return HINTS[lastSegment(path)] || "";
 };
 
-/*
- * استرجاع التلميح من نص الرسالة نفسها.
- * رسائل الباك مبنية على الصيغة «{التسمية} {السبب}»، فنبحث عن أطول تسمية
- * معروفة تبدأ بها الرسالة ونجلب تلميحها. هذا يعطي تلميحًا دقيقًا حتى لو
- * لم يكن لمسار الحقل قاعدة مسجّلة.
- */
+ 
 const hintForMessage = (message) => {
   const text = String(message ?? "").trim();
   if (!text) return "";
@@ -1998,17 +2090,10 @@ const hintForMessage = (message) => {
   return bestLabel ? HINT_BY_LABEL[bestLabel] : "";
 };
 
-/**
- * تلميح الخطأ بالترتيب: مسار الحقل ← آخر جزء في المسار ← التسمية داخل الرسالة.
- * يرجّع نصًا فارغًا إن لم يوجد تلميح مخصص (والـmiddleware يرجع للتلميح العام).
- */
+ 
 const hintForField = (path, message) => fieldHint(path) || hintForMessage(message) || "";
 
-/*
- * الأخطاء العامة (403 / 404 / 500 / شبكة / تسجيل دخول).
- * كل خطأ عام يُرسل بالشكل { code, field, message, hint }، والفرونت يعرض
- * الرسالة والتلميح كما هما من هذا المصدر (بلا نسخة يدوية في الواجهة).
- */
+ 
 const GLOBAL_ERRORS = {
   UNAUTHENTICATED: {
     message: "تعذّر إتمام العملية لأنكم غير مسجّلين في النظام.",
@@ -2442,10 +2527,6 @@ const GLOBAL_ERRORS = {
     message: "عدد المحكّمين المُرسل غير صالح.",
     hint: "يُرجى اختيار العدد المسموح به من المحكّمين ثم إعادة المحاولة.",
   },
-  REPLACEMENT_REASON_REQUIRED: {
-    message: "سبب استبدال المحكّم مطلوب.",
-    hint: "يُرجى إدخال سبب الاستبدال ثم إعادة المحاولة.",
-  },
   CANNOT_ASSIGN_ON_DRAFT: {
     message: "تعذّر تعيين محكّمين على طلب مسودة.",
     hint: "يُرجى تقديم الطلب أولًا ثم تعيين المحكّمين.",
@@ -2657,18 +2738,13 @@ const GLOBAL_ERRORS = {
     message: "المستخدم المحدَّد ليس محكمًا نشطًا، أو لا يجوز تعيينه على هذا الطلب.",
     hint: "يُرجى اختيار محكم نشط غير معيّن ضمن المحكّمين الأساسيين وغير مرتبط بالطلب كمتقدّم.",
   },
-  FOURTH_ARBITRATOR_JUDGE_CONFLICT: {
+  FOURTH_JUDGE_CONFLICT: {
     message: "لا يجوز أن يكون المحكم الرابع أحد المحكّمين الأساسيين الثلاثة.",
     hint: "يُرجى اختيار محكم آخر غير معيّن على الطلب.",
   },
 };
 
-/*
- * أوضاع التحقق:
- *  - draft : حفظ كمسودة — تُقبل بيانات ناقصة، لكن تُرفض القيم ذات الصيغة الخاطئة.
- *  - submit: تقديم الطلب — كل القواعد الكاملة (حقول مطلوبة + صيغ + حدود + ملفات).
- * الباك والفرونت يستخدمان الوضعين نفسيهما.
- */
+ 
 const VALIDATION_MODES = {
   draft: {
     key: "draft",
@@ -2693,6 +2769,8 @@ const VALIDATION_MODES = {
 };
 
 const getFormRules = () => ({
+  researchScoreMax: RESEARCH_SCORE_MAX,
+  researcherRoleScoreMax: RESEARCHER_ROLE_SCORE_MAX,
   judgesCount: JUDGES_COUNT,
   minJudgesCount: 1,
   scientificPublishingJudgesCount: SCIENTIFIC_PUBLISHING_JUDGES_COUNT,
@@ -2746,6 +2824,9 @@ module.exports = {
   ENCOURAGING_REQUIRED_ITEM_FILES,
   HUMAN_REQUIRED_TEXT_FIELDS,
   HUMAN_REQUIRED_ITEM_FILES,
+  RESEARCH_SCORE_MAX,
+  RESEARCHER_ROLE_SCORE_MAX,
+  GENERAL_REQUIRED_ITEM_FILES,
   FORMS,
   normalizeRulePath,
   fieldRule,

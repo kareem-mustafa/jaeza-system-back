@@ -1,18 +1,13 @@
-// مخططات Zod المشتركة لتقييم المحكّم في جائزة التقديرية (القطاع العلمي).
-// السقوف تُقرأ من scoringConfig القطاع (مصدر واحد)، والمحكّم يدخل كل درجة بنفسه.
-
+// تحقق Zod لـالجائزة التقديرية للقطاع العام: buildEvaluationValidators، createEvaluationSchema، updateEvaluationSchema، updateJudgmentStatusSchema، JUDGMENT_PENDING_STATUS، JUDGMENT_STATUSES.
 const { z } = require("zod");
 const { numberField, enumOf } = require("../../zodMessages");
-const {
-  reviewerSchema,
-  evaluationNotesSchema,
-} = require("./evaluationMetaSchemas");
-const config = require("../../../utils/appreciation/general/scoringConfig");
+const { evaluationNotesSchema } = require("./evaluationMetaSchemas");
+const config = require("../../../utils/appreciation/general/scoring");
 
-/* الحالة اللي التقييم بيتسجّل بيها أول ما المحكّم يقدّمه */
+ 
 const JUDGMENT_PENDING_STATUS = "قيد المراجعة";
 
-/* قرارات الـ supervisor على تقييم المحكّم */
+ 
 const JUDGMENT_STATUSES = ["مقبول", "مرفوض", "مستبدل"];
 
 const buildEvaluationValidators = (cfg) => {
@@ -55,7 +50,6 @@ const buildEvaluationValidators = (cfg) => {
       scipScore: z.object(scipShape).optional(),
       scientificActivity: z.object(activityShape).optional(),
       communityActivity: z.object(communityShape).optional(),
-      reviewer: reviewerSchema,
       notes: evaluationNotesSchema,
     })
     .refine(
@@ -76,7 +70,7 @@ const buildEvaluationValidators = (cfg) => {
       },
     );
 
-  /* المحكّم ما بيبعتش حالة الحكم — بتتسجّل "قيد المراجعة" تلقائيًا */
+   
   const createEvaluationSchema = z.object({
     evaluation: evaluationPayloadSchema,
   });

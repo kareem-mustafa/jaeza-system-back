@@ -1,7 +1,7 @@
-// استمارة PDF لجائزة التقديرية — القطاع العلمي (استمارة 21).
+// متحكمات الجائزة التقديرية للقطاع العام: منطق الطلبات.
 const {
   generateAppreciationGeneralReportPDF,
-} = require("../../../utils/appreciation/general/evaluationPdf");
+} = require("../../../utils/appreciation/general/pdf");
 
 const judgeEvaluationPdf = (req, res) =>
   generateAppreciationGeneralReportPDF(req, res);

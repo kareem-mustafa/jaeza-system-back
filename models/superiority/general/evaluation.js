@@ -1,6 +1,6 @@
-// تقييم المحكّم — جائزة الجامعة للتفوق، القطاع العلمي.
+// نموذج Mongoose لـجائزة التفوق للقطاع العام: model SuperiorityEvaluationGeneralSector، الحقول: _id، awardId، applicantId، judgeId، application، evaluation، myFinalScore، statusOfJudgment.
 const { Schema, model } = require("mongoose");
-const config = require("../../../utils/superiority/general/scoringConfig");
+const config = require("../../../utils/superiority/general/scoring");
 const { buildEvaluationSchema } = require("./evaluationSchemaFactory");
 
 const evaluationSchema = buildEvaluationSchema(config);
@@ -10,14 +10,14 @@ const evaluationGeneralSectorSchema = new Schema(
     _id: { type: Schema.Types.ObjectId, auto: true },
     awardId: { type: Schema.Types.ObjectId, ref: "Award" },
     applicantId: { type: Schema.Types.ObjectId, ref: "User" },
-    judgmentId: { type: Schema.Types.ObjectId, ref: "User" },
+    judgeId: { type: Schema.Types.ObjectId, ref: "User" },
     application: {
       type: Schema.Types.ObjectId,
       ref: "SuperiorityApplicationGeneralSector",
     },
     evaluation: evaluationSchema,
-    // متوسط درجات المحكّمين المحتسبة (snapshot يُكتب في كل حفظ/تغيير حالة)
-    finalAvgScore: {
+    
+    myFinalScore: {
       type: Number,
       min: 0,
       max: config.limits.finalScore,
@@ -33,6 +33,9 @@ const evaluationGeneralSectorSchema = new Schema(
   { timestamps: true },
 );
 
-evaluationGeneralSectorSchema.index({ application: 1, judgmentId: 1 }, { unique: true });
+evaluationGeneralSectorSchema.index(
+  { application: 1, judgeId: 1 },
+  { unique: true, partialFilterExpression: { judgeId: { $type: "objectId" } } },
+);
 
 module.exports = model("SuperiorityEvaluationGeneralSector", evaluationGeneralSectorSchema);

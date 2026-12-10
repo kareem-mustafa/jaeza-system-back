@@ -1,7 +1,7 @@
-// استمارة PDF لجائزة الجامعة للتفوق — العلوم الإنسانية.
+// متحكمات جائزة التفوق للقطاع الإنساني: منطق الطلبات.
 const {
   generateSuperiorityHumanReportPDF,
-} = require("../../../utils/superiority/human/evaluationPdf");
+} = require("../../../utils/superiority/human/pdf");
 
 const judgeEvaluationPdf = (req, res) =>
   generateSuperiorityHumanReportPDF(req, res);
