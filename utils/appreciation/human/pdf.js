@@ -9,6 +9,11 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const mongoose = require("mongoose");
+const { GLOBAL_ERRORS } = require("../../../config/formRules");
+const Report = require("../../../models/global/Report");
+const { safeUnlink } = require("../../files");
+const { STATUS } = require("./status");
+const { applicantPopulate, judgePopulate } = require("./references");
 const PROJECT_ROOT = path.join(__dirname, "../../../");
 const EMPTY = "—";
 
@@ -429,7 +434,7 @@ const RESEARCH_ROLE_LABELS = {
 };
 
 const buildAppreciationHumanRows = ({ evaluation, app }) => {
-  const cfg = require("./scoringConfig");
+  const cfg = require("./scoring");
   const ev = evaluation || {};
   const sa = ev.scientificActivity || {};
   const ca = ev.communityActivities || {};
@@ -676,6 +681,9 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
   const { judgesCount, judgeName, judgesInfo, signatures } = viewer;
   
   const evaluation = evaluationOverride ?? viewer.evaluation;
+  // لا يوجد تقييم محفوظ ⇒ لا معنى لتوليد استمارة فارغة؛ نرجع خطأ واضحًا
+  // بدل 500 أو PDF فارغ.
+  if (!evaluation) throw httpError(409, "EVALUATION_NOT_FOUND");
 
   const applicantInfo = app.applicantInfo || app.applicantId || {};
   const [fontCss, logo] = await Promise.all([fontCssPromise, logoPromise]);

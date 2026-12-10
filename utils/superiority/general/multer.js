@@ -136,7 +136,7 @@ const sanitizeUploadBaseName = (name) =>
     .slice(0, MAX_BASE_NAME_LENGTH);
 
 
-const buildStoredName = async (file, dir) => {
+const buildStoredName = async (file, dir, reserved = null) => {
   const originalName = file.decodedName || decodeOriginalName(file.originalname);
   const originalExt = path.extname(originalName);
   const ext = MIME_TO_EXT[file.mimetype] || originalExt || path.extname(file.originalname) || "";
@@ -144,7 +144,16 @@ const buildStoredName = async (file, dir) => {
   if (!dir) return `${base}${ext}`;
   for (let counter = 0; ; counter += 1) {
     const candidate = counter ? `${base}(${counter})${ext}` : `${base}${ext}`;
-    if (!(await fileExists(path.join(dir, candidate)))) return candidate;
+    
+    // نفس الاسم المختار لملف آخر في نفس الطلب لم يُكتب على القرص بعد،
+    // فلا يكفي فحص القرص وحده (وهو سبب تصادم الصور المتشابهة الأسماء).
+    if (reserved?.has(candidate)) continue;
+    if (await fileExists(path.join(dir, candidate))) {
+      reserved?.add(candidate);
+      continue;
+    }
+    reserved?.add(candidate);
+    return candidate;
   }
 };
 
@@ -167,12 +176,20 @@ const storage = multer.diskStorage({
     }
   },
 
-  filename: async (req, file, cb) => {
-    try {
-      cb(null, await buildStoredName(file, req._currentUploadDir));
-    } catch (err) {
-      cb(err);
-    }
+  filename: (req, file, cb) => {
+    // نُسلسل اختيار الاسم داخل الطلب ونحجز الأسماء المختارة، لأن multer قد
+    // يختار أسماء أكثر من ملف متشابه الاسم قبل أن يُكتب أيٌّ منها على القرص.
+    const previous = req._uploadNameQueue || Promise.resolve();
+    const pickName = async () => {
+      req._usedUploadNames ??= new Set();
+      return buildStoredName(file, req._currentUploadDir, req._usedUploadNames);
+    };
+    const current = previous.then(pickName, pickName);
+    req._uploadNameQueue = current.then(
+      () => undefined,
+      () => undefined,
+    );
+    current.then((name) => cb(null, name), (err) => cb(err));
   },
 });
 
