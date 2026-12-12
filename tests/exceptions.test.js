@@ -721,3 +721,114 @@ test("exceptions: router refuses judge/applicant tokens with 403 and anonymous w
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+// ── سجل تعديلات الطلبات: تعديل حقلين = صفان بـbefore/after وentityType=application ──
+test("application audit: editing two fields writes two rows with before and after", async () => {
+  const { takeSnapshot, auditApplicationUpdate } = require("../utils/applicationAudit");
+  const { createAuditWriter } = require("../utils/auditWriter");
+  const AuditLog = makeFakeModel([]);
+  const adminId = oid();
+  const applicationId = oid();
+  const paths = {
+    status: {},
+    referenceCode: {},
+    grievanceReason: {},
+    statusReason: {},
+  };
+  const beforeDoc = {
+    _id: applicationId,
+    status: "draft",
+    referenceCode: "AGA-0001",
+    grievanceReason: null,
+    statusReason: "old",
+    schema: { paths },
+    toObject() {
+      return {
+        _id: applicationId,
+        status: "draft",
+        referenceCode: "AGA-0001",
+        grievanceReason: null,
+      };
+    },
+  };
+  const afterDoc = {
+    _id: applicationId,
+    status: "pending",
+    referenceCode: "AGA-0001",
+    grievanceReason: "سبب التظلم",
+    schema: { paths },
+    toObject() {
+      return {
+        _id: applicationId,
+        status: "pending",
+        referenceCode: "AGA-0001",
+        grievanceReason: "سبب التظلم",
+      };
+    },
+  };
+  const writer = createAuditWriter({ AuditLog, now: () => new Date("2026-12-12T00:00:00Z") });
+  const created = await auditApplicationUpdate(
+    { user: { _id: adminId, role: "admin" } },
+    {
+      applicationId,
+      before: takeSnapshot(beforeDoc),
+      after: afterDoc,
+      bodyKeys: ["status", "referenceCode", "grievanceReason", "statusReason"],
+    },
+    writer,
+  );
+  assert.equal(AuditLog._store.length, 2);
+  assert.equal(created.length, 2);
+  for (const row of AuditLog._store) {
+    assert.equal(row.entityType, "application");
+    assert.equal(String(row.entityId), applicationId);
+    assert.equal(String(row.actor), adminId);
+    assert.equal(row.actorRole, "admin");
+  }
+  const byField = Object.fromEntries(AuditLog._store.map((row) => [row.field, row]));
+  assert.deepEqual(Object.keys(byField).sort(), ["grievanceReason", "status"]);
+  assert.equal(byField.status.before, "draft");
+  assert.equal(byField.status.after, "pending");
+  assert.equal(byField.grievanceReason.before, null);
+  assert.equal(byField.grievanceReason.after, "سبب التظلم");
+});
+
+test("application audit: history endpoint accepts entityType=application, restore is refused, counts include applications", async () => {
+  const env = buildEnv();
+  const applicationId = env.ids.applicationId;
+  const row = await env.models.AuditLog.create({
+    entityType: "application",
+    entityId: applicationId,
+    field: "status",
+    before: "draft",
+    after: "pending",
+    actor: env.ids.adminId,
+    actorRole: "admin",
+    at: new Date("2026-12-12T00:00:00Z"),
+  });
+
+  const historyRes = resOf();
+  await env.controller.getHistory(
+    env.adminReq({ params: { entityType: "application", entityId: applicationId } }),
+    historyRes,
+    nextFail,
+  );
+  assert.equal(historyRes.statusCode, 200, JSON.stringify(historyRes.body));
+  assert.equal(historyRes.body.total, 1);
+  assert.equal(historyRes.body.data[0].entityType, "application");
+  assert.equal(historyRes.body.data[0].field, "status");
+
+  const restoreRes = resOf();
+  await env.controller.restoreHistory(
+    env.adminReq({ params: { id: String(row._id) }, body: {} }),
+    restoreRes,
+    nextFail,
+  );
+  assert.equal(restoreRes.statusCode, 400);
+  assert.equal(restoreRes.body.code, "RESTORE_NOT_SAFE");
+
+  const countsRes = resOf();
+  await env.controller.getCounts(env.adminReq({}), countsRes, nextFail);
+  assert.equal(countsRes.statusCode, 200, JSON.stringify(countsRes.body));
+  assert.equal(countsRes.body.data.applications, 1);
+});

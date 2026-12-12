@@ -1,4 +1,5 @@
 const Attachment = require("../../../models/global/Attachment");
+const { takeSnapshot, auditApplicationUpdate } = require("../../../utils/applicationAudit");
 const Award = require("../../../models/global/Award");
 const Counter = require("../../../models/global/Counter");
 const User = require("../../../models/global/User");
@@ -1230,6 +1231,8 @@ const updateApplication = async (req, res, next) => {
 
   if (!application) return stop(404, "APPLICATION_NOT_FOUND");
 
+  const beforeAudit = takeSnapshot(application);
+
   try {
     const { status: requestedStatus, internationalResearchEvaluation: incomingEntries } = req.body;
     const requesterId = getRequesterId(req);
@@ -1455,6 +1458,20 @@ const updateApplication = async (req, res, next) => {
     }
 
     await application.save();
+
+    try {
+      await auditApplicationUpdate(req, {
+        applicationId: application._id,
+        before: beforeAudit,
+        after: application,
+        bodyKeys: Object.keys(req.body || {}),
+      });
+    } catch (err) {
+      log.error("application.audit", {
+        applicationId: application._id,
+        message: err?.message,
+      });
+    }
 
     let itemUrlsToUnlink = [];
     try {

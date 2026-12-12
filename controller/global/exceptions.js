@@ -17,11 +17,12 @@ const {
   labelFor,
 } = require("../../services/exceptionEvaluationService");
 const { SCIENTIFIC_PUBLISHING_TITLE } = require("../../services/eligibilityService");
+const { createAuditWriter, sanitizeReason, actorOf } = require("../../utils/auditWriter");
 
 const LOCK_FIELDS = ["applicant", "prize", "sector", "startYear", "releaseYear", "openedEarlyFrom"];
 const JUDGING_STATUSES = ["not_started", "started", "finished"];
 const EXCLUDED_JUDGMENT_STATUSES = ["مرفوض", "مستبدل"];
-const ENTITY_TYPES = ["lock", "evaluation", "note"];
+const ENTITY_TYPES = ["lock", "evaluation", "note", "application"];
 
 const isId = (value) =>
   typeof value === "string" && value.trim() !== "" && mongoose.isValidObjectId(value.trim());
@@ -46,16 +47,6 @@ const findLean = async (Model, filter = {}) => {
 };
 const findOneLean = async (Model, filter = {}) => leanOf(Model.findOne(filter));
 const findByIdLean = async (Model, id) => (id ? leanOf(Model.findById(id)) : null);
-
-const sanitizeReason = (value) =>
-  typeof value === "string" && value.trim() ? value.trim().slice(0, 2000) : null;
-
-const valueForAudit = (value) => {
-  if (value === undefined) return null;
-  if (value instanceof Date) return value.toISOString();
-  if (value && typeof value === "object" && value._id) return String(value._id);
-  return value;
-};
 
 const fail = (res, statusCode, code, message, field = "", hint = "") =>
   res.status(statusCode).json({
@@ -94,29 +85,7 @@ const createExceptionsController = (deps = {}) => {
       return sendMail(payload);
     });
 
-  const actorOf = (req) => ({
-    actor: req.user && (req.user._id || req.user.id),
-    actorRole: req.user && req.user.role,
-  });
-
-  const writeAudit = async (req, rows) => {
-    if (!rows || rows.length === 0) return [];
-    const { actor, actorRole } = actorOf(req);
-    const at = nowFn();
-    const docs = rows.map((row) => ({
-      entityType: row.entityType,
-      entityId: row.entityId,
-      field: row.field,
-      before: valueForAudit(row.before),
-      after: valueForAudit(row.after),
-      reason: sanitizeReason(row.reason),
-      actor,
-      actorRole,
-      at,
-    }));
-    const created = await AuditLog.create(docs);
-    return Array.isArray(created) ? created : [created];
-  };
+  const writeAudit = createAuditWriter({ now: nowFn, AuditLog });
 
   const fetchUsersByIds = async (ids) => {
     const map = new Map();
@@ -1458,6 +1427,9 @@ const createExceptionsController = (deps = {}) => {
       if (!audit) return fail(res, 404, "HISTORY_NOT_FOUND", "سجل التاريخ غير موجود", "id");
       if (audit.entityType === "lock") return restoreLockField(req, res, audit);
       if (audit.entityType === "evaluation") return restoreEvaluationField(req, res, audit);
+      if (audit.entityType === "application") {
+        return restoreUnsafe(res, "لا يمكن استرجاع حقل طلب من السجل مباشرة");
+      }
       return restoreUnsafe(res, "الملاحظات سجلات ثابتة ولا يمكن استرجاعها");
     } catch (err) {
       return next(err);
@@ -1473,9 +1445,16 @@ const createExceptionsController = (deps = {}) => {
         const rows = await findLean(entry.Evaluation, {});
         evaluations += rows.length;
       }
+      let applicationIds = [];
+      if (typeof AuditLog.distinct === "function") {
+        applicationIds = await AuditLog.distinct("entityId", { entityType: "application" });
+      } else {
+        const applicationRows = await findLean(AuditLog, { entityType: "application" });
+        applicationIds = [...new Set(applicationRows.map((row) => String(row.entityId)))];
+      }
       return res.status(200).json({
         success: true,
-        data: { locks: locks.length, evaluations, notes: notes.length },
+        data: { locks: locks.length, evaluations, notes: notes.length, applications: applicationIds.length },
       });
     } catch (err) {
       return next(err);

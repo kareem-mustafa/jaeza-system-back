@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { takeSnapshot, auditApplicationUpdate } = require("../../utils/applicationAudit");
 const Application = require("../../models/scientificPublishing/Application");
 const Attachment = require("../../models/global/Attachment");
 const Award = require("../../models/global/Award");
@@ -786,6 +787,7 @@ const updateApplication = async (req, res, next) => {
   const application = req._existingApplication;
 
   try {
+    const beforeAudit = takeSnapshot(application);
     const { status: incomingStatus, internationalResearchEvaluation: incomingEntries } = req.body;
     const requesterId = getRequesterId(req);
     const privileged = isPrivileged(req.user.role);
@@ -925,6 +927,17 @@ const updateApplication = async (req, res, next) => {
     if (saveResult.status === "rejected" || attachResult.status === "rejected") {
       if (restore) await restore();
       throw (saveResult.status === "rejected" ? saveResult.reason : attachResult.reason);
+    }
+
+    try {
+      await auditApplicationUpdate(req, {
+        applicationId: application._id,
+        before: beforeAudit,
+        after: application,
+        bodyKeys: Object.keys(req.body || {}),
+      });
+    } catch (err) {
+      logError("application.audit", err);
     }
 
     unlinkFilesLater(plan?.filesToDelete || []);

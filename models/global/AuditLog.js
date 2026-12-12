@@ -6,7 +6,7 @@ const auditLogSchema = new Schema(
     entityType: {
       type: String,
       required: true,
-      enum: ["lock", "evaluation", "note"],
+      enum: ["lock", "evaluation", "note", "application"],
     },
     entityId: { type: Schema.Types.ObjectId, required: true },
     field: { type: String, required: true, trim: true },
