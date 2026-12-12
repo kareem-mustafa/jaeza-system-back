@@ -21,8 +21,10 @@ const Application = require("../models/superiority/human/application");
 const Evaluation = require("../models/superiority/human/evaluation");
 
 const { COMMUNITY_ACTIVITY_TITLES } = require("../utils/communityActivities");
-const { calculateHumanScores, buildEvaluation } = require("../controller/superiority/human/evaluation");
-const { createEvaluationPdfBuffer } = require("../utils/evaluationPdf");
+const { buildEvaluation } = require("../controller/superiority/human/evaluation");
+const { COUNCIL_TABLE, INTERNATIONAL_TABLE } = require("../utils/superiority/human/scoring");
+// ملاحظة: createEvaluationPdfBuffer تُحمَّل كسولًا داخل الحلقة (require داخل try)
+// حتى لا يمنع تشغيل المتصفح/Puppeteer نجاح البذر نفسه.
 
 const AWARD_TITLE = "جائزة الجامعة للتفوق";
 const CATEGORY_TITLE = "العلوم الإنسانية والتربوية والتجارية";
@@ -31,12 +33,17 @@ const PRIZE_TITLE = "جائزة الجامعة للتفوق";
 const DEMO_EMAILS = [
   "demo.human.applicant@svu.edu.eg",
   "demo.human.judge@svu.edu.eg",
+  "demo.human.admin@svu.edu.eg",
+  "demo.human.supervisor@svu.edu.eg",
 ];
 
+// كل سيناريو = طلب ديمو بحالة مختلفة (draft / pending / under_review / evaluated)
+// mode: شكل البيانات (أبحاث/أنشطة) — FULL أو LIMITS (عند الحدود) أو EMPTY.
 const SCENARIOS = [
-  { key: "FULL", suffix: "FULL-001" },
-  { key: "EMPTY", suffix: "EMPTY-001" },
-  { key: "LIMITS", suffix: "LIMITS-001" },
+  { key: "FULL", suffix: "FULL-001", mode: "FULL", status: "evaluated", createEvaluation: true },
+  { key: "LIMITS", suffix: "LIMITS-001", mode: "LIMITS", status: "under_review", createEvaluation: true },
+  { key: "PENDING", suffix: "PENDING-001", mode: "FULL", status: "pending", createEvaluation: false },
+  { key: "EMPTY", suffix: "EMPTY-001", mode: "EMPTY", status: "draft", createEvaluation: false },
 ];
 
 function assertSafeDatabase() {
@@ -61,24 +68,57 @@ function daysAgo(days) {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 }
 
+// الحقول المطلوبة في subschemas/superiority/human/{councilResearch,internationalResearch}.js
+// (إلزامية ما لم تكن الحالة draft) — تُستكمل هنا لكل بحث حتى يمرّ التحقق لأي حالة غير draft.
+function councilEntry(index, base) {
+  return {
+    journalUrl: `https://example.org/journals/council-${index}`,
+    researchUrl: `https://example.org/research/council-${index}`,
+    journal_ISSN: `1234-567${index}`,
+    pageCountFrom: `${1 + index * 10}`,
+    pageCountTo: `${20 + index * 10}`,
+    DOIFactor: `10.1000/demo.council.${index}`,
+    impactFactor: Number((2.5 + index * 0.3).toFixed(1)),
+    file: `/uploads/demo/council-${index}.pdf`,
+    ...base,
+  };
+}
+
+function intlEntry(index, base) {
+  return {
+    journalUrl: `https://example.org/journals/intl-${index}`,
+    researchUrl: `https://example.org/research/intl-${index}`,
+    journal_ISSN: `2345-678${index}`,
+    pageCountFrom: `${1 + index * 12}`,
+    pageCountTo: `${24 + index * 12}`,
+    DOIFactor: `10.1000/demo.intl.${index}`,
+    impactFactor: Number((3.1 + index * 0.4).toFixed(1)),
+    isScopusIndexed: true,
+    file: `/uploads/demo/intl-${index}.pdf`,
+    ...base,
+  };
+}
+
 function councilEntries(mode) {
   if (mode === "FULL") {
     return [
-      { researchTitle: "بحث مجلس 1", journalTitle: "مجلة أ", publishDate: daysAgo(200), isSpecialized: true, councilRatingBand: "7" },
-      { researchTitle: "بحث مجلس 2", journalTitle: "مجلة ب", publishDate: daysAgo(400), isSpecialized: true, councilRatingBand: "5-6" },
-      { researchTitle: "بحث مجلس 3", journalTitle: "مجلة ج", publishDate: daysAgo(600), isSpecialized: false, councilRatingBand: "3-4" },
-      { researchTitle: "بحث مجلس 4", journalTitle: "مجلة د", publishDate: daysAgo(800), isSpecialized: false, councilRatingBand: "1-2" },
-      { researchTitle: "بحث مجلس 5", journalTitle: "مجلة هـ", publishDate: daysAgo(1000), isSpecialized: true, councilRatingBand: "7" },
+      councilEntry(1, { researchTitle: "بحث مجلس 1", journalTitle: "مجلة أ", publishDate: daysAgo(200), isSpecialized: true, councilRatingBand: "7" }),
+      councilEntry(2, { researchTitle: "بحث مجلس 2", journalTitle: "مجلة ب", publishDate: daysAgo(400), isSpecialized: true, councilRatingBand: "5-6" }),
+      councilEntry(3, { researchTitle: "بحث مجلس 3", journalTitle: "مجلة ج", publishDate: daysAgo(600), isSpecialized: false, councilRatingBand: "3-4" }),
+      councilEntry(4, { researchTitle: "بحث مجلس 4", journalTitle: "مجلة د", publishDate: daysAgo(800), isSpecialized: false, councilRatingBand: "1-2" }),
+      councilEntry(5, { researchTitle: "بحث مجلس 5", journalTitle: "مجلة هـ", publishDate: daysAgo(1000), isSpecialized: true, councilRatingBand: "7" }),
     ];
   }
   if (mode === "LIMITS") {
-    return Array.from({ length: 11 }, (_, i) => ({
-      researchTitle: `بحث مجلس ${i + 1}`,
-      journalTitle: `مجلة مجلس ${i + 1}`,
-      publishDate: daysAgo(30 + i),
-      isSpecialized: true,
-      councilRatingBand: "7",
-    }));
+    return Array.from({ length: 11 }, (_, i) =>
+      councilEntry(i + 1, {
+        researchTitle: `بحث مجلس ${i + 1}`,
+        journalTitle: `مجلة مجلس ${i + 1}`,
+        publishDate: daysAgo(30 + i),
+        isSpecialized: true,
+        councilRatingBand: "7",
+      }),
+    );
   }
   return [];
 }
@@ -86,17 +126,17 @@ function councilEntries(mode) {
 function intlEntries(mode) {
   if (mode === "FULL") {
     return [
-      { researchTitle: "بحث دولي 1", journalTitle: "Journal A", publishDate: daysAgo(100), isSpecialized: true, quartile: "q1", researcherRole: "وحيد" },
-      { researchTitle: "بحث دولي 2", journalTitle: "Journal B", publishDate: daysAgo(300), isSpecialized: true, quartile: "q2", researcherRole: "مراسل" },
-      { researchTitle: "بحث دولي 3", journalTitle: "Journal C", publishDate: daysAgo(500), isSpecialized: false, quartile: "q3", researcherRole: "مشارك" },
-      { researchTitle: "بحث دولي 4", journalTitle: "Journal D", publishDate: daysAgo(700), isSpecialized: false, quartile: "q4", researcherRole: "مشارك" },
-      { researchTitle: "بحث دولي 5", journalTitle: "Journal E", publishDate: daysAgo(900), isSpecialized: true, quartile: "q1", researcherRole: "مراسل" },
+      intlEntry(1, { researchTitle: "بحث دولي 1", journalTitle: "Journal A", publishDate: daysAgo(100), isSpecialized: true, quartile: "q1", researcherRole: "وحيد" }),
+      intlEntry(2, { researchTitle: "بحث دولي 2", journalTitle: "Journal B", publishDate: daysAgo(300), isSpecialized: true, quartile: "q2", researcherRole: "مراسل" }),
+      intlEntry(3, { researchTitle: "بحث دولي 3", journalTitle: "Journal C", publishDate: daysAgo(500), isSpecialized: false, quartile: "q3", researcherRole: "مشارك" }),
+      intlEntry(4, { researchTitle: "بحث دولي 4", journalTitle: "Journal D", publishDate: daysAgo(700), isSpecialized: false, quartile: "q4", researcherRole: "مشارك" }),
+      intlEntry(5, { researchTitle: "بحث دولي 5", journalTitle: "Journal E", publishDate: daysAgo(900), isSpecialized: true, quartile: "q1", researcherRole: "مراسل" }),
     ];
   }
   if (mode === "LIMITS") {
     const recent = [];
     for (let i = 0; i < 8; i += 1) {
-      recent.push({ researchTitle: `بحث دولي حد ${i + 1}`, journalTitle: `Journal L${i + 1}`, publishDate: daysAgo(30 + i), isSpecialized: true, quartile: "q1", researcherRole: "وحيد" });
+      recent.push(intlEntry(i + 1, { researchTitle: `بحث دولي حد ${i + 1}`, journalTitle: `Journal L${i + 1}`, publishDate: daysAgo(30 + i), isSpecialized: true, quartile: "q1", researcherRole: "وحيد" }));
     }
     return recent;
   }
@@ -120,7 +160,6 @@ function fullCommunity() {
     if (title === "الأنشطة الجامعية") return { title: [title], count: 3 };
     if (title === "أنشطة طلابية ومجتمعية") return { title: [title], count: 2 };
     if (title === "عضوية لجان ترقيات") return { title: [title], count: 1 };
-    if (title === "مناصب إدارية") return { title: [title], count: 1, administrativePosition: "عميد كلية" };
     return { title: [title], count: 1 };
   });
 }
@@ -141,7 +180,6 @@ function limitsCommunity() {
       if (title === "الأنشطة الجامعية") return { title: [title], count: 3 };
       if (title === "أنشطة طلابية ومجتمعية") return { title: [title], count: 5 };
       if (title === "عضوية لجان ترقيات") return { title: [title], count: 1 };
-      if (title === "مناصب إدارية") return { title: [title], count: 1, administrativePosition: "عميد كلية" };
       return { title: [title], count: 1 };
     });
   entries.push({ title: ["مدير وحدة الجودة بالكلية"], count: 2 });
@@ -157,92 +195,128 @@ function emptyCommunity() {
 function makeScientificActivity(mode) {
   if (mode === "EMPTY") return {};
 
+  // ملاحظة: اسم حقل الملف في الـsubschemas هو `file` (itemFlag.js) لا `pdf`.
   const awards = mode === "FULL"
     ? {
-        isGlobal: { active: true, award: { active: true, count: 2, pdf: "/uploads/demo/awards-global.pdf" }, grants: { active: true, count: 1, pdf: "/uploads/demo/grants-global.pdf" }, patents: { active: true, count: 1, pdf: "/uploads/demo/patents-global.pdf" } },
-        isRegional: { active: true, award: { active: true, count: 1, pdf: "/uploads/demo/awards-regional.pdf" }, grants: { active: true, count: 1, pdf: "/uploads/demo/grants-regional.pdf" } },
-        isLocal: { active: true, award: { active: true, count: 1, pdf: "/uploads/demo/awards-local.pdf" } },
+        isGlobal: { active: true, award: { active: true, count: 2, file: "/uploads/demo/awards-global.pdf" }, grants: { active: true, count: 1, file: "/uploads/demo/grants-global.pdf" }, patents: { active: true, count: 1, file: "/uploads/demo/patents-global.pdf" } },
+        isRegional: { active: true, award: { active: true, count: 1, file: "/uploads/demo/awards-regional.pdf" }, grants: { active: true, count: 1, file: "/uploads/demo/grants-regional.pdf" } },
+        isLocal: { active: true, award: { active: true, count: 1, file: "/uploads/demo/awards-local.pdf" } },
       }
     : {
-        isGlobal: { active: true, award: { active: true, count: 3, pdf: "/uploads/demo/awards-global.pdf" } },
+        isGlobal: { active: true, award: { active: true, count: 3, file: "/uploads/demo/awards-global.pdf" } },
       };
 
   const body = mode === "FULL"
-    ? { isInternational: { active: true, count: 1, pdf: "/uploads/demo/body-intl.pdf" }, isSpecial: { active: true, count: 1, pdf: "/uploads/demo/body-special.pdf" }, isLocal: { active: true, count: 1, pdf: "/uploads/demo/body-local.pdf" } }
-    : { isInternational: { active: true, count: 3, pdf: "/uploads/demo/body-intl.pdf" }, isSpecial: { active: true, count: 3, pdf: "/uploads/demo/body-special.pdf" }, isLocal: { active: true, count: 2, pdf: "/uploads/demo/body-local.pdf" } };
+    ? { isInternational: { active: true, count: 1, file: "/uploads/demo/body-intl.pdf" }, isSpecial: { active: true, count: 1, file: "/uploads/demo/body-special.pdf" }, isLocal: { active: true, count: 1, file: "/uploads/demo/body-local.pdf" } }
+    : { isInternational: { active: true, count: 3, file: "/uploads/demo/body-intl.pdf" }, isSpecial: { active: true, count: 3, file: "/uploads/demo/body-special.pdf" }, isLocal: { active: true, count: 2, file: "/uploads/demo/body-local.pdf" } };
 
   const conference = mode === "FULL"
     ? {
-        isInternationalConference: { active: true, count: 1, pdf: "/uploads/demo/conf-intl.pdf" },
-        isLocalConference: { active: true, count: 1, pdf: "/uploads/demo/conf-local.pdf" },
-        isParticipatingConference: { active: true, count: 1, pdf: "/uploads/demo/conf-org.pdf" },
-        isInternationalArtsExhibition: { active: true, count: 1, pdf: "/uploads/demo/exh-intl.pdf" },
-        isLocalArtsExhibition: { active: true, count: 1, pdf: "/uploads/demo/exh-local.pdf" },
+        isInternationalConference: { active: true, count: 1, file: "/uploads/demo/conf-intl.pdf" },
+        isLocalConference: { active: true, count: 1, file: "/uploads/demo/conf-local.pdf" },
+        isOrganizing: { active: true, count: 1, file: "/uploads/demo/conf-org.pdf" },
+        isInternationalArtsExhibition: { active: true, count: 1, file: "/uploads/demo/exh-intl.pdf" },
+        isLocalArtsExhibition: { active: true, count: 1, file: "/uploads/demo/exh-local.pdf" },
       }
     : {
-        isInternationalConference: { active: true, count: 5, pdf: "/uploads/demo/conf-intl.pdf" },
+        isInternationalConference: { active: true, count: 5, file: "/uploads/demo/conf-intl.pdf" },
       };
 
   const thesisCount = mode === "FULL" ? 4 : 12;
 
   const publishedWorks = mode === "FULL"
-    ? [{ scope: "international", pdf: "/uploads/demo/work-intl-1.pdf" }, { scope: "international", pdf: "/uploads/demo/work-intl-2.pdf" }, { scope: "local", pdf: "/uploads/demo/work-local.pdf" }]
+    ? [
+        { scope: "international", file: "/uploads/demo/work-intl-1.pdf", link: "https://example.org/works/1", publishingHousesName: "دار نشر تجريبية", publisherName: "ناشر تجريبي", publishYear: 2024 },
+        { scope: "international", file: "/uploads/demo/work-intl-2.pdf", link: "https://example.org/works/2", publishingHousesName: "دار نشر تجريبية", publisherName: "ناشر تجريبي", publishYear: 2023 },
+        { scope: "local", file: "/uploads/demo/work-local.pdf", link: "https://example.org/works/3", publishingHousesName: "دار نشر محلية", publisherName: "ناشر محلي", publishYear: 2022 },
+      ]
     : [{ scope: "international" }, { scope: "international" }, { scope: "international" }, { scope: "international" }];
 
   const reviewActivities = mode === "FULL"
-    ? { isInternational: { active: true, count: 1, pdf: "/uploads/demo/review-intl.pdf" }, isThesis: { active: true, count: 1, pdf: "/uploads/demo/review-thesis.pdf" }, isBook: { active: true, count: 1, pdf: "/uploads/demo/review-book.pdf" } }
-    : { isInternational: { active: true, count: 3, pdf: "/uploads/demo/review-intl.pdf" } };
+    ? { isInternational: { active: true, count: 1, file: "/uploads/demo/review-intl.pdf" }, isThesis: { active: true, count: 1, file: "/uploads/demo/review-thesis.pdf" }, isBook: { active: true, count: 1, file: "/uploads/demo/review-book.pdf" } }
+    : { isInternational: { active: true, count: 3, file: "/uploads/demo/review-intl.pdf" } };
 
   const fundedResearch = mode === "FULL"
-    ? { isMain: { active: true, count: 1, pdf: "/uploads/demo/funded-main.pdf" }, isParticipant: { active: true, count: 1, pdf: "/uploads/demo/funded-participant.pdf" } }
-    : { isMain: { active: true, count: 2, pdf: "/uploads/demo/funded-main.pdf" } };
+    ? { isMain: { active: true, count: 1, file: "/uploads/demo/funded-main.pdf" }, isParticipant: { active: true, count: 1, file: "/uploads/demo/funded-participant.pdf" } }
+    : { isMain: { active: true, count: 2, file: "/uploads/demo/funded-main.pdf" } };
 
   const communityActivities = mode === "FULL" ? fullCommunity() : limitsCommunity();
   const administrativePositions = mode === "FULL"
-    ? [{ title: ["عميد كلية"], pdf: "/uploads/demo/admin-dean.pdf" }, { title: ["رئيس قسم"], pdf: "/uploads/demo/admin-dept.pdf" }]
-    : [{ title: ["رئيس جامعة"], pdf: "/uploads/demo/admin-president.pdf" }, { title: ["عميد كلية"], pdf: "/uploads/demo/admin-dean.pdf" }, { title: ["رئيس قسم"], pdf: "/uploads/demo/admin-dept.pdf" }];
+    ? [{ title: ["عميد كلية"], file: "/uploads/demo/admin-dean.pdf" }, { title: ["رئيس قسم"], file: "/uploads/demo/admin-dept.pdf" }]
+    : [{ title: ["رئيس جامعة"], file: "/uploads/demo/admin-president.pdf" }, { title: ["عميد كلية"], file: "/uploads/demo/admin-dean.pdf" }, { title: ["رئيس قسم"], file: "/uploads/demo/admin-dept.pdf" }];
 
   return {
     awardsGrantsPatents: awards,
     scientificBodyMembership: body,
     conferenceParticipation: conference,
-    thesisSupervision: { isSupervised: { active: true, count: thesisCount, pdf: "/uploads/demo/thesis.pdf" } },
+    thesisSupervision: { isSupervised: { active: true, count: thesisCount, file: "/uploads/demo/thesis.pdf" } },
     publishedWorks,
     reviewActivities,
     fundedResearch,
+    // academicActivities الحالية في الـschema فيها bookTranslations فقط.
     academicActivities: {
-      thesisSupervision: { isSupervised: { active: true, count: thesisCount, pdf: "/uploads/demo/thesis-academic.pdf" } },
-      publishedWorks,
-      reviewActivities,
-      bookTranslation: { count: 1, pdf: "/uploads/demo/translation.pdf" },
+      bookTranslations: [{ title: "كتاب مترجم تجريبي", file: "/uploads/demo/translation.pdf" }],
     },
     communityActivities,
     administrativePositions,
   };
 }
 
-function expected(mode) {
-  if (mode === "EMPTY") {
+// درجات المحكّم التجريبية للأنشطة لكل شكل بيانات.
+// الدرجة الفعلية النهائية تُحسب بـ normalizeEvaluation (buildEvaluation) وتُقارن هنا.
+const JUDGE_ACTIVITY_SCORES = {
+  FULL: { awardsGrantsPatents: 5, scientificBodyMembership: 2.5, conferenceParticipation: 3, thesisSupervision: 2, combinedGroupScore: 5, block6: 8 },
+  LIMITS: { awardsGrantsPatents: 7, scientificBodyMembership: 7, conferenceParticipation: 7, thesisSupervision: 7, combinedGroupScore: 7, block6: 10 },
+  EMPTY: { awardsGrantsPatents: 0, scientificBodyMembership: 0, conferenceParticipation: 0, thesisSupervision: 0, combinedGroupScore: 0, block6: 0 },
+};
+
+const ROLE_SCORES = { "وحيد": 2, "مراسل": 1, "مشارك": 0 };
+
+const clampScore = (value, max) => Math.min(Math.max(Number(value) || 0, 0), max);
+
+// يبني حمولة تقييم المحكّم من بيانات الطلب الفعلية (جداول الدرجات في الباك)،
+// plus درجات الأنشطة الصريحة أعلاه — ثم يُمرّرها إلى buildEvaluation.
+function judgePayload(app, mode) {
+  const councilRows = (app.councilApprovedResearch || []).map((entry) => ({
+    researchId: entry._id,
+    researchScore: COUNCIL_TABLE[entry.councilRatingBand]?.[String(entry.isSpecialized)] ?? 0,
+  }));
+  const researchRows = (app.internationalResearchEvaluation || []).map((entry) => {
+    const tableScore = INTERNATIONAL_TABLE[entry.quartile]?.[entry.researcherRole]?.[String(entry.isSpecialized)] ?? 0;
     return {
-      sectionA: 0,
-      sectionB: { total: 0, publicationTierScore: 0, researchRoleScore: 0 },
-      sectionC: { total: 0, blocks: { block1: 0, block2: 0, block3: 0, block4: 0, block5: 0, block6: 0 }, block6Raw: 0 },
-      final: 0,
+      researchId: entry._id,
+      researchScore: Math.min(5, tableScore),
+      researcherRoleScore: ROLE_SCORES[entry.researcherRole] ?? 0,
     };
-  }
-  if (mode === "FULL") {
-    return {
-      sectionA: 12.5,
-      sectionB: { total: 11.5, publicationTierScore: 10, researchRoleScore: 1.5 },
-      sectionC: { total: 32.5, blocks: { block1: 5, block2: 2.5, block3: 3, block4: 2, block5: 5, block6: 15 }, block6Raw: 29 },
-      final: 56.5,
-    };
-  }
+  });
+
+  const councilScore = clampScore(councilRows.reduce((sum, row) => sum + row.researchScore, 0), 20);
+  const intlTableScore = (app.internationalResearchEvaluation || []).reduce(
+    (sum, entry) => sum + (INTERNATIONAL_TABLE[entry.quartile]?.[entry.researcherRole]?.[String(entry.isSpecialized)] ?? 0),
+    0,
+  );
+  const internationalScore = clampScore(intlTableScore, 35);
+
+  const activity = { ...JUDGE_ACTIVITY_SCORES[mode] };
+  const activityTotal = clampScore(Object.values(activity).reduce((sum, v) => sum + v, 0), 45);
+
+  const expectedScores = {
+    councilApprovedResearchScore: councilScore,
+    internationalResearchScore: internationalScore,
+    scientificActivity: activity,
+    scientificActivityTotal: activityTotal,
+    finalScore: clampScore(councilScore + internationalScore + activityTotal, 100),
+  };
+
   return {
-    sectionA: 40,
-    sectionB: { total: 20, publicationTierScore: 16, researchRoleScore: 4 },
-    sectionC: { total: 40, blocks: { block1: 5, block2: 5, block3: 5, block4: 5, block5: 5, block6: 15 }, block6Raw: 37 },
-    final: 100,
+    payload: {
+      councilApprovedResearchScore: councilScore,
+      internationalResearchScore: internationalScore,
+      scientificActivity: activity,
+      councilApproved: councilRows,
+      researchScores: researchRows,
+    },
+    expectedScores,
   };
 }
 
@@ -257,20 +331,6 @@ function compare(label, expectedValue, actualValue, mismatches) {
   if (!ok) {
     mismatches.push({ label, expected: expectedValue, actual: actualValue, diff: actualValue - expectedValue });
   }
-}
-
-function actualBlocks(sa) {
-  const num = (v) => (typeof v === "number" ? v : 0);
- const b1 = Math.min(num(sa.awardsGrantsPatents), 7);
-const b2 = Math.min(num(sa.scientificBodyMembership), 7);
-const b3 = Math.min(num(sa.conferenceParticipation), 7);
-const b4 = Math.min(num(sa.thesisSupervision), 7);
-const b5 = Math.min(num(sa.combinedGroupScore), 7);
-  const b6Raw = num(sa.studyPrograms) + num(sa.nationalProjects) + num(sa.caravansConsultations) + num(sa.communityPrograms) +
-    num(sa.charitableAssociations) + num(sa.publicServiceWorks) + num(sa.qualityActivities) + num(sa.studentCommunityActivities) +
-    num(sa.administrativePositions);
-  const b6 = Math.min(b6Raw, 10);
-  return { b1, b2, b3, b4, b5, b6, b6Raw, sum: b1 + b2 + b3 + b4 + b5 + b6 };
 }
 
 async function cleanDemo() {
@@ -337,8 +397,15 @@ async function getOrCreateUser(email, fullName, role, nid) {
   return user;
 }
 
-function makeApplicationData(mode, award, applicant, judge) {
-  const referenceCode = `DEMO-HUMAN-${mode}-${Date.now()}`;
+function judgeProgressFor(status, judgeId) {
+  if (status === "draft") return [];
+  const judgeStatus = { pending: "not_started", under_review: "started", evaluated: "finished" }[status] || "not_started";
+  return [{ judgeId, slot: "primary", status: judgeStatus }];
+}
+
+function makeApplicationData(scenario, award, applicant, judge) {
+  const mode = scenario.mode || scenario.key;
+  const referenceCode = `DEMO-HUMAN-${scenario.key}-${Date.now()}`;
   const council = councilEntries(mode);
   const intl = intlEntries(mode);
   const scientificActivity = makeScientificActivity(mode);
@@ -346,11 +413,11 @@ function makeApplicationData(mode, award, applicant, judge) {
   return {
     awardId: award._id,
     applicantId: applicant._id,
-    status: "pending",
+    status: scenario.status || "pending",
     judgmentIds: [judge._id],
-    judgmentsBy: [],
+    judgmentsBy: scenario.status === "evaluated" ? [judge._id] : [],
+    judgeProgress: judgeProgressFor(scenario.status, judge._id),
     referenceCode,
-    internationalPublishing: { hIndex: mode === "EMPTY" ? 0 : 12, citations: mode === "EMPTY" ? 0 : 340 },
     councilApprovedResearch: council,
     internationalResearchEvaluation: intl,
     scientificActivity,
@@ -359,19 +426,16 @@ function makeApplicationData(mode, award, applicant, judge) {
 
 function printScenario(name, expectedValue, actualValue) {
   const rows = [
-    ["قسم أ", expectedValue.sectionA, actualValue.sectionA],
-    ["قسم ب (الإجمالي)", expectedValue.sectionB.total, actualValue.sectionB.total],
-    ["ب: publicationTierScore", expectedValue.sectionB.publicationTierScore, actualValue.sectionB.publicationTierScore],
-    ["ب: researchRoleScore", expectedValue.sectionB.researchRoleScore, actualValue.sectionB.researchRoleScore],
-    ["ج: الإجمالي", expectedValue.sectionC.total, actualValue.sectionC.total],
-    ["ج: بلوك 1", expectedValue.sectionC.blocks.block1, actualValue.sectionC.blocks.block1],
-    ["ج: بلوك 2", expectedValue.sectionC.blocks.block2, actualValue.sectionC.blocks.block2],
-    ["ج: بلوك 3", expectedValue.sectionC.blocks.block3, actualValue.sectionC.blocks.block3],
-    ["ج: بلوك 4", expectedValue.sectionC.blocks.block4, actualValue.sectionC.blocks.block4],
-    ["ج: بلوك 5", expectedValue.sectionC.blocks.block5, actualValue.sectionC.blocks.block5],
-    ["ج: بلوك 6 (قبل القص)", expectedValue.sectionC.block6Raw, actualValue.sectionC.block6Raw],
-    ["ج: بلوك 6 (بعد القص)", expectedValue.sectionC.blocks.block6, actualValue.sectionC.blocks.block6],
-    ["الإجمالي النهائي", expectedValue.final, actualValue.final],
+    ["درجة أبحاث المجلس", expectedValue.councilApprovedResearchScore, actualValue.councilApprovedResearchScore],
+    ["درجة الأبحاث الدولية", expectedValue.internationalResearchScore, actualValue.internationalResearchScore],
+    ["نشاط: الجوائز والمنح وبراءات الاختراع", expectedValue.scientificActivity.awardsGrantsPatents, actualValue.scientificActivity?.awardsGrantsPatents],
+    ["نشاط: هيئات النشر والجمعيات", expectedValue.scientificActivity.scientificBodyMembership, actualValue.scientificActivity?.scientificBodyMembership],
+    ["نشاط: المؤتمرات", expectedValue.scientificActivity.conferenceParticipation, actualValue.scientificActivity?.conferenceParticipation],
+    ["نشاط: الإشراف على الرسائل", expectedValue.scientificActivity.thesisSupervision, actualValue.scientificActivity?.thesisSupervision],
+    ["نشاط: البند المجمّع", expectedValue.scientificActivity.combinedGroupScore, actualValue.scientificActivity?.combinedGroupScore],
+    ["نشاط: ب-6 المجتمعي والإداري", expectedValue.scientificActivity.block6, actualValue.scientificActivity?.block6],
+    ["إجمالي الأنشطة", expectedValue.scientificActivityTotal, actualValue.scientificActivity?.total],
+    ["الدرجة النهائية", expectedValue.finalScore, actualValue.finalScore],
   ];
 
   console.log(`\n===== ${name} =====`);
@@ -407,82 +471,69 @@ async function main() {
   const award = await getOrCreateAward();
   const applicant = await getOrCreateUser("demo.human.applicant@svu.edu.eg", "Demo Human Applicant", "applicant", "12345678901234");
   const judge = await getOrCreateUser("demo.human.judge@svu.edu.eg", "Demo Human Judge", "judge", "12345678901235");
+  const admin = await getOrCreateUser("demo.human.admin@svu.edu.eg", "Demo Human Admin", "admin", "12345678901236");
+  const supervisor = await getOrCreateUser("demo.human.supervisor@svu.edu.eg", "Demo Human Supervisor", "supervisor", "12345678901237");
+  console.log(`Demo users: applicant=${applicant._id} judge=${judge._id} admin=${admin._id} supervisor=${supervisor._id}`);
 
   const results = [];
   const allMismatches = [];
 
   for (const scenario of SCENARIOS) {
-    const appData = makeApplicationData(scenario.key, award, applicant, judge);
+    const appData = makeApplicationData(scenario, award, applicant, judge);
     const app = await Application.create(appData);
 
-    const computed = calculateHumanScores(app);
-    const evaluationData = buildEvaluation({
-      councilApprovedResearchScore: computed.councilApprovedResearchScore,
-      internationalResearchEvaluationScore: computed.internationalResearchEvaluationScore,
-      scientificActivity: computed.scientificActivity,
-    });
+    const { payload, expectedScores } = judgePayload(app, scenario.mode);
+    const evaluationData = buildEvaluation(payload, app.toObject());
 
-    const evaluation = await Evaluation.create({
-      awardId: award._id,
-      applicantId: applicant._id,
-      judgeId: judge._id,
-      application: app._id,
-      evaluation: evaluationData,
-      statusOfJudgment: "قيد المراجعة",
-    });
+    let evaluation = null;
+    if (scenario.createEvaluation) {
+      evaluation = await Evaluation.create({
+        awardId: award._id,
+        applicantId: applicant._id,
+        judgeId: judge._id,
+        application: app._id,
+        evaluation: evaluationData,
+        statusOfJudgment: scenario.status === "evaluated" ? "مقبول" : "قيد المراجعة",
+      });
+    }
 
-    const sa = evaluation.evaluation.scientificActivity || {};
-    const blocks = actualBlocks(sa);
-    const actual = {
-      sectionA: evaluation.evaluation.councilApprovedResearchScore,
-      sectionB: {
-        total: evaluation.evaluation.internationalResearchEvaluationScore.total,
-        publicationTierScore: evaluation.evaluation.internationalResearchEvaluationScore.publicationTierScore,
-        researchRoleScore: evaluation.evaluation.internationalResearchEvaluationScore.researchRoleScore,
-      },
-      sectionC: {
-        total: evaluation.evaluation.scientificActivityTotal,
-        blocks: {
-          block1: blocks.b1,
-          block2: blocks.b2,
-          block3: blocks.b3,
-          block4: blocks.b4,
-          block5: blocks.b5,
-          block6: blocks.b6,
-        },
-        block6Raw: blocks.b6Raw,
-      },
-      final: evaluation.evaluation.finalScore,
-    };
-
-    const exp = expected(scenario.key);
-    const mismatches = printScenario(scenario.key, exp, actual);
+    const mismatches = printScenario(scenario.key, expectedScores, evaluationData);
     allMismatches.push(...mismatches.map((m) => ({ scenario: scenario.key, ...m })));
 
     let pdfPath = null;
     let pdfSize = null;
     let pdfError = null;
-    try {
-      const { buffer, filename } = await createEvaluationPdfBuffer({
-        applicationId: app._id,
-        user: judge,
-        prizeKey: "Superiority",
-      });
-      const outDir = path.join(process.cwd(), "generated-files", "superiority", "human");
-      fs.mkdirSync(outDir, { recursive: true });
-      const fullPath = path.join(outDir, filename);
-      fs.writeFileSync(fullPath, buffer);
-      pdfPath = fullPath;
-      pdfSize = buffer.length;
-    } catch (err) {
-      pdfError = err && err.message ? err.message : String(err);
+    if (!evaluation) {
+      pdfError = "no evaluation for this scenario";
+    } else {
+      try {
+        const { createEvaluationPdfBuffer } = require("../utils/evaluationPdf");
+        const pdfPromise = createEvaluationPdfBuffer({
+          applicationId: app._id,
+          user: judge,
+          prizeKey: "Superiority",
+        });
+        const timeoutPromise = new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("PDF generation timed out after 60 seconds")), 60000),
+        );
+        const { buffer, filename } = await Promise.race([pdfPromise, timeoutPromise]);
+        const outDir = path.join(process.cwd(), "generated-files", "superiority", "human");
+        fs.mkdirSync(outDir, { recursive: true });
+        const fullPath = path.join(outDir, filename);
+        fs.writeFileSync(fullPath, buffer);
+        pdfPath = fullPath;
+        pdfSize = buffer.length;
+      } catch (err) {
+        pdfError = err && err.message ? err.message : String(err);
+      }
     }
 
     results.push({
       scenario: scenario.key,
+      status: app.status,
       applicationId: app._id,
       referenceCode: app.referenceCode,
-      evaluationId: evaluation._id,
+      evaluationId: evaluation ? evaluation._id : null,
       pdfPath,
       pdfSize,
       pdfError,
@@ -491,7 +542,7 @@ async function main() {
 
   console.log("\n===== DEMO SUMMARY =====");
   for (const r of results) {
-    console.log(`Scenario: ${r.scenario}`);
+    console.log(`Scenario: ${r.scenario} (status: ${r.status})`);
     console.log(`  Application ID: ${r.applicationId}`);
     console.log(`  Reference code: ${r.referenceCode}`);
     console.log(`  Evaluation ID: ${r.evaluationId}`);
@@ -501,11 +552,13 @@ async function main() {
       console.log(`  PDF: not generated (${r.pdfError})`);
     }
   }
-  console.log("\nJudge login:");
-  console.log("  Email: demo.human.judge@svu.edu.eg");
-  console.log("  Password: DemoPass123!");
-  console.log("\nPDF endpoints (with judge auth):");
-  for (const r of results) {
+  console.log("\nDemo logins (password for all: DemoPass123!):");
+  console.log("  Applicant:  demo.human.applicant@svu.edu.eg");
+  console.log("  Judge:      demo.human.judge@svu.edu.eg");
+  console.log("  Admin:      demo.human.admin@svu.edu.eg");
+  console.log("  Supervisor: demo.human.supervisor@svu.edu.eg");
+  console.log("\nPDF endpoints (with judge auth, evaluated/under-review only):");
+  for (const r of results.filter((item) => item.evaluationId)) {
     console.log(`  ${r.scenario}: /api/superiority/human/${r.applicationId}/judge-pdf`);
   }
 
@@ -519,6 +572,9 @@ async function main() {
     }
     process.exitCode = 1;
   }
+
+  // خروج صريح: تحميل وحدة PDF (Puppeteer) قد يترك مقابض مفتوحة تمنع إنهاء العملية طبيعيًا.
+  process.exit(process.exitCode || 0);
 }
 
 main().catch((err) => {

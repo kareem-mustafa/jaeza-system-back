@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 const mongoose = require("mongoose");
 
-const Attachment = require("../models/global/attachment");
+const Attachment = require("../models/global/Attachment");
 const { baseUploadsDir } = require("../utils/appreciation/human/multer");
 
 const UPLOADS_ROOT = path.resolve(baseUploadsDir);

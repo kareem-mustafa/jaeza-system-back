@@ -123,13 +123,15 @@ test("five-year restriction: a rejection after arbitration does not undo the res
   assert.equal(result.eligible, false);
 });
 
-test("five-year restriction: a second application in the same allowed year is allowed", () => {
+test("five-year restriction: a second application on the same sub-award in the same year is blocked", () => {
   assert.equal(BOOKING_TTL_SECONDS > 0, true);
+  // التقديم في 2030 على جائزة فرعية يغلقها في 2030 نفسها حتى 2034، ويعيد فتحها في 2035.
+  // (جائزة فرعية أخرى في السنة نفسها مسموحة لأن lastParticipationYear لها يكون null — انظر اختبارات القبول.)
   const sameYear = computeEligibility({
     lastParticipationYear: 2030,
     at: new Date("2030-09-01T12:00:00Z"),
   });
-  assert.equal(sameYear.eligible, true, "a second request in 2030 is allowed");
+  assert.equal(sameYear.eligible, false, "a repeat on the same sub-award in 2030 is blocked");
   assert.equal(sameYear.sameYearRepeat, true);
   assert.equal(sameYear.nextEligibleYear, 2035);
 
@@ -165,23 +167,48 @@ test("five-year restriction: stale booking detection requires a missing particip
   assert.equal(isStaleBooking({ lastParticipationYear: 2025 }, null, now), false);
 });
 
-// ── 3) أحدث مشاركة تُؤخذ (وليس الأقدم) ──
-test("five-year restriction: the newest participation decides the block", async () => {
+// ── 3) أحدث مشاركة للجائزة الفرعية نفسها تُؤخذ، والاستعلام مقيّد بـ(prize + sector) ──
+test("five-year restriction: the newest participation on the same sub-award decides the block", async () => {
   const rows = [
     { submissionYear: 2022, submittedAt: new Date("2022-01-01") },
     { submissionYear: 2025, submittedAt: new Date("2025-01-01") },
   ];
+  let capturedFilter = null;
   const ParticipationModel = {
-    findOne: () => ({ sort: () => ({ lean: async () => rows[1] }) }),
+    findOne: (filter) => {
+      capturedFilter = filter;
+      return { sort: () => ({ lean: async () => rows[1] }) };
+    },
   };
-  const LockModel = { findOne: () => ({ lean: async () => null }) };
   const result = await checkApplicantEligibility("u1", {
     at: new Date("2027-01-01"),
+    prizeId: "prize-sup",
+    sectorId: "sector-general",
     ParticipationModel,
-    LockModel,
+  });
+  assert.deepEqual(capturedFilter, {
+    userId: "u1",
+    prizeId: "prize-sup",
+    sectorId: "sector-general",
   });
   assert.equal(result.lastParticipationYear, 2025);
   assert.equal(result.eligible, false);
+  assert.equal(result.nextEligibleYear, 2030);
+});
+
+test("five-year restriction: without a sub-award scope there is no restriction", async () => {
+  const ParticipationModel = {
+    findOne: () => {
+      throw new Error("must not query participations without a scope");
+    },
+  };
+  const result = await checkApplicantEligibility("u1", {
+    at: new Date("2027-01-01"),
+    ParticipationModel,
+  });
+  assert.equal(result.eligible, true);
+  assert.equal(result.lastParticipationYear, null);
+  assert.equal(result.nextEligibleYear, null);
 });
 
 // ── 4) الحارس على المسارات ──

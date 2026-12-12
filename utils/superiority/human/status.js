@@ -5,8 +5,6 @@ const STATUS = {
   UNDER_REVIEW: "under_review",
   EVALUATED: "evaluated",
   FINISHED: "finished",
-  GRIEVANCE: "grievance",
-  GRIEVANCE_EDITING: "grievance_editing",
 };
 
 const APPLICATION_STATUS_VALUES = Object.values(STATUS);
@@ -18,32 +16,33 @@ const STATUS_LABELS = {
   [STATUS.UNDER_REVIEW]: "قيد المراجعة",
   [STATUS.EVALUATED]: "تم التقييم",
   [STATUS.FINISHED]: "مُنجز",
-  [STATUS.GRIEVANCE]: "قيد تظلم",
-  [STATUS.GRIEVANCE_EDITING]: "قيد تعديل الطلب بعد التظلم",
 };
 
  
+// قيم قديمة مخزّنة في مستندات سابقة لهذه الجوائز: تُقرأ كحالة «تم التقييم»
+// لأغراض التسمية والانتقالات، ولا تُعرَض كحالة قائمة.
+const LEGACY_EVALUATED_STATUSES = ["grievance", "grievance_editing"];
+const normalizeStatus = (status) =>
+  LEGACY_EVALUATED_STATUSES.includes(status) ? STATUS.EVALUATED : status;
+
 const JUDGES_COUNT = 3;
 
  
-const HUMAN_AWARD_STATUS_VALUES = [STATUS.DRAFT, STATUS.PENDING, STATUS.UNDER_REVIEW, STATUS.EVALUATED];
+const HUMAN_AWARD_STATUS_VALUES = [STATUS.DRAFT, STATUS.PENDING, STATUS.UNDER_REVIEW, STATUS.EVALUATED, STATUS.FINISHED];
 const HUMAN_AWARD_CHANGEABLE_STATUSES = HUMAN_AWARD_STATUS_VALUES.filter((s) => s !== STATUS.DRAFT);
 const MAX_HUMAN_RESEARCH_ENTRIES = null;
 
  
 const HUMAN_APPLICANT_STATUS_VALUES = [STATUS.DRAFT, STATUS.PENDING];
 const HUMAN_JUDGE_STATUS_VALUES = HUMAN_AWARD_CHANGEABLE_STATUSES.filter(
-  (value) => value !== STATUS.EVALUATED,
+  (value) => value !== STATUS.EVALUATED && value !== STATUS.FINISHED,
 );
 const HUMAN_ADMIN_STATUS_VALUES = [...HUMAN_AWARD_STATUS_VALUES];
 
  
 const HUMAN_STATUS_TRANSITIONS = {
   applicant: { [STATUS.DRAFT]: [STATUS.PENDING] },
-  judge: {
-    [STATUS.PENDING]: [STATUS.UNDER_REVIEW],
-    [STATUS.UNDER_REVIEW]: [STATUS.PENDING],
-  },
+  judge: { [STATUS.PENDING]: [STATUS.UNDER_REVIEW] },
   admin: Object.fromEntries(
     HUMAN_AWARD_STATUS_VALUES.map((from) => [
       from,
@@ -68,7 +67,10 @@ const humanStatusValuesForRole = (role) => {
 
 const canTransitionHumanStatus = (role, from, to) => {
   if (from === to) return true;
-  const allowed = HUMAN_STATUS_TRANSITIONS[humanStatusRoleOf(role)]?.[from] || [];
+  const normalizedFrom = normalizeStatus(from);
+  if (normalizedFrom === to) return true;
+  const allowed =
+    HUMAN_STATUS_TRANSITIONS[humanStatusRoleOf(role)]?.[normalizedFrom] || [];
   return allowed.includes(to);
 };
 
@@ -76,20 +78,16 @@ const canTransitionHumanStatus = (role, from, to) => {
 const EDITABLE_STATUSES = [
   STATUS.DRAFT,
   STATUS.PENDING,
-  STATUS.GRIEVANCE_EDITING,
 ];
 
  
-const statusLabel = (status) => STATUS_LABELS[status] || status;
+const statusLabel = (status) => STATUS_LABELS[normalizeStatus(status)] || status;
 
  
 const isEditableStatus = (status) => EDITABLE_STATUSES.includes(status);
 
  
 const canApplicantEdit = (applicationStatus, awardStatus) => {
-  if (applicationStatus === STATUS.GRIEVANCE_EDITING) {
-    return awardStatus === AWARD_GRIEVANCE_STATUS;
-  }
   if (EDITABLE_STATUSES.includes(applicationStatus)) {
     return awardStatus === AWARD_OPEN_STATUS;
   }
@@ -97,11 +95,10 @@ const canApplicantEdit = (applicationStatus, awardStatus) => {
 };
 
  
-const isGrievance = (status) => status === STATUS.GRIEVANCE;
+const isGrievance = () => false;
 
  
-const canEnterGrievance = (status) =>
-  status !== STATUS.DRAFT && status !== STATUS.GRIEVANCE;
+const canEnterGrievance = () => false;
 
 const AWARD_STATUS = {
   DRAFT: "draft",

@@ -10,7 +10,7 @@ dns.setServers(["8.8.8.8", "8.8.4.4"]);
 require("dotenv").config();
 
 const mongoose = require("mongoose");
-const Attachment = require("../models/global/attachment");
+const Attachment = require("../models/global/Attachment");
 const { MODULES } = require("../services/awardRegistry");
 
 const APPLY = process.argv.includes("--apply");

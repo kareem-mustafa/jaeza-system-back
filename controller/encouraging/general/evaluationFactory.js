@@ -325,7 +325,7 @@ const createEvaluationController = (deps) => {
     const evaluation = await Evaluation.findOneAndUpdate(
       { _id: evaluationId, application: application._id },
       { $set: { statusOfJudgment: req.body.statusOfJudgment } },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     if (!evaluation) {
       return res.status(404).json({

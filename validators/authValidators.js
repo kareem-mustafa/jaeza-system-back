@@ -15,10 +15,10 @@ const ROLES = ["applicant", "judge", "admin", "supervisor"];
 
 const emailSchema = nonEmptyString("البريد الإلكتروني")
   .toLowerCase()
-  .email({
+  .check(z.email({
     error: "يُرجى إدخال بريد إلكتروني بصيغة صحيحة (مثال: name@svu.edu.eg).",
     abort: true,
-  })
+  }))
   .regex(
     new RegExp(PATTERNS.universityEmail.source, "i"),
     "يُرجى استخدام البريد الجامعي المنتهي بـ svu.edu.eg أو svnu.edu.eg.",
@@ -151,7 +151,7 @@ const usersQuerySchema = z
       .optional()
       .catch(undefined),
   })
-  .passthrough();
+  .loose();
 
 const sendForgotPasswordOTPSchema = z.object({ email: emailSchema });
 

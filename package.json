@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "node --test tests/",
+    "test": "node --test tests/*.test.js",
     "seed:human": "node scripts/seedHumanFullDemo.js",
     "seed:human:clean": "node scripts/seedHumanFullDemo.js --clean",
     "test:integration": "node --test tests/eligibilityReplicaSet.integration.js"
@@ -12,6 +12,7 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@fontsource/cairo": "^5.3.1",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",

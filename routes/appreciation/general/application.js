@@ -6,7 +6,7 @@ const validate = require("../../../middleware/validate");
 const { generalLimiter, writeLimiter } = require("../../../middleware/rateLimiter");
 const { upload, verifyUploadedFiles } = require("../../../utils/appreciation/general/multer");
 const parseFormDataBody = require("../../../middleware/parseFormDataBody");
-const { makeEligibilityGate } = require("../../../middleware/eligibilityGate");
+const { makeEligibilityGate, makeEligibilityHandler } = require("../../../middleware/eligibilityGate");
 const {
   makeLoadApplicationForUpdate,
 } = require("../../../middleware/loadApplicationForUpdate");
@@ -57,6 +57,7 @@ router.use(generalLimiter);
 const loadApplicationForUpdate = makeLoadApplicationForUpdate(Application);
 const awardNotOpenGate = makeAwardNotOpenGate(Application);
 const eligibilityGate = makeEligibilityGate();
+const eligibilityHandler = makeEligibilityHandler();
 
 
 
@@ -116,6 +117,7 @@ router.put(
 router.get("/user/:userId", auth, allowRoles("admin", "supervisor", "applicant", "judge"), getApplicationByUserId);
 router.get("/all", auth, allowRoles("admin", "supervisor"), getAllApplications);
 router.get("/judge", auth, allowRoles("judge"), getJudgeApplications);
+router.get("/eligibility", auth, allowRoles("applicant", "judge"), eligibilityHandler);
 router.get("/:id", auth, getApplication);
 
 router.delete(

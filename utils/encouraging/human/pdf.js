@@ -83,6 +83,32 @@ const mergeJudgesNotes = (evaluations) => {
   return Object.fromEntries(Object.entries(merged).map(([k, list]) => [k, list.join(" / ")]));
 };
 
+const noteLinesOf = (evaluation, dottedPath) => {
+  const map = evaluation?.noteLines;
+  if (map && typeof map === "object" && !Array.isArray(map)) {
+    const leaf = String(dottedPath.split(".").pop());
+    const lines = map[dottedPath] ?? map[leaf];
+    if (Array.isArray(lines) && lines.length) return lines;
+  }
+  const single = itemNoteOf(evaluation, dottedPath);
+  return single ? [single] : [];
+};
+
+const mergeJudgesNoteLines = (evaluations) => {
+  const merged = {};
+  for (const ev of evaluations) {
+    const notes = ev?.notes;
+    if (!notes || typeof notes !== "object" || Array.isArray(notes)) continue;
+    for (const [key, raw] of Object.entries(notes)) {
+      const text = typeof raw === "string" ? raw.trim() : "";
+      if (!text) continue;
+      (merged[key] ||= []);
+      if (!merged[key].includes(text)) merged[key].push(text);
+    }
+  }
+  return merged;
+};
+
 const httpError = (status, code) =>
   Object.assign(new Error(GLOBAL_ERRORS[code]?.message || code), { status, code });
 
@@ -214,15 +240,31 @@ const REPORT_STYLES = `
   .sig-title { font-weight: 800; font-size: 13px; }
   .sig-line { border-top: 1px solid #111; margin: 44px 12px 6px; }
   .sig-name { font-weight: 700; min-height: 18px; }
+
+  /* صف البحث وصف دوره: فاصل أخف بينهم، وخلية الملاحظات مدموجة */
+  tr.research-first td:not(.notes) { border-bottom: 0; }
+  tr.section { page-break-after: avoid; break-after: avoid; }
+  tr.research-role td { border-top: 1px solid #cbd5e1; }
+  tr.research-role td:first-child { padding-right: 20px; }
+  td.notes { vertical-align: middle; }
 `;
 
-const renderRow = (row) => `
-  <tr class="${row.isSection ? "section" : ""}">
+const renderRow = (row) => {
+  // خلية الملاحظات ممكن تكون مدموجة على صفين: صف البحث + صف دوره
+  const notesCell = row.noNotesCell
+    ? ""
+    : `<td class="notes"${row.notesRowspan > 1 ? ` rowspan="${row.notesRowspan}"` : ""}>${(row.notes || [])
+        .map(escapeHtml)
+        .join("<br>")}</td>`;
+  const maxCell = row.blankMax ? "" : formatNumber(row.max);
+  return `
+  <tr class="${row.isSection ? "section" : row.rowClass || ""}">
     <td>${escapeHtml(row.label)}</td>
-    <td class="score">${formatNumber(row.max)}</td>
+    <td class="score">${maxCell}</td>
     <td class="score">${formatNumber(row.score)}</td>
-    <td class="notes">${(row.notes || []).map(escapeHtml).join("<br>")}</td>
+    ${notesCell}
   </tr>`;
+};
 
 const COLGROUP = `<colgroup><col class="c1" /><col class="c2" /><col class="c3" /><col class="c4" /></colgroup>`;
 const HEAD_ROW = `<tr><th>عناصر التحكيم</th><th>الدرجة النهائية</th><th>الدرجة</th><th>ملاحظات</th></tr>`;
@@ -374,9 +416,10 @@ const deepAverage = (objects) => {
           ),
         ];
         return {
-          researchId: items[0].researchId ?? items[0]._id,
           ...deepAverage(items),
+          researchId: items[0].researchId ?? items[0]._id,
           ...(notes.length ? { note: notes.join(" | ") } : {}),
+          ...(notes.length ? { notes } : {}),
         };
       });
     }
@@ -385,11 +428,68 @@ const deepAverage = (objects) => {
 };
 
 
-const buildEncouragingHumanRows = ({ evaluation, app }) => {
+const researchScoreIndex = (evaluation) => {
+  const index = new Map();
+  [evaluation?.councilApproved, evaluation?.researchScores].forEach((list) => {
+    if (!Array.isArray(list)) return;
+    list.forEach((item) => {
+      const id = String(item?.researchId || "");
+      if (id) index.set(id, item);
+    });
+  });
+  return index;
+};
+
+const buildSectionAResearchRows = ({ app, evaluation, maxOf }) => {
+  const index = researchScoreIndex(evaluation);
+  const researchMax = maxOf?.("councilApproved.researchScore") ?? 5;
+  const roleMax = maxOf?.("researchScores.researcherRoleScore") ?? 2;
+  const council = Array.isArray(app?.councilApprovedResearch) ? app.councilApprovedResearch : [];
+  const international = Array.isArray(app?.internationalResearchEvaluation)
+    ? app.internationalResearchEvaluation
+    : [];
+  const out = [];
+
+  const add = (entry, withRole) => {
+    const saved = index.get(String(entry?._id)) || {};
+    const title = String(entry?.researchTitle || entry?.journalTitle || "").trim();
+    if (!title) return;
+    const role = withRole ? String(entry?.researcherRole || "").trim() : "";
+    const judgeNotes =
+      Array.isArray(saved.notes) && saved.notes.length ? saved.notes : [saved.note];
+    const noteLines = [...judgeNotes, saved.researcherRoleNote]
+      .map((line) => String(line || "").trim())
+      .filter(Boolean)
+      .filter((line, i, all) => all.indexOf(line) === i);
+    out.push({
+      label: title,
+      score: typeof saved.researchScore === "number" ? saved.researchScore : null,
+      max: researchMax,
+      notes: noteLines.length ? noteLines : orDash([]),
+      notesRowspan: role ? 2 : 1,
+      rowClass: role ? "research-first" : "",
+    });
+    if (role) {
+      out.push({
+        label: `دور الباحث — ${role}`,
+        score: typeof saved.researcherRoleScore === "number" ? saved.researcherRoleScore : null,
+        max: roleMax,
+        blankMax: true,
+        noNotesCell: true,
+        rowClass: "research-role",
+      });
+    }
+  };
+
+  council.forEach((entry) => add(entry, false));
+  international.forEach((entry) => add(entry, true));
+  return out;
+};
+
+const buildEncouragingHumanRows = ({ evaluation, app, maxOf }) => {
   const cfg = require("./scoring");
   const ev = evaluation || {};
   const sa = ev.scientificActivity || {};
-  void app;
   const researchEval = ev.internationalResearchEvaluationScore;
   const typeScore =
     typeof researchEval?.researchTypeScore === "number"
@@ -413,14 +513,14 @@ const buildEncouragingHumanRows = ({ evaluation, app }) => {
     }`,
     score: typeof sa[item.key] === "number" ? sa[item.key] : null,
     max: item.max,
-    notes: orDash([itemNoteOf(ev, `scientificActivity.${item.key}`)]),
+    notes: orDash(noteLinesOf(ev, `scientificActivity.${item.key}`)),
   }));
 
   
   const rows = [
     {
       isSection: true,
-      label: "أ- النشر العلمي الدولي (45)",
+      label: "أ- النشر العلمي الدولي",
       score:
         typeof ev.councilApprovedResearchScore === "number"
           ? ev.councilApprovedResearchScore
@@ -428,9 +528,10 @@ const buildEncouragingHumanRows = ({ evaluation, app }) => {
       max: cfg.limits.publishing,
       notes: [],
     },
+    ...buildSectionAResearchRows({ app, evaluation: ev, maxOf }),
     {
       isSection: true,
-      label: "ب- التقييم العلمي للبحوث الدولية (15)",
+      label: "ب- التقييم العلمي للبحوث الدولية",
       score: researchEvalTotal,
       max: cfg.limits.researchEvaluation.total,
       notes: [],
@@ -442,7 +543,7 @@ const buildEncouragingHumanRows = ({ evaluation, app }) => {
           : "1. أبحاث منشورة في مجلات دولية أو أقسام متخصصة (Scopus/WOS = 3، مجلس 4-7 = 2، مجلس 1-3 = 1)",
       score: typeScore,
       max: cfg.limits.researchEvaluation.researchTypeScore,
-      notes: orDash([itemNoteOf(ev, "internationalResearchEvaluationScore.researchTypeScore")]),
+      notes: orDash(noteLinesOf(ev, "internationalResearchEvaluationScore.researchTypeScore")),
     },
     ...(cfg.limits.researchEvaluation.researchRoleScore > 0
       ? [
@@ -450,15 +551,15 @@ const buildEncouragingHumanRows = ({ evaluation, app }) => {
             label: "2. نصف درجة للباحث الوحيد أو الباحث المراسل (0.5 لكل بحث، بحد أقصى 3)",
             score: roleScore,
             max: cfg.limits.researchEvaluation.researchRoleScore,
-            notes: orDash([
-              itemNoteOf(ev, "internationalResearchEvaluationScore.researchRoleScore"),
-            ]),
+            notes: orDash(
+              noteLinesOf(ev, "internationalResearchEvaluationScore.researchRoleScore"),
+            ),
           },
         ]
       : []),
     {
       isSection: true,
-      label: "ج- النشاط العلمي والمجتمعي (40)",
+      label: "ج- النشاط العلمي والمجتمعي",
       score: typeof sa.total === "number" ? sa.total : null,
       max: cfg.limits.activity.total,
       notes: [],
@@ -530,7 +631,11 @@ const resolveViewer = ({ isSupervisor, user, userId, app, active }) => {
     return {
       
       evaluation: averaged
-        ? { ...averaged, notes: mergeJudgesNotes(active.map((e) => e.evaluation)) }
+        ? {
+            ...averaged,
+            notes: mergeJudgesNotes(active.map((e) => e.evaluation)),
+            noteLines: mergeJudgesNoteLines(active.map((e) => e.evaluation)),
+          }
         : averaged,
       judgesCount: active.length,
       judgeName: "",
@@ -592,7 +697,7 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
   const applicantInfo = app.applicantInfo || app.applicantId || {};
   const [fontCss, logo] = await Promise.all([fontCssPromise, logoPromise]);
 
-  const human = buildEncouragingHumanRows({ evaluation, app });
+  const human = buildEncouragingHumanRows({ evaluation, app, maxOf });
 
   
   const period =

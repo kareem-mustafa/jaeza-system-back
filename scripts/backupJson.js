@@ -8,7 +8,7 @@ require("dotenv").config();
 const fs = require("fs");
 const path = require("path");
 const mongoose = require("mongoose");
-const Attachment = require("../models/global/attachment");
+const Attachment = require("../models/global/Attachment");
 const { MODULES } = require("../services/awardRegistry");
 
 const target = process.argv[2];

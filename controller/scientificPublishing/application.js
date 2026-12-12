@@ -421,6 +421,18 @@ const toApiApplications = async (applications) => {
  
 const AWARD_LIST_FIELDS = "title name type category status startDate endDate";
 
+const listApplications = (
+  filter,
+  { withJudges = false, sort } = {},
+) => {
+  const query = Application.find(filter)
+    .populate("awardId", AWARD_LIST_FIELDS)
+    .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS));
+  if (withJudges) query.populate(judgePopulate(JUDGE_PROFILE_FIELDS));
+  query.sort(sort || { createdAt: -1 });
+  return query.lean();
+};
+
 
 const unlinkFilesLater = (urls) => {
   if (urls.length === 0) return;
@@ -1379,6 +1391,10 @@ const updateApplicationStatus = async (req, res, next) => {
     
     if (newStatus === STATUS.EVALUATED && req.user.role === "judge") {
       return res.status(403).json({ success: false, code: "JUDGE_EVALUATED_ADMIN_ONLY", ...GLOBAL_ERRORS.JUDGE_EVALUATED_ADMIN_ONLY });
+    }
+
+    if (newStatus === STATUS.FINISHED && req.user.role === "judge") {
+      return res.status(403).json({ success: false, code: "JUDGE_FINISHED_ADMIN_ONLY", ...GLOBAL_ERRORS.JUDGE_FINISHED_ADMIN_ONLY });
     }
     
     if (previousStatus === STATUS.EVALUATED && req.user.role === "judge") {

@@ -281,10 +281,25 @@ const sendPasswordResetOTP = (to, userId) =>
     `,
   });
 
+const sendNoteEmail = async ({ to, subject, title, body }) => {
+  const heading = title || subject || "ملاحظة جديدة";
+  const text = String(body || "");
+  await deliver({
+    to,
+    subject: subject || heading,
+    html: emailTemplate({
+      title: heading,
+      body: `<p>${escapeHtml(text).replace(/\n/g, "<br/>")}</p>`,
+    }),
+    text: `${heading}\n\n${text}`,
+  });
+};
+
 module.exports = {
   emailTemplate,
   sendOTP,
   sendPasswordResetOTP,
+  sendNoteEmail,
   OtpError,
   OTP_TYPES,
 };

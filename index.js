@@ -66,6 +66,11 @@ app.use("/api/encouraging/human/applications", require("./routes/encouraging/hum
 app.use("/api/appreciation/human/applications", require("./routes/appreciation/human/application"));
 app.use("/api/notifications", require("./routes/global/notifications"));
 app.use("/api/config", require("./routes/global/config"));
+app.use("/api/admin/exceptions", require("./routes/global/exceptions"));
+app.use(
+  "/api/application-notes",
+  require("./routes/global/exceptions").applicantNotesRouter,
+);
 
  
 const { GLOBAL_ERRORS } = require("./config/formRules");

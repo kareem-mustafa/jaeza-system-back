@@ -14,6 +14,7 @@ const parseStatusList = (value, fallback) => {
 };
 
  
+// سنوات المنع لكل جائزة فرعية (prize + sector) على حدة، من آخر مشاركة فيها.
 const RESTRICTION_YEARS = toPositiveInt(process.env.AWARD_RESTRICTION_YEARS, 5);
 
  
