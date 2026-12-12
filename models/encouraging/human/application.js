@@ -1,9 +1,9 @@
 // نموذج Mongoose لـالجائزة التشجيعية للقطاع الإنساني: model EncouragingApplicationHumanSector، الحقول: _id، referenceCode، awardId، applicantId، judgmentIds، replacedJudges، judgmentsBy، judgeProgress.
 const { Schema, model, Types } = require("mongoose");
-const councilResearchSchema = require("../../../subschemas/encouraging/human/councilResearch");
-const internationalResearchSchema = require("../../../subschemas/encouraging/human/internationalResearch");
-const scientificInternationalResearchSchema = require("../../../subschemas/encouraging/human/scientificInternationalResearch");
-const scientificActivitySchema = require("../../../subschemas/encouraging/human/scientificActivity");
+const { councilResearchSchema } = require("../../../subschemas/encouraging/human");
+const { internationalResearchSchema } = require("../../../subschemas/encouraging/human");
+const { scientificInternationalResearchSchema } = require("../../../subschemas/encouraging/human");
+const { scientificActivitySchema } = require("../../../subschemas/encouraging/human");
 const {
   HUMAN_AWARD_STATUS_VALUES,
   STATUS,
