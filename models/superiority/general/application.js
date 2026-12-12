@@ -1,8 +1,8 @@
 // نموذج Mongoose لـجائزة التفوق للقطاع العام: model SuperiorityApplicationGeneralSector، الحقول: _id، referenceCode، awardId، applicantId، judgmentIds، replacedJudges، judgmentsBy، judgeProgress.
 const { Schema, model, Types } = require("mongoose");
-const internationalPublishingSchema = require("../../../subschemas/superiority/general/internationalPublishing");
-const internationalResearchSchema = require("../../../subschemas/superiority/general/internationalResearch");
-const scientificActivitySchema = require("../../../subschemas/superiority/general/scientificActivity");
+const { internationalPublishingSchema } = require("../../../subschemas/superiority/general");
+const { internationalResearchSchema } = require("../../../subschemas/superiority/general");
+const { scientificActivitySchema } = require("../../../subschemas/superiority/general");
 const {
   GENERAL_AWARD_STATUS_VALUES,
   STATUS,
