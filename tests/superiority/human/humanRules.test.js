@@ -672,7 +672,7 @@ test("require-graph smoke test", () => {
     "../../../utils/superiority/human/status",
     "../../../utils/superiority/human/status",
     "../../../utils/superiority/human/status",
-    "../../../utils/superiority/human/fieldErrors",
+    "../../../utils/fieldErrors",
     "../../../utils/superiority/human/references",
     "../../../utils/superiority/human/research",
     "../../../utils/superiority/human/pdf",

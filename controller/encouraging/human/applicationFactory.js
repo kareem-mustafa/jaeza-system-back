@@ -42,7 +42,7 @@ const {
   canTransitionHumanStatus,
 } = require("../../../utils/encouraging/human/status");
 const { getEffectiveStatus } = require("../../../utils/encouraging/human/status");
-const { withFieldErrors, fromMongooseErrors } = require("../../../utils/encouraging/human/fieldErrors");
+const { withFieldErrors, fromMongooseErrors } = require("../../../utils/fieldErrors");
 const { HINTS: FORM_HINTS, GLOBAL_ERRORS } = require("../../../errors/encouraging/human");
 const {
   VALIDATION_MODES,

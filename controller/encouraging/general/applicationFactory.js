@@ -42,7 +42,7 @@ const {
   canTransitionGeneralStatus,
 } = require("../../../utils/encouraging/general/status");
 const { getEffectiveStatus } = require("../../../utils/encouraging/general/status");
-const { withFieldErrors, fromMongooseErrors } = require("../../../utils/encouraging/general/fieldErrors");
+const { withFieldErrors, fromMongooseErrors } = require("../../../utils/fieldErrors");
 const { HINTS: FORM_HINTS, GLOBAL_ERRORS } = require("../../../errors/encouraging/general");
 const {
   VALIDATION_MODES,

@@ -42,7 +42,7 @@ const {
   canTransitionGeneralStatus,
 } = require("../../../utils/superiority/general/status");
 const { getEffectiveStatus } = require("../../../utils/superiority/general/status");
-const { withFieldErrors, fromMongooseErrors } = require("../../../utils/superiority/general/fieldErrors");
+const { withFieldErrors, fromMongooseErrors } = require("../../../utils/fieldErrors");
 const { HINTS: FORM_HINTS, GLOBAL_ERRORS } = require("../../../errors/superiority/general");
 const {
   VALIDATION_MODES,
