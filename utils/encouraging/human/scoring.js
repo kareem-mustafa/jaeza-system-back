@@ -191,7 +191,13 @@ const normalizeEvaluation = (
       }
       const note = typeof item.note === "string" ? item.note.trim().slice(0, 2000) : "";
       if (note) row.note = note;
-      if (row.researchScore !== undefined || row.researcherRoleScore !== undefined) {
+      // صف بملاحظة فقط (من غير درجة) يُحفظ زي الصف اللي فيه درجة —
+      // الملاحظة جزء من التقييم وتظهر في تقرير الـPDF.
+      if (
+        row.researchScore !== undefined ||
+        row.researcherRoleScore !== undefined ||
+        row.note
+      ) {
         byId.set(researchId, row);
       }
     }
@@ -232,8 +238,23 @@ const normalizeEvaluation = (
   
 
   if (input.notes && typeof input.notes === 'object' && !Array.isArray(input.notes)) {
+    // مفاتيح ملاحظات البنود المسموحة فقط (نفس قائمة الـzod) — أي مفتاح
+    // غلط/مطبعي يُصفّى هنا بدل ما يتخزن ويختفي من تقرير الـPDF.
+    const allowedNoteKeys = new Set();
+    if (config.limits.researchEvaluation) {
+      allowedNoteKeys.add("internationalResearchEvaluationScore.researchTypeScore");
+      allowedNoteKeys.add("internationalResearchEvaluationScore.researchRoleScore");
+    }
+    for (const item of config.activityItems) {
+      allowedNoteKeys.add(`scientificActivity.${item.key}`);
+    }
+    if (config.limits.community) {
+      allowedNoteKeys.add("communityActivities.communityActivitiesSub");
+      allowedNoteKeys.add("communityActivities.administrativePositions");
+    }
     const notes = {};
     for (const [key, value] of Object.entries(input.notes)) {
+      if (!allowedNoteKeys.has(key)) continue;
       if (typeof value !== 'string') continue;
       const text = value.trim().slice(0, 1000);
       if (text) notes[key] = text;

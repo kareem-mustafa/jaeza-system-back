@@ -375,3 +375,131 @@ test('encouraging-human: concurrent saves still store the correct average on the
     'avg synced on the application after concurrent saves',
   );
 });
+
+// ── 8) صف بحث بملاحظة فقط (من غير درجة) يُحفظ — الفرونت بيبعته والباك ما يمسحهوش ──
+test("encouraging-human: note-only research rows survive normalizeEvaluation", () => {
+  const councilId = "507f1f77bcf86cd799439021";
+  const intlId = "507f1f77bcf86cd799439022";
+  const application = {
+    councilApprovedResearch: [{ _id: councilId }],
+    internationalResearchEvaluation: [{ _id: intlId }],
+  };
+  const ev = normalizeEvaluation(
+    {
+      councilApproved: [{ researchId: councilId, note: "ملاحظة مجلس" }],
+      researchScores: [{ researchId: intlId, note: "ملاحظة دولي" }],
+    },
+    application,
+    config,
+  );
+  assert.equal(ev.councilApproved.length, 1, "council note-only row kept in councilApproved");
+  assert.equal(ev.councilApproved[0].note, "ملاحظة مجلس");
+  assert.equal(ev.councilApproved[0].researchScore, undefined);
+  assert.equal(ev.researchScores.length, 1, "international note-only row kept in researchScores");
+  assert.equal(ev.researchScores[0].note, "ملاحظة دولي");
+});
+
+// ── 9) مفاتيح notes الغلط تُصفّى في normalize (ما تتخزنش وتظهر «—» في PDF) ──
+test("encouraging-human: normalizeEvaluation drops unknown notes keys, keeps valid ones", () => {
+  const ev = normalizeEvaluation(
+    {
+      councilApprovedResearchScore: 5,
+      notes: {
+        "scientificActivity.publishedWorks": "مفتاح غلط",
+        "scientificActivity.fundedResearch": "مفتاح صح",
+        "internationalResearchEvaluationScore.researchTypeScore": "صح تاني",
+        leafOnlyKey: "ورقة بس",
+      },
+    },
+    {},
+    config,
+  );
+  assert.deepEqual(Object.keys(ev.notes).sort(), [
+    "internationalResearchEvaluationScore.researchTypeScore",
+    "scientificActivity.fundedResearch",
+  ]);
+});
+
+// ── 10) zod: مفتاح notes غلط يُرفض، وصفوف note-only لوحدها ما تكفيش للـrefine ──
+test("encouraging-human: evaluation schema whitelists notes keys and requires a real score", () => {
+  const { createEvaluationSchema } = require("../../validators/encouraging/humanEvaluationValidators");
+  const badKey = createEvaluationSchema.safeParse({
+    evaluation: {
+      councilApprovedResearchScore: 5,
+      notes: { "scientificActivity.publishedWorks": "x" },
+    },
+  });
+  assert.equal(badKey.success, false, "unknown notes key rejected");
+
+  const noteOnly = createEvaluationSchema.safeParse({
+    evaluation: {
+      researchScores: [
+        { researchId: "507f1f77bcf86cd799439022", note: "ملاحظة بس" },
+      ],
+    },
+  });
+  assert.equal(noteOnly.success, false, "note-only rows alone do not satisfy at-least-one-score refine");
+
+  const ok = createEvaluationSchema.safeParse({
+    evaluation: {
+      councilApprovedResearchScore: 5,
+      notes: { "scientificActivity.fundedResearch": "تمام" },
+      researchScores: [
+        { researchId: "507f1f77bcf86cd799439022", note: "ملاحظة" },
+      ],
+    },
+  });
+  assert.equal(ok.success, true, "valid key + real score + note-only row accepted");
+});
+
+// ── 11) researchId غريب على الطلب يُرفض 400 في الإنشاء والتعديل من غير تخزين ──
+test("encouraging-human: foreign researchId rejected on create and update", async () => {
+  const ownedId = "507f1f77bcf86cd799439021";
+  const foreignId = "507f1f77bcf86cd799439099";
+  const application = {
+    _id: appRef,
+    status: "pending",
+    judgmentIds: ["judge-a"],
+    judgeProgress: [],
+    councilApprovedResearch: [{ _id: ownedId }],
+    internationalResearchEvaluation: [],
+  };
+  const Evaluation = makeEvaluationStub();
+  const ctrl = createEvaluationController({
+    Application: makeApplicationStub(application),
+    Evaluation,
+    normalizeEvaluation: (payload) => normalizeEvaluation(payload, application, config),
+    limits: config.limits,
+    judgmentPendingStatus: JUDGMENT_PENDING_STATUS,
+    loggerModule: "test",
+  });
+
+  let { req, res, response } = makeReqRes(judge("judge-a"), { id: appRef }, {
+    evaluation: {
+      researchScores: [{ researchId: foreignId, researchScore: 3 }],
+    },
+  });
+  await ctrl.createEvaluation(req, res);
+  assert.equal(res.statusCode, 400, "foreign researchId rejected on create");
+  assert.equal(response().code, "EVALUATION_RESEARCH_NOT_FOUND");
+  assert.equal(Evaluation.store.length, 0, "nothing stored on rejected create");
+
+  // إنشاء سليم ببحث مملوك، ثم تعديل ببحث غريب
+  ({ req, res, response } = makeReqRes(judge("judge-a"), { id: appRef }, {
+    evaluation: {
+      councilApproved: [{ researchId: ownedId, researchScore: 4 }],
+    },
+  }));
+  await ctrl.createEvaluation(req, res);
+  assert.equal(res.statusCode, 201, "owned researchId accepted");
+  const mine = Evaluation.store.find((e) => e.judgeId === "judge-a");
+  ({ req, res, response } = makeReqRes(judge("judge-a"), { id: appRef, evaluationId: String(mine._id) }, {
+    evaluation: {
+      researchScores: [{ researchId: foreignId, researchScore: 3 }],
+    },
+  }));
+  await ctrl.updateEvaluation(req, res);
+  assert.equal(res.statusCode, 400, "foreign researchId rejected on update");
+  assert.equal(response().code, "EVALUATION_RESEARCH_NOT_FOUND");
+  assert.equal(mine.evaluation.councilApproved[0].researchScore, 4, "stored evaluation untouched after rejected update");
+});

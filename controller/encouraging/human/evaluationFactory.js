@@ -77,6 +77,36 @@ const createEvaluationController = (deps) => {
   const buildEvaluation = (payload, application) =>
     normalizeEvaluation(payload || {}, application);
 
+  // درجات الأبحاث لازم تكون لأبحاث موجودة على الطلب نفسه (المجلس + الدولي)
+  // — أي researchId غريب يُرفض هنا بدل ما يتخزن كدرجة يتيمة.
+  const ownedResearchIds = (application) => {
+    const ids = new Set();
+    for (const list of [
+      application?.councilApprovedResearch,
+      application?.internationalResearchEvaluation,
+    ]) {
+      if (!Array.isArray(list)) continue;
+      for (const entry of list) {
+        const id = String(entry?._id || "").trim().toLowerCase();
+        if (id) ids.add(id);
+      }
+    }
+    return ids;
+  };
+
+  const hasForeignResearchId = (payload, application) => {
+    const owned = ownedResearchIds(application);
+    for (const list of [payload?.councilApproved, payload?.researchScores]) {
+      if (!Array.isArray(list)) continue;
+      for (const row of list) {
+        const researchId = row?.researchId;
+        if (researchId === null || researchId === undefined || researchId === "") continue;
+        if (!owned.has(String(researchId).trim().toLowerCase())) return true;
+      }
+    }
+    return false;
+  };
+
   const isCountedEvaluation = (evaluation) =>
     !EXCLUDED_JUDGMENT_STATUSES.includes(evaluation?.statusOfJudgment);
 
@@ -193,6 +223,11 @@ const createEvaluationController = (deps) => {
 
     
     
+    // الفحص قبل أي كتابة (بما فيها حذف التقييم المستبدَل) حتى لا يضيع شيء عند الرفض.
+    if (hasForeignResearchId(req.body.evaluation, application)) {
+      return rejectEvaluation(400, "EVALUATION_RESEARCH_NOT_FOUND");
+    }
+
     const previousEvaluation = await Evaluation.findOne({
       application: application._id,
       judgeId: requesterId,
@@ -280,6 +315,20 @@ const createEvaluationController = (deps) => {
         success: false,
         code: "EVALUATION_LOCKED",
         ...GLOBAL_ERRORS.EVALUATION_LOCKED,
+      });
+    }
+
+    if (hasForeignResearchId(req.body.evaluation, application)) {
+      log.warn("evaluation.edit", {
+        code: "EVALUATION_RESEARCH_NOT_FOUND",
+        applicationId: application._id,
+        evaluationId,
+        actorId: userIdOf(req.user),
+      });
+      return res.status(400).json({
+        success: false,
+        code: "EVALUATION_RESEARCH_NOT_FOUND",
+        ...GLOBAL_ERRORS.EVALUATION_RESEARCH_NOT_FOUND,
       });
     }
 

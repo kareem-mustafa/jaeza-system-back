@@ -1,6 +1,5 @@
 // تحقق Zod لـالجائزة التشجيعية للقطاع الإنساني: buildEvaluationValidators، JUDGMENT_PENDING_STATUS، JUDGMENT_STATUSES.
 const {
-  evaluationNotesSchema,
   councilApprovedScoresSchema,
   researchScoresSchema,
 } = require("./researchEvaluationsSchema");
@@ -72,6 +71,32 @@ const buildEvaluationValidators = (config) => {
         .optional()
     : undefined;
 
+  // مفاتيح ملاحظات البنود: قائمة مغلقة من الـconfig (نفس مفاتيح الـnotes
+  // اللي بيقراها الـPDF بالحرف) — أي مفتاح تاني يُرفض بدل ما يتخزن صامتًا.
+  const allowedNoteKeys = [];
+  if (L.researchEvaluation) {
+    allowedNoteKeys.push(
+      "internationalResearchEvaluationScore.researchTypeScore",
+      "internationalResearchEvaluationScore.researchRoleScore",
+    );
+  }
+  for (const item of config.activityItems) {
+    allowedNoteKeys.push(`scientificActivity.${item.key}`);
+  }
+  if (L.community) {
+    allowedNoteKeys.push(
+      "communityActivities.communityActivitiesSub",
+      "communityActivities.administrativePositions",
+    );
+  }
+  const evaluationNotesSchema = allowedNoteKeys.length
+    ? z.partialRecord(z.enum(allowedNoteKeys), z.string().max(1000)).optional()
+    : z.record(z.string(), z.string().max(1000)).optional();
+
+  // الصف بيعدّ "درجة" بس لو فيه درجة فعلية — صف بملاحظة فقط ما يكفيش.
+  const rowHasScore = (row) =>
+    row?.researchScore != null || row?.researcherRoleScore != null;
+
   const evaluationPayloadSchema = z.object({
     councilApprovedResearchScore: councilScoreSchema,
     councilApproved: councilApprovedScoresSchema,
@@ -85,10 +110,10 @@ const buildEvaluationValidators = (config) => {
   }).refine(
     (payload) => {
       if (payload?.councilApprovedResearchScore !== undefined) return true;
-      if (Array.isArray(payload?.researchScores) && payload.researchScores.length > 0) {
+      if (Array.isArray(payload?.researchScores) && payload.researchScores.some(rowHasScore)) {
         return true;
       }
-      if (Array.isArray(payload?.councilApproved) && payload.councilApproved.length > 0) {
+      if (Array.isArray(payload?.councilApproved) && payload.councilApproved.some(rowHasScore)) {
         return true;
       }
       if (
