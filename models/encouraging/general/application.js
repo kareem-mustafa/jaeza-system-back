@@ -1,8 +1,8 @@
 // نموذج Mongoose لـالجائزة التشجيعية للقطاع العام: model EncouragingApplicationGeneralSector، الحقول: _id، referenceCode، awardId، applicantId، judgmentIds، replacedJudges، judgmentsBy، judgeProgress.
 const { Schema, model, Types } = require("mongoose");
-const internationalPublishingSchema = require("../../../subschemas/encouraging/general/internationalPublishing");
-const internationalResearchSchema = require("../../../subschemas/encouraging/general/internationalResearch");
-const scientificActivitySchema = require("../../../subschemas/encouraging/general/scientificActivity");
+const { internationalPublishingSchema } = require("../../../subschemas/encouraging/general");
+const { internationalResearchSchema } = require("../../../subschemas/encouraging/general");
+const { scientificActivitySchema } = require("../../../subschemas/encouraging/general");
 const {
   GENERAL_AWARD_STATUS_VALUES,
   STATUS,
