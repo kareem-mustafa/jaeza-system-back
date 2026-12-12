@@ -1,7 +1,7 @@
 // نموذج Mongoose لـالجائزة التقديرية للقطاع العام: model AppreciationApplicationGeneralSector، الحقول: _id، referenceCode، awardId، applicantId، judgmentIds، replacedJudges، judgmentsBy، judgeProgress.
 const { Schema, model, Types } = require("mongoose");
-const internationalPublishingSchema = require("../../../subschemas/appreciation/general/internationalPublishing");
-const scientificActivitySchema = require("../../../subschemas/appreciation/general/scientificActivity");
+const { internationalPublishingSchema } = require("../../../subschemas/appreciation/general");
+const { scientificActivitySchema } = require("../../../subschemas/appreciation/general");
 const {
   GENERAL_AWARD_STATUS_VALUES,
   STATUS,
