@@ -70,10 +70,7 @@ const formatDateTimeInTimeZone = (date, timeZone) => {
 };
 
 module.exports = {
-  zonedParts,
-  offsetMinutesAt,
   yearInTimeZone,
-  startOfDayInTimeZone,
   startOfYearInTimeZone,
   formatDateTimeInTimeZone,
 };

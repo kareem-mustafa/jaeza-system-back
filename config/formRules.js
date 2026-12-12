@@ -1075,92 +1075,13 @@ const SCIENTIFIC_REQUIRED_TEXT_FIELDS = [
   ["journalRole", LABELS.journalRole],
 ];
 
-const SUPERIORITY_REQUIRED_TEXT_FIELDS = [
-  ["journalTitle", LABELS.journalTitle],
-  ["journalUrl", LABELS.journalUrl],
-  ["journalRole", LABELS.journalRole, true],
-  ["researchTitle", LABELS.researchTitle],
-  ["researchUrl", LABELS.researchUrl],
-  ["publishDate", LABELS.publishDate],
-  ["journal_ISSN", LABELS.journal_ISSN],
-  ["pageCountFrom", LABELS.pageCountFrom, true],
-  ["pageCountTo", LABELS.pageCountTo, true],
-  ["DOIFactor", LABELS.DOIFactor],
-];
 
  
-const SUPERIORITY_REQUIRED_ITEM_FILES = [
-  ["scientificActivity.awardsGrantsPatents.isGlobal.award", "جوائز عالمية"],
-  ["scientificActivity.awardsGrantsPatents.isGlobal.grants", "منح عالمية"],
-  ["scientificActivity.awardsGrantsPatents.isGlobal.patents", "براءات اختراع عالمية"],
-  ["scientificActivity.awardsGrantsPatents.isRegional.award", "جوائز إقليمية"],
-  ["scientificActivity.awardsGrantsPatents.isRegional.grants", "منح إقليمية"],
-  ["scientificActivity.awardsGrantsPatents.isLocal.award", "جوائز محلية"],
-  ["scientificActivity.scientificBodyMembership.isInternational", "عضوية هيئة علمية دولية"],
-  ["scientificActivity.scientificBodyMembership.isSpecial", "عضوية جمعية علمية متخصصة"],
-  ["scientificActivity.conferenceParticipation.isInternationalConference", "مؤتمر دولي"],
-  ["scientificActivity.conferenceParticipation.isLocalConference", "مؤتمر محلي"],
-  ["scientificActivity.conferenceParticipation.isOrganizing", "تنظيم مؤتمر أو ورشة أو رئاسة جلسات"],
-  ["scientificActivity.thesisSupervision.isSupervised", "الإشراف على رسائل علمية"],
-  ["scientificActivity.reviewActivities.isInternational", "تحكيم مجلات دولية"],
-  ["scientificActivity.reviewActivities.isThesis", "تحكيم رسائل علمية"],
-  ["scientificActivity.reviewActivities.isBook", "تحكيم كتب"],
-  ["scientificActivity.fundedResearch.isMain", "باحث رئيسي في بحث ممول"],
-  ["scientificActivity.fundedResearch.isParticipant", "مشارك في بحث ممول"],
-  ["scientificActivity.fundedResearch.isCenterOrLab", "عمل في مركز أو معمل بحثي"],
-];
 
  
-const ENCOURAGING_REQUIRED_TEXT_FIELDS = [
-  ["journalTitle", LABELS.journalTitle],
-  ["journalUrl", LABELS.journalUrl],
-  ["journalRole", LABELS.journalRole, true],
-  ["researchTitle", LABELS.researchTitle],
-  ["researchUrl", LABELS.researchUrl],
-  ["publishDate", LABELS.publishDate],
-  ["journal_ISSN", LABELS.journal_ISSN],
-  ["pageCountFrom", LABELS.pageCountFrom, true],
-  ["pageCountTo", LABELS.pageCountTo, true],
-  ["DOIFactor", LABELS.DOIFactor],
-];
 
-const ENCOURAGING_REQUIRED_ITEM_FILES = [
-  ["scientificActivity.awardsGrantsPatents.isGlobal.award", "جوائز عالمية"],
-  ["scientificActivity.awardsGrantsPatents.isGlobal.grants", "منح عالمية"],
-  ["scientificActivity.awardsGrantsPatents.isGlobal.patents", "براءات اختراع عالمية"],
-  ["scientificActivity.awardsGrantsPatents.isRegional.award", "جوائز إقليمية"],
-  ["scientificActivity.awardsGrantsPatents.isRegional.grants", "منح إقليمية"],
-  ["scientificActivity.awardsGrantsPatents.isLocal.award", "جوائز محلية"],
-  ["scientificActivity.scientificBodyMembership.isInternational", "عضوية هيئة علمية دولية"],
-  ["scientificActivity.scientificBodyMembership.isSpecial", "عضوية جمعية علمية متخصصة"],
-  ["scientificActivity.conferenceParticipation.isInternationalConference", "مؤتمر دولي"],
-  ["scientificActivity.conferenceParticipation.isLocalConference", "مؤتمر محلي"],
-  ["scientificActivity.conferenceParticipation.isParticipatingConference", "مشاركة في مؤتمر"],
-  [
-    "scientificActivity.academicActivities.thesisSupervision.isSupervised",
-    "الإشراف على رسائل علمية",
-  ],
-  [
-    "scientificActivity.academicActivities.reviewActivities.isInternational",
-    "تحكيم مجلات دولية",
-  ],
-  ["scientificActivity.fundedResearch.isMain", "باحث رئيسي في بحث ممول"],
-  ["scientificActivity.fundedResearch.isParticipant", "مشارك في بحث ممول"],
-  ["scientificActivity.fundedResearch.isCenterOrLab", "عمل في مركز أو معمل بحثي"],
-];
 
  
-const HUMAN_REQUIRED_TEXT_FIELDS = [
-  ["journalTitle", LABELS.journalTitle],
-  ["journalUrl", LABELS.journalUrl],
-  ["researchTitle", LABELS.researchTitle],
-  ["researchUrl", LABELS.researchUrl],
-  ["publishDate", LABELS.publishDate],
-  ["journal_ISSN", LABELS.journal_ISSN],
-  ["pageCountFrom", LABELS.pageCountFrom, true],
-  ["pageCountTo", LABELS.pageCountTo, true],
-  ["DOIFactor", LABELS.DOIFactor],
-];
 
  
 const HUMAN_REQUIRED_ITEM_FILES = [];
@@ -2813,9 +2734,7 @@ module.exports = {
   PAYMENT_METHODS,
   PUBLICATION_SCOPES,
   VALIDATION_MODES,
-  judgesCountLabel,
   judgesCountMessage,
-  judgesRangeMessage,
   COMMUNITY_ACTIVITY_TITLES,
   ADMINISTRATIVE_POSITIONS,
   ADMINISTRATIVE_POSITION_PARENT,
@@ -2823,20 +2742,13 @@ module.exports = {
   PRIZE_TITLES,
   CATEGORY_TITLES,
   AWARD_STATUS_VALUES,
-  USER_ROLES,
   GLOBAL_ERRORS,
   SCIENTIFIC_REQUIRED_TEXT_FIELDS,
-  SUPERIORITY_REQUIRED_TEXT_FIELDS,
-  SUPERIORITY_REQUIRED_ITEM_FILES,
-  ENCOURAGING_REQUIRED_TEXT_FIELDS,
-  ENCOURAGING_REQUIRED_ITEM_FILES,
-  HUMAN_REQUIRED_TEXT_FIELDS,
   HUMAN_REQUIRED_ITEM_FILES,
   RESEARCH_SCORE_MAX,
   RESEARCHER_ROLE_SCORE_MAX,
   GENERAL_REQUIRED_ITEM_FILES,
   FORMS,
-  normalizeRulePath,
   fieldRule,
   fieldLabel,
   fieldHint,

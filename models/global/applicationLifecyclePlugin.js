@@ -48,4 +48,4 @@ const applicationLifecyclePlugin = (schema) => {
   });
 };
 
-module.exports = { applicationLifecyclePlugin, submissionDateOf };
+module.exports = { applicationLifecyclePlugin};

@@ -47,6 +47,4 @@ attachmentSchema.index({ applicationId: 1, url: 1 });
 const Attachment = mongoose.models.Attachment || mongoose.model("Attachment", attachmentSchema);
 
 module.exports = Attachment;
-module.exports.ALLOWED_CATEGORIES = ALLOWED_CATEGORIES;
 module.exports.RESEARCH_FILE_CATEGORIES = RESEARCH_FILE_CATEGORIES;
-module.exports.ITEM_FILE_CATEGORIES = ITEM_FILE_CATEGORIES;

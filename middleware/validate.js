@@ -176,5 +176,3 @@ const validate = (schema, explicitSource) => {
 
 module.exports = validate;
 module.exports.formatZodError = formatZodError;
-module.exports.buildSummaryMessage = buildSummaryMessage;
-module.exports.cleanupRequestFiles = cleanupRequestFiles;

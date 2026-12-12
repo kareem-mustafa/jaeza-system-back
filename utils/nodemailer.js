@@ -296,7 +296,6 @@ const sendNoteEmail = async ({ to, subject, title, body }) => {
 };
 
 module.exports = {
-  emailTemplate,
   sendOTP,
   sendPasswordResetOTP,
   sendNoteEmail,

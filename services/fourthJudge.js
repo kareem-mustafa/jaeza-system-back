@@ -51,7 +51,6 @@ module.exports = {
   isFourthJudge,
   primaryJudgeIds,
   fourthJudgeId,
-  progressOf,
   mergeJudgeProgress,
   ARBITRATOR_SLOT,
 };

@@ -298,9 +298,6 @@ const classificationSchema = (quartileField, label) =>
 
 module.exports = {
   OBJECT_ID_REGEX,
-  CHARS,
-  ITEMS,
-  DIGITS,
   digitsError,
   nonEmptyString,
   textField,
