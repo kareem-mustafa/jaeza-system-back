@@ -58,12 +58,21 @@ const {
   mergeJudgeProgress,
   fourthJudgeId,
 } = require("../../../services/fourthJudge");
-const {
-  isValidId,
-  isPrivileged,
-  isOwnerOf,
-  isAssignedJudge,
-} = require("./sharedHelpers");
+const mongoose = require("mongoose");
+
+const PRIVILEGED_ROLES = ["admin", "supervisor"];
+
+const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
+
+const isPrivileged = (role) => PRIVILEGED_ROLES.includes(role);
+
+
+const idOf = (ref) => String(ref?._id || ref);
+
+const isOwnerOf = (application, userId) => idOf(application.applicantId) === userId;
+
+const isAssignedJudge = (application, userId) =>
+  (application.judgmentIds || []).some((judge) => idOf(judge) === userId);
 
 const createApplicationController = (deps) => {
   const {
