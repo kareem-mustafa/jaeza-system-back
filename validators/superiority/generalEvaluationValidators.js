@@ -1,4 +1,3 @@
-// تحقق Zod لـجائزة التفوق: JUDGMENT_PENDING_STATUS، JUDGMENT_STATUSES.
 const {
   buildEvaluationValidators,
   JUDGMENT_PENDING_STATUS,

@@ -1,4 +1,3 @@
-// مسارات مشترك على /api/notifications: POST /register-fcm-token، POST /send-notification-to-user، DELETE /unregister، GET /، GET /unread-count، PATCH /mark-all-seen، PATCH /:id/seen.
 const express = require("express");
 
 const router = express.Router();
@@ -26,7 +25,6 @@ router.post(
   sendNotificationByAdmin,
 );
 router.delete("/unregister", auth, unregisterFcmToken);
-
 
 router.get("/", auth, listNotifications);
 router.get("/unread-count", auth, getUnreadCount);

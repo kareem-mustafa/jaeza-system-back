@@ -1,22 +1,20 @@
-﻿// أدوات الجائزة التشجيعية للقطاع العام: config، clamp، normalizeEvaluation.
 const config = {
   key: "encouraging",
   prizeTitle: "جائزة الجامعة التشجيعية",
   sectorTitle: "العلوم",
 
-  
   maxResearches: 5,
 
   limits: {
-    
+
     hindex: 20,
     citations: 15,
     scipScore: 35,
-    
+
     quartile: 30,
     researchRole: 5,
     researchEvaluation: 35,
-    
+
     activity: {
       total: 30,
       awardsGrantsPatents: 5,
@@ -138,7 +136,6 @@ const config = {
     },
   },
 
-  
   enums: {
     quartiles: ["q1", "q2", "q3", "q4"],
     quartileLabels: { q1: "Q1", q2: "Q2", q3: "Q3", q4: "Q4" },
@@ -158,7 +155,6 @@ const config = {
     statusValues: ["draft", "pending", "under_review", "evaluated"],
   },
 };
-
 
 const defaultScoringConfig = config;
 const activityItemOf = (key) => config.activityItems.find((item) => item.key === key);
@@ -191,7 +187,6 @@ const assertTotals = () => {
 
 assertTotals();
 
- 
 const EVALUATION_LIMITS = {
   scipScore: {
     total: config.limits.scipScore,
@@ -209,10 +204,6 @@ const EVALUATION_LIMITS = {
 };
 
 "use strict";
-
-
-
-
 
 const clamp = (value, max) => {
   const n = Number(value);
@@ -258,8 +249,6 @@ const normalizeEvaluation = (input = {}, application, config = defaultScoringCon
     scientificActivity: activity,
     finalScore: clamp(publication.total + research.total + activity.total, L.finalScore),
   };
-
-  
 
   if (input.notes && typeof input.notes === "object" && !Array.isArray(input.notes)) {
     const notes = {};

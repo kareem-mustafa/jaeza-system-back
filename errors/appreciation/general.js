@@ -1,4 +1,3 @@
-// رسائل جائزة التقديرية — القطاع العلمي: كل ثوابت الرسائل التي يستخدمها كود القطاع.
 const { GLOBAL_ERRORS } = require("../../config/formRules");
 
 const HINTS = {

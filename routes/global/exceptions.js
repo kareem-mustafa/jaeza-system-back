@@ -1,4 +1,3 @@
-// مسارات مشترك على /api/admin/exceptions: تعديلات استثنائية (admin/supervisor فقط).
 const express = require("express");
 const auth = require("../../middleware/auth");
 const { allowRoles } = require("../../middleware/auth");

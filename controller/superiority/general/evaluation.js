@@ -1,4 +1,3 @@
-// متحكمات جائزة التفوق للقطاع العام: createEvaluationController.
 const { createEvaluationController } = require("./evaluationFactory");
 const Application = require("../../../models/superiority/general/application");
 const Evaluation = require("../../../models/superiority/general/evaluation");

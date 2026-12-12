@@ -1,4 +1,3 @@
-// تحقق Zod لـالجائزة التقديرية للقطاع العام: buildApplicationValidators، buildStatusAwareValidators.
 const { z } = require("zod");
 const {
   enumOf,
@@ -49,7 +48,6 @@ const buildApplicationValidators = ({
 
   const fileField = textField("ملف الإثبات", 500).optional();
 
-  
   const internationalPublishingSchema = z
     .object({
       hIndex: numberField("عدد H-index", undefined, {
@@ -66,7 +64,6 @@ const buildApplicationValidators = ({
     })
     .optional();
 
-  
   const itemFlag = (maxCount) =>
     z
       .object({
@@ -275,14 +272,13 @@ const buildApplicationValidators = ({
   };
 };
 
- 
 const buildStatusAwareValidators = ({
   role = "applicant",
   maxListItems = MAX_LIST_ITEMS,
 } = {}) => {
   const roleKey = generalStatusRoleOf(role);
   const statusValues = generalStatusValuesForRole(role);
-  
+
   const roleStatusSchema = z.any().optional();
 
   const strict = buildApplicationValidators({
@@ -299,7 +295,7 @@ const buildStatusAwareValidators = ({
   const isRecord = (value) =>
     Boolean(value) && typeof value === "object" && !Array.isArray(value);
   const requestedStatus = (value) => (isRecord(value) ? value.status : undefined);
-  
+
   const existingStatus = (value) => (isRecord(value) ? value.__existingStatus : undefined);
   const targetStatus = (value, creating) =>
     requestedStatus(value) ?? (creating ? STATUS.DRAFT : undefined);
@@ -308,7 +304,6 @@ const buildStatusAwareValidators = ({
   const statusMessage = `يُرجى اختيار حالة الطلب من القيم المتاحة: ${statusWords}.`;
   const statusHint = `الحالات المسموحة لدوركم: ${statusWords}.`;
 
-  
   const needsStrict = (value, creating) => {
     const finalStatus =
       targetStatus(value, creating) ??
@@ -338,9 +333,8 @@ const buildStatusAwareValidators = ({
     }
   };
 
-  
   const blankToUndefined = (value) => {
-    
+
     if (value === null || value === undefined) return undefined;
     if (typeof value === "string") return value.trim() === "" ? undefined : value;
     if (Array.isArray(value)) return value.map(blankToUndefined).filter((v) => v !== undefined);

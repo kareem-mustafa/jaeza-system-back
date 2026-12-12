@@ -1,4 +1,3 @@
-// متحكمات الجائزة التقديرية للقطاع العام: createEvaluationController.
 const { createEvaluationController } = require("./evaluationFactory");
 const Application = require("../../../models/appreciation/general/application");
 const Evaluation = require("../../../models/appreciation/general/evaluation");
@@ -12,7 +11,7 @@ module.exports = createEvaluationController({
   Application,
   Evaluation,
   normalizeEvaluation,
-  
+
   limits: config,
   judgmentPendingStatus: JUDGMENT_PENDING_STATUS,
   loggerModule: "appreciation/general/evaluation",

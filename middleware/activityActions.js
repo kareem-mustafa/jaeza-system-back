@@ -1,9 +1,7 @@
-// وسيط Express لـمشترك: معالجة الطلبات.
 "use strict";
 
 const view = (label, opts = {}) => ({ label, important: false, ...opts });
 const mutation = (label, opts = {}) => ({ label, important: true, ...opts });
-
 
 const crudActions = ({ key, noun, plural, alias }) => {
   const add = mutation(`إضافة ${noun}`, { uses: ["title"] });
@@ -25,7 +23,6 @@ const crudActions = ({ key, noun, plural, alias }) => {
   }
   return actions;
 };
-
 
 const AUTH_ACTIONS = {
   register_first: mutation("بدء التسجيل", { event: "طلب تسجيل جديد", uses: ["email"], audit: true }),
@@ -49,7 +46,6 @@ const USER_ACTIONS = {
   change_user_status: mutation("تغيير حالة حساب مستخدم"),
 };
 
-
 const ACCOUNT_TYPES = {
   applicants: "مقدّم طلب",
   admins: "أدمن",
@@ -63,7 +59,6 @@ const ADMIN_ACCOUNT_ACTIONS = Object.fromEntries(
     mutation(`إنشاء حساب ${noun}`, { uses: ["email"] }),
   ]),
 );
-
 
 const PRIZE_ACTIONS = {
   ...crudActions({ key: "prizes", noun: "جائزة", plural: "الجوائز", alias: "Prize" }),
@@ -81,8 +76,6 @@ const AWARD_ACTIONS = {
   "awards_category_*": view("عرض الجوائز حسب الفئة"),
   "awards_type_*": view("عرض الجوائز حسب النوع"),
 };
-
-
 
 const SUP = "superiority_general_applications";
 const SUP_NOUN = "طلب التقديم على جائزة التفوق (القطاع العام)";
@@ -102,7 +95,6 @@ const SUPERIORITY_ACTIONS = {
   [`${SUP}_*`]: view(`عرض ${SUP_NOUN}`),
 };
 
-
 const ENC = "encouraging_general_applications";
 const ENC_NOUN = "طلب التقديم على جائزة الجامعة التشجيعية (القطاع العام)";
 
@@ -121,7 +113,6 @@ const ENCOURAGING_ACTIONS = {
   [`${ENC}_*`]: view(`عرض ${ENC_NOUN}`),
 };
 
-
 const SP = "scientific-publishing_applications";
 const SP_NOUN = "طلب التقديم على جائزة النشر العلمي";
 
@@ -134,7 +125,7 @@ const SCIENTIFIC_PUBLISHING_ACTIONS = {
   [`${SP}_*_journals_*_DELETE`]: mutation(`حذف بحث من ${SP_NOUN}`),
   [`${SP}_*_grievance_PATCH`]: mutation(`تقديم تظلم على ${SP_NOUN}`),
   [`${SP}_*_status_PATCH`]: mutation(`تحديث حالة ${SP_NOUN}`),
-  
+
   [`${SP}_*_report`]: mutation(`توليد تقرير ${SP_NOUN}`),
   [`${SP}_*`]: view(`عرض ${SP_NOUN}`),
   [`${SP}_my`]: view("عرض طلباتي للتقديم على جائزة النشر العلمي", {
@@ -147,7 +138,6 @@ const SCIENTIFIC_PUBLISHING_ACTIONS = {
     event: "عرض طلبات التقديم على جائزة النشر العلمي لمستخدم معيّن",
   }),
 };
-
 
 const UNIVERSITY_ACTIONS = {
   ...crudActions({ key: "universities", noun: "جامعة", plural: "الجامعات", alias: "University" }),
@@ -162,8 +152,6 @@ const COLLEGE_ACTIONS = {
 };
 
 const DEPARTMENT_ACTIONS = crudActions({ key: "departments", noun: "قسم", plural: "الأقسام", alias: "Department" });
-
-
 
 const NOTIFICATION_ACTIONS = {
   notifications: view("عرض الإشعارات", { event: "عرض قائمة الإشعارات" }),
@@ -191,8 +179,6 @@ const REPORT_ACTIONS = {
 const TEST_NOTIFICATION_ACTIONS = {
   "test-notification_test_POST": view("إرسال إشعار تجريبي"),
 };
-
-
 
 const mergeActions = (...groups) => {
   const actions = Object.create(null);

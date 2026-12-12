@@ -1,4 +1,3 @@
-// نموذج Mongoose لـالجائزة التقديرية للقطاع العام: مخطط البيانات.
 const { Schema } = require("mongoose");
 
 const buildEvaluationSchema = (config) => {
@@ -29,7 +28,6 @@ const buildEvaluationSchema = (config) => {
     communityActivity: community,
     finalScore: { type: Number, min: 0, max: L.finalScore },
 
-    
     notes: { type: Schema.Types.Mixed, default: {} },
   };
 

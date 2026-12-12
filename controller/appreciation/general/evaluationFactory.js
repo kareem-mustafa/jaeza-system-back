@@ -1,4 +1,3 @@
-// متحكمات الجائزة التقديرية للقطاع العام: منطق الطلبات.
 const {
   JUDGE_PROFILE_FIELDS,
   ACADEMIC_NESTED_POPULATE,
@@ -20,7 +19,6 @@ const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
 const isPrivileged = (role) => PRIVILEGED_ROLES.includes(role);
 
-
 const idOf = (ref) => String(ref?._id || ref);
 
 const isOwnerOf = (application, userId) => idOf(application.applicantId) === userId;
@@ -32,7 +30,6 @@ const REPLACED_STATUS = "مستبدل";
 const REJECTED_STATUS = "مرفوض";
 
 const EXCLUDED_JUDGMENT_STATUSES = [REJECTED_STATUS, REPLACED_STATUS];
-
 
 const SUMMARY_FIELDS = "judgeId statusOfJudgment evaluation.finalScore";
 
@@ -81,18 +78,15 @@ const createEvaluationController = (deps) => {
     isPrivileged(user.role) || isAssignedJudge(application, userIdOf(user)) ||
     isOwnerOf(application, userIdOf(user));
 
-  
   const buildEvaluation = (payload, application) =>
     normalizeEvaluation(payload || {}, application, limits);
 
   const isCountedEvaluation = (evaluation) =>
     !EXCLUDED_JUDGMENT_STATUSES.includes(evaluation?.statusOfJudgment);
 
-  
   const failJson = (res, statusCode, code) =>
     res.status(statusCode).json({ success: false, code, ...GLOBAL_ERRORS[code] });
 
-  
   const loadApplicationOrFail = async (res, id) => {
     if (!isValidId(id)) {
       failJson(res, 400, "INVALID_ID");
@@ -127,7 +121,6 @@ const createEvaluationController = (deps) => {
     const { counted, average } = averageOf(evaluations, application);
     const judgmentsBy = [...new Set(counted.map((e) => String(e.judgeId)))];
 
-    
     await Promise.all([
       Application.updateOne(
         { _id: application._id },
@@ -151,11 +144,11 @@ const createEvaluationController = (deps) => {
       evaluationsCount: counted.length,
       countedEvaluations: counted.length,
       totalEvaluationsCount: evaluations.length,
-      
+
       fourthJudge: fourthJudgeId(application)
         ? { judgeId: fourthJudgeId(application), statusLabel: "محكم رابع" }
         : null,
-      
+
       replacedJudges: (application?.replacedJudges || []).map((entry) => ({
         judgeId: entry.judge,
         statusLabel: "مستبدل",
@@ -169,7 +162,7 @@ const createEvaluationController = (deps) => {
     if (!application) return;
 
     const requesterId = userIdOf(req.user);
-    
+
     const rejectEvaluation = (statusCode, code) => {
       log.warn("evaluation.submit", {
         code,
@@ -199,8 +192,6 @@ const createEvaluationController = (deps) => {
       return rejectEvaluation(403, "EVALUATION_LOCKED");
     }
 
-    
-    
     const previousEvaluation = await Evaluation.findOne({
       application: application._id,
       judgeId: requesterId,
@@ -315,7 +306,7 @@ const createEvaluationController = (deps) => {
     if (!application) {
       return failJson(res, 404, "APPLICATION_NOT_FOUND");
     }
-    
+
     if (application.status === STATUS.EVALUATED) {
       log.warn("evaluation.status-change", {
         code: "EVALUATION_LOCKED",
@@ -365,7 +356,7 @@ const createEvaluationController = (deps) => {
     if (!application) {
       return failJson(res, 404, "APPLICATION_NOT_FOUND");
     }
-    
+
     if (application.status === STATUS.EVALUATED) {
       log.warn("evaluation.delete", {
         code: "EVALUATION_LOCKED",

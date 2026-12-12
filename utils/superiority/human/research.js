@@ -1,9 +1,7 @@
-// أدوات الجائزة التفوق للقطاع الإنساني: RESEARCHER_ROLES، QUARTILES، normalizeResearcherRole، normalizeJournalRole، normalizeQuartile، normalizeIsSpecialized، normalizeResearchEntry، normalizeResearchEntries، researcherRoleOf، researchFieldValue، RESEARCH_SECTIONS، REQUIRED_RESEARCH_FIELDS، STRICT_RESEARCH_FIELDS، validateResearchSection، hasItemFile.
 const RESEARCHER_ROLES = ["وحيد", "مراسل", "مشارك"];
 const QUARTILES = ["q1", "q2", "q3", "q4"];
 
 const clean = (value) => String(value ?? "").trim().replace(/\s+/g, " ");
-
 
 const keyOf = (value) =>
   clean(value)
@@ -14,7 +12,7 @@ const keyOf = (value) =>
 
 const ROLE_ALIASES = new Map(
   [
-    
+
     ["وحيد", "وحيد"],
     ["single", "وحيد"],
     ["single author", "وحيد"],
@@ -22,12 +20,12 @@ const ROLE_ALIASES = new Map(
     ["باحث أول", "وحيد"],
     ["first", "وحيد"],
     ["first author", "وحيد"],
-    
+
     ["مراسل", "مراسل"],
     ["باحث مراسل", "مراسل"],
     ["corresponding", "مراسل"],
     ["corresponding author", "مراسل"],
-    
+
     ["مشارك", "مشارك"],
     ["باحث مشارك", "مشارك"],
     ["غير ذلك", "مشارك"],
@@ -37,14 +35,12 @@ const ROLE_ALIASES = new Map(
   ].map(([alias, canonical]) => [keyOf(alias), canonical]),
 );
 
- 
 const normalizeResearcherRole = (value) => {
   const text = clean(value);
   if (!text) return value;
   return ROLE_ALIASES.get(keyOf(text)) || text;
 };
 
- 
 const normalizeJournalRole = (value) => {
   const canonical = normalizeResearcherRole(value);
   if (canonical === "مراسل") return "باحث مراسل";
@@ -53,7 +49,6 @@ const normalizeJournalRole = (value) => {
   return value;
 };
 
- 
 const QUARTILE_ALIASES = new Map(
   [
     ["q1", "q1"],
@@ -81,7 +76,6 @@ const normalizeQuartile = (value) => {
   return QUARTILE_ALIASES.get(keyOf(text)) || text.toLowerCase();
 };
 
- 
 const normalizeIsSpecialized = (value) => {
   if (typeof value === "boolean") return value;
   if (value === null || value === undefined) return value;
@@ -92,7 +86,6 @@ const normalizeIsSpecialized = (value) => {
   return value;
 };
 
- 
 const normalizeResearchEntry = (entry) => {
   if (!entry || typeof entry !== "object") return entry;
   const out = { ...entry };
@@ -120,11 +113,9 @@ const normalizeResearchEntry = (entry) => {
 const normalizeResearchEntries = (entries) =>
   Array.isArray(entries) ? entries.map(normalizeResearchEntry) : entries;
 
- 
 const researcherRoleOf = (entry) =>
   normalizeResearcherRole(entry?.researcherRole ?? entry?.journalRole ?? "");
 
- 
 const researchFieldValue = (entry, field) => {
   if (field === "researcherRole" || field === "journalRole") {
     return researcherRoleOf(entry);
@@ -164,7 +155,6 @@ const REQUIRED_RESEARCH_FIELDS = [
   ["publishDate", "تاريخ النشر"],
 ];
 
- 
 const STRICT_RESEARCH_FIELDS = {
   councilApprovedResearch: [
     ["journalTitle", "عنوان المجلة"],
@@ -221,7 +211,6 @@ const sectionConfig = (arrayName) =>
     requiresProof: false,
   };
 
- 
 const validateResearchSection = ({
   entries,
   arrayName = "internationalResearchEvaluation",
@@ -281,7 +270,7 @@ const validateResearchSection = ({
 
     for (const [field, label, type] of requiredFields) {
       const value = entry?.[field];
-      
+
       if (field === "quartile" && entry?.isScopusIndexed !== true) continue;
       let valid;
       if (type === "numeric") {

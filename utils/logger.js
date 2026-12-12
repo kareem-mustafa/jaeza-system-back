@@ -1,6 +1,4 @@
-// أدوات مشترك: دوال مساعدة.
 "use strict";
-
 
 const SENSITIVE_KEY_PATTERN =
   /password|passwd|secret|token|authorization|cookie|apikey|jwt|credential|session|otp|cvv|nationalid|nid|^phone|email/i;
@@ -15,14 +13,12 @@ const isPlainValue = (value) =>
   value === null ||
   ["string", "number", "boolean", "bigint"].includes(typeof value);
 
-
 const normalizeValue = (value) => {
   if (isPlainValue(value)) return value;
   if (value instanceof Date) return value.toISOString();
   if (typeof value === "object") return String(value);
   return undefined; 
 };
-
 
 const safeContext = (context) => {
   if (!context || typeof context !== "object") return undefined;
@@ -49,7 +45,6 @@ const write = (level, module, action, context) => {
   const line = `[${new Date().toISOString()}] [${level}] [${module}] ${action}${formatContext(context)}`;
   console[CONSOLE_BY_LEVEL[level]](line);
 };
-
 
 const createModuleLogger = (module) => ({
   info: (action, context) => write("info", module, action, context),

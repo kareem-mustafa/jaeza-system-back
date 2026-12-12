@@ -1,4 +1,3 @@
-// نموذج Mongoose لـالجائزة التقديرية للقطاع الإنساني: model AppreciationApplicationHumanSector، الحقول: _id، referenceCode، awardId، applicantId، judgmentIds، replacedJudges، judgmentsBy، judgeProgress.
 const { Schema, model, Types } = require("mongoose");
 const { councilResearchSchema } = require("../../../subschemas/appreciation/human");
 const { internationalResearchSchema } = require("../../../subschemas/appreciation/human");
@@ -44,9 +43,9 @@ const replacedJudgeSchema = new Schema(
     judge: { type: Types.ObjectId, ref: "User", required: true },
     replacedAt: { type: Date, default: Date.now },
     replacedBy: { type: Types.ObjectId, ref: "User" },
-     
+
     slot: { type: String, enum: ["primary", "fourth"], default: "primary" },
-     
+
     evaluation: { type: Schema.Types.Mixed, default: null },
     finalScore: { type: Number, default: null },
     statusOfJudgment: { type: String, default: "مستبدل" },
@@ -66,8 +65,7 @@ const applicationHumanSectorSchema = new Schema(
     replacedJudges: { type: [replacedJudgeSchema], default: [] },
     judgmentsBy: [{ type: Types.ObjectId, ref: "User" }],
     judgeProgress: { type: [judgeProgressSchema], default: [] },
-    
-    
+
     finalAvgScore: { type: Number, min: 0, default: null },
 
     status: {
@@ -78,7 +76,6 @@ const applicationHumanSectorSchema = new Schema(
     statusReason: { type: String, default: null },
     statusHistory: { type: [statusHistorySchema], default: [] },
 
-
     councilApprovedResearch: [councilResearchSchema],
     internationalResearchEvaluation: {
       type: [internationalResearchSchema],
@@ -88,8 +85,6 @@ const applicationHumanSectorSchema = new Schema(
   },
   { timestamps: true },
 );
-
-
 
 applicationHumanSectorSchema.index({ status: 1, createdAt: -1 });
 applicationHumanSectorSchema.index({ applicantId: 1, status: 1, createdAt: -1 });

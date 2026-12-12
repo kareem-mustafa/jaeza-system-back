@@ -1,4 +1,3 @@
-// مسارات الجائزة التشجيعية للقطاع الإنساني: POST /، PUT /:id، GET /user/:userId، GET /all، GET /judge، GET /:id، DELETE /:id، DELETE /:id/researches/:research_id، وغيرها (21 مسارًا).
 const express = require("express");
 const auth = require("../../../middleware/auth");
 const { allowRoles } = require("../../../middleware/auth");
@@ -61,8 +60,6 @@ const loadApplicationForUpdate = makeLoadApplicationForUpdate(Application);
 const awardNotOpenGate = makeAwardNotOpenGate(Application);
 const eligibilityGate = makeEligibilityGate();
 const eligibilityHandler = makeEligibilityHandler();
-
-
 
 const markExistingStatusForValidation = (req, _res, next) => {
   const status = req._existingApplication?.status;

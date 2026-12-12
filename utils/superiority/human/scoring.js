@@ -1,18 +1,16 @@
-﻿// أدوات الجائزة التفوق للقطاع الإنساني: config، clamp، normalizeEvaluation، COUNCIL_TABLE، INTERNATIONAL_TABLE.
 const config = {
   key: "superiority",
   prizeTitle: "جائزة الجامعة للتفوق",
   limits: {
-    
+
     councilCap: 20,
     internationalCap: 35,
-    
+
     publishing: 55,
     researchEvaluation: null,
-    
+
     activity: { total: 45 },
-    
-    
+
     community: null,
     finalScore: 100,
     researchScoreMax: 5,
@@ -96,17 +94,11 @@ const config = {
 
 "use strict";
 
-
-
-
-
 const clamp = (value, max) => {
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0) return 0;
   return max === undefined ? n : Math.min(n, max);
 };
-
-
 
 const normalizeEvaluation = (
   input = {},
@@ -114,7 +106,6 @@ const normalizeEvaluation = (
   config = require("./scoring"),
 ) => {
 
-  
   const councilCap = config.limits.councilCap ?? config.limits.publishing;
   const internationalCap = config.limits.internationalCap ?? config.limits.publishing;
   const council = clamp(input.councilApprovedResearchScore, councilCap);
@@ -168,7 +159,6 @@ const normalizeEvaluation = (
     };
   }
 
-  
   const cleanResearchRows = (rows) => {
     const byId = new Map();
     for (const item of Array.isArray(rows) ? rows : []) {
@@ -224,8 +214,6 @@ const normalizeEvaluation = (
     config.limits.finalScore,
   );
 
-  
-
   if (input.notes && typeof input.notes === 'object' && !Array.isArray(input.notes)) {
     const notes = {};
     for (const [key, value] of Object.entries(input.notes)) {
@@ -245,7 +233,6 @@ const COUNCIL_TABLE = {
   "3-4": { true: 3, false: 2 },
   "1-2": { true: 2, false: 1 },
 };
-
 
 const INTERNATIONAL_TABLE = {
   q1: {
@@ -269,7 +256,6 @@ const INTERNATIONAL_TABLE = {
     "مشارك": { true: 2, false: 1 },
   },
 };
-
 
 module.exports = config;
 module.exports.clamp = clamp;

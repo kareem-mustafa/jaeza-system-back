@@ -1,4 +1,3 @@
-// متحكمات مشترك: addAward، updateAward، updateAwardStatus، deleteAward، getAward، getAwardById، getAwardByCategoryId، getAwardByTypeId، وغيرها.
 const mongoose = require("mongoose");
 const { GLOBAL_ERRORS } = require("../../config/formRules");
 const { logActivity } = require("../../middleware/activityLogger");
@@ -28,7 +27,6 @@ const isScientificPublishingType = async (typeId) => {
   return prizeDoc?.title === SCIENTIFIC_PUBLISHING_TITLE;
 };
 
- 
 const validateAwardTypeAndCategory = async ({ type, category }) => {
   const [prizeDoc, categoryDoc] = await Promise.all([
     Prize.findById(type).select("title").lean(),
@@ -56,7 +54,6 @@ const validateAwardTypeAndCategory = async ({ type, category }) => {
   return { isScientificPublishing, category };
 };
 
- 
 const notifyAwardOpen = async (award) => {
   try {
     const userIds = await User.distinct("_id", { isActive: true });
@@ -77,7 +74,6 @@ const notifyAwardOpen = async (award) => {
   }
 };
 
- 
 const addAward = async (req, res, next) => {
   try {
     const { category, type, title, description, startDate, endDate, year } =
@@ -127,7 +123,6 @@ const addAward = async (req, res, next) => {
   }
 };
 
- 
 const updateAward = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -149,7 +144,6 @@ const updateAward = async (req, res, next) => {
       return res.status(result.error.status).json({ success: false, code: result.error.code, ...GLOBAL_ERRORS[result.error.code] });
     }
 
-    
     if (!existing) {
       return res.status(404).json({ success: false, code: "AWARD_NOT_FOUND", ...GLOBAL_ERRORS.AWARD_NOT_FOUND });
     }
@@ -160,11 +154,10 @@ const updateAward = async (req, res, next) => {
       return res.status(400).json({ success: false, code: "GRIEVANCE_STATUS_SP_ONLY", ...GLOBAL_ERRORS.GRIEVANCE_STATUS_SP_ONLY });
     }
 
-    
     const update = {
       $set: { type, title, description, startDate, endDate },
     };
-    
+
     if (year !== undefined) update.$set.year = year ?? null;
     if (result.category) {
       update.$set.category = result.category;
@@ -192,7 +185,6 @@ const updateAward = async (req, res, next) => {
   }
 };
 
- 
 const updateAwardStatus = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -251,7 +243,6 @@ const updateAwardStatus = async (req, res, next) => {
   }
 };
 
- 
 const deleteAward = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -260,7 +251,6 @@ const deleteAward = async (req, res, next) => {
       return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
-    
     if (await anyApplicationExists({ awardId: id })) {
       return res.status(409).json({ success: false, code: "AWARD_HAS_APPLICATIONS", ...GLOBAL_ERRORS.AWARD_HAS_APPLICATIONS });
     }
@@ -289,7 +279,6 @@ const getAward = async (req, res, next) => {
   }
 };
 
- 
 const getAwardById = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -346,7 +335,6 @@ const getAwardByTypeId = async (req, res, next) => {
     return next(error);
   }
 };
-
 
 const stats = async (req, res, next) => {
   try {

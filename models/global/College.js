@@ -1,4 +1,3 @@
-// نموذج Mongoose لـمشترك: model College، الحقول: _id، university، title.
 const { Schema, model, Types } = require("mongoose");
 
 const collegeSchema = new Schema(

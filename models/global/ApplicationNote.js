@@ -1,4 +1,3 @@
-// نموذج Mongoose لمشترك: model ApplicationNote، الحقول: _id، targetType، targetId، application، applicant، body، visibleToApplicant، notifyApplicant، createdBy.
 const { Schema, model } = require("mongoose");
 
 const applicationNoteSchema = new Schema(

@@ -1,4 +1,3 @@
-// وسيط Express لـمشترك: معالجة الطلبات.
 const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 const { GLOBAL_ERRORS } = require("../config/formRules");
 
@@ -25,7 +24,6 @@ const createLimiter = ({ windowMs, limit, code, ...options }) =>
     ...options,
   });
 
-
 const emailKey = (req) => {
   const email =
     typeof req.body?.email === "string"
@@ -34,19 +32,16 @@ const emailKey = (req) => {
   return email || ipKeyGenerator(req.ip);
 };
 
-
 const userIdKey = (req) => {
   const id = req.body?.userId || req.params?.userId;
   return id ? String(id) : ipKeyGenerator(req.ip);
 };
-
 
 const generalLimiter = createLimiter({
   windowMs: MINUTE,
   limit: 100,
   code: "RATE_LIMITED",
 });
-
 
 const authLimiter = createLimiter({
   windowMs: 5 * MINUTE,
@@ -56,14 +51,12 @@ const authLimiter = createLimiter({
   skipSuccessfulRequests: true,
 });
 
-
 const otpLimiter = createLimiter({
   windowMs: 5 * MINUTE,
   limit: 3,
   code: "OTP_RATE_LIMITED",
   keyGenerator: userIdKey,
 });
-
 
 const writeLimiter = createLimiter({
   windowMs: MINUTE,

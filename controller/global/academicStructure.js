@@ -1,4 +1,3 @@
-// متحكمات مشترك: resolveAcademicRefs، addUniversity، updateUniversity، deleteUniversity، getUniversities، getAcademicStructureTree، addCollege، updateCollege، وغيرها.
 const mongoose = require("mongoose");
 const { logActivity } = require("../../middleware/activityLogger");
 const University = require("../../models/global/University");
@@ -6,7 +5,6 @@ const College = require("../../models/global/College");
 const Department = require("../../models/global/Department");
 const User = require("../../models/global/User");
 const { GLOBAL_ERRORS } = require("../../config/formRules");
-
 
 const isValidId = (id) => mongoose.isValidObjectId(id);
 
@@ -29,7 +27,6 @@ const titleRegex = (title) => ({
   $options: "i",
 });
 
- 
 const resolveAcademicRefs = async ({
   university,
   college,
@@ -43,7 +40,6 @@ const resolveAcademicRefs = async ({
 
   if (!hasUniversity && !hasCollege && !hasDepartment) return {};
 
-  
   const [universityDoc, collegeDoc, departmentDoc] = await Promise.all([
     hasUniversity && isValidId(university)
       ? University.findById(university).select("_id title").lean()
@@ -122,7 +118,6 @@ const isOtherDepartment = (title) => sameTitle(title, "آخر");
 const createDefaultDepartment = (collegeId) =>
   Department.create({ college: collegeId, title: "آخر" });
 
-
 const createDefaultCollege = async (universityId) => {
   const college = await College.create({
     university: universityId,
@@ -138,7 +133,6 @@ const createDefaultCollege = async (universityId) => {
 
   return college;
 };
-
 
 const addUniversity = async (req, res, next) => {
   try {
@@ -212,7 +206,6 @@ const updateUniversity = async (req, res, next) => {
   }
 };
 
- 
 const deleteUniversity = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -351,7 +344,6 @@ const getCollegeDepartmentTree = async (req, res, next) => {
   }
 };
 
-
 const addCollege = async (req, res, next) => {
   try {
     const { university, title } = req.body;
@@ -446,7 +438,6 @@ const updateCollege = async (req, res, next) => {
   }
 };
 
- 
 const deleteCollege = async (req, res, next) => {
   try {
     const { id } = req.params;

@@ -157,7 +157,6 @@ const thesisSupervisionSchema = new Schema(
 
 // بنود النشاط العلمي والمجتمعي — القطاع العلمي (6 بنود، الرابع مدموج).
 
-
 const academicActivitiesSchema = new Schema(
   {
     thesisSupervision: thesisSupervisionSchema,

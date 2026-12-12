@@ -1,4 +1,3 @@
-// متحكمات مشترك: viewAttachment، downloadAttachment، viewReport، downloadReport.
 const fs = require("fs");
 const path = require("path");
 const mongoose = require("mongoose");
@@ -15,7 +14,6 @@ const {
 
 const fsp = fs.promises;
 
- 
 const streamFile = (res, diskPath, size) => {
   res.setHeader("Content-Length", size);
 
@@ -30,7 +28,6 @@ const streamFile = (res, diskPath, size) => {
     res.status(404).json({ success: false, code: "FILE_NOT_FOUND", ...GLOBAL_ERRORS.FILE_NOT_FOUND });
   });
 
-  
   res.on("close", () => stream.destroy());
 
   return stream.pipe(res);
@@ -44,7 +41,6 @@ const hasAccess = async (applicationId, user) => {
 
   const application = await findApplicationById(applicationId, "applicantId judgmentIds");
 
-  
   if (!application) {
     console.warn(
       "view hasAccess: application not found",
@@ -61,7 +57,6 @@ const hasAccess = async (applicationId, user) => {
   }
   return false;
 };
-
 
 const buildAttachmentResult = async (attachment) => {
   const diskPath = await resolveExistingUploadPath(attachment.url);
@@ -113,7 +108,6 @@ const resolveFile = async ({ id, url, filename }, user) => {
       return { code: "INVALID_ID", status: 400 };
     }
 
-    
     const [attachment, report] = await Promise.all([
       Attachment.findById(id).lean(),
       Report.findById(id).lean(),

@@ -1,8 +1,4 @@
-// أدوات مشترك: دوال مساعدة.
 "use strict";
-
-
-
 
 const fs = require("fs");
 const puppeteer = require("puppeteer");
@@ -24,7 +20,7 @@ const BASE_CHROME_ARGS = [
 
 const launchBrowser = async () => {
   const headless = process.env.PUPPETEER_HEADLESS === "shell" ? "shell" : true;
-  
+
   const attempts = [
     { headless, pipe: true, args: BASE_CHROME_ARGS },
     { headless, pipe: false, args: [...BASE_CHROME_ARGS, "--no-zygote"] },
@@ -73,7 +69,6 @@ const closeBrowser = async () => {
   await browser?.close().catch(() => {});
 };
 
-
 if (!process.__evaluationPdfShutdownHooked) {
   process.__evaluationPdfShutdownHooked = true;
   const onSignal = (code) => {
@@ -86,7 +81,6 @@ if (!process.__evaluationPdfShutdownHooked) {
   process.once("SIGINT", () => onSignal(130));
   process.once("SIGTERM", () => onSignal(143));
 }
-
 
 if (process.env.PDF_PREWARM !== "0") getBrowser().catch(() => {});
 

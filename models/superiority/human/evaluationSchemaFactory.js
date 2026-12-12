@@ -1,11 +1,10 @@
-// نموذج Mongoose لـجائزة التفوق للقطاع الإنساني: مخطط البيانات.
 const { Schema } = require("mongoose");
 
 const buildEvaluationSchema = (config) => {
   const L = config.limits;
 
   const fields = {
-    
+
     councilApprovedResearchScore: {
       type: Number,
       min: 0,
@@ -13,7 +12,6 @@ const buildEvaluationSchema = (config) => {
     },
   };
 
-  
   fields.internationalResearchScore = {
     type: Number,
     min: 0,
@@ -69,8 +67,6 @@ const buildEvaluationSchema = (config) => {
     },
   ];
 
-  
-
   fields.researchScores = [
     {
       _id: false,
@@ -84,7 +80,6 @@ const buildEvaluationSchema = (config) => {
   fields.finalScore = { type: Number, min: 0, max: L.finalScore };
 
   fields.notes = { type: Schema.Types.Mixed, default: {} };
-
 
   return new Schema(fields, { _id: false });
 };

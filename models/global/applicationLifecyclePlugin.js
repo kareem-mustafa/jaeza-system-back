@@ -1,4 +1,3 @@
-// نموذج Mongoose لـمشترك: مخطط البيانات.
 const {
   DRAFT_STATUS,
   SUBMITTING_STATUSES,
@@ -17,13 +16,13 @@ const submissionDateOf = (doc) => {
 };
 
 const applicationLifecyclePlugin = (schema) => {
-   
+
   schema.add({
     fourthJudgeEligible: { type: Boolean, default: false },
   });
 
   schema.post("save", function (doc) {
-    
+
     if (doc.status && doc.status !== DRAFT_STATUS) {
       const submittedAt = submissionDateOf(doc) || doc.updatedAt || new Date();
       recordParticipation({
@@ -41,7 +40,7 @@ const applicationLifecyclePlugin = (schema) => {
               message: err?.message,
             });
         } catch (_) {
-           
+
         }
       });
     }

@@ -1,4 +1,3 @@
-// تحقق Zod لـالجائزة التقديرية: createAppreciationEvaluationSchema، updateAppreciationEvaluationSchema، updateAppreciationJudgmentStatusSchema، JUDGMENT_PENDING_STATUS، JUDGMENT_STATUSES.
 const {
   createEvaluationSchema,
   updateEvaluationSchema,

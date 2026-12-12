@@ -1,4 +1,3 @@
-// أدوات مشترك: APPLICATION_MODELS، findApplicationById، getApplicationIdsWhereJudgedBy، anyApplicationExists.
 const APPLICATION_MODELS = [
   require("../models/scientificPublishing/Application"),
   require("../models/encouraging/general/application"),
@@ -8,9 +7,6 @@ const APPLICATION_MODELS = [
   require("../models/superiority/general/application"),
   require("../models/superiority/human/application"),
 ];
-
- 
-
 
 const findApplicationById = async (applicationId, select = "") => {
   if (!applicationId) return null;
@@ -24,7 +20,6 @@ const findApplicationById = async (applicationId, select = "") => {
   return apps.find(Boolean) || null;
 };
 
- 
 const getApplicationIdsWhereJudgedBy = async (judgeId) => {
   const results = await Promise.all(
     APPLICATION_MODELS.map((Model) =>
@@ -36,7 +31,6 @@ const getApplicationIdsWhereJudgedBy = async (judgeId) => {
   return results.flat().map((a) => a._id);
 };
 
- 
 const anyApplicationExists = async (filter) => {
   const results = await Promise.all(
     APPLICATION_MODELS.map((Model) => Model.exists(filter)),

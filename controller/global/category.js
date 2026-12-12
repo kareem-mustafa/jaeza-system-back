@@ -1,4 +1,3 @@
-// متحكمات مشترك: addCategory، updateCategory، deleteCategory، getCategory، getCategoryById، getCategoryByTypeId.
 const mongoose = require("mongoose");
 const { GLOBAL_ERRORS } = require("../../config/formRules");
 const { logActivity } = require("../../middleware/activityLogger");
@@ -9,7 +8,6 @@ const { SCIENTIFIC_PUBLISHING_TITLE } = require("../../utils/awardStatus");
 
 const isValidId = (id) => mongoose.isValidObjectId(id);
 
- 
 const validatePrizeForCategory = async (type) => {
   const prize = await Prize.findById(type).select("title").lean();
   if (!prize) {
@@ -56,7 +54,6 @@ const addCategory = async (req, res, next) => {
   }
 };
 
- 
 const updateCategory = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -101,7 +98,6 @@ const updateCategory = async (req, res, next) => {
   }
 };
 
- 
 const deleteCategory = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -163,7 +159,6 @@ const getCategoryById = async (req, res, next) => {
   }
 };
 
- 
 const getCategoryByTypeId = async (req, res, next) => {
   try {
     const { typeId } = req.params;

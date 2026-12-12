@@ -1,4 +1,3 @@
-// نموذج Mongoose لـمشترك: model ApplicantEligibility، الحقول: userId، lastParticipationYear، nextEligibleYear، lastParticipationId، bookedAt، bookingExpiresAt.
 const mongoose = require("mongoose");
 
 const applicantEligibilitySchema = new mongoose.Schema(
@@ -17,7 +16,6 @@ const applicantEligibilitySchema = new mongoose.Schema(
       default: null,
     },
 
-     
     bookedAt: { type: Date, default: null },
     bookingExpiresAt: { type: Date, default: null },
   },

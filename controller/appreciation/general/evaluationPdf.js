@@ -1,4 +1,3 @@
-// متحكمات الجائزة التقديرية للقطاع العام: منطق الطلبات.
 const {
   generateAppreciationGeneralReportPDF,
 } = require("../../../utils/appreciation/general/pdf");

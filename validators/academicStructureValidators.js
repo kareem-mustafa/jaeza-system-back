@@ -1,8 +1,6 @@
-// تحقق Zod لـمشترك: addUniversitySchema، updateUniversitySchema، addCollegeSchema، updateCollegeSchema، addDepartmentSchema، updateDepartmentSchema، universityIdParamsSchema، collegeIdParamsSchema.
 const { z } = require("zod");
 const { nonEmptyString, objectIdField } = require("./zodMessages");
 
- 
 const titleField = nonEmptyString("العنوان", "يُرجى إدخال العنوان.", {
   max: 200,
   maxMsg: "يُرجى ألا يزيد العنوان عن 200 حرف.",
@@ -35,7 +33,6 @@ const collegeIdParamsSchema = z.object({ id: collegeIdField });
 const departmentIdParamsSchema = z.object({ id: departmentIdField });
 
 const collegeParamSchema = z.object({ collegeId: collegeIdField });
-
 
 const collegesQuerySchema = z.object({
   universityId: universityIdField.optional().catch(undefined),

@@ -1,4 +1,3 @@
-// مسارات مشترك على /api/awards: POST /، PUT /:id، PATCH /:id/status، DELETE /:id، GET /، GET /stats، GET /category/:categoryId، GET /type/:typeId، وغيرها (9 مسارًا).
 const express = require("express");
 const auth = require("../../middleware/auth");
 const { allowRoles } = require("../../middleware/auth");

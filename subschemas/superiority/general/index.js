@@ -207,7 +207,6 @@ const thesisSupervisionSchema = new Schema(
 
 // بنود النشاط العلمي — القطاع العلمي (8 بنود).
 
-
 const scientificActivitySchema = new Schema(
   {
     awardsGrantsPatents: awardsGrantsPatentsSchema,

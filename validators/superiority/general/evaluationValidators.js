@@ -1,4 +1,3 @@
-// تحقق Zod لـجائزة التفوق للقطاع العام: buildEvaluationValidators، JUDGMENT_PENDING_STATUS، JUDGMENT_STATUSES.
 const { evaluationNotesSchema } = require("./researchEvaluationsSchema");
 const { z } = require("zod");
 const { numberField, enumOf } = require("../../zodMessages");
@@ -57,7 +56,6 @@ const buildEvaluationValidators = (cfg = config) => {
       },
     );
 
-   
   const createEvaluationSchema = z.object({
     evaluation: evaluationPayloadSchema,
   });

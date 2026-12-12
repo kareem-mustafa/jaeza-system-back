@@ -1,18 +1,13 @@
-// تحقق Zod لـالجائزة التشجيعية للقطاع الإنساني: buildEvaluationValidators، JUDGMENT_PENDING_STATUS، JUDGMENT_STATUSES.
 const {
   councilApprovedScoresSchema,
   researchScoresSchema,
 } = require("./researchEvaluationsSchema");
 
-
-
 const { z } = require("zod");
 const { numberField, enumOf } = require("../../zodMessages");
 
- 
 const JUDGMENT_PENDING_STATUS = "قيد المراجعة";
 
- 
 const JUDGMENT_STATUSES = ["مقبول", "مرفوض", "مستبدل"];
 
 const buildEvaluationValidators = (config) => {
@@ -133,7 +128,6 @@ const buildEvaluationValidators = (config) => {
     },
   );
 
-   
   const createEvaluationSchema = z.object({
     evaluation: evaluationPayloadSchema,
   });

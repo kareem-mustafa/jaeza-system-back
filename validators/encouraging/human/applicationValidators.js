@@ -1,4 +1,3 @@
-// تحقق Zod لـالجائزة التشجيعية للقطاع الإنساني: buildApplicationValidators، buildStatusAwareValidators، COUNCIL_RATING_BANDS، RESEARCHER_ROLES.
 const { z } = require("zod");
 const {
   enumOf,
@@ -56,7 +55,7 @@ const buildApplicationValidators = ({
   const hasMaxEntries = Number.isFinite(maxEntries) && maxEntries > 0;
   const listOpts = (maxItems) =>
     Number.isFinite(maxItems) && maxItems > 0 ? { max: maxItems } : undefined;
-  
+
   const reqText = (label, max) =>
     strictResearch
       ? textField(label, max).min(1, { error: `يُرجى إدخال ${label}.`, abort: true })
@@ -92,8 +91,6 @@ const buildApplicationValidators = ({
     })
     .optional();
 
-  
-  
   const normalizeResearchEntryShape = (entry) => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) return entry;
     const out = { ...entry };
@@ -105,7 +102,7 @@ const buildApplicationValidators = ({
     if (out.isSpecialized !== undefined) {
       out.isSpecialized = normalizeIsSpecialized(out.isSpecialized);
     }
-    
+
     if (out.isScopusIndexed !== undefined) {
       const flag = String(out.isScopusIndexed).trim().toLowerCase();
       if (["true", "1"].includes(flag)) out.isScopusIndexed = true;
@@ -154,8 +151,7 @@ const buildApplicationValidators = ({
       "مفهرسة Scopus",
       "يُرجى تحديد ما إذا كان البحث مفهرسًا في Scopus.",
     ),
-    
-    
+
     quartile: z.preprocess(normalizeQuartile, enumOf(QUARTILES, "الربع").optional()),
     researcherRole: z.preprocess(
       normalizeResearcherRole,
@@ -163,7 +159,7 @@ const buildApplicationValidators = ({
         ? enumOf(RESEARCHER_ROLES, "دور الباحث")
         : enumOf(RESEARCHER_ROLES, "دور الباحث").optional(),
     ),
-    
+
   });
 
   const scientificEntryBase = internationalEntryBase.extend({
@@ -185,7 +181,6 @@ const buildApplicationValidators = ({
       .superRefine(validatePageRange),
   );
 
-  
   const requireQuartileForScopus = (schema) =>
     strictResearch
       ? schema.superRefine((entry, ctx) => {
@@ -368,7 +363,6 @@ const buildApplicationValidators = ({
     file: textField("ملف النشاط", 500).optional(),
   });
 
-   
   const bookTranslationSchema = z.object({
     _id: objectIdField("معرّف العنصر").optional(),
     title: textField("عنوان الكتاب المترجم", 255).optional(),
@@ -386,7 +380,7 @@ const buildApplicationValidators = ({
       ).optional(),
       reviewActivities: reviewActivitiesSchema,
       bookTranslation: bookTranslationSchema.optional(),
-       
+
       bookTranslations: arrayField(
         "تحقيق وترجمة الكتب",
         undefined,
@@ -516,7 +510,6 @@ const buildApplicationValidators = ({
   };
 };
 
- 
 const buildStatusAwareValidators = ({
   maxEntries = null,
   role = "applicant",
@@ -524,7 +517,7 @@ const buildStatusAwareValidators = ({
 } = {}) => {
   const roleKey = humanStatusRoleOf(role);
   const statusValues = humanStatusValuesForRole(role);
-  
+
   const roleStatusSchema = z.any().optional();
 
   const strict = buildApplicationValidators({
@@ -547,7 +540,7 @@ const buildStatusAwareValidators = ({
   const isRecord = (value) =>
     Boolean(value) && typeof value === "object" && !Array.isArray(value);
   const requestedStatus = (value) => (isRecord(value) ? value.status : undefined);
-  
+
   const existingStatus = (value) => (isRecord(value) ? value.__existingStatus : undefined);
   const targetStatus = (value, creating) =>
     requestedStatus(value) ?? (creating ? STATUS.DRAFT : undefined);
@@ -562,14 +555,13 @@ const buildStatusAwareValidators = ({
       Array.isArray(value.internationalResearchEvaluation) ||
       Array.isArray(value.scientificInternationalResearch));
 
-  
   const needsStrictResearch = (value, creating) => {
     const finalStatus =
       targetStatus(value, creating) ??
       existingStatus(value) ??
       (creating ? STATUS.DRAFT : undefined);
     if (roleKey === "applicant") return finalStatus === STATUS.PENDING;
-    
+
     return touchesResearch(value) && finalStatus !== STATUS.DRAFT;
   };
 
@@ -593,9 +585,8 @@ const buildStatusAwareValidators = ({
     }
   };
 
-  
   const blankToUndefined = (value) => {
-    
+
     if (value === null || value === undefined) return undefined;
     if (typeof value === "string") return value.trim() === "" ? undefined : value;
     if (Array.isArray(value)) return value.map(blankToUndefined).filter((v) => v !== undefined);

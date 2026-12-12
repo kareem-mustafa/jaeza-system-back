@@ -1,9 +1,7 @@
-// أدوات مشترك: دوال مساعدة.
 const cron = require("node-cron");
 const Award = require("../../models/global/Award");
 const { AWARD_STATUS } = require("../awardStatus");
 
- 
 const syncAwardStatuses = async () => {
   const now = new Date();
 
@@ -36,7 +34,6 @@ const syncAwardStatuses = async () => {
   );
 };
 
- 
 const DEFAULT_CRON = "0 * * * *";
 
 const startAwardScheduler = () => {

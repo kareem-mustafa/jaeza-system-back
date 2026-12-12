@@ -1,4 +1,3 @@
-// وسيط Express لـمشترك: معالجة الطلبات.
 const fs = require("fs");
 const path = require("path");
 const auth = require("./auth");
@@ -25,7 +24,6 @@ const safeDecode = (value) => {
 
 const isPrivileged = (role) => role === "admin" || role === "supervisor";
 
-
 const hasAccess = async (applicationId, user) => {
   if (!applicationId) return false;
   const requesterId = String(user._id || user.id);
@@ -42,13 +40,11 @@ const hasAccess = async (applicationId, user) => {
   return false;
 };
 
-
 const resolveUploads = async (requestPath) => {
   const rel = safeDecode(requestPath).replace(/\\/g, "/");
   if (rel.includes("..")) return { code: "INVALID_DATA", status: 400 };
   const url = ("/uploads" + rel).replace(/\/+/g, "/");
-  
-  
+
   const encodedUrl = encodeURI(url);
   const basename = path.basename(url);
   const encodedBasename = encodeURI(basename);

@@ -1,4 +1,3 @@
-// وسيط Express لـمشترك: parseFormDataBody.
 const NUMBER_FIELDS = new Set(["impactFactor", "valueNumber", "count", "hIndex", "citations", "publishYear"]);
 const BOOLEAN_FIELDS = new Set([
   "isDrafted", "active", "isPaidByApplicant", "isSpecialized",
@@ -42,13 +41,11 @@ const assertSafeKey = (key) => {
   if (FORBIDDEN_KEYS.has(key)) badRequest(MSG.FORBIDDEN_KEY(key));
 };
 
-
 const coerceBoolean = (value) => {
   if (value === "true" || value === "1") return true;
   if (value === "false" || value === "0") return false;
   return value;
 };
-
 
 const coerceNumber = (value) => {
   const trimmed = value.trim();
@@ -83,8 +80,6 @@ const coerceValue = (key, value, depth = 0) => {
   return value;
 };
 
-
-
 const parseKeyPath = (key) => {
   const match = KEY_REGEX.exec(key);
   if (!match) badRequest(MSG.INVALID_KEY(key));
@@ -99,7 +94,6 @@ const parseKeyPath = (key) => {
 
   return parts;
 };
-
 
 const setNestedValue = (obj, parts, value, originalKey) => {
   let current = obj;
@@ -124,11 +118,10 @@ const setNestedValue = (obj, parts, value, originalKey) => {
   current[parts[last]] = value;
 };
 
-
 const assignEntry = (result, key, value) => {
   if (key.includes("[")) {
     const parts = parseKeyPath(key);
-    
+
     setNestedValue(result, parts, coerceValue(parts[parts.length - 1], value), key);
     return;
   }

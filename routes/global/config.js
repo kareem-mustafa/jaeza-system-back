@@ -1,4 +1,3 @@
-// مسارات مشترك على /api/config: GET /form-rules.
 const express = require("express");
 const { getFormRules } = require("../../config/formRules");
 

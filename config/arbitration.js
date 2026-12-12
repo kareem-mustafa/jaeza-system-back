@@ -1,4 +1,3 @@
-// إعدادات مشترك: ARBITRATOR_SLOT، ARBITRATOR_SLOT_VALUES، PRIMARY_ARBITRATORS_COUNT، VALID_JUDGMENT_STATUSES.
 const ARBITRATOR_SLOT = {
   PRIMARY: "primary",
   FOURTH: "fourth",
@@ -6,10 +5,8 @@ const ARBITRATOR_SLOT = {
 
 const ARBITRATOR_SLOT_VALUES = Object.values(ARBITRATOR_SLOT);
 
- 
 const PRIMARY_ARBITRATORS_COUNT = 3;
 
- 
 const VALID_JUDGMENT_STATUSES = ["قيد المراجعة", "مقبول"];
 
 module.exports = {

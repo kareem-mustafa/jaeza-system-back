@@ -1,4 +1,3 @@
-// رسائل جائزة التفوق — العلوم الإنسانية: كل ثوابت الرسائل التي يستخدمها كود الجائزة.
 const { GLOBAL_ERRORS } = require("../../config/formRules");
 
 const HINTS = {

@@ -1,4 +1,3 @@
-// تحقق Zod لـالجائزة التشجيعية: buildCreateGeneralApplicationSchema، buildUpdateGeneralApplicationSchema، createGeneralApplicationSchema، updateGeneralApplicationSchema، assignGeneralJudgersSchema، updateGeneralApplicationStatusSchema.
 const { buildStatusAwareValidators } = require("./general/applicationValidators");
 
 const buildForRole = (role) =>

@@ -1,4 +1,3 @@
-// نموذج Mongoose لـمشترك: model Otp، الحقول: _id، userId، email، otp، type، expiresAt، consumed، attempts.
 const { Schema, model, Types } = require("mongoose");
 
 const OTP_TTL_MINUTES = 10;

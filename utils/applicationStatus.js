@@ -1,4 +1,3 @@
-// أدوات مشترك: STATUS، APPLICATION_STATUS_VALUES، SCIENTIFIC_PUBLISHING_STATUS_VALUES، SUPERIORITY_STATUS_VALUES، ENCOURAGING_STATUS_VALUES، STATUS_LABELS، EDITABLE_STATUSES، CHANGEABLE_STATUSES.
 const STATUS = {
   DRAFT: "draft",
   PENDING: "pending",
@@ -11,7 +10,6 @@ const STATUS = {
 
 const APPLICATION_STATUS_VALUES = Object.values(STATUS);
 
- 
 const STATUS_LABELS = {
   [STATUS.DRAFT]: "مسودة",
   [STATUS.PENDING]: "معلّق",
@@ -22,9 +20,6 @@ const STATUS_LABELS = {
   [STATUS.GRIEVANCE_EDITING]: "قيد تعديل الطلب بعد التظلم",
 };
 
- 
-
- 
 const SUPERIORITY_STATUS_VALUES = [
   STATUS.DRAFT,
   STATUS.PENDING,
@@ -32,20 +27,15 @@ const SUPERIORITY_STATUS_VALUES = [
   STATUS.EVALUATED,
 ];
 
- 
 const MAX_ENTRIES = 3;
 
- 
 const SCIENTIFIC_PUBLISHING_JUDGES_COUNT = 1;
 const JUDGES_COUNT = 3;
 
- 
 const MAX_JUDGES = SCIENTIFIC_PUBLISHING_JUDGES_COUNT;
 
- 
 const MAX_GENERAL_RESEARCH_ENTRIES = 6;
 
- 
 const ENCOURAGING_STATUS_VALUES = [...SUPERIORITY_STATUS_VALUES];
 const ENCOURAGING_CHANGEABLE_STATUSES = ENCOURAGING_STATUS_VALUES.filter(
   (s) => s !== STATUS.DRAFT,
@@ -53,17 +43,15 @@ const ENCOURAGING_CHANGEABLE_STATUSES = ENCOURAGING_STATUS_VALUES.filter(
 const MAX_ENCOURAGING_RESEARCH_ENTRIES = 5;
 const HUMAN_AWARD_STATUS_VALUES = ENCOURAGING_STATUS_VALUES;
 const HUMAN_AWARD_CHANGEABLE_STATUSES = ENCOURAGING_CHANGEABLE_STATUSES;
- 
+
 const MAX_HUMAN_RESEARCH_ENTRIES = null;
 
- 
 const HUMAN_APPLICANT_STATUS_VALUES = [STATUS.DRAFT, STATUS.PENDING];
 const HUMAN_JUDGE_STATUS_VALUES = HUMAN_AWARD_CHANGEABLE_STATUSES.filter(
   (value) => value !== STATUS.EVALUATED,
 );
 const HUMAN_ADMIN_STATUS_VALUES = [...HUMAN_AWARD_STATUS_VALUES];
 
- 
 const HUMAN_STATUS_TRANSITIONS = {
   applicant: { [STATUS.DRAFT]: [STATUS.PENDING] },
   judge: {
@@ -78,7 +66,6 @@ const HUMAN_STATUS_TRANSITIONS = {
   ),
 };
 
- 
 const humanStatusRoleOf = (role) => {
   if (role === "admin" || role === "supervisor") return "admin";
   if (role === "judge" || role === "reviewer") return "judge";
@@ -98,35 +85,25 @@ const canTransitionHumanStatus = (role, from, to) => {
   return allowed.includes(to);
 };
 
- 
-
- 
 const EDITABLE_STATUSES = [
   STATUS.DRAFT,
   STATUS.PENDING,
   STATUS.GRIEVANCE_EDITING,
 ];
 
- 
 const CHANGEABLE_STATUSES = APPLICATION_STATUS_VALUES.filter(
   (s) => s !== STATUS.DRAFT,
 );
 
- 
-
- 
 const {
   AWARD_OPEN_STATUS,
   AWARD_GRIEVANCE_STATUS,
 } = require("./awardStatus");
 
- 
 const statusLabel = (status) => STATUS_LABELS[status] || status;
 
- 
 const isEditableStatus = (status) => EDITABLE_STATUSES.includes(status);
 
- 
 const canApplicantEdit = (applicationStatus, awardStatus) => {
   if (applicationStatus === STATUS.GRIEVANCE_EDITING) {
     return awardStatus === AWARD_GRIEVANCE_STATUS;
@@ -137,10 +114,8 @@ const canApplicantEdit = (applicationStatus, awardStatus) => {
   return false;
 };
 
- 
 const isGrievance = (status) => status === STATUS.GRIEVANCE;
 
- 
 const canEnterGrievance = (status) =>
   status !== STATUS.DRAFT && status !== STATUS.GRIEVANCE;
 

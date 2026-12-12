@@ -1,4 +1,3 @@
-// تحقق Zod لـمشترك: firstRegisterSchema، verifyEmailSchema، secondRegisterSchema، resendOTPSchema، loginSchema، createApplicantSchema، createJudgmentSchema، createAdminSchema.
 const { z } = require("zod");
 const {
   nonEmptyString,
@@ -24,7 +23,6 @@ const emailSchema = nonEmptyString("البريد الإلكتروني")
     "يُرجى استخدام البريد الجامعي المنتهي بـ svu.edu.eg أو svnu.edu.eg.",
   );
 
-
 const passwordField = (label = "كلمة المرور") =>
   nonEmptyString(label, { feminine: true, trim: false })
     .min(PASSWORD_MIN, {
@@ -39,7 +37,6 @@ const passwordField = (label = "كلمة المرور") =>
       (value) => Buffer.byteLength(value, "utf8") <= PASSWORD_MAX_BYTES,
       `يُرجى ألا تزيد ${label} عن ${PASSWORD_MAX_BYTES} بايت (الحرف العربي يساوي بايتين).`,
     );
-
 
 const loginPasswordSchema = nonEmptyString("كلمة المرور", {
   feminine: true,
@@ -81,7 +78,6 @@ const scientificDegreeSchema = enumOf(SCIENTIFIC_DEGREES, "الدرجة العل
 
 const fullNameSchema = nonEmptyString("الاسم الكامل", { max: 150 });
 
-
 const requiredProfile = {
   fullName: fullNameSchema,
   password: passwordField(),
@@ -92,7 +88,6 @@ const requiredProfile = {
   college: collegeIdSchema,
   department: departmentIdSchema,
 };
-
 
 const optionalProfile = {
   fullName: fullNameSchema.optional(),
@@ -118,7 +113,6 @@ const createApplicantSchema = z.object({ email: emailSchema, ...requiredProfile 
 
 const createJudgmentSchema = createApplicantSchema;
 
-
 const createAdminSchema = z.object({
   email: emailSchema,
   password: passwordField(),
@@ -137,8 +131,6 @@ const updateUserSchema = z
     isVerified: boolField("حالة التحقق من الحساب").optional(),
   })
   .refine((data) => Object.keys(data).length > 0, "يُرجى إرسال بيانات للتعديل.");
-
-
 
 const usersQuerySchema = z
   .object({

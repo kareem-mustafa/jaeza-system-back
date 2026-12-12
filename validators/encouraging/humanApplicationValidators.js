@@ -1,8 +1,6 @@
-// تحقق Zod لـالجائزة التشجيعية: buildCreateHumanApplicationSchema، buildUpdateHumanApplicationSchema، createHumanApplicationSchema، updateHumanApplicationSchema، assignHumanJudgersSchema، updateHumanApplicationStatusSchema.
 const { buildStatusAwareValidators } = require("./human/applicationValidators");
 const { STATUS } = require("../../utils/encouraging/human/status");
 
- 
 const PROOF_PATH_BASE = "scientificActivity.academicActivities.bookTranslations";
 const requireTranslationsOnSubmit = (uploadedProofPaths) => (data, ctx) => {
   if (data.status !== STATUS.PENDING) return;
@@ -31,8 +29,6 @@ const buildForRole = (role) =>
     maxListItems: null,
   });
 
-
-
 const buildCreateHumanApplicationSchema = (role, uploadedProofPaths) =>
   buildForRole(role).createHumanApplicationSchema.superRefine(
     requireTranslationsOnSubmit(uploadedProofPaths),
@@ -47,7 +43,7 @@ const applicantBase = buildForRole("applicant");
 module.exports = {
   buildCreateHumanApplicationSchema,
   buildUpdateHumanApplicationSchema,
-  
+
   createHumanApplicationSchema: buildCreateHumanApplicationSchema("applicant"),
   updateHumanApplicationSchema: buildUpdateHumanApplicationSchema("applicant"),
   assignHumanJudgersSchema: applicantBase.assignHumanJudgersSchema,

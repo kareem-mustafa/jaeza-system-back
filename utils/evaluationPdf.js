@@ -1,8 +1,4 @@
-// أدوات مشترك: generateEvaluationReportPDF، generateEncouragingHumanReportPDF، generateAppreciationHumanReportPDF، createEvaluationPdfBuffer، buildEvaluationHtml، buildReportHtml، buildHumanRows، buildEncouragingHumanRows.
 "use strict";
-
-
-
 
 const fs = require("fs");
 const os = require("os");
@@ -20,9 +16,6 @@ const { STATUS } = require("../utils/applicationStatus");
 const PROJECT_ROOT = path.join(__dirname, "../");
 const EMPTY = "—";
 
-
-
-
 const REPORT_LAYOUT_EPOCH = Date.parse("2026-11-21T18:00:00Z") || 0;
 
 const PRIZES = {
@@ -32,7 +25,6 @@ const PRIZES = {
 };
 
 const SECTORS = ["General", "Human"];
-
 
 const layoutKey = (prizeKey, sector) => `${prizeKey}_${sector}`;
 const OUTPUT_DIRS = Object.fromEntries(
@@ -56,7 +48,6 @@ const SUPERVISOR_ROLES = ["supervisor", "admin"];
 
 const modelName = (prizeKey, kind, sector) => `${prizeKey}${kind}${sector}Sector`;
 const tryModel = (name) => mongoose.models[name] || null;
-
 
 const LABELS = {
   hindexScore: "عدد H-index",
@@ -129,7 +120,6 @@ const intl = (lastRow) => ({
 const activity = (rows) => ({ title: "النشاط العلمي", total: "scientificActivity.total", rows });
 const activityHuman = (rows) => ({ title: "النشاط العلمي", total: "scientificActivityTotal", rows });
 
- 
 const HUMAN_LIMITS_V2 = { sectionA: 55, councilResearch: { total: 20 }, internationalResearch: { total: 35 }, sectionB: { total: 45 }, awardsGrantsPatents: { total: 7 }, scientificBodyMembership: { total: 7 }, conferenceParticipation: { total: 7 }, thesisSupervision: { total: 7 }, combinedGroupScore: { total: 7 }, block6: { total: 10 }, studyPrograms: { total: 2 }, nationalProjects: { total: 3 }, caravansConsultations: { total: 2 }, communityPrograms: { total: 2 }, charitableAssociations: { total: 2 }, publicServiceWorks: { total: 2 }, qualityActivities: { total: 100 }, universityActivities: { total: 0 }, studentCommunityActivities: { total: 2 }, administrativePositions: { total: 100 }, part2Total: { total: 10 }, scientificActivityTotal: { total: 45 }, finalScore: 100 };
 
 const HUMAN_BLOCKS = [
@@ -183,7 +173,6 @@ const ARABIC_LETTERS = ["أ", "ب", "ج", "د", "هـ", "و"];
 
 const getPath = (obj, dotted) => dotted.split(".").reduce((value, key) => value?.[key], obj);
 
-
 const orDash = (lines) => {
   const clean = lines.filter(Boolean);
   return clean.length ? clean : [EMPTY];
@@ -194,14 +183,12 @@ const intlResearch = (app) => {
   return Array.isArray(value) ? value : value?.journals || [];
 };
 
-
 const researchNoteOf = (evaluation, researchId) => {
   const item = [...(evaluation?.councilApproved || []), ...(evaluation?.researchScores || [])].find(
     (score) => String(score?.researchId) === String(researchId),
   );
   return (item?.note || "").trim();
 };
-
 
 const judgeNotesFor = (evaluation, researches) => [
   ...new Set(
@@ -211,14 +198,12 @@ const judgeNotesFor = (evaluation, researches) => [
   ),
 ];
 
-
 const itemNoteOf = (evaluation, dottedPath) => {
   const notes = evaluation?.notes;
   if (!notes || typeof notes !== "object" || Array.isArray(notes)) return "";
   const leaf = String(dottedPath.split(".").pop());
   return String(notes[dottedPath] ?? notes[leaf] ?? "").trim();
 };
-
 
 const RESEARCH_NOTE_ROWS = ["quartileScore", "researchRoleScore", "publicationTierScore"];
 
@@ -245,7 +230,6 @@ const fileExists = (filePath) =>
     () => false,
   );
 
-
 const escapeHtml = (value) => {
   if (value === null || value === undefined || value === "") return EMPTY;
   return String(value)
@@ -271,7 +255,6 @@ const formatArabicDate = (raw) => {
     : `${date.getDate()} ${ARABIC_MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 };
 
-
 const loadLogoDataUri = () => {
   try {
     const logoPath = process.env.REPORT_LOGO_PATH || path.join(__dirname, "assets/logo.png");
@@ -282,7 +265,6 @@ const loadLogoDataUri = () => {
 };
 const LOGO_DATA_URI = loadLogoDataUri();
 
-
 const {
   loadFontCss,
   REMOTE_FONT_LINKS,
@@ -290,7 +272,6 @@ const {
   PAGE_W,
   PAGE_H,
 } = require("./pdfRender");
-
 
 const docName = (rawName) => {
   const name = (rawName || "").trim();
@@ -507,7 +488,7 @@ const deepAverage = (objects) => {
     } else if (values.every((v) => v && typeof v === "object" && !Array.isArray(v))) {
       result[key] = deepAverage(values);
     } else if (values.every((v) => Array.isArray(v))) {
-      
+
       const groups = new Map();
       for (const list of values) {
         for (const item of list) {
@@ -519,7 +500,7 @@ const deepAverage = (objects) => {
         }
       }
       result[key] = [...groups.values()].map((items) => {
-        
+
         const notes = [
           ...new Set(
             items.map((item) => String(item?.note ?? "").trim()).filter(Boolean),
@@ -567,19 +548,16 @@ const buildHumanRows = ({ evaluation, app }) => {
   const a = app.scientificActivity || {};
   const intlEval = evaluation?.internationalResearchEvaluationScore;
 
-  
   const councilScore = numOrNull(evaluation?.councilApprovedResearchScore);
   const intlScore = numOrNull(intlEval?.total);
   const sectionA = evaluation ? Math.min((councilScore || 0) + (intlScore || 0), 55) : null;
 
-  
   let blockSum = 0;
   const blockRows = HUMAN_BLOCKS.map((block, i) => {
     const raw = block.parts.reduce((s, k) => s + num(sa[k]), 0);
     const score = evaluation ? Math.min(raw, block.max) : null;
     if (typeof score === "number") blockSum += score;
 
-    
     const notes = orDash(
       [...new Set(
         [block.key, ...block.parts]
@@ -607,12 +585,9 @@ const buildHumanRows = ({ evaluation, app }) => {
     ...blockRows,
   ];
 
-  
   const total = sectionA !== null && sectionB !== null ? Math.min(sectionA + sectionB, 100) : null;
   return { rows, sectionA, sectionB, total };
 };
-
-
 
 const humanPublishingSplit = ({ app, evaluation, prizeKey }) => {
   const total =
@@ -632,8 +607,7 @@ const humanPublishingSplit = ({ app, evaluation, prizeKey }) => {
     ...(Array.isArray(evaluation?.councilApproved) ? evaluation.councilApproved : []),
     ...(Array.isArray(evaluation?.researchScores) ? evaluation.researchScores : []),
   ];
-  
-  
+
   let scoresArePublishing = false;
   try {
     const cfg =
@@ -662,7 +636,7 @@ const humanPublishingSplit = ({ app, evaluation, prizeKey }) => {
   }
 
   try {
-    
+
     const grades =
       prizeKey === "Encouraging"
         ? require("./encouraging/human/humanGrades")
@@ -681,12 +655,11 @@ const humanPublishingSplit = ({ app, evaluation, prizeKey }) => {
       };
     }
   } catch {
-    
+
   }
 
   return { council: total, intl: 0 };
 };
-
 
 const buildEncouragingHumanRows = ({ evaluation, app }) => {
   const cfg = require("./encouraging/human/scoringConfig");
@@ -715,7 +688,6 @@ const buildEncouragingHumanRows = ({ evaluation, app }) => {
         ? round2((typeScore || 0) + (roleScore || 0))
         : null;
 
-  
   const itemRows = cfg.activityItems.map((item, index) => ({
     label: `${index + 1}. ${
       cfg.scoreInfo?.[`scientificActivity.${item.key}`]?.label || item.key
@@ -804,7 +776,6 @@ const buildEncouragingHumanRows = ({ evaluation, app }) => {
   return { rows, total };
 };
 
-
 const buildAppreciationHumanRows = ({ evaluation, app }) => {
   const cfg = require("./appreciation/human/scoringConfig");
   const ev = evaluation || {};
@@ -817,7 +788,6 @@ const buildAppreciationHumanRows = ({ evaluation, app }) => {
     prizeKey: "Appreciation",
   });
 
-  
   const itemRows = cfg.activityItems.map((item, index) => ({
     label: `${index + 1}. ${
       cfg.scoreInfo?.[`scientificActivity.${item.key}`]?.label || item.key
@@ -906,7 +876,6 @@ const APPLICATION_POPULATE = {
   populate: [{ path: "type", select: "title" }, { path: "category", select: "title" }],
 };
 
-
 const loadFromDb = async ({ applicationId, prizeKey }) => {
   const results = await Promise.all(
     SECTORS.map(async (sector) => {
@@ -918,7 +887,7 @@ const loadFromDb = async ({ applicationId, prizeKey }) => {
         Application.findById(applicationId)
           .populate(APPLICATION_POPULATE)
           .populate(applicantPopulate("fullName name NID college department"))
-          
+
           .populate(judgePopulate("fullName name phoneNumber NID scientificDegree"))
           .lean(),
         Evaluation
@@ -948,8 +917,6 @@ const loadFromDb = async ({ applicationId, prizeKey }) => {
 
 const safeSegment = (value) =>
   String(value).replace(/[^\w\u0600-\u06FF-]+/g, "_").replace(/^_+|_+$/g, "");
-
-
 
 const resolveViewer = ({ isSupervisor, user, userId, app, active }) => {
   if (isSupervisor) {
@@ -994,7 +961,6 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
   if (!isSupervisor && user?.role !== "judge") throw httpError(403, "REPORT_GENERATE_FORBIDDEN");
   if (!mongoose.Types.ObjectId.isValid(applicationId)) throw httpError(400, "INVALID_ID");
 
-  
   const fontCssPromise = loadFontCss();
 
   const { app, sector, evals, maxOf } = await loadFromDb({ applicationId, prizeKey });
@@ -1017,7 +983,6 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
   if (!prize) throw httpError(400, "PRIZE_UNSUPPORTED");
   if (prize.key !== prizeKey) throw httpError(400, "PRIZE_FORM_MISMATCH");
 
-  
   const active = evals.filter((e) => e.statusOfJudgment !== REPLACED_STATUS);
   const viewer = resolveViewer({
     isSupervisor,
@@ -1027,7 +992,7 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
     active,
   });
   const { judgesCount, judgeName, judgesInfo, signatures } = viewer;
-  
+
   const evaluation = evaluationOverride ?? viewer.evaluation;
 
   const applicantInfo = app.applicantInfo || app.applicantId || {};
@@ -1062,11 +1027,11 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
         app,
         noScoreItems: sector === "Human" ? ["scientificActivity.universityActivities"] : [],
       });
-    
+
     const totalScore = human
     ? human.total
     : (typeof evaluation?.finalScore === "number" ? evaluation.finalScore : null);
-    
+
   const html = buildReportHtml({
     fontCss,
     prizeShort: prize.short,
@@ -1090,16 +1055,12 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
     signatures,
   });
 
-  
-  
-  
   const ref = safeSegment(app.referenceCode || app._id || applicationId);
   const kind = isSupervisor ? "supervisor" : "judge";
   const ownerSegment =
     safeSegment(isSupervisor ? personName(user) : judgeName) || safeSegment(userId);
   const slot = `${ref}-${kind}-${ownerSegment || "report"}`;
 
-  
   const applicantUpdated = (applicantInfo && typeof applicantInfo === "object" && applicantInfo.updatedAt)
     ? new Date(applicantInfo.updatedAt).getTime()
     : 0;
@@ -1121,7 +1082,6 @@ const buildEvaluationHtml = async ({ applicationId, user, prizeKey, evaluationOv
 const createEvaluationPdfBuffer = async (params) => {
   const { html, waitForNetwork, filename, meta } = await buildEvaluationHtml(params);
 
-  
   const relDir = OUTPUT_DIRS[layoutKey(meta.prizeKey, meta.sector)];
   if (relDir && meta.stamp) {
     const existingPath = path.join(PROJECT_ROOT, relDir, `${meta.slot}.pdf`);
@@ -1131,7 +1091,7 @@ const createEvaluationPdfBuffer = async (params) => {
         return { buffer: await fs.promises.readFile(existingPath), filename, meta };
       }
     } catch {
-      
+
     }
   }
 
@@ -1152,7 +1112,7 @@ const writePdfFile = async ({ buffer, outputDir, slot }) => {
   try {
     return await write(`${slot}.pdf`);
   } catch (err) {
-    
+
     if (err.code !== "EBUSY" && err.code !== "EPERM") throw err;
     for (let counter = 2; ; counter += 1) {
       const candidate = `${slot}-${counter}.pdf`;
@@ -1164,7 +1124,6 @@ const writePdfFile = async ({ buffer, outputDir, slot }) => {
     }
   }
 };
-
 
 const upsertReportRecord = async ({ application, storedFileName, slot, outputDir, createdBy }) => {
   const fields = {
@@ -1178,7 +1137,6 @@ const upsertReportRecord = async ({ application, storedFileName, slot, outputDir
     filename: storedFileName,
   };
 
-  
   const slotPattern = new RegExp(`(^|/)${escapeRegex(slot)}(-\\d+)?\\.pdf$`);
   const existing = await Report.find({
     applicationId: application._id,
@@ -1196,7 +1154,6 @@ const upsertReportRecord = async ({ application, storedFileName, slot, outputDir
     await Report.deleteMany({ _id: { $in: duplicates.map((d) => d._id) } });
   }
 
-  
   const staleFiles = [previousFilename, ...duplicates.map((d) => d.filename)].filter(
     (name) => name && name !== storedFileName,
   );
@@ -1224,7 +1181,7 @@ const saveEvaluationPdf = async ({ buffer, meta, prizeKey, createdBy }) => {
       createdBy,
     });
   } catch (err) {
-    
+
     if (!(existedBefore && filePath === standardPath)) await safeUnlink(filePath);
     throw err;
   }
@@ -1245,8 +1202,6 @@ const generateEvaluationReportPDF = async (req, res, prizeKey) => {
       prizeKey,
     });
 
-    
-    
     saveEvaluationPdf({
       buffer,
       meta,

@@ -1,4 +1,3 @@
-// كود خلفي مشترك: تشغيل الخادم.
 const dns = require("dns");
 dns.setServers([
   "8.8.8.8",
@@ -28,11 +27,8 @@ const { startAwardScheduler } = require("./utils/cron-jobs/awardStatusScheduler"
 
 if (process.env.DISABLE_CRON !== "true") startAwardScheduler();
 
-
-
 app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || "2mb" }));
 app.use(express.urlencoded({ extended: true, limit: process.env.JSON_BODY_LIMIT || "2mb" }));
-
 
 const corsOrigins = String(process.env.CORS_ORIGINS || "")
   .split(",")
@@ -72,7 +68,6 @@ app.use(
   require("./routes/global/exceptions").applicantNotesRouter,
 );
 
- 
 const { GLOBAL_ERRORS } = require("./config/formRules");
 
 const errorPayload = (code, overrideMessage) => {
@@ -96,14 +91,12 @@ app.use("/api", (req, res) => {
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
 
-  
   if (err instanceof multer.MulterError) {
     const code =
       err.code === "LIMIT_FILE_SIZE" ? "FILE_TOO_LARGE" : "FILE_COUNT_EXCEEDED";
     return res.status(400).json(errorPayload(code));
   }
 
-  
   if (err?.code === 11000) {
     const field = Object.keys(err.keyPattern || err.keyValue || {})[0] || "";
     const code = field === "email" ? "EMAIL_ALREADY_EXISTS" : "VALUE_ALREADY_EXISTS";
@@ -115,7 +108,6 @@ app.use((err, req, res, next) => {
     });
   }
 
-  
   if (err?.name === "ValidationError" || err?.name === "CastError") {
     const isCast = err.name === "CastError";
     const field = isCast ? err.path : Object.keys(err.errors || {})[0] || "";
@@ -133,7 +125,6 @@ app.use((err, req, res, next) => {
     status >= 500 ? "INTERNAL_ERROR" : GLOBAL_ERRORS[err?.code] ? err.code : "REQUEST_ERROR";
   const message = status >= 500 ? undefined : err?.message;
 
-  
   if (status >= 500) {
     console.error(`[500] ${req.method} ${req.originalUrl}:`, err?.message);
     console.error(err?.stack || err);
@@ -143,7 +134,7 @@ app.use((err, req, res, next) => {
 });
 mongoose
   .connect(process.env.MONGO_URL, {
-    
+
     autoIndex: process.env.NODE_ENV !== "production",
   })
   .then(() => {

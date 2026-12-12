@@ -1,4 +1,3 @@
-// متحكمات جائزة التفوق للقطاع الإنساني: منطق الطلبات.
 const {
   generateSuperiorityHumanReportPDF,
 } = require("../../../utils/superiority/human/pdf");

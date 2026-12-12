@@ -1,4 +1,3 @@
-// وسيط Express لـمشترك: makeEligibilityGate، makeEligibilityHandler، submissionIntent، PRIVILEGED_ROLES، APPLICANT_ROLES.
 const mongoose = require("mongoose");
 const { SUBMISSION_STATUS, DRAFT_STATUS } = require("../config/eligibility");
 const {
@@ -78,7 +77,6 @@ const sendBlocked = (res, eligibility) => {
   });
 };
 
-
 const sendDuplicateSubAward = (res, eligibility = null) =>
   res.status(403).json({
     success: false,
@@ -93,7 +91,6 @@ const sendDuplicateSubAward = (res, eligibility = null) =>
     ],
   });
 
- 
 const submissionIntent = (req) => {
   const target = req.body?.status;
   if (req.method === "POST") {
@@ -124,15 +121,12 @@ const makeEligibilityGate = (deps = {}) => {
       const intent = submissionIntent(req);
       if (!intent.canCreate && !intent.submitting) return next();
 
-      
       const ownerId = req._existingApplication?.applicantId
         ? String(req._existingApplication.applicantId)
         : actorId;
 
-      
       if (!APPLICANT_ROLES.includes(req.user?.role) && ownerId === actorId) return next();
 
-      
       const awardId = req._existingApplication?.awardId || req.body?.awardId;
       // الأهلية لكل جائزة فرعية (prize + sector) من awardId؛ التكرار للنسخة نفسها أولًا.
       const eligibility = await checkEligibility(ownerId, { awardId });
@@ -155,7 +149,6 @@ const makeEligibilityGate = (deps = {}) => {
         return sendBlocked(res, eligibility);
       }
 
-
       if (!intent.submitting) return next();
 
       let booking = await bookSlot(ownerId, { awardId });
@@ -170,7 +163,6 @@ const makeEligibilityGate = (deps = {}) => {
         }
       }
 
-      
       let released = false;
       const release = async () => {
         if (released || res.statusCode < 400) return;

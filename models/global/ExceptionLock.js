@@ -1,4 +1,3 @@
-// نموذج Mongoose لمشترك: model ExceptionLock، الحقول: _id، applicant، prize، sector، startYear، releaseYear، openedEarlyFrom، active، createdBy، updatedBy.
 const { Schema, model } = require("mongoose");
 
 const exceptionLockSchema = new Schema(

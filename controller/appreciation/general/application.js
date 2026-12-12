@@ -1,4 +1,3 @@
-// متحكمات الجائزة التقديرية للقطاع العام: createApplicationController.
 const { createApplicationController } = require("./applicationFactory");
 const Application = require("../../../models/appreciation/general/application");
 const Evaluation = require("../../../models/appreciation/general/evaluation");

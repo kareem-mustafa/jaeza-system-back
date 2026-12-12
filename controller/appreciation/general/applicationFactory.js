@@ -1,4 +1,3 @@
-// متحكمات الجائزة التقديرية للقطاع العام: منطق الطلبات.
 const Attachment = require("../../../models/global/Attachment");
 const Award = require("../../../models/global/Award");
 const Counter = require("../../../models/global/Counter");
@@ -59,7 +58,6 @@ const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
 const isPrivileged = (role) => PRIVILEGED_ROLES.includes(role);
 
-
 const idOf = (ref) => String(ref?._id || ref);
 
 const isOwnerOf = (application, userId) => idOf(application.applicantId) === userId;
@@ -85,7 +83,6 @@ const getRequesterId = (req) => String(req.user._id || req.user.id);
 const ok = (res, data, statusCode = 200, extra = {}) =>
   res.status(statusCode).json({ success: true, ...extra, data });
 
-
 const fail = (res, statusCode, code, extra = {}) =>
   res.status(statusCode).json({
     success: false,
@@ -94,13 +91,11 @@ const fail = (res, statusCode, code, extra = {}) =>
     ...withFieldErrors(extra),
   });
 
-
 const runInBackground = (label, fn) => {
   Promise.resolve()
     .then(fn)
     .catch((err) => log.error("background." + label, { message: err?.message }));
 };
-
 
 const settleAll = async (promises) => {
   const results = await Promise.allSettled(promises);
@@ -108,7 +103,6 @@ const settleAll = async (promises) => {
   if (rejected) throw rejected.reason;
   return results.map((r) => r.value);
 };
-
 
 const ITEM_FILE_ROOTS = new Set(["scientificActivity", "internationalPublishing"]);
 const UNSAFE_PATH_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
@@ -162,7 +156,6 @@ const summarizeFieldErrors = (errorsByField) => {
     : `بيانات غير صالحة (${keys.length} أخطاء)`;
 };
 
-
 const handleError = (err, res, next) => {
   if (err.name === "ValidationError") {
     const errorsByField = mongooseErrorsByField(err);
@@ -190,7 +183,6 @@ const handleError = (err, res, next) => {
   return next(err);
 };
 
-
 const findApplicationOrFail = async (res, id) => {
   if (!isValidId(id)) {
     fail(res, 400, "INVALID_ID");
@@ -204,7 +196,6 @@ const findApplicationOrFail = async (res, id) => {
   return application;
 };
 
-
 const canViewApplication = (application, user) => {
   const userId = String(user._id || user.id);
   if (isOwnerOf(application, userId)) return true;
@@ -213,7 +204,6 @@ const canViewApplication = (application, user) => {
   if (user.role === "judge") return isAssignedJudge(application, userId);
   return false;
 };
-
 
 const hidePeerJudgesForJudge = (data, user) => {
   if (!data || !user || user.role !== "judge") return data;
@@ -232,8 +222,6 @@ const hidePeerJudgesForJudge = (data, user) => {
   return data;
 };
 
-
-
 const getAward = (awardId, { withTitles = false } = {}) => {
   const query = Award.findById(awardId).select("status title category type");
   if (withTitles) query.populate("type", "title").populate("category", "title");
@@ -245,7 +233,6 @@ const referenceArgs = (award) => ({
   categoryTitle: award?.category?.title,
 });
 
-
 const normalizeArabic = (value) =>
   String(value || "")
     .replace(/ى/g, "ي")
@@ -254,7 +241,6 @@ const normalizeArabic = (value) =>
 
 const normalizeKeys = (map) =>
   Object.fromEntries(Object.entries(map).map(([key, value]) => [normalizeArabic(key), value]));
-
 
 const PRIZE_PREFIX = normalizeKeys({
   "جائزة الجامعة التقديرية": "A",
@@ -280,7 +266,6 @@ const nextReferenceCode = async ({ prizeTitle, categoryTitle }) => {
   return `${prefix}-${String(counter.seq).padStart(4, "0")}`;
 };
 
-
 const renameApplicationFilesWithCode = async (application) => {
   try {
     const { application: updated, renamed } = await renameApplicationFiles({
@@ -296,7 +281,7 @@ const renameApplicationFilesWithCode = async (application) => {
     }
     return true;
   } catch (err) {
-    
+
     log.error("application.files.rename", {
       applicationId: application._id,
       message: err?.message,
@@ -304,7 +289,6 @@ const renameApplicationFilesWithCode = async (application) => {
     return false;
   }
 };
-
 
 const issueReferenceCode = async (application, award) => {
   application.referenceCode = await nextReferenceCode(referenceArgs(award));
@@ -316,7 +300,7 @@ const issueReferenceCode = async (application, award) => {
   try {
     await application.save({ validateModifiedOnly: true });
   } catch (err) {
-    
+
     log.error("application.files.linksSave", {
       applicationId: application._id,
       message: err.message,
@@ -343,15 +327,11 @@ const discardUnusedUploads = (uploadedFiles, usedUrls) =>
 const getAttachmentDocs = (applicationIds) =>
   Attachment.find({ applicationId: { $in: applicationIds } }).lean();
 
-
-
-
-
 const finalAvgByApplication = async (applicationIds) => {
   const ids = [...new Set(applicationIds.map((id) => String(id)))].filter(isValidId);
   const byApp = new Map(ids.map((id) => [id, null]));
   if (byApp.size === 0) return byApp;
-  
+
   if (typeof Application.find !== "function") return byApp;
 
   const docs = await Application.find({ _id: { $in: [...byApp.keys()] } })
@@ -393,7 +373,6 @@ const withProgressLabels = (data) => {
   return data;
 };
 
-
 const shapeApplication = (data, attachmentDocs, viewer) => {
   withProgressLabels(data);
   data.effectiveStatus = getEffectiveStatus(data);
@@ -417,8 +396,6 @@ const populateRefs = async (application) => {
   }
 };
 
-
-
 const toApiApplication = async (application, attachmentDocs, viewer) => {
   const [docs, , avgByApp] = await Promise.all([
     attachmentDocs ?? getAttachmentDocs([application._id]),
@@ -429,8 +406,6 @@ const toApiApplication = async (application, attachmentDocs, viewer) => {
   plain.finalAvgScore = avgByApp.get(String(plain._id)) ?? null;
   return shapeApplication(plain, docs, viewer);
 };
-
-
 
 const toApiApplications = async (applications, viewer, { withAttachments = true } = {}) => {
   if (applications.length === 0) return [];
@@ -446,7 +421,6 @@ const toApiApplications = async (applications, viewer, { withAttachments = true 
     }
   }
 
-  
   const list = [];
   for (const app of applications) {
     try {
@@ -463,7 +437,6 @@ const toApiApplications = async (applications, viewer, { withAttachments = true 
   }
   return list;
 };
-
 
 const sendApplication = async (
   res,
@@ -485,7 +458,6 @@ const sendApplication = async (
   return ok(res, data, statusCode, message ? { message } : {});
 };
 
-
 const LIST_EXCLUDED_FIELDS =
   "-scientificActivity -statusHistory -replacedJudges -statusReason";
 
@@ -504,10 +476,6 @@ const listApplications = (
   return query.lean();
 };
 
-
-
-
-
 const briefOf = (application) => ({
   _id: application._id,
   applicantId: refId(application.applicantId),
@@ -522,7 +490,6 @@ const getApplicantName = async (applicantId) => {
   const applicant = await User.findById(applicantId).select("fullName").lean();
   return applicant?.fullName || "مستخدم";
 };
-
 
 const notifyCommittee = async (payload) => {
   const recipients = await User.find({ role: { $in: ["admin", "supervisor"] }, isActive: true })
@@ -565,14 +532,12 @@ const notifyApplicantOfStatusChange = async (application, award, newStatus) => {
   });
 };
 
-
 const validationModeFor = (status) => (status === STATUS.DRAFT ? "draft" : "submit");
 const ITEM_FILE_FIELDS = ["file"];
 const hasItemFile = (item) => ITEM_FILE_FIELDS.some((field) => hasText(item?.[field]));
 
 const requiredFileMessage = (label) => `يُرجى رفع ملف إثبات لبند «${label}».`;
 
- 
 const validateRequiredActivityFiles = (scientificActivity, internationalPublishing) => {
   const errors = [];
   const errorsByField = {};
@@ -595,7 +560,6 @@ const validateRequiredActivityFiles = (scientificActivity, internationalPublishi
     add(path, label);
   }
 
-  
   if (
     internationalPublishing &&
     ((Number(internationalPublishing.hIndex) || 0) > 0 ||
@@ -644,23 +608,20 @@ const defaultJudgeProgress = (judgeId) => ({
   finishedAt: null,
 });
 
-
-
 const syncJudgeProgress = (application, judgeIds) =>
   mergeJudgeProgress(application, judgeIds, defaultJudgeProgress);
-
 
 const applyItemFiles = (body, uploadedFiles) => {
   const usedUrls = new Set();
 
   for (const file of uploadedFiles) {
     const match = /^(file|image)__(.+)$/.exec(file.fieldname);
-    
+
     const proofMatch = match ? null : /^(.+)\[proof\]$/.exec(file.fieldname);
     if (!match && !proofMatch) continue;
     const field = "file";
     const rawPath = match ? match[2] : proofMatch[1];
-    
+
     const itemPath = normalizeItemFieldPath(rawPath);
 
     const segments = splitPath(itemPath);
@@ -689,15 +650,13 @@ const applyItemFiles = (body, uploadedFiles) => {
     if (mirrorPath) setItemFile(mirrorPath);
   }
 
-  
   return usedUrls;
 };
-
 
 const syncItemAttachmentDocs = async (application, uploadedFiles, uploadedBy, { isNew = false } = {}) => {
   const data = application.toObject({ flattenMaps: true });
   const refs = collectItemFileRefs(data.scientificActivity, data.internationalPublishing);
-  
+
   const embeddedUrls = new Set(collectEmbeddedFileUrls(data));
 
   const uploadedByUrl = new Map(uploadedFiles.map((file) => [fileToUrl(file), file]));
@@ -705,7 +664,6 @@ const syncItemAttachmentDocs = async (application, uploadedFiles, uploadedBy, { 
     ? []
     : await Attachment.find({ applicationId: application._id, journalEntryId: null }).lean();
 
-  
   const keyOf = (ref) =>
     `${ref.itemType}|${ref.itemId ? String(ref.itemId) : `url:${ref.url}`}|${ref.category}`;
   const existingByKey = new Map(existing.map((att) => [keyOf(att), att]));
@@ -761,7 +719,6 @@ const syncItemAttachmentDocs = async (application, uploadedFiles, uploadedBy, { 
   return urlsToUnlink;
 };
 
-
 const createRestorer = (application) => {
   const appSnapshot = application.toObject();
   const attachmentSnapshot = Attachment.find({ applicationId: application._id })
@@ -807,7 +764,6 @@ const createRestorer = (application) => {
   };
 };
 
-
 const rollbackApplication = async (applicationId) => {
   const results = await Promise.allSettled([
     Application.deleteOne({ _id: applicationId }),
@@ -828,7 +784,6 @@ const createApplication = async (req, res, next) => {
   let application = null;
   let persisted = false;
 
-  
   const stop = (statusCode, code, extra) => {
     log.warn("application.create", {
       code,
@@ -851,17 +806,14 @@ const createApplication = async (req, res, next) => {
       return stop(400, "INVALID_STATUS");
     }
 
-    
     const awardPromise = getAward(awardId, { withTitles: isPending });
     awardPromise.catch(() => {});
 
-    
     const draftId = new Application()._id;
     await renameUploadedFiles(uploadedFiles, { applicationId: draftId });
     const itemUsedUrls = applyItemFiles(req.body, uploadedFiles);
     mirrorAcademicActivityFiles(req.body.scientificActivity);
 
-    
     const { internationalPublishing, scientificActivity } = req.body;
 
     const award = await awardPromise;
@@ -900,7 +852,6 @@ const createApplication = async (req, res, next) => {
         : null,
     ]);
 
-    
     if (isPending) await issueReferenceCode(application, award);
 
     discardUnusedUploads(
@@ -922,7 +873,7 @@ const createApplication = async (req, res, next) => {
     });
     return sendApplication(res, application, { statusCode: 201, viewer: req.user });
   } catch (err) {
-    
+
     if (persisted) await rollbackApplication(application._id);
     discardUploadsLater(uploadedFiles);
     return handleError(err, res, next);
@@ -945,7 +896,6 @@ const updateApplication = async (req, res, next) => {
     return fail(res, statusCode, code, extra);
   };
 
-  
   if (!application) return stop(404, "APPLICATION_NOT_FOUND");
 
   try {
@@ -964,22 +914,19 @@ const updateApplication = async (req, res, next) => {
     const isSubmission = previousStatus === STATUS.DRAFT && requestedStatus === STATUS.PENDING;
     const statusChanged = Boolean(requestedStatus && requestedStatus !== previousStatus);
 
-    
     if (!isOwner && !canEditAnyStatus) return stop(403, "FORBIDDEN_EDIT");
 
-    
     if (previousStatus === STATUS.DRAFT && !isOwner) return stop(403, "FORBIDDEN_EDIT");
 
     if (!canEditAnyStatus && !isEditableStatus(previousStatus)) {
       return stop(403, "CANNOT_EDIT_AFTER_REVIEW");
     }
 
-    
     if (requestedStatus === STATUS.DRAFT && previousStatus !== STATUS.DRAFT) {
       return stop(400, "CANNOT_REVERT_DRAFT");
     }
     if (statusChanged) {
-      
+
       if (!privilegedStatusChange && !isSubmission) {
         return stop(400, "CANNOT_CHANGE_STATUS_HERE");
       }
@@ -991,14 +938,12 @@ const updateApplication = async (req, res, next) => {
       }
     }
 
-    
     let awardPromise = null;
     if (isSubmission) {
       awardPromise = getAward(application.awardId, { withTitles: true });
       awardPromise.catch(() => {});
     }
 
-    
     await renameUploadedFiles(uploadedFiles, {
       applicationCode: application.referenceCode,
       applicationId: application._id,
@@ -1017,7 +962,6 @@ const updateApplication = async (req, res, next) => {
 
     const restore = touchesItems ? createRestorer(application) : null;
 
-    
     for (const field of ["internationalPublishing", "scientificActivity"]) {
       if (req.body[field] === undefined) continue;
       mergeItemFiles(application[field]?.toObject?.() ?? application[field], req.body[field]);
@@ -1035,8 +979,6 @@ const updateApplication = async (req, res, next) => {
       });
     }
 
-    
-    
     const validationMode = roleAwareStatuses
       ? roleKey === "applicant"
         ? validationModeFor(application.status)
@@ -1058,7 +1000,6 @@ const updateApplication = async (req, res, next) => {
 
     await application.save();
 
-    
     let itemUrlsToUnlink = [];
     try {
       const itemSync =
@@ -1077,15 +1018,10 @@ const updateApplication = async (req, res, next) => {
       throw attachErr;
     }
 
-    
     const keepUrls = new Set(uploadedFiles.map((file) => fileToUrl(file)));
     unlinkFilesLater(itemUrlsToUnlink.filter((url) => !keepUrls.has(url)));
     discardUnusedUploads(uploadedFiles, itemUsedUrls);
 
-    
-    
-    
-    
     try {
       const cleanNameMap = await restoreCleanFileNames({
         files: uploadedFiles,
@@ -1114,7 +1050,7 @@ const updateApplication = async (req, res, next) => {
         });
       }
     } catch (err) {
-      
+
       log.error("application.files.cleanNames", {
         applicationId: application._id,
         code: err?.code,
@@ -1123,7 +1059,6 @@ const updateApplication = async (req, res, next) => {
       });
     }
 
-    
     const wasDraft = previousStatus === STATUS.DRAFT;
     const justSubmitted = wasDraft && application.status === STATUS.PENDING;
 
@@ -1192,8 +1127,6 @@ const deleteApplication = async (req, res, next) => {
 
     await application.deleteOne();
 
-    
-    
     await settleAll([
       Attachment.deleteMany({ applicationId: application._id }),
       Evaluation.deleteMany({ application: application._id }),
@@ -1217,7 +1150,6 @@ const getApplication = async (req, res, next) => {
     const { id } = req.params;
     if (!isValidId(id)) return fail(res, 400, "INVALID_ID");
 
-    
     const [application, attachmentDocs, avgByApp] = await Promise.all([
       Application.findById(id)
         .populate("awardId")
@@ -1273,7 +1205,6 @@ const getJudgeApplications = async (req, res, next) => {
   }
 };
 
-
 const getApplicationByUserId = async (req, res, next) => {
   try {
     const requesterId = getRequesterId(req);
@@ -1290,7 +1221,7 @@ const getApplicationByUserId = async (req, res, next) => {
     if (!isOwner) filter.status = { $ne: STATUS.DRAFT };
 
     const applications = await listApplications(filter, {
-     
+
       slim: true,
     });
     return ok(
@@ -1321,11 +1252,10 @@ const assignJudgers = async (req, res, next) => {
 
     const existingFourthId = fourthJudgeId(application);
     const keepsFourth = !!existingFourthId && uniqueJudgeIds.includes(existingFourthId);
-    
+
     const maxJudges =
       keepsFourth || application.fourthJudgeEligible ? JUDGES_COUNT + 1 : JUDGES_COUNT;
 
-    
     if (uniqueJudgeIds.length < 1 || uniqueJudgeIds.length > maxJudges) {
       const message = GLOBAL_ERRORS.JUDGES_COUNT_INVALID?.message;
       return fail(res, 400, "JUDGES_COUNT_INVALID", {
@@ -1352,7 +1282,6 @@ const assignJudgers = async (req, res, next) => {
     const newlyAssigned = uniqueJudgeIds.filter((id) => !previousJudges.has(id));
 
     const replacedJudgeIds = [...previousJudges].filter((id) => !uniqueJudgeIds.includes(id));
-
 
     application.judgmentIds = uniqueJudgeIds;
     if (replacedJudgeIds.length > 0) {
@@ -1383,7 +1312,6 @@ const assignJudgers = async (req, res, next) => {
       });
       application.replacedJudges = history;
 
-      
       await Evaluation.updateMany(
         { application: application._id, judgeId: { $in: replacedJudgeIds } },
         { $set: { statusOfJudgment: "مستبدل" } },
@@ -1535,7 +1463,6 @@ const finishJudging = async (req, res, next) => {
     progress.finishedAt = now;
     evaluation.lockedByJudgeAt = now;
 
-    
     const finishedPrimaries = (application.judgeProgress || []).filter(
       (item) =>
         (item.slot || "primary") !== "fourth" &&
@@ -1578,7 +1505,6 @@ const updateApplicationStatus = async (req, res, next) => {
     const previousStatus = application.status;
     const newStatus = req.body.status;
 
-    
     const rejectedStatusChange = (statusCode, code) => {
       log.warn("application.status-change", {
         code,
@@ -1597,11 +1523,10 @@ const updateApplicationStatus = async (req, res, next) => {
       return rejectedStatusChange(403, "NOT_ASSIGNED_JUDGE");
     }
 
-    
     if (newStatus === STATUS.EVALUATED && req.user.role === "judge") {
       return rejectedStatusChange(403, "JUDGE_EVALUATED_ADMIN_ONLY");
     }
-    
+
     if (previousStatus === STATUS.EVALUATED && req.user.role === "judge") {
       return rejectedStatusChange(403, "EVALUATION_LOCKED");
     }

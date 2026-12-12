@@ -1,4 +1,3 @@
-// متحكمات مشترك: createExceptionsController — قفل الخمس سنين الاستثنائي، تعديل درجات التحكيم وحالة التحكيم، الملاحظات، التاريخ والاسترجاع.
 // كل التعديلات (admin/supervisor) تكتب AuditLog لكل حقل متغير مع السبب الاختياري والفاعل ودوره.
 const mongoose = require("mongoose");
 
@@ -212,7 +211,7 @@ const createExceptionsController = (deps = {}) => {
     };
   };
 
-  // ── القفل الاستثنائي ──────────────────────────────────────────────
+  // ── القفل الاستثنائي
   const serializeLock = (lock, maps) => {
     if (!lock) return null;
     return {
@@ -561,7 +560,7 @@ const createExceptionsController = (deps = {}) => {
     }
   };
 
-  // ── التحكيمات ────────────────────────────────────────────────────
+  // ── التحكيمات
   const resolveEvaluation = async (evaluationId) => {
     for (const entry of registry) {
       const doc = await findByIdLean(entry.Evaluation, evaluationId);
@@ -1005,7 +1004,7 @@ const createExceptionsController = (deps = {}) => {
     }
   };
 
-  // ── الملاحظات ────────────────────────────────────────────────────
+  // ── الملاحظات
   const serializeNote = (note, creatorMap, targetLabel = null) => {
     if (!note) return null;
     return {
@@ -1235,7 +1234,7 @@ const createExceptionsController = (deps = {}) => {
     }
   };
 
-  // ── التاريخ والاسترجاع ───────────────────────────────────────────
+  // ── التاريخ والاسترجاع
   const getHistory = async (req, res, next) => {
     try {
       const { entityType, entityId } = req.params;

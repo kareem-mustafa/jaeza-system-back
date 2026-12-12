@@ -1,4 +1,3 @@
-// نموذج Mongoose لـمشترك: model Attachment، الحقول: _id، applicationId، journalEntryId، itemId، itemType، fileName، originalName، url.
 const mongoose = require("mongoose");
 
 const RESEARCH_FILE_CATEGORIES = [
@@ -9,7 +8,6 @@ const RESEARCH_FILE_CATEGORIES = [
   "certificateFile",
   "other",
 ];
-
 
 const ITEM_FILE_CATEGORIES = ["file"];
 
@@ -25,9 +23,9 @@ const attachmentSchema = new mongoose.Schema(
     },
     journalEntryId: { type: mongoose.Schema.Types.ObjectId, index: true },
     itemId: { type: mongoose.Schema.Types.ObjectId },
-    
+
     itemType: { type: String },
-    
+
     fileName: { type: String, required: true },
     originalName: { type: String },
     url: { type: String, required: true },
@@ -42,7 +40,6 @@ const attachmentSchema = new mongoose.Schema(
 attachmentSchema.index({ applicationId: 1, journalEntryId: 1, category: 1 });
 attachmentSchema.index({ applicationId: 1, itemType: 1, itemId: 1 });
 attachmentSchema.index({ applicationId: 1, url: 1 });
-
 
 const Attachment = mongoose.models.Attachment || mongoose.model("Attachment", attachmentSchema);
 

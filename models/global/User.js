@@ -1,4 +1,3 @@
-// نموذج Mongoose لـمشترك: model User، الحقول: _id، university، college، department، email، password، fullName، scientificDegree.
 const { Schema, model, Types } = require("mongoose");
 const bcrypt = require("bcryptjs");
 const { SCIENTIFIC_DEGREES } = require("../../utils/academicDegrees");

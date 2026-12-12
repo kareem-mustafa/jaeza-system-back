@@ -1,4 +1,3 @@
-// أدوات مشترك: emailTemplate، sendOTP، sendPasswordResetOTP، OtpError، OTP_TYPES.
 require("dotenv").config();
 const nodemailer = require("nodemailer");
 const crypto = require("crypto");
@@ -13,7 +12,6 @@ const OTP_TYPES = {
   EMAIL_VERIFICATION: "email_verification",
   PASSWORD_RESET: "password_reset",
 };
-
 
 class OtpError extends Error {
   constructor(message, status = 429) {
@@ -35,7 +33,6 @@ const escapeHtml = (value) =>
   String(value).replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch]);
 
 const normalizeEmail = (email) => String(email).toLowerCase().trim();
-
 
 const emailTemplate = ({
   title,
@@ -173,7 +170,7 @@ const transport = nodemailer.createTransport({
 });
 
 const deliver = async ({ to, subject, html, text }) => {
-  
+
   if (process.env.DISABLE_EMAIL === "true") return;
   if (!process.env.EMAIL_ADMIN || !process.env.EMAIL_PASSWORD) {
     throw new Error("إعدادات البريد الإلكتروني غير مكتملة.");
@@ -188,7 +185,6 @@ const deliver = async ({ to, subject, html, text }) => {
 };
 
 const generateOTP = () => crypto.randomInt(100000, 1000000).toString();
-
 
 const assertResendAllowed = async (userId, type) => {
   const last = await Otp.findOne({ userId, type })
@@ -208,7 +204,6 @@ const assertResendAllowed = async (userId, type) => {
   }
 };
 
-
 const saveOtp = async (userId, email, code, type) => {
   await Otp.deleteMany({ userId, type });
   return Otp.create({
@@ -219,7 +214,6 @@ const saveOtp = async (userId, email, code, type) => {
     expiresAt: new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000),
   });
 };
-
 
 const issueOtp = async ({
   to,

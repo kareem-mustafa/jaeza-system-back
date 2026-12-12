@@ -1,4 +1,3 @@
-// تحقق Zod لـالجائزة التشجيعية: JUDGMENT_PENDING_STATUS، JUDGMENT_STATUSES.
 const {
   buildEvaluationValidators,
   JUDGMENT_PENDING_STATUS,

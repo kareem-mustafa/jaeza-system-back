@@ -1,18 +1,17 @@
-﻿// أدوات الجائزة التشجيعية للقطاع الإنساني: config، clamp، normalizeEvaluation، COUNCIL_TABLE، INTERNATIONAL_TABLE.
 const config = {
   key: "encouraging",
   prizeTitle: "جائزة الجامعة التشجيعية",
   limits: {
-    
+
     publishing: 45,
-    
+
     researchEvaluation: {
       total: 15,
       researchTypeScore: 12,
       researchRoleScore: 3,
       rolePoints: 0.5,
     },
-    
+
     activity: { total: 40 },
     community: null,
     finalScore: 100,
@@ -108,17 +107,11 @@ const config = {
 
 "use strict";
 
-
-
-
-
 const clamp = (value, max) => {
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0) return 0;
   return max === undefined ? n : Math.min(n, max);
 };
-
-
 
 const normalizeEvaluation = (
   input = {},
@@ -174,7 +167,6 @@ const normalizeEvaluation = (
     };
   }
 
-  
   const cleanResearchRows = (rows) => {
     const byId = new Map();
     for (const item of Array.isArray(rows) ? rows : []) {
@@ -235,8 +227,6 @@ const normalizeEvaluation = (
     config.limits.finalScore,
   );
 
-  
-
   if (input.notes && typeof input.notes === 'object' && !Array.isArray(input.notes)) {
     // مفاتيح ملاحظات البنود المسموحة فقط (نفس قائمة الـzod) — أي مفتاح
     // غلط/مطبعي يُصفّى هنا بدل ما يتخزن ويختفي من تقرير الـPDF.
@@ -272,7 +262,6 @@ const COUNCIL_TABLE = {
   "1-2": { true: 2, false: 1 },
 };
 
-
 const INTERNATIONAL_TABLE = {
   q1: {
     "وحيد": { true: 7, false: 6 },
@@ -295,7 +284,6 @@ const INTERNATIONAL_TABLE = {
     "مشارك": { true: 2, false: 1 },
   },
 };
-
 
 module.exports = config;
 module.exports.clamp = clamp;

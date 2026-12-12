@@ -1,10 +1,7 @@
-// وسيط Express لـمشترك: validate.
 const fs = require("fs");
 const { z } = require("zod");
 
-
 const { hintForField, GLOBAL_ERRORS } = require("../config/formRules");
-
 
 z.config(z.locales.ar());
 
@@ -12,20 +9,17 @@ const VALID_SOURCES = ["body", "query", "params"];
 
 const ROOT_TYPE_MESSAGE = "يُرجى التأكد من صحة البيانات المُرسلة ثم إعادة المحاولة.";
 
-
 const getUploadedFiles = (req) => {
   if (Array.isArray(req.files)) return req.files;
   if (req.files && typeof req.files === "object") return Object.values(req.files).flat();
   return req.file ? [req.file] : [];
 };
 
-
 const cleanupRequestFiles = (req) => {
   for (const file of getUploadedFiles(req)) {
     if (file?.path) fs.promises.unlink(file.path).catch(() => {});
   }
 };
-
 
 const pathToField = (path) => path.map(String).join(".");
 
@@ -40,7 +34,6 @@ const HINTS_BY_CODE = {
   custom: "يُرجى تصحيح القيمة حسب وصف الخطأ ثم إعادة المحاولة.",
 };
 
-
 const issueKind = (issue) => issue.origin ?? issue.type;
 
 const hintForFormat = (issue) => {
@@ -49,11 +42,10 @@ const hintForFormat = (issue) => {
   return `يُرجى التأكد من صيغة ${issue.format || "القيمة"}.`;
 };
 
-
 const hintForIssue = (issue, field = "") => {
-  
+
   if (issue.hint) return issue.hint;
-  
+
   const specific = field ? hintForField(field, issue.message) : "";
   if (specific) return specific;
 
@@ -83,14 +75,13 @@ const hintForIssue = (issue, field = "") => {
 
 const issueCode = (issue) => `VALIDATION_${String(issue.code || "ERROR").toUpperCase()}`;
 
- 
 const formatZodError = (error) => {
   const errors = [];
   const errorsByField = Object.create(null);
   const globalErrors = [];
 
   for (const issue of error.issues) {
-    
+
     if (issue.path.length === 0) {
       const message = issue.code === "invalid_type" ? ROOT_TYPE_MESSAGE : issue.message;
       errors.push({ code: "VALIDATION_ERROR", field: "", message, hint: hintForIssue(issue, "") });
@@ -106,13 +97,11 @@ const formatZodError = (error) => {
   return { errors, errorsByField, global: globalErrors };
 };
 
-
 const buildSummaryMessage = ({ errors }) =>
   errors.length === 1
     ? String(errors[0]?.message || errors[0]).replace(/^\[[^\]]*\]:\s*/, "")
     : "البيانات المُرسلة غير صالحة، يُرجى مراجعة الأخطاء الموضحة أدناه.";
 
- 
 const makeSourceResolver = (schema, explicitSource) => {
   if (explicitSource) return () => explicitSource;
 
@@ -123,7 +112,6 @@ const makeSourceResolver = (schema, explicitSource) => {
   };
 };
 
-
 const assignParsed = (req, source, data) => {
   if (source === "query") {
     Object.defineProperty(req, "query", { value: data, writable: true, configurable: true });
@@ -132,12 +120,11 @@ const assignParsed = (req, source, data) => {
   }
 };
 
- 
 const validate = (schema, explicitSource) => {
   if (explicitSource && !VALID_SOURCES.includes(explicitSource)) {
     throw new Error(`validate: source غير صالح "${explicitSource}" (المسموح: ${VALID_SOURCES.join(", ")})`);
   }
-  
+
   const resolveSchema = typeof schema === "function" ? schema : () => schema;
   const resolveSource = makeSourceResolver(
     typeof schema === "function" ? null : schema,

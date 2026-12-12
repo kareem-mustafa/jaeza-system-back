@@ -1,4 +1,3 @@
-// متحكمات الجائزة التقديرية للقطاع الإنساني: createEvaluationController.
 const { createEvaluationController } = require("./evaluationFactory");
 const Application = require("../../../models/appreciation/human/application");
 const Evaluation = require("../../../models/appreciation/human/evaluation");

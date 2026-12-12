@@ -1,4 +1,3 @@
-// نموذج Mongoose لـجائزة التفوق للقطاع العام: model SuperiorityEvaluationGeneralSector، الحقول: _id، awardId، applicantId، judgeId، application، evaluation، myFinalScore، statusOfJudgment.
 const { Schema, model } = require("mongoose");
 const config = require("../../../utils/superiority/general/scoring");
 const { buildEvaluationSchema } = require("./evaluationSchemaFactory");
@@ -16,7 +15,7 @@ const evaluationGeneralSectorSchema = new Schema(
       ref: "SuperiorityApplicationGeneralSector",
     },
     evaluation: evaluationSchema,
-    
+
     myFinalScore: {
       type: Number,
       min: 0,

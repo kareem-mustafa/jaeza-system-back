@@ -1,4 +1,3 @@
-// أدوات الجائزة التشجيعية للقطاع العام: QUARTILES، RESEARCHER_ROLES، APPLICANT_ROLES، normalizeResearcherRole، normalizeApplicantRole، normalizeQuartile، RESEARCH_SECTION، REQUIRED_RESEARCH_FIELDS، validateResearchSection، hasItemFile.
 const config = require("./scoring");
 
 const QUARTILES = config.enums.quartiles;
@@ -6,7 +5,6 @@ const RESEARCHER_ROLES = config.enums.applicantRoles;
 const APPLICANT_ROLES = RESEARCHER_ROLES;
 
 const clean = (value) => String(value ?? "").trim().replace(/\s+/g, " ");
-
 
 const keyOf = (value) =>
   clean(value)
@@ -67,7 +65,6 @@ const normalizeQuartile = (value) => {
   return QUARTILE_ALIASES.get(keyOf(text)) || text.toLowerCase();
 };
 
-
 const RESEARCH_SECTION = {
   arrayName: "researches",
   label: "الأبحاث الدولية",
@@ -104,7 +101,6 @@ const hasItemFile = (entry) => {
   return ITEM_FILE_FIELDS.some((field) => hasText(entry[field]));
 };
 
- 
 const validateResearchSection = ({
   entries,
   arrayName = RESEARCH_SECTION.arrayName,

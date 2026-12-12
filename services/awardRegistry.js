@@ -1,4 +1,3 @@
-// خدمات مشترك: منطق الأعمال.
 const MODULES = [
   {
     key: "encouraging-human",

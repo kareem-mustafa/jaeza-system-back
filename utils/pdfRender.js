@@ -1,17 +1,10 @@
-// أدوات مشترك: loadFontCss، REMOTE_FONT_LINKS، getBrowser، closeBrowser، renderPdf، renderPdfCached، withSlot، PAGE_W.
 "use strict";
-
-
-
 
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const puppeteer = require("puppeteer");
-
-
-
 
 const FONT_CSS_URL = "https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&display=swap";
 const FONT_UA =
@@ -46,7 +39,6 @@ const fetchFontCss = async () => {
   return css.replace(FONT_URL_PATTERN, (_, url) => `url(${dataUris.get(url)})`);
 };
 
-
 const loadFontCss = async () => {
   if (!fontCssPromise && Date.now() - fontFailedAt > FONT_RETRY_MS) {
     fontCssPromise = fetchFontCss().catch((err) => {
@@ -61,7 +53,6 @@ const loadFontCss = async () => {
 
 loadFontCss(); 
 
-
 const REMOTE_FONT_LINKS = `
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -71,14 +62,12 @@ const REMOTE_FONT_LINKS = `
 
 const { getBrowser, closeBrowser } = require("./pdfBrowser");
 
-
 const CONCURRENCY = Math.max(
   1,
   Number.parseInt(process.env.PDF_CONCURRENCY, 10) || Math.min(4, os.cpus().length),
 );
 const waiting = [];
 let running = 0;
-
 
 const withSlot = async (task) => {
   if (running >= CONCURRENCY) await new Promise((resolve) => waiting.push(resolve));
@@ -87,13 +76,12 @@ const withSlot = async (task) => {
   try {
     return await task();
   } finally {
-    
+
     const next = waiting.shift();
     if (next) next();
     else running -= 1;
   }
 };
-
 
 const PAGE_W = 726;
 const PAGE_H = 1061;
@@ -108,7 +96,6 @@ const pageToPdf = async (page, zoom) => {
   return Buffer.from(await page.pdf({ printBackground: true, preferCSSPageSize: true }));
 };
 
-
 const fitToSinglePage = async (page) => {
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   if (height <= PAGE_H) return pageToPdf(page, 1);
@@ -122,7 +109,6 @@ const fitToSinglePage = async (page) => {
   const smallest = await pageToPdf(page, MIN_ZOOM);
   return countPages(smallest) <= 1 ? smallest : pageToPdf(page, 1);
 };
-
 
 const renderPdf = (html, waitForNetwork) =>
   withSlot(async () => {
@@ -141,8 +127,6 @@ const renderPdf = (html, waitForNetwork) =>
     }
   });
 
-
-
 const CACHE_MAX = Math.max(0, Number.parseInt(process.env.PDF_CACHE_MAX, 10) || 50);
 const pdfCache = new Map();
 
@@ -153,7 +137,7 @@ const renderPdfCached = (html, waitForNetwork) => {
 
   const hit = pdfCache.get(key);
   if (hit) {
-    
+
     pdfCache.delete(key);
     pdfCache.set(key, hit);
     return hit;
@@ -167,7 +151,6 @@ const renderPdfCached = (html, waitForNetwork) => {
   if (pdfCache.size > CACHE_MAX) pdfCache.delete(pdfCache.keys().next().value);
   return pending;
 };
-
 
 module.exports = {
   loadFontCss,

@@ -1,4 +1,3 @@
-// أدوات الجائزة التفوق للقطاع العام: STATUS، APPLICATION_STATUS_VALUES، STATUS_LABELS، EDITABLE_STATUSES، JUDGES_COUNT، GENERAL_AWARD_STATUS_VALUES، GENERAL_AWARD_CHANGEABLE_STATUSES، GENERAL_APPLICANT_STATUS_VALUES، GENERAL_JUDGE_STATUS_VALUES، GENERAL_ADMIN_STATUS_VALUES، generalStatusRoleOf، generalStatusValuesForRole، canTransitionGeneralStatus، MAX_GENERAL_RESEARCH_ENTRIES، AWARD_OPEN_STATUS، AWARD_GRIEVANCE_STATUS، statusLabel، isEditableStatus، canApplicantEdit، isGrievance، canEnterGrievance، AWARD_STATUS، AWARD_STATUS_VALUES، AWARD_STATUS_LABELS، SCIENTIFIC_PUBLISHING_TITLE، isAwardOpen، isInGrievancePeriod، makeAwardNotOpenGate، ENTRY_STATUS، ENTRY_STATUS_VALUES، ENTRY_STATUS_LABELS، getEffectiveStatus، getEffectiveRejectionReason، isEffectiveRejected، hasAnyRejectedEntry، getEffectiveStatusLabel، EFFECTIVE_STATUS_EXPR، EFFECTIVE_REJECTION_REASON_EXPR، matchEffectiveStatusValue، groupByEffectiveStatus، withEffectiveFields، JUDGE_PROGRESS_STATUS، JUDGE_PROGRESS_STATUS_VALUES، JUDGE_PROGRESS_LABELS، JUDGE_PROGRESS_COLORS، JUDGE_PROGRESS_TRANSITIONS، getJudgeProgressRules.
 const STATUS = {
   DRAFT: "draft",
   PENDING: "pending",
@@ -9,7 +8,6 @@ const STATUS = {
 
 const APPLICATION_STATUS_VALUES = Object.values(STATUS);
 
- 
 const STATUS_LABELS = {
   [STATUS.DRAFT]: "مسودة",
   [STATUS.PENDING]: "معلّق",
@@ -18,7 +16,6 @@ const STATUS_LABELS = {
   [STATUS.FINISHED]: "مُنجز",
 };
 
- 
 // قيم قديمة مخزّنة في مستندات سابقة لهذه الجوائز: تُقرأ كحالة «تم التقييم»
 // لأغراض التسمية والانتقالات، ولا تُعرَض كحالة قائمة.
 const LEGACY_EVALUATED_STATUSES = ["grievance", "grievance_editing"];
@@ -27,20 +24,17 @@ const normalizeStatus = (status) =>
 
 const JUDGES_COUNT = 3;
 
- 
 const GENERAL_AWARD_STATUS_VALUES = [STATUS.DRAFT, STATUS.PENDING, STATUS.UNDER_REVIEW, STATUS.EVALUATED, STATUS.FINISHED];
 const GENERAL_AWARD_CHANGEABLE_STATUSES = GENERAL_AWARD_STATUS_VALUES.filter((s) => s !== STATUS.DRAFT);
 const { maxResearches } = require("./scoring");
 const MAX_GENERAL_RESEARCH_ENTRIES = maxResearches;
 
- 
 const GENERAL_APPLICANT_STATUS_VALUES = [STATUS.DRAFT, STATUS.PENDING];
 const GENERAL_JUDGE_STATUS_VALUES = GENERAL_AWARD_CHANGEABLE_STATUSES.filter(
   (value) => value !== STATUS.EVALUATED && value !== STATUS.FINISHED,
 );
 const GENERAL_ADMIN_STATUS_VALUES = [...GENERAL_AWARD_STATUS_VALUES];
 
- 
 const GENERAL_STATUS_TRANSITIONS = {
   applicant: { [STATUS.DRAFT]: [STATUS.PENDING] },
   judge: { [STATUS.PENDING]: [STATUS.UNDER_REVIEW] },
@@ -52,7 +46,6 @@ const GENERAL_STATUS_TRANSITIONS = {
   ),
 };
 
- 
 const generalStatusRoleOf = (role) => {
   if (role === "admin" || role === "supervisor") return "admin";
   if (role === "judge" || role === "reviewer") return "judge";
@@ -75,19 +68,15 @@ const canTransitionGeneralStatus = (role, from, to) => {
   return allowed.includes(to);
 };
 
- 
 const EDITABLE_STATUSES = [
   STATUS.DRAFT,
   STATUS.PENDING,
 ];
 
- 
 const statusLabel = (status) => STATUS_LABELS[normalizeStatus(status)] || status;
 
- 
 const isEditableStatus = (status) => EDITABLE_STATUSES.includes(status);
 
- 
 const canApplicantEdit = (applicationStatus, awardStatus) => {
   if (EDITABLE_STATUSES.includes(applicationStatus)) {
     return awardStatus === AWARD_OPEN_STATUS;
@@ -95,10 +84,8 @@ const canApplicantEdit = (applicationStatus, awardStatus) => {
   return false;
 };
 
- 
 const isGrievance = () => false;
 
- 
 const canEnterGrievance = () => false;
 
 const AWARD_STATUS = {
@@ -111,7 +98,6 @@ const AWARD_STATUS = {
 
 const AWARD_STATUS_VALUES = Object.values(AWARD_STATUS);
 
- 
 const AWARD_STATUS_LABELS = {
   [AWARD_STATUS.DRAFT]: "مسودة",
   [AWARD_STATUS.OPEN]: "مفتوحة",
@@ -120,23 +106,17 @@ const AWARD_STATUS_LABELS = {
   [AWARD_STATUS.FINISHED]: "مُنجزة",
 };
 
- 
 const AWARD_OPEN_STATUS = AWARD_STATUS.OPEN;
 
- 
 const AWARD_GRIEVANCE_STATUS = AWARD_STATUS.GRIEVANCE;
 
- 
 const SCIENTIFIC_PUBLISHING_TITLE = "جائزة مساهمة تكليف النشر العلمى";
 
- 
 const isAwardOpen = (award) => award?.status === AWARD_OPEN_STATUS;
 
- 
 const isInGrievancePeriod = (award) =>
   award?.status === AWARD_GRIEVANCE_STATUS;
 
- 
 const makeAwardNotOpenGate = (Application) => async (req, res, next) => {
   try {
     const application = await Application.findById(req.params.id)
@@ -167,7 +147,6 @@ const ENTRY_STATUS = {
 
 const ENTRY_STATUS_VALUES = Object.values(ENTRY_STATUS);
 
- 
 const ENTRY_STATUS_LABELS = {
   [ENTRY_STATUS.PENDING]: "معلّق",
   [ENTRY_STATUS.APPROVED]: "مقبول",
@@ -177,7 +156,6 @@ const ENTRY_STATUS_LABELS = {
 const isNonEmptyString = (value) =>
   typeof value === "string" && value.trim() !== "";
 
- 
 const getEffectiveStatus = (record) => {
   if (!record) return record;
   return isNonEmptyString(record.statusAfterGrievance)
@@ -185,7 +163,6 @@ const getEffectiveStatus = (record) => {
     : record.status;
 };
 
- 
 const getEffectiveRejectionReason = (record) => {
   if (!record) return record;
   return isNonEmptyString(record.rejectionReasonAfterGrievance)
@@ -193,18 +170,14 @@ const getEffectiveRejectionReason = (record) => {
     : record.rejectionReason || null;
 };
 
- 
 const isEffectiveRejected = (record) =>
   getEffectiveStatus(record) === ENTRY_STATUS.REJECTED;
 
- 
 const hasAnyRejectedEntry = (entries = []) => entries.some(isEffectiveRejected);
 
- 
 const getEffectiveStatusLabel = (record) =>
   ENTRY_STATUS_LABELS[getEffectiveStatus(record)] || getEffectiveStatus(record);
 
- 
 const withEffectiveFields = (doc) => {
   if (!doc) return doc;
   return {
@@ -214,7 +187,6 @@ const withEffectiveFields = (doc) => {
   };
 };
 
- 
 const EFFECTIVE_STATUS_EXPR = {
   $cond: [
     {
@@ -232,7 +204,6 @@ const EFFECTIVE_STATUS_EXPR = {
   ],
 };
 
- 
 const EFFECTIVE_REJECTION_REASON_EXPR = {
   $cond: [
     {
@@ -252,12 +223,10 @@ const EFFECTIVE_REJECTION_REASON_EXPR = {
   ],
 };
 
- 
 const matchEffectiveStatusValue = (status) => ({
   $match: { $expr: { $eq: [EFFECTIVE_STATUS_EXPR, status] } },
 });
 
- 
 const groupByEffectiveStatus = () => ({
   $group: { _id: EFFECTIVE_STATUS_EXPR, count: { $sum: 1 } },
 });
@@ -276,14 +245,12 @@ const JUDGE_PROGRESS_LABELS = {
   [JUDGE_PROGRESS_STATUS.FINISHED]: "أنهى التحكيم",
 };
 
-
 const JUDGE_PROGRESS_COLORS = {
   [JUDGE_PROGRESS_STATUS.NOT_STARTED]: "gray",
   [JUDGE_PROGRESS_STATUS.STARTED]: "yellow",
   [JUDGE_PROGRESS_STATUS.FINISHED]: "green",
 };
 
- 
 const JUDGE_PROGRESS_TRANSITIONS = {
   [JUDGE_PROGRESS_STATUS.NOT_STARTED]: {
     next: [JUDGE_PROGRESS_STATUS.STARTED],
@@ -306,7 +273,6 @@ const JUDGE_PROGRESS_TRANSITIONS = {
   },
 };
 
- 
 const getJudgeProgressRules = () => ({
   statuses: JUDGE_PROGRESS_STATUS,
   values: JUDGE_PROGRESS_STATUS_VALUES,

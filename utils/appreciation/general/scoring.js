@@ -1,12 +1,11 @@
-﻿// أدوات الجائزة التقديرية للقطاع العام: config، clamp، normalizeEvaluation.
 const config = {
   key: "appreciation",
   prizeTitle: "جائزة الجامعة التقديرية",
   sectorTitle: "العلوم والبحث العلمى التطبيقى",
   limits: {
-    
+
     scipScore: { total: 40, hindexScore: 25, citationsScore: 15 },
-    
+
     scientificActivity: {
       total: 40,
       awardsGrantsPatents: 5,
@@ -17,7 +16,7 @@ const config = {
       reviewActivities: 5,
       fundedResearch: 10,
     },
-    
+
     communityActivity: {
       total: 20,
       communityActivitySub: 15,
@@ -26,7 +25,6 @@ const config = {
     finalScore: 100,
   },
 
-  
   scipItems: [
     { key: "hindexScore", max: 25 },
     { key: "citationsScore", max: 15 },
@@ -112,7 +110,6 @@ const config = {
   },
 };
 
-
 const assertTotals = () => {
   const L = config.limits;
   const scipSum = config.scipItems.reduce((sum, item) => sum + item.max, 0);
@@ -142,10 +139,6 @@ const assertTotals = () => {
 assertTotals();
 
 "use strict";
-
-
-
-
 
 const clamp = (value, max) => {
   const n = Number(value);
@@ -199,7 +192,6 @@ const normalizeEvaluation = (input = {}, application, config) => {
     config.limits.finalScore,
   );
 
-  
   if (input.notes && typeof input.notes === 'object' && !Array.isArray(input.notes)) {
     const notes = {};
     for (const [key, value] of Object.entries(input.notes)) {

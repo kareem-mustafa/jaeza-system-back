@@ -1,4 +1,3 @@
-// تحقق Zod لـالجائزة التشجيعية للقطاع العام: buildApplicationValidators، buildStatusAwareValidators، QUARTILES، APPLICANT_ROLES، PUBLICATION_SCOPES.
 const { z } = require("zod");
 const {
   enumOf,
@@ -46,7 +45,6 @@ const APPLICANT_ROLE_LABELS = {
 };
 const PUBLICATION_SCOPES = config.enums.publicationScopes;
 
- 
 const buildApplicationValidators = ({
   strictResearch = false,
   statusSchema = applicationStatusEnum(APPLICANT_STATUSES),
@@ -100,7 +98,6 @@ const buildApplicationValidators = ({
 
   const optionalFile = (label) => textField(label, 500).optional();
 
-   
   const internationalPublishingSchema = z
     .object({
       _id: objectIdField("معرّف العنصر").optional(),
@@ -118,7 +115,6 @@ const buildApplicationValidators = ({
     })
     .optional();
 
-   
   const researchEntryBase = z.object({
     journalTitle: reqText("عنوان المجلة", 500),
     journalUrl: reqUrl("رابط المجلة"),
@@ -173,7 +169,6 @@ const buildApplicationValidators = ({
       maxMsg: `يُرجى ألا يزيد عدد الأبحاث في الطلب عن ${MAX_GENERAL_RESEARCH_ENTRIES}.`,
     });
 
-   
   const itemFlag = (maxCount) =>
     z
       .object({
@@ -266,7 +261,6 @@ const buildApplicationValidators = ({
     file: optionalFile("ملف النشاط"),
   });
 
-  
   const academicActivitiesSchema = z
     .object({
       thesisSupervision: thesisSupervisionSchema,
@@ -363,7 +357,6 @@ const buildApplicationValidators = ({
   };
 };
 
- 
 const buildStatusAwareValidators = ({ role = "applicant", maxListItems = 100 } = {}) => {
   const roleKey = generalStatusRoleOf(role);
   const statusValues = generalStatusValuesForRole(role);
@@ -423,7 +416,6 @@ const buildStatusAwareValidators = ({ role = "applicant", maxListItems = 100 } =
     }
   };
 
-  
   const blankToUndefined = (value) => {
     if (value === null || value === undefined) return undefined;
     if (typeof value === "string") return value.trim() === "" ? undefined : value;

@@ -1,4 +1,3 @@
-// متحكمات الجائزة التشجيعية للقطاع العام: createEvaluationController.
 const { createEvaluationController } = require("./evaluationFactory");
 const Application = require("../../../models/encouraging/general/application");
 const Evaluation = require("../../../models/encouraging/general/evaluation");

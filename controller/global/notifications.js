@@ -1,15 +1,11 @@
-// متحكمات مشترك: sendNotificationToUser، sendNotificationToUsers، sendNotificationByAdmin، registerFcmToken، unregisterFcmToken، listNotifications، getUnreadCount، markAsSeen، وغيرها.
 const mongoose = require("mongoose");
 const { GLOBAL_ERRORS } = require("../../config/formRules");
 const Notification = require("../../models/global/Notification");
 const FcmRegistration = require("../../models/global/FcmRegistration");
 const { messaging } = require("../../config/firebase-admin");
 
-
 const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:4200";
 
-
- 
 const registerFcmToken = async (req, res, next) => {
   try {
     const { fid } = req.body;
@@ -44,7 +40,6 @@ const registerFcmToken = async (req, res, next) => {
   }
 };
 
- 
 const sendNotificationToUser = async ({
   userId,
   title,
@@ -70,7 +65,6 @@ const sendNotificationToUser = async ({
     FcmRegistration.find({ userId }).select("fid").lean(),
   ]);
 
-  
   if (registrations.length === 0) {
     return { notification, push: { sent: 0, failed: 0 } };
   }
@@ -89,7 +83,6 @@ const sendNotificationToUser = async ({
   return { notification, push: { sent, failed } };
 };
 
- 
 const pushMulticast = async ({
   title,
   message,
@@ -98,7 +91,7 @@ const pushMulticast = async ({
   notificationType,
   fids,
 }) => {
-  
+
   if (process.env.DISABLE_FCM === "true") return { sent: 0, failed: 0 };
 
   const payload = {
@@ -150,7 +143,6 @@ const pushMulticast = async ({
   return { sent, failed };
 };
 
- 
 const sendNotificationToUsers = async ({
   userIds,
   title,
@@ -190,7 +182,6 @@ const sendNotificationToUsers = async ({
     return { notifications, push: { sent: 0, failed: 0 } };
   }
 
-  
   const notificationIdByUser = new Map(
     notifications.map((n) => [String(n.userId), n._id]),
   );
@@ -202,7 +193,6 @@ const sendNotificationToUsers = async ({
     fidsByUser.get(key).push(registration.fid);
   }
 
-  
   const push = pushByUser({
     title,
     message,
@@ -249,7 +239,6 @@ const pushByUser = async ({
   return { sent, failed };
 };
 
- 
 const unregisterFcmToken = async (req, res, next) => {
   try {
     const { fid } = req.body;
@@ -273,8 +262,6 @@ const unregisterFcmToken = async (req, res, next) => {
   }
 };
 
- 
-
 const getRequesterId = (req) => req.user && req.user._id;
 
 const listNotifications = async (req, res, next) => {
@@ -290,7 +277,6 @@ const listNotifications = async (req, res, next) => {
       Math.max(1, parseInt(req.query.limit, 10) || 20),
     );
 
-    
     const filter = { userId };
 
     const [data, total] = await Promise.all([
@@ -345,7 +331,6 @@ const markAsSeen = async (req, res, next) => {
       return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
-    
     const notification = await Notification.findOneAndUpdate(
       { _id: id, userId },
       { seen: true },
@@ -384,7 +369,6 @@ const markAllAsSeen = async (req, res, next) => {
   }
 };
 
- 
 const sendNotificationByAdmin = async (req, res, next) => {
   try {
     const {

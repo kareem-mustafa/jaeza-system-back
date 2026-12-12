@@ -1,4 +1,3 @@
-// مسارات الجائزة التقديرية للقطاع العام: POST /، PUT /:id، GET /user/:userId، GET /all، GET /judge، GET /:id، DELETE /:id، PATCH /:id/judges، وغيرها (20 مسارًا).
 const express = require("express");
 const auth = require("../../../middleware/auth");
 const { allowRoles } = require("../../../middleware/auth");
@@ -58,8 +57,6 @@ const loadApplicationForUpdate = makeLoadApplicationForUpdate(Application);
 const awardNotOpenGate = makeAwardNotOpenGate(Application);
 const eligibilityGate = makeEligibilityGate();
 const eligibilityHandler = makeEligibilityHandler();
-
-
 
 const markExistingStatusForValidation = (req, _res, next) => {
   const status = req._existingApplication?.status;
@@ -166,7 +163,6 @@ router.patch(
   validate(updateAppreciationApplicationStatusSchema),
   updateApplicationStatus,
 );
-
 
 router.get(
   "/:id/evaluations/summary",

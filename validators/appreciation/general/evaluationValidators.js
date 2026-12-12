@@ -1,13 +1,10 @@
-// تحقق Zod لـالجائزة التقديرية للقطاع العام: buildEvaluationValidators، createEvaluationSchema، updateEvaluationSchema، updateJudgmentStatusSchema، JUDGMENT_PENDING_STATUS، JUDGMENT_STATUSES.
 const { z } = require("zod");
 const { numberField, enumOf } = require("../../zodMessages");
 const { evaluationNotesSchema } = require("./evaluationMetaSchemas");
 const config = require("../../../utils/appreciation/general/scoring");
 
- 
 const JUDGMENT_PENDING_STATUS = "قيد المراجعة";
 
- 
 const JUDGMENT_STATUSES = ["مقبول", "مرفوض", "مستبدل"];
 
 const buildEvaluationValidators = (cfg) => {
@@ -70,7 +67,6 @@ const buildEvaluationValidators = (cfg) => {
       },
     );
 
-   
   const createEvaluationSchema = z.object({
     evaluation: evaluationPayloadSchema,
   });

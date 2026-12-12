@@ -1,4 +1,3 @@
-// متحكمات جائزة التفوق للقطاع الإنساني: createEvaluationController.
 const { createEvaluationController } = require("./evaluationFactory");
 const Application = require("../../../models/superiority/human/application");
 const Evaluation = require("../../../models/superiority/human/evaluation");

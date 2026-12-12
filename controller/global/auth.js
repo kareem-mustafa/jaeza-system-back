@@ -1,4 +1,3 @@
-// متحكمات مشترك: FirstRegister، SecondRegister، verifyEmail، resendOTP، login، logout، updateUser، createApplicant، وغيرها.
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
@@ -147,14 +146,12 @@ const canManageError = (requester, target) => {
   return null;
 };
 
-
 const fullNameError = (role, fullName) => {
   if (ADMIN_LIKE_ROLES.includes(role) && !String(fullName ?? "").trim()) {
     return { status: 400, code: "ADMIN_NAME_REQUIRED" };
   }
   return null;
 };
-
 
 const sendOtp = async (sender, user) => {
   try {
@@ -262,7 +259,6 @@ const SecondRegister = async (req, res, next) => {
   try {
     const { userId, university, college, department } = req.body;
 
-    
     const [found, resolved] = await Promise.all([
       findUser(userId),
       resolveAcademic({ university, college, department }),
@@ -628,7 +624,6 @@ const resetpassword = async (req, res, next) => {
       return res.status(400).json({ success: false, code: "OTP_INVALID", ...GLOBAL_ERRORS.OTP_INVALID });
     }
 
-    
     const [record, found] = await Promise.all([
       Otp.findOneAndDelete({
         _id: decoded.otpRecordId,

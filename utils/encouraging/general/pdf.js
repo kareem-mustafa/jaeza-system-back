@@ -1,9 +1,4 @@
-// أدوات الجائزة التشجيعية للقطاع العام: generateEncouragingGeneralReportPDF، createEvaluationPdfBuffer، buildEvaluationHtml، buildReportHtml، buildEncouragingGeneralRows، saveEvaluationPdf، PRIZES، OUTPUT_DIRS، modelName، loadFontCss، REMOTE_FONT_LINKS، getBrowser، closeBrowser، renderPdf، renderPdfCached، withSlot، PAGE_W، PAGE_H.
 "use strict";
-
-
-
-
 
 const fs = require("fs");
 const path = require("path");
@@ -15,9 +10,6 @@ const { STATUS } = require("./status");
 const { applicantPopulate, judgePopulate } = require("./references");
 const PROJECT_ROOT = path.join(__dirname, "../../../");
 const EMPTY = "—";
-
-
-
 
 const REPORT_LAYOUT_EPOCH = Date.parse("2026-12-06T00:00:00Z") || 0;
 
@@ -33,10 +25,8 @@ const HEAD_SIGNATURE_TITLE = "توقيع رئيس اللجنة";
 const CATEGORY_TITLE = "العلوم والبحث العلمى التطبيقى";
 const PRIZE_KEY = "Encouraging";
 
-
 const UNIVERSITY_NAME = "جامعة قنا";
 const DEPARTMENT_NAME = "إدارة الدراسات العليا والبحوث";
-
 
 const LOGO_CANDIDATES = [
   path.join(PROJECT_ROOT, "utils/assets/logo.png"),
@@ -49,12 +39,10 @@ const SUPERVISOR_ROLES = ["supervisor", "admin"];
 const modelName = (kind) => `Encouraging${kind}GeneralSector`;
 const tryModel = (name) => mongoose.models[name] || null;
 
-
 const orDash = (lines) => {
   const clean = lines.filter(Boolean);
   return clean.length ? clean : [EMPTY];
 };
-
 
 const itemNoteOf = (evaluation, dottedPath) => {
   const notes = evaluation?.notes;
@@ -62,7 +50,6 @@ const itemNoteOf = (evaluation, dottedPath) => {
   const leaf = String(dottedPath.split(".").pop());
   return String(notes[dottedPath] ?? notes[leaf] ?? "").trim();
 };
-
 
 const mergeJudgesNotes = (evaluations) => {
   const merged = {};
@@ -95,7 +82,6 @@ const fileExists = (filePath) =>
     () => false,
   );
 
-
 let logoCache;
 const loadLogoDataUri = async () => {
   if (logoCache !== undefined) return logoCache;
@@ -107,7 +93,7 @@ const loadLogoDataUri = async () => {
       logoCache = `data:image/${mime};base64,${buf.toString("base64")}`;
       return logoCache;
     } catch {
-      
+
     }
   }
   logoCache = null;
@@ -116,7 +102,6 @@ const loadLogoDataUri = async () => {
 
 const formatArabicDate = (date = new Date()) =>
   date.toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "long", year: "numeric" });
-
 
 const escapeHtml = (value) => {
   if (value === null || value === undefined || value === "") return EMPTY;
@@ -131,7 +116,6 @@ const formatNumber = (value) =>
   value === null || value === undefined || Number.isNaN(value)
     ? EMPTY
     : Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 });
-
 
 const docName = (rawName) => {
   const name = (rawName || "").trim();
@@ -355,7 +339,7 @@ const deepAverage = (objects) => {
     } else if (values.every((v) => v && typeof v === "object" && !Array.isArray(v))) {
       result[key] = deepAverage(values);
     } else if (values.every((v) => Array.isArray(v))) {
-      
+
       const groups = new Map();
       for (const list of values) {
         for (const item of list) {
@@ -367,7 +351,7 @@ const deepAverage = (objects) => {
         }
       }
       result[key] = [...groups.values()].map((items) => {
-        
+
         const notes = [
           ...new Set(
             items.map((item) => String(item?.note ?? "").trim()).filter(Boolean),
@@ -384,7 +368,6 @@ const deepAverage = (objects) => {
   return result;
 };
 
-
 const buildEncouragingGeneralRows = ({ evaluation }) => {
   const cfg = require("./scoring");
   const ev = evaluation || {};
@@ -393,7 +376,7 @@ const buildEncouragingGeneralRows = ({ evaluation }) => {
   const sa = ev.scientificActivity || {};
 
   const scoreOf = (value) => (typeof value === "number" ? value : null);
-  
+
   const sectionRow = (label, max, score) => ({
     isSection: true,
     label,
@@ -401,7 +384,7 @@ const buildEncouragingGeneralRows = ({ evaluation }) => {
     max,
     notes: [],
   });
-  
+
   const itemRow = (label, score, max, notePath, ev) => ({
     label,
     score: scoreOf(score),
@@ -462,7 +445,6 @@ const APPLICATION_POPULATE = {
   populate: [{ path: "type", select: "title" }, { path: "category", select: "title" }],
 };
 
-
 const loadFromDb = async ({ applicationId }) => {
   const Application = tryModel(modelName("Application"));
   if (!Application) throw httpError(500, "INTERNAL_ERROR");
@@ -472,7 +454,7 @@ const loadFromDb = async ({ applicationId }) => {
     Application.findById(applicationId)
       .populate(APPLICATION_POPULATE)
       .populate(applicantPopulate("fullName name NID college department"))
-      
+
       .populate(judgePopulate("fullName name phoneNumber NID scientificDegree specialization"))
       .lean(),
     Evaluation
@@ -498,13 +480,11 @@ const loadFromDb = async ({ applicationId }) => {
 const safeSegment = (value) =>
   String(value).replace(/[^\w\u0600-\u06FF-]+/g, "_").replace(/^_+|_+$/g, "");
 
-
-
 const resolveViewer = ({ isSupervisor, user, userId, app, active }) => {
   if (isSupervisor) {
     const averaged = deepAverage(active.map((e) => e.evaluation));
     return {
-      
+
       evaluation: averaged
         ? { ...averaged, notes: mergeJudgesNotes(active.map((e) => e.evaluation)) }
         : averaged,
@@ -538,7 +518,6 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
   if (!isSupervisor && user?.role !== "judge") throw httpError(403, "REPORT_GENERATE_FORBIDDEN");
   if (!mongoose.Types.ObjectId.isValid(applicationId)) throw httpError(400, "INVALID_ID");
 
-  
   const fontCssPromise = loadFontCss();
   const logoPromise = loadLogoDataUri();
 
@@ -550,7 +529,6 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
   const prize = PRIZES[award.type?.title];
   if (!prize) throw httpError(400, "PRIZE_UNSUPPORTED");
 
-  
   const active = evals.filter((e) => e.statusOfJudgment !== REPLACED_STATUS);
   const viewer = resolveViewer({
     isSupervisor,
@@ -560,7 +538,7 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
     active,
   });
   const { judgesCount, judgeName, judgesInfo, signatures } = viewer;
-  
+
   const evaluation = evaluationOverride ?? viewer.evaluation;
   // لا يوجد تقييم محفوظ ⇒ لا معنى لتوليد استمارة فارغة؛ نرجع خطأ واضحًا
   // بدل 500 أو PDF فارغ.
@@ -571,7 +549,6 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
 
   const general = buildEncouragingGeneralRows({ evaluation, app });
 
-  
   const period =
     award.year ||
     [award.startDate, award.endDate]
@@ -585,7 +562,7 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
   const dateLine = `التاريخ: ${formatArabicDate()}`;
 
   const rows = general.rows;
-  
+
   const totalScore = general.total;
 
   const html = buildReportHtml({
@@ -613,16 +590,12 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
     signatures,
   });
 
-  
-  
-  
   const ref = safeSegment(app.referenceCode || app._id || applicationId);
   const kind = isSupervisor ? "supervisor" : "judge";
   const ownerSegment =
     safeSegment(isSupervisor ? personName(user) : judgeName) || safeSegment(userId);
   const slot = `${ref}-${kind}-${ownerSegment || "report"}`;
 
-  
   const applicantUpdated = (applicantInfo && typeof applicantInfo === "object" && applicantInfo.updatedAt)
     ? new Date(applicantInfo.updatedAt).getTime()
     : 0;
@@ -644,7 +617,6 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
 const createEvaluationPdfBuffer = async (params) => {
   const { html, waitForNetwork, filename, meta } = await buildEvaluationHtml(params);
 
-  
   if (meta.stamp) {
     const existingPath = path.join(PROJECT_ROOT, OUTPUT_DIR, `${meta.slot}.pdf`);
     try {
@@ -653,7 +625,7 @@ const createEvaluationPdfBuffer = async (params) => {
         return { buffer: await fs.promises.readFile(existingPath), filename, meta };
       }
     } catch {
-      
+
     }
   }
 
@@ -674,7 +646,7 @@ const writePdfFile = async ({ buffer, outputDir, slot }) => {
   try {
     return await write(`${slot}.pdf`);
   } catch (err) {
-    
+
     if (err.code !== "EBUSY" && err.code !== "EPERM") throw err;
     for (let counter = 2; ; counter += 1) {
       const candidate = `${slot}-${counter}.pdf`;
@@ -686,7 +658,6 @@ const writePdfFile = async ({ buffer, outputDir, slot }) => {
     }
   }
 };
-
 
 const upsertReportRecord = async ({ application, storedFileName, slot, outputDir, createdBy }) => {
   const fields = {
@@ -700,7 +671,6 @@ const upsertReportRecord = async ({ application, storedFileName, slot, outputDir
     filename: storedFileName,
   };
 
-  
   const slotPattern = new RegExp(`(^|/)${escapeRegex(slot)}(-\\d+)?\\.pdf$`);
   const existing = await Report.find({
     applicationId: application._id,
@@ -718,7 +688,6 @@ const upsertReportRecord = async ({ application, storedFileName, slot, outputDir
     await Report.deleteMany({ _id: { $in: duplicates.map((d) => d._id) } });
   }
 
-  
   const staleFiles = [previousFilename, ...duplicates.map((d) => d.filename)].filter(
     (name) => name && name !== storedFileName,
   );
@@ -746,7 +715,7 @@ const saveEvaluationPdf = async ({ buffer, meta, createdBy }) => {
       createdBy,
     });
   } catch (err) {
-    
+
     if (!(existedBefore && filePath === standardPath)) await safeUnlink(filePath);
     throw err;
   }
@@ -766,8 +735,6 @@ const generateEvaluationReportPDF = async (req, res) => {
       user: req.user,
     });
 
-    
-    
     saveEvaluationPdf({
       buffer,
       meta,
@@ -796,16 +763,10 @@ const generateEncouragingGeneralReportPDF = (req, res) =>
 
 "use strict";
 
-
-
-
 const os = require("os");
 const crypto = require("crypto");
 
 const { getBrowser, closeBrowser } = require("../../pdfBrowser");
-
-
-
 
 const FONT_CSS_URL = "https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&display=swap";
 const FONT_UA =
@@ -840,7 +801,6 @@ const fetchFontCss = async () => {
   return css.replace(FONT_URL_PATTERN, (_, url) => `url(${dataUris.get(url)})`);
 };
 
-
 const loadFontCss = async () => {
   if (!fontCssPromise && Date.now() - fontFailedAt > FONT_RETRY_MS) {
     fontCssPromise = fetchFontCss().catch((err) => {
@@ -855,7 +815,6 @@ const loadFontCss = async () => {
 
 loadFontCss(); 
 
-
 const REMOTE_FONT_LINKS = `
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -868,7 +827,6 @@ const CONCURRENCY = Math.max(
 const waiting = [];
 let running = 0;
 
-
 const withSlot = async (task) => {
   if (running >= CONCURRENCY) await new Promise((resolve) => waiting.push(resolve));
   else running += 1;
@@ -876,7 +834,7 @@ const withSlot = async (task) => {
   try {
     return await task();
   } finally {
-    
+
     const next = waiting.shift();
     if (next) next();
     else running -= 1;
@@ -896,7 +854,6 @@ const pageToPdf = async (page, zoom) => {
   return Buffer.from(await page.pdf({ printBackground: true, preferCSSPageSize: true }));
 };
 
-
 const fitToSinglePage = async (page) => {
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   if (height <= PAGE_H) return pageToPdf(page, 1);
@@ -910,7 +867,6 @@ const fitToSinglePage = async (page) => {
   const smallest = await pageToPdf(page, MIN_ZOOM);
   return countPages(smallest) <= 1 ? smallest : pageToPdf(page, 1);
 };
-
 
 const renderPdf = (html, waitForNetwork) =>
   withSlot(async () => {
@@ -929,8 +885,6 @@ const renderPdf = (html, waitForNetwork) =>
     }
   });
 
-
-
 const CACHE_MAX = Math.max(0, Number.parseInt(process.env.PDF_CACHE_MAX, 10) || 50);
 const pdfCache = new Map();
 
@@ -941,7 +895,7 @@ const renderPdfCached = (html, waitForNetwork) => {
 
   const hit = pdfCache.get(key);
   if (hit) {
-    
+
     pdfCache.delete(key);
     pdfCache.set(key, hit);
     return hit;

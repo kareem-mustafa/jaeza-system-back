@@ -266,7 +266,6 @@ const thesisSupervisionSchema = new Schema(
 
 // الانشطة العلمية
 
-
 const academicActivitiesSchema = new Schema(
   {
     bookTranslations: [bookTranslationSchema],

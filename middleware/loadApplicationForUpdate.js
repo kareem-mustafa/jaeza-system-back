@@ -1,4 +1,3 @@
-// وسيط Express لـمشترك: makeLoadApplicationForUpdate.
 const mongoose = require("mongoose");
 const ScientificPublishingApplication = require("../models/scientificPublishing/Application");
 const Award = require("../models/global/Award");
@@ -6,16 +5,13 @@ const { resolveAwardUploadMeta } = require("../utils/multer");
 const { canApplicantEdit } = require("../utils/applicationStatus");
 const { GLOBAL_ERRORS } = require("../config/formRules");
 
-
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
-
 
 const EDITOR_ROLES = {
   PRIVILEGED: "privileged",
   REVIEWER: "reviewer",
   OWNER: "owner",
 };
-
 
 const sameId = (a, b) => a != null && b != null && String(a) === String(b);
 
@@ -29,7 +25,6 @@ const resolveEditorRole = ({ privileged, isOwner }) => {
   return isOwner ? EDITOR_ROLES.OWNER : EDITOR_ROLES.REVIEWER;
 };
 
- 
 const makeLoadApplicationForUpdate = (Application) => async (req, res, next) => {
   try {
     const requesterId = req.user?._id ?? req.user?.id;
@@ -55,19 +50,16 @@ const makeLoadApplicationForUpdate = (Application) => async (req, res, next) => 
     const isOwner = sameId(application.applicantId, requesterId);
     const canBypass = privileged || (isAssignedReviewer(application, requesterId) && !isOwner);
 
-    
     if (!canBypass && !isOwner) {
       return res
         .status(404)
         .json({ success: false, code: "APPLICATION_NOT_FOUND", ...GLOBAL_ERRORS.APPLICATION_NOT_FOUND });
     }
 
-    
     const needsAwardStatus = !canBypass;
-    
+
     const needsUploadMeta = req.is("multipart/form-data");
 
-    
     const [award, uploadMeta] = await Promise.all([
       needsAwardStatus ? Award.findById(application.awardId).select("status").lean() : null,
       needsUploadMeta ? resolveAwardUploadMeta(application.awardId) : null,
@@ -94,7 +86,6 @@ const makeLoadApplicationForUpdate = (Application) => async (req, res, next) => 
     next(err);
   }
 };
-
 
 module.exports = makeLoadApplicationForUpdate(ScientificPublishingApplication);
 module.exports.makeLoadApplicationForUpdate = makeLoadApplicationForUpdate;

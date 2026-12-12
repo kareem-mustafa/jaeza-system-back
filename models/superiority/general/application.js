@@ -1,4 +1,3 @@
-// نموذج Mongoose لـجائزة التفوق للقطاع العام: model SuperiorityApplicationGeneralSector، الحقول: _id، referenceCode، awardId، applicantId، judgmentIds، replacedJudges، judgmentsBy، judgeProgress.
 const { Schema, model, Types } = require("mongoose");
 const { internationalPublishingSchema } = require("../../../subschemas/superiority/general");
 const { internationalResearchSchema } = require("../../../subschemas/superiority/general");
@@ -45,9 +44,9 @@ const replacedJudgeSchema = new Schema(
     judge: { type: Types.ObjectId, ref: "User", required: true },
     replacedAt: { type: Date, default: Date.now },
     replacedBy: { type: Types.ObjectId, ref: "User" },
-     
+
     slot: { type: String, enum: ["primary", "fourth"], default: "primary" },
-     
+
     evaluation: { type: Schema.Types.Mixed, default: null },
     finalScore: { type: Number, default: null },
     statusOfJudgment: { type: String, default: "مستبدل" },
@@ -67,8 +66,7 @@ const applicationGeneralSectorSchema = new Schema(
     replacedJudges: { type: [replacedJudgeSchema], default: [] },
     judgmentsBy: [{ type: Types.ObjectId, ref: "User" }],
     judgeProgress: { type: [judgeProgressSchema], default: [] },
-    
-    
+
     finalAvgScore: { type: Number, min: 0, default: null },
 
     status: {
@@ -79,9 +77,8 @@ const applicationGeneralSectorSchema = new Schema(
     statusReason: { type: String, default: null },
     statusHistory: { type: [statusHistorySchema], default: [] },
 
-    
     internationalPublishing: internationalPublishingSchema,
-    
+
     internationalResearchEvaluation: {
       type: [internationalResearchSchema],
       validate: {
@@ -90,7 +87,7 @@ const applicationGeneralSectorSchema = new Schema(
       },
       default: [],
     },
-    
+
     scientificActivity: scientificActivitySchema,
   },
   { timestamps: true },

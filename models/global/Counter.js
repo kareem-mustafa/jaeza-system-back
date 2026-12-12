@@ -1,4 +1,3 @@
-// نموذج Mongoose لـمشترك: model Counter، الحقول: _id، seq.
 const { Schema, model } = require("mongoose");
 
 const counterSchema = new Schema({

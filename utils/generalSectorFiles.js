@@ -1,15 +1,11 @@
-// أدوات مشترك: groupResearchFilesByIndex، researchAttachmentsFromFiles، normalizeItemFieldPath، uploadedProofItemPaths، sanitizeAttachmentKey، ITEM_FILE_FIELDS، collectItemFileRefs، collectEmbeddedFileUrls.
 const { fileToUrl } = require("./files");
 
 const RESEARCH_FILE_REGEX = /^add(\d+)_([A-Za-z]+)$/;
 
- 
 const ENTRY_ATTACHMENT_FIELD_REGEX = /^internationalResearchEvaluation\[(\d+)\]\[attachments\]\[([^\[\]]+)\]$/;
 
- 
 const UNSAFE_KEY_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
 
- 
 const sanitizeAttachmentKey = (raw) => {
   const key = String(raw || "").trim();
   if (!key || key.length > 255) return null;
@@ -19,14 +15,12 @@ const sanitizeAttachmentKey = (raw) => {
   return key.replace(/\./g, "_");
 };
 
- 
 const isTraversable = (value) =>
   !!value &&
   typeof value === "object" &&
   !(value instanceof Date) &&
   !value._bsontype;
 
- 
 const groupResearchFilesByIndex = (files = [], categories = []) => {
   const grouped = new Map();
 
@@ -34,7 +28,6 @@ const groupResearchFilesByIndex = (files = [], categories = []) => {
     if (!grouped.has(entryIndex)) grouped.set(entryIndex, new Map());
     const map = grouped.get(entryIndex);
 
-    
     let key = category;
     if (map.has(key)) {
       let n = 1;
@@ -63,17 +56,14 @@ const groupResearchFilesByIndex = (files = [], categories = []) => {
   return grouped;
 };
 
- 
 const normalizeItemFieldPath = (raw) =>
   String(raw || "")
     .replace(/\[([^\]]+)\]/g, ".$1")
     .replace(/^\./, "")
     .replace(/\.$/, "");
 
- 
 const ITEM_FILE_ROOTS = new Set(["scientificActivity", "internationalPublishing"]);
 
- 
 const uploadedProofItemPaths = (files = []) => {
   const flat = Array.isArray(files) ? files : Object.values(files || {}).flat();
   const paths = new Set();
@@ -90,7 +80,6 @@ const uploadedProofItemPaths = (files = []) => {
   return paths;
 };
 
- 
 const researchAttachmentsFromFiles = (entryFiles) => {
   const attachments = {};
   if (entryFiles) {
@@ -101,10 +90,8 @@ const researchAttachmentsFromFiles = (entryFiles) => {
   return attachments;
 };
 
- 
 const ITEM_FILE_FIELDS = ["file"];
 
- 
 const collectItemFileRefs = (scientificActivity, internationalPublishing) => {
   const refs = [];
 
@@ -137,17 +124,14 @@ const collectItemFileRefs = (scientificActivity, internationalPublishing) => {
   return refs;
 };
 
- 
 const collectEmbeddedFileUrls = (data) =>
   collectItemFileRefs(data?.scientificActivity, data?.internationalPublishing)
     .map((ref) => ref.url)
     .filter(Boolean);
 
- 
 const mergeItemFiles = (oldRoot, newRoot) => {
   if (!oldRoot || !newRoot) return;
 
-  
   const oldById = new Map();
   const collect = (node) => {
     if (!isTraversable(node)) return;

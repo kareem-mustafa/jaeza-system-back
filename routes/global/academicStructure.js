@@ -1,4 +1,3 @@
-// مسارات مشترك على /api/universities و/api/colleges و/api/departments: .
 const express = require("express");
 const auth = require("../../middleware/auth");
 const { allowRoles } = require("../../middleware/auth");

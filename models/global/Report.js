@@ -1,4 +1,3 @@
-// نموذج Mongoose لـمشترك: model Report، الحقول: _id، awardId، applicantId، applicationId، createdBy، uploaderRole، type، category.
 const { Schema, model, Types } = require("mongoose");
 const path = require("path");
 
@@ -11,9 +10,9 @@ const reportSchema = new Schema(
     awardId: { type: Types.ObjectId, ref: "Award" },
     applicantId: { type: Types.ObjectId, ref: "User" },
     applicationId: { type: Types.ObjectId, ref: "ScientificPublishingApplication" },
-     
+
     createdBy: { type: Types.ObjectId, ref: "User" },
-     
+
     uploaderRole: {
       type: String,
       enum: ["admin", "supervisor", "judge"],
@@ -27,14 +26,12 @@ const reportSchema = new Schema(
   { timestamps: true },
 );
 
-
 reportSchema.index({ applicationId: 1 });
 reportSchema.index({ applicantId: 1 });
 reportSchema.index({ awardId: 1 });
 
 reportSchema.index({ applicationId: 1, fileType: 1 });
 
- 
 const normalizeReportPath = (filename) => String(filename).replace(/\\/g, "/");
 
 const escapeRegExp = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -47,7 +44,6 @@ const reportDiskPath = (filename) => {
   return path.join(REPORT_DIR, filename);
 };
 
- 
 module.exports = model("Report", reportSchema);
 module.exports.REPORT_DIR = REPORT_DIR;
 module.exports.reportDiskPath = reportDiskPath;

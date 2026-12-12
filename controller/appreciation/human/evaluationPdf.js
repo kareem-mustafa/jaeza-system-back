@@ -1,4 +1,3 @@
-// متحكمات الجائزة التقديرية للقطاع الإنساني: منطق الطلبات.
 const {
   generateAppreciationHumanReportPDF,
 } = require("../../../utils/appreciation/human/pdf");

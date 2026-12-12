@@ -1,4 +1,3 @@
-// متحكمات الجائزة التشجيعية للقطاع الإنساني: منطق الطلبات.
 const {
   generateEncouragingHumanReportPDF,
 } = require("../../../utils/encouraging/human/pdf");

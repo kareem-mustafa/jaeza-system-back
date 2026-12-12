@@ -1,6 +1,4 @@
-// نموذج Mongoose لـجائزة النشر العلمي: مخطط البيانات، الحقول: valueNumber، valueWords، currency، date، name، receiptNumber، method.
 const { Schema } = require("mongoose");
-
 
 const paymentSchema = new Schema(
   {

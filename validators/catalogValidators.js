@@ -1,4 +1,3 @@
-// تحقق Zod لـمشترك: PRIZE_TITLES، CATEGORY_TITLES، addPrizeSchema، updatePrizeSchema، addCategorySchema، updateCategorySchema، addAwardSchema، updateAwardSchema.
 const { z } = require("zod");
 const {
   nonEmptyString,
@@ -44,7 +43,6 @@ const STATUSES = AWARD_STATUS_VALUES;
 
 const statusEnum = enumOf(STATUSES, "حالة الجائزة", true);
 
- 
 const baseAwardShape = {
   category: objectIdField("معرّف الفئة").optional(),
   type: objectIdField("معرّف نوع الجائزة"),
@@ -62,11 +60,10 @@ const baseAwardShape = {
   }),
   startDate: dateField("تاريخ البداية", "تاريخ البداية مطلوب"),
   endDate: dateField("تاريخ النهاية", "تاريخ النهاية مطلوب"),
-   
+
   year: textField("دورة الجائزة", 50).optional(),
 };
 
- 
 const withDateOrderCheck = (schema) =>
   schema.refine(
     (data) =>
@@ -78,7 +75,6 @@ const withDateOrderCheck = (schema) =>
     },
   );
 
- 
 const addAwardSchema = withDateOrderCheck(
   z.object({
     ...baseAwardShape,
@@ -86,10 +82,8 @@ const addAwardSchema = withDateOrderCheck(
   }),
 );
 
- 
 const updateAwardSchema = withDateOrderCheck(z.object(baseAwardShape));
 
- 
 const updateAwardStatusSchema = z.object({
   status: statusEnum,
 });

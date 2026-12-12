@@ -1,8 +1,6 @@
-// تحقق Zod لـالجائزة التقديرية: buildCreateAppreciationApplicationSchema، buildUpdateAppreciationApplicationSchema، createAppreciationApplicationSchema، updateAppreciationApplicationSchema، assignAppreciationJudgersSchema، updateAppreciationApplicationStatusSchema.
 const { buildStatusAwareValidators } = require("./general/applicationValidators");
 const { STATUS } = require("../../utils/appreciation/general/status");
 
- 
 const requirePublishingProofOnSubmit = (uploadedProofPaths) => (data, ctx) => {
   if (data.status !== STATUS.PENDING) return;
   const publishing = data.internationalPublishing || {};
@@ -19,8 +17,6 @@ const requirePublishingProofOnSubmit = (uploadedProofPaths) => (data, ctx) => {
 
 const buildForRole = (role) => buildStatusAwareValidators({ role });
 
-
-
 const withSubmitRules = (schemaFactory, uploadedProofPaths) =>
   schemaFactory.superRefine((data, ctx) => {
     requirePublishingProofOnSubmit(uploadedProofPaths)(data, ctx);
@@ -36,7 +32,7 @@ const applicantBase = buildForRole("applicant");
 module.exports = {
   buildCreateAppreciationApplicationSchema,
   buildUpdateAppreciationApplicationSchema,
-  
+
   createAppreciationApplicationSchema: buildCreateAppreciationApplicationSchema("applicant"),
   updateAppreciationApplicationSchema: buildUpdateAppreciationApplicationSchema("applicant"),
   assignAppreciationJudgersSchema: applicantBase.assignGeneralJudgersSchema,

@@ -1,4 +1,3 @@
-// أدوات مشترك: getRequestFiles، groupFilesByEntryIndex، fileToUrl، diskPathToUrl، urlToDiskPath، resolveExistingUploadPath، safeDecode، encodeOnce.
 const fs = require("fs");
 const path = require("path");
 const { baseUploadsDir } = require("./multer");
@@ -8,8 +7,6 @@ const ENTRY_FILE_FIELD_REGEX = /^add(\d+)_([A-Za-z]+)$/;
 const UPLOADS_URL_PREFIX = /^\/?uploads\//;
 const UPLOADS_ROOT = path.resolve(baseUploadsDir);
 
-
- 
 const safeDecode = (value) => {
   try {
     return decodeURIComponent(value);
@@ -18,15 +15,11 @@ const safeDecode = (value) => {
   }
 };
 
- 
 const encodeOnce = (value) => encodeURIComponent(safeDecode(String(value ?? "")));
 
- 
 const encodeUrlSegment = (value) =>
   safeDecode(String(value ?? "")).replace(/[%#?]/g, (char) => encodeURIComponent(char));
 
-
- 
 const diskPathToUrl = (absolutePath) => {
   const relative = path
     .relative(UPLOADS_ROOT, path.resolve(absolutePath))
@@ -38,7 +31,6 @@ const diskPathToUrl = (absolutePath) => {
 
 const fileToUrl = (file) => diskPathToUrl(file.path);
 
- 
 const urlToDiskPath = (url) => {
   const relative = safeDecode(String(url).replace(UPLOADS_URL_PREFIX, ""));
   const resolved = path.resolve(UPLOADS_ROOT, relative);
@@ -52,14 +44,12 @@ const fileExists = (filePath) =>
     () => false,
   );
 
- 
 const comparableUploadName = (fileName) => {
   const ext = path.extname(fileName);
   const stem = fileName.slice(0, fileName.length - ext.length).normalize("NFC");
   return `${stem.replace(/-\d+$/, "")}${ext.normalize("NFC")}`;
 };
 
- 
 const resolveExistingUploadPath = async (url) => {
   const exact = urlToDiskPath(url);
   if (await fileExists(exact)) return exact;
@@ -84,17 +74,14 @@ const resolveExistingUploadPath = async (url) => {
   return match;
 };
 
- 
 const contentDisposition = (fileName, type = "attachment") => {
   const raw = String(fileName || "file");
   const asciiFallback = raw.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_").trim() || "file";
   return `${type}; filename="${asciiFallback}"; filename*=UTF-8''${encodeOnce(raw)}`;
 };
 
-
 const getRequestFiles = (req) => (Array.isArray(req.files) ? req.files : []);
 
- 
 const groupFilesByEntryIndex = (files) => {
   const grouped = new Map();
 
@@ -113,8 +100,6 @@ const groupFilesByEntryIndex = (files) => {
   return grouped;
 };
 
-
- 
 const safeUnlink = async (filePath) => {
   if (!filePath) return false;
   try {

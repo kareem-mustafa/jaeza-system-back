@@ -1,4 +1,3 @@
-// مسارات مشترك على /api: POST /register/first، POST /register/verify، POST /register/resend، POST /login، POST /password/forgot، POST /password/reset/verify، POST /password/reset، POST /register/complete، وغيرها (18 مسارًا).
 const express = require("express");
 const auth = require("../../middleware/auth");
 const { allowRoles } = require("../../middleware/auth");
@@ -52,8 +51,6 @@ router.use(generalLimiter);
 const staffOnly = [auth, allowRoles("admin", "supervisor")];
 const adminOnly = [auth, allowRoles("admin")];
 
- 
-
 router.post(
   "/register/first",
   authLimiter,
@@ -93,8 +90,6 @@ router.post(
   resetpassword,
 );
 
- 
-
 router.post(
   "/register/complete",
   authLimiter,
@@ -104,7 +99,6 @@ router.post(
 );
 router.post("/logout", auth, logout);
 
-
 router.get("/users/:id", auth, getUserById);
 router.put(
   "/users/:id",
@@ -113,8 +107,6 @@ router.put(
   validate(updateUserSchema),
   updateUser,
 );
-
- 
 
 router.get("/users", staffOnly, validate(usersQuerySchema, "query"), getAllUsers);
 router.get("/stats", staffOnly, stats);

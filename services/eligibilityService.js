@@ -1,4 +1,3 @@
-// خدمات مشترك: RESTRICTION_YEARS، ELIGIBILITY_TIME_ZONE، BOOKING_TTL_SECONDS، COUNTED_APPLICATION_STATUSES، computeEligibility، isStaleBooking، checkApplicantEligibility، bookEligibilitySlot، findSubAwardApplication، resolveSubAwardScope.
 const mongoose = require("mongoose");
 const ApplicationParticipation = require("../models/global/ApplicationParticipation");
 const ApplicantEligibility = require("../models/global/ApplicantEligibility");
@@ -15,7 +14,6 @@ const {
 } = require("../config/eligibility");
 const { yearInTimeZone, startOfYearInTimeZone } = require("../utils/timeZone");
 
- 
 const computeEligibility = ({ lastParticipationYear = null, at = new Date() } = {}) => {
   const currentYear = yearInTimeZone(new Date(at), ELIGIBILITY_TIME_ZONE);
   if (!lastParticipationYear) {
@@ -42,7 +40,6 @@ const computeEligibility = ({ lastParticipationYear = null, at = new Date() } = 
   };
 };
 
- 
 const isStaleBooking = (lock, participation, at = new Date()) => {
   if (!lock?.bookingExpiresAt) return false;
   const expiresAt = new Date(lock.bookingExpiresAt).getTime();
@@ -52,7 +49,6 @@ const isStaleBooking = (lock, participation, at = new Date()) => {
   return lockedYear > recordedYear;
 };
 
- 
 const resetLockFromParticipations = async (
   userId,
   participation,
@@ -76,7 +72,6 @@ const resetLockFromParticipations = async (
   return { lastParticipationYear: lastYear, nextEligibleYear: lastYear ? lastYear + RESTRICTION_YEARS : null };
 };
 
- 
 // الجائزة الفرعية = (prize + sector): تُستخرج من awardId (type/category) أو تُمرَّر مباشرة.
 const resolveSubAwardScope = async ({
   awardId = null,
@@ -314,7 +309,6 @@ const checkApplicantEligibility = async (
   };
 };
 
- 
 const bookEligibilitySlot = async (
   userId,
   {
@@ -438,7 +432,6 @@ const bookEligibilitySlot = async (
   };
 };
 
-
 const releaseEligibilitySlot = async (
   userId,
   {
@@ -460,7 +453,6 @@ const releaseEligibilitySlot = async (
   return resetLockFromParticipations(userId, last, LockModel);
 };
 
- 
 const recordParticipation = async ({
   applicationId,
   userId,
@@ -508,7 +500,6 @@ const recordParticipation = async ({
   }
 };
 
- 
 // النسخة نفسها فقط مغلقة للأبد: نفس awardId الذي سبق التقديم عليه.
 // نسخة لاحقة من الجائزة الفرعية نفسها لا تُمنع بهذا الفحص (يحكمها قيد الخمس سنوات).
 const findSubAwardApplication = async (
@@ -524,7 +515,6 @@ const findSubAwardApplication = async (
   if (excludeApplicationId) filter.applicationId = { $ne: excludeApplicationId };
   return ParticipationModel.findOne(filter).lean();
 };
-
 
 const syncEligibilityFromParticipations = async (
   userId,

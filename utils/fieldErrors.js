@@ -1,9 +1,7 @@
-// أدوات مشترك: normalizeFieldErrors، withFieldErrors، fromMongooseErrors، code، field، message، hint، hintFor.
 const { fieldHint, hintForMessage } = require("../config/formRules");
 
 const DEFAULT_HINT = "يُرجى مراجعة قيمة الحقل وتصحيحها ثم إعادة المحاولة.";
 
- 
 const hintFor = (field, message) => {
   const specific = field ? fieldHint(field) : "";
   if (specific) return specific;
@@ -12,7 +10,6 @@ const hintFor = (field, message) => {
   return DEFAULT_HINT;
 };
 
- 
 const normalizeFieldErrors = (payload = {}, fallbackCode = "VALIDATION_ERROR") => {
   const errors = Array.isArray(payload.errors) ? payload.errors : [];
   if (errors.every((error) => error && typeof error === "object")) {
@@ -53,7 +50,6 @@ const normalizeFieldErrors = (payload = {}, fallbackCode = "VALIDATION_ERROR") =
     const text = String(item || "").trim();
     if (!text || seen.has(text)) continue;
 
-    
     const bracket = text.match(/^\[([^\]]+)\]\s*:\s*([\s\S]+)$/);
     if (bracket) {
       const field = bracket[1].trim();
@@ -68,7 +64,6 @@ const normalizeFieldErrors = (payload = {}, fallbackCode = "VALIDATION_ERROR") =
   return out;
 };
 
- 
 const withFieldErrors = (extra, fallbackCode) => {
   if (!extra || typeof extra !== "object") return extra;
   if (!Array.isArray(extra.errors)) return extra;
@@ -89,7 +84,7 @@ const withFieldErrors = (extra, fallbackCode) => {
 module.exports = {
   normalizeFieldErrors,
   withFieldErrors,
-   
+
   fromMongooseErrors: (errorsByField, code = "VALIDATION_ERROR") =>
     Object.entries(errorsByField || {}).map(([field, message]) => {
       const text = String(message || "").trim();

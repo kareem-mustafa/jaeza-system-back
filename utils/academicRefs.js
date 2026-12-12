@@ -1,4 +1,3 @@
-// أدوات مشترك: ACADEMIC_POPULATE، ACADEMIC_NESTED_POPULATE، APPLICANT_PROFILE_FIELDS، JUDGE_PROFILE_FIELDS، applicantPopulate، judgePopulate، academicRef، academicTitle.
 const ACADEMIC_PATHS = ["university", "college", "department"];
 const ACADEMIC_FIELDS = ACADEMIC_PATHS.join(" ");
 const TITLE_ONLY = "title";
@@ -24,7 +23,6 @@ const applicantPopulate = (fields = APPLICANT_PROFILE_FIELDS) =>
 
 const judgePopulate = (fields = JUDGE_PROFILE_FIELDS) =>
   userPopulate("judgmentIds", fields);
-
 
 const academicRef = (ref) => {
   if (!ref) return null;

@@ -1,4 +1,3 @@
-// متحكمات الجائزة التشجيعية للقطاع الإنساني: createEvaluationController.
 const { createEvaluationController } = require("./evaluationFactory");
 const Application = require("../../../models/encouraging/human/application");
 const Evaluation = require("../../../models/encouraging/human/evaluation");

@@ -1,4 +1,3 @@
-// إعدادات مشترك: firebaseApp، messaging.
 const { initializeApp, applicationDefault } = require('firebase-admin/app');
 const { getMessaging } = require('firebase-admin/messaging');
 

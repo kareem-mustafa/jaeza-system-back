@@ -1,14 +1,13 @@
-﻿// أدوات الجائزة التقديرية للقطاع الإنساني: config، clamp، normalizeEvaluation، COUNCIL_TABLE، INTERNATIONAL_TABLE.
 const config = {
   key: "appreciation",
   prizeTitle: "جائزة الجامعة التقديرية",
   limits: {
-    
+
     publishing: 40,
     researchEvaluation: null,
-    
+
     activity: { total: 35 },
-    
+
     community: {
       total: 25,
       communityActivitiesSub: 20,
@@ -99,17 +98,11 @@ const config = {
 
 "use strict";
 
-
-
-
-
 const clamp = (value, max) => {
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0) return 0;
   return max === undefined ? n : Math.min(n, max);
 };
-
-
 
 const normalizeEvaluation = (
   input = {},
@@ -165,8 +158,6 @@ const normalizeEvaluation = (
     };
   }
 
-  
-  
   if (Array.isArray(input.councilApproved) || Array.isArray(input.researchScores)) {
     const byId = new Map();
     for (const item of [
@@ -217,7 +208,6 @@ const normalizeEvaluation = (
     config.limits.finalScore,
   );
 
-  
   if (input.notes && typeof input.notes === 'object' && !Array.isArray(input.notes)) {
     const notes = {};
     for (const [key, value] of Object.entries(input.notes)) {
@@ -237,7 +227,6 @@ const COUNCIL_TABLE = {
   "3-4": { true: 3, false: 2 },
   "1-2": { true: 2, false: 1 },
 };
-
 
 const INTERNATIONAL_TABLE = {
   q1: {
@@ -261,7 +250,6 @@ const INTERNATIONAL_TABLE = {
     "مشارك": { true: 2, false: 1 },
   },
 };
-
 
 module.exports = config;
 module.exports.clamp = clamp;

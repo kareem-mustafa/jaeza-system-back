@@ -1,4 +1,3 @@
-// أدوات الجائزة التقديرية للقطاع الإنساني: generateAppreciationHumanReportPDF، createEvaluationPdfBuffer، buildEvaluationHtml، buildReportHtml، buildAppreciationHumanRows، saveEvaluationPdf، PRIZES، OUTPUT_DIRS، modelName، loadFontCss، REMOTE_FONT_LINKS، getBrowser، closeBrowser، renderPdf، renderPdfCached، withSlot، PAGE_W، PAGE_H.
 "use strict";
 
 const crypto = require("crypto");
@@ -16,7 +15,7 @@ const { getBrowser, closeBrowser } = require("../../pdfBrowser");
 const PROJECT_ROOT = path.join(__dirname, "../../../");
 const EMPTY = "—";
 
-// ───────────────────────── الثوابت ─────────────────────────
+// الثوابت
 
 const PRIZES = {
   "جائزة الجامعة التقديرية": { key: "Appreciation", short: "التقديرية" },
@@ -44,7 +43,7 @@ const SUPERVISOR_ROLES = ["supervisor", "admin"];
 const modelName = (kind) => `Appreciation${kind}HumanSector`;
 const tryModel = (name) => mongoose.models[name] || null;
 
-// ───────────────────────── أدوات مساعدة ─────────────────────────
+// أدوات مساعدة
 
 const orDash = (lines) => {
   const clean = lines.filter(Boolean);
@@ -132,7 +131,7 @@ const docName = (rawName) => {
   return /^(أ\.?\s?)?د[\s./]/.test(name) ? name : `د/ ${name}`;
 };
 
-// ───────────────────────── الخط (Cairo) ─────────────────────────
+// الخط (Cairo)
 //
 // السبب الأساسي لمشكلة "العربي مش بيظهر": الخط كان بيتحمّل من Google Fonts وقت التشغيل،
 // ولو السيرفر مفيهوش نت أو الطلب فشل بيرجع لـ Tahoma/Arial وهي مش موجودة على Linux.
@@ -225,7 +224,7 @@ const REMOTE_FONT_LINKS = `
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />`;
 
-// ───────────────────────── الـ CSS ─────────────────────────
+// الـ CSS
 // الألوان كما هي (نفس الباليت)، والتغيير في الأحجام والمسافات والوضوح فقط.
 // مفيش تصغير (zoom) للصفحة: الخط بحجم مقروء والاستمارة تنزل على أكتر من صفحة لو لزم،
 // وترويسة الجدول بتتكرر في كل صفحة.
@@ -342,7 +341,7 @@ const REPORT_STYLES = `
   .sig-name { font-weight: 700; min-height: 20px; }
 `;
 
-// ───────────────────────── عرض الصفوف ─────────────────────────
+// عرض الصفوف
 
 // الملاحظات: كل ملاحظة في سطر مستقل (دمج المحكّمين بيجي بـ " | " أو " / ")
 const renderNotes = (notes) => {
@@ -517,7 +516,7 @@ const buildReportHtml = (d) => `<!DOCTYPE html>
 </body>
 </html>`;
 
-// ───────────────────────── متوسط التقييمات (رئيس اللجنة) ─────────────────────────
+// متوسط التقييمات (رئيس اللجنة)
 
 const deepAverage = (objects) => {
   const list = objects.filter(Boolean);
@@ -559,7 +558,7 @@ const deepAverage = (objects) => {
   return result;
 };
 
-// ───────────────────────── صفوف الاستمارة ─────────────────────────
+// صفوف الاستمارة
 
 const RESEARCH_MAX = 5;
 const RESEARCH_ROLE_MAX = 2;
@@ -700,7 +699,7 @@ const buildAppreciationHumanRows = ({ evaluation, app }) => {
   return { rows, total };
 };
 
-// ───────────────────────── تحميل البيانات ─────────────────────────
+// تحميل البيانات
 
 const APPLICATION_POPULATE = {
   path: "awardId",
@@ -891,7 +890,7 @@ const createEvaluationPdfBuffer = async (params) => {
   return { buffer: await renderPdfCached(html, waitForNetwork), filename, meta };
 };
 
-// ───────────────────────── حفظ الملف وسجل التقرير ─────────────────────────
+// حفظ الملف وسجل التقرير
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -993,7 +992,7 @@ const saveEvaluationPdf = async ({ buffer, meta, createdBy }) => {
   return { fileName, filePath };
 };
 
-// ───────────────────────── الـ Controller ─────────────────────────
+// الـ Controller
 
 const generateEvaluationReportPDF = async (req, res) => {
   try {
@@ -1041,7 +1040,7 @@ const generateEvaluationReportPDF = async (req, res) => {
 
 const generateAppreciationHumanReportPDF = (req, res) => generateEvaluationReportPDF(req, res);
 
-// ───────────────────────── توليد الـ PDF (Puppeteer) ─────────────────────────
+// توليد الـ PDF (Puppeteer)
 
 const CONCURRENCY = Math.max(
   1,

@@ -268,7 +268,6 @@ const thesisSupervisionSchema = new Schema(
 
 // الانشطة العلمية
 
-
 const academicActivitiesSchema = new Schema(
   {
     thesisSupervision: thesisSupervisionSchema,

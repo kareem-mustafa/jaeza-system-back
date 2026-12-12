@@ -1,4 +1,3 @@
-// مسارات مشترك على /api/categories: POST /، PUT /:id، DELETE /:id، GET /، GET /type/:typeId، GET /:id.
 const express = require("express");
 const auth = require("../../middleware/auth");
 const { allowRoles } = require("../../middleware/auth");

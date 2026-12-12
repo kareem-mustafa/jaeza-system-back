@@ -1,8 +1,6 @@
-// تحقق Zod لـالجائزة التقديرية للقطاع الإنساني: researchScoreSchema، researchScoresSchema، evaluationNotesSchema، councilApprovedScoreSchema، councilApprovedScoresSchema.
 const { z } = require("zod");
 const { RESEARCH_SCORE_MAX, RESEARCHER_ROLE_SCORE_MAX } = require("../../../config/formRules");
 
- 
 const researchScoreSchema = z.object({
   researchId: z
     .string()
@@ -20,12 +18,10 @@ const researchScoresSchema = z
   })
   .optional();
 
- 
 const evaluationNotesSchema = z
   .record(z.string(), z.string().max(1000))
   .optional();
 
- 
 const councilApprovedScoreSchema = z.object({
   researchId: z
     .string()

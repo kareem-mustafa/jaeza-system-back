@@ -1,4 +1,3 @@
-// أدوات الجائزة التفوق للقطاع الإنساني: ACADEMIC_POPULATE، ACADEMIC_NESTED_POPULATE، APPLICANT_PROFILE_FIELDS، JUDGE_PROFILE_FIELDS، applicantPopulate، judgePopulate، academicRef، academicTitle، COMMUNITY_ACTIVITY_TITLES، LEGACY_COMMUNITY_ACTIVITY_TITLES، COMMUNITY_ACTIVITY_TITLE_ENUM، ADMINISTRATIVE_POSITIONS.
 const ACADEMIC_PATHS = ["university", "college", "department"];
 const ACADEMIC_FIELDS = ACADEMIC_PATHS.join(" ");
 const TITLE_ONLY = "title";
@@ -24,7 +23,6 @@ const applicantPopulate = (fields = APPLICANT_PROFILE_FIELDS) =>
 
 const judgePopulate = (fields = JUDGE_PROFILE_FIELDS) =>
   userPopulate("judgmentIds", fields);
-
 
 const academicRef = (ref) => {
   if (!ref) return null;
@@ -55,20 +53,17 @@ const COMMUNITY_ACTIVITY_TITLES = [
   "عضوية لجان ترقيات"
 ];
 
- 
 const LEGACY_COMMUNITY_ACTIVITY_TITLES = [
   "المشاريع القومية",
   "استشارات وخدمات مجتمعية",
   "مشاركة في أعمال إنسانية",
 ];
 
- 
 const COMMUNITY_ACTIVITY_TITLE_ENUM = [
   ...COMMUNITY_ACTIVITY_TITLES,
   ...LEGACY_COMMUNITY_ACTIVITY_TITLES,
 ];
 
- 
 const ADMINISTRATIVE_POSITIONS = [
   "رئيس جامعة",
   "نائب رئيس جامعة",
@@ -79,7 +74,6 @@ const ADMINISTRATIVE_POSITIONS = [
   "مدير برنامج أكاديمي",
 ];
 
- 
 module.exports = {
   ACADEMIC_POPULATE,
   ACADEMIC_NESTED_POPULATE,

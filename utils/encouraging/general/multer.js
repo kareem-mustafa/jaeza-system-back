@@ -1,4 +1,3 @@
-// أدوات الجائزة التشجيعية للقطاع العام: upload، verifyUploadedFiles، resolveAwardTypeFromAwardId، resolveAwardUploadMeta، sectorDirFor، decodeOriginalName، UploadError، baseUploadsDir.
 const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
@@ -6,7 +5,6 @@ const mongoose = require("mongoose");
 const { fileTypeFromFile } = require("file-type");
 const Award = require("../../../models/global/Award");
 const { GLOBAL_ERRORS } = require("../../../errors/encouraging/general");
-
 
 const FILE_RULES = {
   maxFileSize: 100 * 1024 * 1024,
@@ -16,11 +14,9 @@ const FILE_RULES = {
   hint: `يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.`,
 };
 
-
 const baseUploadsDir = path.join(__dirname, "../../../uploads");
 
 const ALLOWED_AWARD_TYPES = ["encouraging"];
-
 
 const AWARD_SUB_DIRS = {
   encouraging: ["human", "general"],
@@ -48,14 +44,12 @@ class UploadError extends Error {
   }
 }
 
-
 for (const type of ALLOWED_AWARD_TYPES) {
   const dir = path.join(baseUploadsDir, type);
   fs.mkdirSync(dir, { recursive: true });
   for (const sub of AWARD_SUB_DIRS[type]) fs.mkdirSync(path.join(dir, sub), { recursive: true });
 }
 
- 
 const normalizeArabic = (text = "") =>
   String(text)
     .trim()
@@ -63,14 +57,12 @@ const normalizeArabic = (text = "") =>
     .replace(/ى/g, "ي")
     .replace(/\s+/g, " ");
 
-
 const normalizeKeys = (map) =>
   Object.fromEntries(Object.entries(map).map(([title, value]) => [normalizeArabic(title), value]));
 
 const PRIZE_TITLE_TO_AWARD_TYPE = normalizeKeys({
   "جائزة الجامعة التشجيعية": "encouraging",
 });
-
 
 const SECTOR_BY_CATEGORY = normalizeKeys({
   "العلوم والبحث العلمى التطبيقى": "general",
@@ -82,14 +74,12 @@ const fileExists = (filePath) =>
     () => false,
   );
 
- 
 const decodeOriginalName = (name = "") => {
   if (/[^\u0000-\u00ff]/.test(name)) return name.normalize("NFC");
   const decoded = Buffer.from(name, "latin1").toString("utf8");
   return (decoded.includes("\uFFFD") ? name : decoded).normalize("NFC");
 };
 
- 
 const resolveAwardUploadMeta = async (awardId) => {
   if (!awardId || !mongoose.isValidObjectId(awardId)) return null;
 
@@ -108,9 +98,6 @@ const resolveAwardUploadMeta = async (awardId) => {
 
 const resolveAwardTypeFromAwardId = async (awardId) => (await resolveAwardUploadMeta(awardId))?.awardType ?? null;
 
-
-
-
 const getAwardMeta = (req) => {
   if (req._resolvedAwardType !== undefined) {
     return { awardType: req._resolvedAwardType, sector: req._resolvedSector ?? null };
@@ -123,10 +110,8 @@ const getAwardMeta = (req) => {
   return req._awardMetaPromise;
 };
 
-
 const sectorDirFor = (awardType, req) =>
   AWARD_SUB_DIRS[awardType]?.length && req._resolvedSector ? req._resolvedSector : "";
-
 
 const sanitizeUploadBaseName = (name) =>
   name
@@ -134,7 +119,6 @@ const sanitizeUploadBaseName = (name) =>
     .replace(/^\.+/, "")
     .trim()
     .slice(0, MAX_BASE_NAME_LENGTH);
-
 
 const buildStoredName = async (file, dir, reserved = null) => {
   const originalName = file.decodedName || decodeOriginalName(file.originalname);
@@ -144,7 +128,7 @@ const buildStoredName = async (file, dir, reserved = null) => {
   if (!dir) return `${base}${ext}`;
   for (let counter = 0; ; counter += 1) {
     const candidate = counter ? `${base}(${counter})${ext}` : `${base}${ext}`;
-    
+
     // نفس الاسم المختار لملف آخر في نفس الطلب لم يُكتب على القرص بعد،
     // فلا يكفي فحص القرص وحده (وهو سبب تصادم الصور المتشابهة الأسماء).
     if (reserved?.has(candidate)) continue;
@@ -165,7 +149,6 @@ const storage = multer.diskStorage({
 
       const targetDir = path.join(baseUploadsDir, awardType, sectorDirFor(awardType, req));
 
-      
       if (req._currentUploadDir !== targetDir) {
         await fs.promises.mkdir(targetDir, { recursive: true });
         req._currentUploadDir = targetDir; 
@@ -196,7 +179,6 @@ const storage = multer.diskStorage({
 const fileFilter = (req, file, cb) => {
   if (!ALLOWED_MIME_TYPES.includes(file.mimetype)) return cb(new UploadError("FILE_TYPE_UNSUPPORTED"));
 
-  
   const decoded = decodeOriginalName(file.originalname);
   file.originalname = decoded;
   file.decodedName = decoded;
@@ -210,7 +192,6 @@ const upload = multer({
   limits: { fileSize: MAX_FILE_SIZE },
 });
 
-
 const hasPdfHeader = async (filePath) => {
   const handle = await fs.promises.open(filePath, "r");
   try {
@@ -222,7 +203,6 @@ const hasPdfHeader = async (filePath) => {
 };
 
 const removeFiles = (files) => Promise.all(files.map((f) => fs.promises.unlink(f.path).catch(() => {})));
-
 
 const verifyUploadedFiles = async (req, res, next) => {
   const files = req.files

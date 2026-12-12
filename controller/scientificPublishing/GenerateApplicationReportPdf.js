@@ -1,4 +1,3 @@
-// متحكمات جائزة النشر العلمي: منطق الطلبات.
 "use strict";
 
 const fs = require("fs");
@@ -30,9 +29,7 @@ const OUTPUT_DIR = path.join(__dirname, "../../", OUTPUT_REL_DIR);
 const EMPTY = "—";
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
 
-
 const idOf = (value) => String(value?._id || value || "");
-
 
 const escapeHtml = (value) => {
   if (value === null || value === undefined || value === "") return EMPTY;
@@ -42,7 +39,6 @@ const escapeHtml = (value) => {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 };
-
 
 const wrapLtrNumber = (value) => `<span class="ltr-num">${escapeHtml(value)}</span>`;
 
@@ -64,7 +60,6 @@ const fileExists = (filePath) =>
     () => false,
   );
 
-
 const loadLogoDataUri = () => {
   try {
     const base64 = fs.readFileSync(path.join(__dirname, "../../utils/assets/logo.png")).toString("base64");
@@ -74,9 +69,6 @@ const loadLogoDataUri = () => {
   }
 };
 const LOGO_DATA_URI = loadLogoDataUri();
-
-
-
 
 const FONT_CSS_URL = "https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&display=swap";
 const FONT_UA =
@@ -111,7 +103,6 @@ const fetchFontCss = async () => {
   return css.replace(FONT_URL_PATTERN, (_, url) => `url(${dataUris.get(url)})`);
 };
 
-
 const loadFontCss = async () => {
   if (!fontCssPromise && Date.now() - fontFailedAt > FONT_RETRY_MS) {
     fontCssPromise = fetchFontCss().catch((err) => {
@@ -126,8 +117,6 @@ const loadFontCss = async () => {
 
 loadFontCss(); 
 
-
-
 const canAccessReport = (application, user) => {
   const userId = idOf(user);
 
@@ -137,7 +126,6 @@ const canAccessReport = (application, user) => {
 
   return user.role === "judge" && (application.judgmentIds || []).some((j) => idOf(j) === userId);
 };
-
 
 const pickJudgeName = (judges = [], judgeId) => {
   const judge = judgeId ? judges.find((j) => idOf(j) === String(judgeId)) : judges[0];
@@ -160,7 +148,7 @@ const fetchReportData = async (applicationId, judgeId) => {
     application,
     applicantInfo,
     papers,
-    
+
     acceptedEntries: papers
       .map((paper, index) => ({ paper, index }))
       .filter(({ paper }) => getEffectiveStatus(paper) === ENTRY_STATUS.APPROVED),
@@ -168,7 +156,6 @@ const fetchReportData = async (applicationId, judgeId) => {
     judgeName: pickJudgeName(application.judgmentIds, judgeId),
   };
 };
-
 
 const PAPER_STATUS_VIEW = {
   [ENTRY_STATUS.APPROVED]: { text: "مقبول", className: "status-accepted" },
@@ -511,7 +498,7 @@ const BASE_CHROME_ARGS = [
 
 const launchBrowser = async () => {
   const headless = process.env.PUPPETEER_HEADLESS === "shell" ? "shell" : true;
-  
+
   const attempts = [
     { headless, pipe: true, args: BASE_CHROME_ARGS },
     { headless, pipe: false, args: [...BASE_CHROME_ARGS, "--no-zygote"] },
@@ -560,7 +547,6 @@ const closeBrowser = async () => {
   await browser?.close().catch(() => {});
 };
 
-
 if (!process.__appReportPdfShutdownHooked) {
   process.__appReportPdfShutdownHooked = true;
   const onSignal = (code) => {
@@ -574,9 +560,7 @@ if (!process.__appReportPdfShutdownHooked) {
   process.once("SIGTERM", () => onSignal(143));
 }
 
-
 if (process.env.PDF_PREWARM !== "0") getBrowser().catch(() => {});
-
 
 const CONCURRENCY = Math.max(
   1,
@@ -585,7 +569,6 @@ const CONCURRENCY = Math.max(
 const waiting = [];
 let running = 0;
 
-
 const withSlot = async (task) => {
   if (running >= CONCURRENCY) await new Promise((resolve) => waiting.push(resolve));
   else running += 1;
@@ -593,16 +576,14 @@ const withSlot = async (task) => {
   try {
     return await task();
   } finally {
-    
+
     const next = waiting.shift();
     if (next) next();
     else running -= 1;
   }
 };
 
-
 const PDF_OPTIONS = { format: "A4", printBackground: true, preferCSSPageSize: true };
-
 
 const renderPdf = (html, waitForNetwork) =>
   withSlot(async () => {
@@ -620,8 +601,6 @@ const renderPdf = (html, waitForNetwork) =>
     }
   });
 
-
-
 const CACHE_MAX = Math.max(0, Number.parseInt(process.env.PDF_CACHE_MAX, 10) || 50);
 const pdfCache = new Map();
 
@@ -632,7 +611,7 @@ const renderPdfCached = (html, waitForNetwork) => {
 
   const hit = pdfCache.get(key);
   if (hit) {
-    
+
     pdfCache.delete(key);
     pdfCache.set(key, hit);
     return hit;
@@ -646,7 +625,6 @@ const renderPdfCached = (html, waitForNetwork) => {
   if (pdfCache.size > CACHE_MAX) pdfCache.delete(pdfCache.keys().next().value);
   return pending;
 };
-
 
 const standardFileName = (refCode) => `${refCode}-application.pdf`;
 
@@ -662,7 +640,7 @@ const writePdfFile = async ({ buffer, refCode }) => {
   try {
     return await write(standardFileName(refCode));
   } catch (err) {
-    
+
     if (err.code !== "EBUSY" && err.code !== "EPERM") throw err;
     for (let counter = 2; ; counter += 1) {
       const candidate = `${refCode}-application-${counter}.pdf`;
@@ -674,8 +652,6 @@ const writePdfFile = async ({ buffer, refCode }) => {
     }
   }
 };
-
-
 
 const upsertReportRecord = async ({ application, storedFileName }) => {
   const fields = {
@@ -703,7 +679,6 @@ const upsertReportRecord = async ({ application, storedFileName }) => {
     await Report.deleteMany({ _id: { $in: duplicates.map((d) => d._id) } });
   }
 
-  
   const staleFiles = [previousFilename, ...duplicates.map((d) => d.filename)].filter(
     (name) => name && name !== storedFileName,
   );
@@ -721,12 +696,11 @@ const saveReportPdf = async ({ buffer, application, refCode, actor }) => {
   try {
     await upsertReportRecord({ application, storedFileName: `${OUTPUT_REL_DIR}/${fileName}`, actor });
   } catch (err) {
-    
+
     if (!(existedBefore && filePath === standardPath)) await safeUnlink(filePath);
     throw err;
   }
 };
-
 
 const saveQueue = new Map();
 
@@ -741,7 +715,6 @@ const enqueueSave = (key, task) => {
   return next;
 };
 
-
 const generateApplicationReportPDF = async (req, res) => {
   try {
     const { applicationId } = req.params;
@@ -750,7 +723,6 @@ const generateApplicationReportPDF = async (req, res) => {
       return res.status(400).json({ success: false, code: "INVALID_ID", ...GLOBAL_ERRORS.INVALID_ID });
     }
 
-    
     const [reportData, fontCss] = await Promise.all([
       fetchReportData(applicationId, req.query.judgeId),
       loadFontCss(),
@@ -766,7 +738,6 @@ const generateApplicationReportPDF = async (req, res) => {
 
     const refCode = application.referenceCode || String(application._id);
 
-    
     const existingPath = path.join(OUTPUT_DIR, standardFileName(refCode));
     try {
       const stat = await fs.promises.stat(existingPath);
@@ -781,13 +752,12 @@ const generateApplicationReportPDF = async (req, res) => {
         return res.send(existing);
       }
     } catch {
-      
+
     }
 
     const html = buildReportHtml({ ...reportData, currentDate: formatArabicDate(new Date()), fontCss });
     const buffer = await renderPdfCached(html, !fontCss);
 
-    
     enqueueSave(String(application._id), () => saveReportPdf({ buffer, application, refCode, actor: req.user })).catch(
       (err) => console.error("generateApplicationReportPDF [save]:", err?.message),
     );

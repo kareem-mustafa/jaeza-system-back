@@ -1,4 +1,3 @@
-// نموذج Mongoose لـجائزة التفوق للقطاع الإنساني: model SuperiorityEvaluationHumanSector، الحقول: _id، awardId، applicantId، judgeId، application، evaluation، myFinalScore، statusOfJudgment.
 const { Schema, model } = require("mongoose");
 const config = require("../../../utils/superiority/human/scoring");
 const {
@@ -18,7 +17,7 @@ const evaluationHumanSectorSchema = new Schema(
       ref: "SuperiorityApplicationHumanSector",
     },
     evaluation: evaluationSchema,
-    
+
     myFinalScore: {
       type: Number,
       min: 0,

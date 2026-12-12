@@ -1,11 +1,9 @@
-// تحقق Zod لـمشترك: OBJECT_ID_REGEX، CHARS، ITEMS، DIGITS، digitsError، nonEmptyString، textField، enumOf.
 const { z } = require("zod");
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 
 const isMissing = (value) => value === undefined || value === null;
 const isSchema = (value) => typeof value?.safeParse === "function";
-
 
 const requiredText = (label) => `يُرجى إدخال ${label}.`;
 const typeText = (label, kind) => `يُرجى إدخال ${label} ${kind}.`;
@@ -36,15 +34,12 @@ const typeLabel = (input) => {
   }
 };
 
-
-
 const requiredError = (requiredMsg, typeMsg) => (issue) => {
   if (isMissing(issue?.input)) return requiredMsg;
   return typeMsg
     ? `${typeMsg} (تم إرسال ${typeLabel(issue.input)})`
     : requiredMsg;
 };
-
 
 const digitsError = (label, length, fallback) => (issue) => {
   const value = String(issue?.input ?? "");
@@ -56,7 +51,6 @@ const digitsError = (label, length, fallback) => (issue) => {
   }
   return fallback ?? `يُرجى إدخال ${label} بشكل صحيح.`;
 };
-
 
 const nonEmptyString = (label, second, third) => {
   const hasMsg = typeof second === "string";
@@ -116,7 +110,6 @@ const enumOf = (values, label) => {
         : `يُرجى اختيار ${label} من القيم المتاحة: ${values.map(enumValueLabel).join("، ")}.`,
   });
 };
-
 
 const NUMERIC_STRING = /^-?\d+(\.\d+)?$/;
 
@@ -216,12 +209,10 @@ const objectIdField = (label) =>
 const QUARTILES = ["q1", "q2", "q3", "q4"];
 const JOURNAL_ROLES = ["باحث اول", "باحث مراسل", "غير ذلك"];
 
-
 const DIGITS_ONLY = /^\d+$/;
 
 const PAGE_RANGE_MESSAGE =
   "يُرجى التأكد من أن رقم الصفحة الابتدائية لا يتجاوز رقم الصفحة النهائية.";
-
 
 const isInvalidPageRange = (from, to) => {
   const fromValue = String(from ?? "").trim();
@@ -233,7 +224,6 @@ const isInvalidPageRange = (from, to) => {
   );
 };
 
-
 const validatePageRange = (data, ctx) => {
   if (isInvalidPageRange(data.pageCountFrom, data.pageCountTo)) {
     ctx.addIssue({
@@ -244,7 +234,6 @@ const validatePageRange = (data, ctx) => {
   }
 };
 
-
 const isHttpUrl = (value) => {
   try {
     const { protocol } = new URL(value);
@@ -253,7 +242,6 @@ const isHttpUrl = (value) => {
     return false;
   }
 };
-
 
 const optionalUrl = (label) =>
   z
@@ -265,7 +253,6 @@ const optionalUrl = (label) =>
     })
     .optional();
 
-
 const optionalDate = (label) =>
   z.preprocess(
     (value) => (value === "" ? undefined : value),
@@ -274,9 +261,7 @@ const optionalDate = (label) =>
       .optional(),
   );
 
-
 const reasonSchema = textField("السبب", 1000).optional();
-
 
 const withRejectionReason = (schema, message) =>
   schema.refine(
@@ -284,9 +269,7 @@ const withRejectionReason = (schema, message) =>
     { message, path: ["reason"] },
   );
 
-
 const applicationStatusEnum = (values) => enumOf(values, "حالة الطلب", true);
-
 
 const classificationSchema = (quartileField, label) =>
   z

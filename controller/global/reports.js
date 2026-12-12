@@ -1,4 +1,3 @@
-// متحكمات مشترك: getReportById، getAllReports، getReportsByJudge، getReportsByUser، getReportsByApplication، getReportsByAward، deleteReportById، signedReportUpload، وغيرها.
 const mongoose = require("mongoose");
 const { GLOBAL_ERRORS } = require("../../config/formRules");
 const fs = require("fs");
@@ -25,11 +24,10 @@ const reportPopulate = [
   { path: "type", select: "title" },
   { path: "category", select: "title" },
   { path: "awardId", select: "title status" },
-   
+
   { path: "createdBy", select: "fullName role" },
 ];
 
- 
 const attachReferenceCodes = async (reports) => {
   const ids = [
     ...new Set(
@@ -57,7 +55,6 @@ const attachReferenceCodes = async (reports) => {
   });
 };
 
- 
 const invalidIdError = () => {
   const err = new Error(GLOBAL_ERRORS.INVALID_ID.message);
   err.status = 400;
@@ -95,10 +92,8 @@ const buildSearchFilters = async (req) => {
   return extra;
 };
 
-
 const getRequesterId = (req) => String(req.user._id || req.user.id);
 
- 
 const safeNameSegment = (value) =>
   String(value || "")
     .replace(/[<>:"/\\|?*\x00-\x1F]/g, "")
@@ -113,8 +108,6 @@ const getScopeFilter = async (req) => {
 
   if (role === "admin" || role === "supervisor") return {};
 
-  
-  
   const supervisorSigned = {
     fileType: "upload",
     uploaderRole: { $in: SUPERVISOR_ROLES },
@@ -124,8 +117,7 @@ const getScopeFilter = async (req) => {
   }
 
   if (role === "judge") {
-    
-    
+
     return {
       $or: [
         { createdBy: requesterId },
@@ -153,15 +145,13 @@ const canAccessReport = async (report, user) => {
 
   if (SUPERVISOR_ROLES.includes(role)) return true;
 
-  
   if (report.createdBy && String(report.createdBy) === requesterId) return true;
 
-  
   const app = await findApplicationById(report.applicationId, "applicantId");
   if (!app || String(app.applicantId) !== requesterId) return false;
   if (report.fileType !== "upload") return false;
   if (report.uploaderRole) return SUPERVISOR_ROLES.includes(report.uploaderRole);
-  
+
   const uploader = await User.findById(report.createdBy).select("role").lean();
   return SUPERVISOR_ROLES.includes(uploader?.role);
 };
@@ -339,7 +329,6 @@ const deleteReportById = async (req, res, next) => {
   }
 };
 
-
 const signedReportStorage = multer.diskStorage({
   destination: (req, file, cb) => {
     fs.promises
@@ -396,7 +385,6 @@ const prepareSignedReportUpload = async (req, res, next) => {
     if (!award) return res.status(404).json({ success: false, code: "AWARD_NOT_FOUND", ...GLOBAL_ERRORS.AWARD_NOT_FOUND });
     if (!award.type) return res.status(400).json({ success: false, code: "AWARD_DATA_INCOMPLETE", ...GLOBAL_ERRORS.AWARD_DATA_INCOMPLETE });
 
-    
     if (!hasGeneratedReport) {
       return res.status(409).json({ success: false, code: "REPORT_NOT_GENERATED", ...GLOBAL_ERRORS.REPORT_NOT_GENERATED });
     }
@@ -406,7 +394,6 @@ const prepareSignedReportUpload = async (req, res, next) => {
         .replace(/[<>:"/\\|?*\x00-\x1F]/g, "")
         .trim() || String(application._id);
 
-     
     const uploader = await User.findById(requesterId)
       .select("fullName name")
       .lean();
@@ -471,8 +458,6 @@ const uploadApplicationReport = async (req, res, next) => {
       uploaderRole: req.user.role, 
     };
 
-    
-    
     const [record, ...duplicates] = await Report.find({
       applicationId: meta.applicationId,
       fileType: "upload",

@@ -1,4 +1,3 @@
-// نموذج Mongoose لمشترك: model AuditLog، الحقول: _id، entityType، entityId، field، before، after، reason، actor، actorRole، at.
 const { Schema, model } = require("mongoose");
 
 const auditLogSchema = new Schema(

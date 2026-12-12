@@ -1,13 +1,9 @@
-// وسيط Express لـمشترك: معالجة الطلبات.
 "use strict";
 
 const ActivityLog = require("../models/global/ActivityLog");
 const { ACTIONS, DUPLICATE_KEYS } = require("./activityActions");
 
-
-
 const MAX_VISIBLE_FIELDS = 3;
-
 
 const MAX_ARRAY_ITEMS = 20;
 const MAX_OBJECT_KEYS = 30;
@@ -18,9 +14,7 @@ const MAX_TITLE_LENGTH = 80;
 const MAX_EMAIL_LENGTH = 254;
 const MAX_USER_AGENT_LENGTH = 200;
 
-
 const INCLUDE_CLIENT_INFO = true;
-
 
 const MOUNT_PREFIXES = ["auth_"];
 
@@ -37,12 +31,9 @@ const MESSAGES = {
   fieldsSeparator: "، ",
 };
 
-
 const isPlainObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
-
 const firstString = (...values) => values.find((v) => typeof v === "string" && v.trim())?.trim() ?? null;
-
 
 const singleLine = (text, max) => {
   const flat = String(text)
@@ -52,11 +43,9 @@ const singleLine = (text, max) => {
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 };
 
-
 const ID_LIKE_PATTERN =
   /^(?:[0-9a-f]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+)$/i;
 const isIdLike = (segment) => ID_LIKE_PATTERN.test(segment);
-
 
 const warnedMessages = new Set();
 const warnOnce = (message) => {
@@ -67,9 +56,6 @@ const warnOnce = (message) => {
 
 DUPLICATE_KEYS.forEach((key) => warnOnce(`duplicate ACTIONS key: ${key}`));
 
-
-
-
 const SENSITIVE_PATTERN =
   /password|passwd|secret|token|authorization|cookie|apikey|jwt|credential|privatekey|session|cvv|cardnumber|nationalid|phone|^nid|nid$|^otp|otp$|^ssn|ssn$|^iban|iban$/;
 
@@ -77,7 +63,6 @@ const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 const normalizeKey = (key) => String(key).toLowerCase().replace(/[^a-z0-9]/g, "");
 const isSensitiveKey = (key) => SENSITIVE_PATTERN.test(normalizeKey(key));
-
 
 const FIELD_LABELS = new Map(
   Object.entries({
@@ -137,9 +122,7 @@ const FIELD_LABELS = new Map(
   }),
 );
 
-
 const toKey = (parts) => parts.filter(Boolean).join("_");
-
 
 const splitPath = (path) =>
   String(path)
@@ -148,10 +131,8 @@ const splitPath = (path) =>
     .split("/")
     .filter(Boolean);
 
-
 const ROUTE_PATTERN_CACHE_MAX = 500;
 const routePatternCache = new Map();
-
 
 const patternFromRoute = (req) => {
   const routePath = req.route?.path;
@@ -170,7 +151,6 @@ const patternFromRoute = (req) => {
 
 const PARAM_NAME_SEGMENTS = new Set(["title", "type", "category", "status"]);
 
-
 const patternFromUrl = (req) => {
   const url = String(req.originalUrl || req.path || "").split("?")[0];
   const parts = splitPath(url);
@@ -185,7 +165,6 @@ const patternFromUrl = (req) => {
 };
 
 const actionFromRoute = (req) => patternFromRoute(req) || patternFromUrl(req) || "unknown";
-
 
 const matchKey = (route, method) => {
   const withMethod = `${route}_${method}`;
@@ -208,8 +187,6 @@ const resolveActionKey = (req) => {
   return `${route}_${req.method}`;
 };
 
-
- 
 const getEmail = (req, user) => {
   const email = firstString(req.body?.email, req.query?.email, req.params?.email, user?.email, req.user?.email);
   return email ? singleLine(email, MAX_EMAIL_LENGTH).toLowerCase() : null;
@@ -222,13 +199,11 @@ const getTitle = (req) => {
 
 const SAFE_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,39}$/;
 
-
 const fieldLabel = (key) => {
   const label = FIELD_LABELS.get(key);
   if (label) return label;
   return !isSensitiveKey(key) && SAFE_KEY_PATTERN.test(key) ? key : null;
 };
-
 
 const remainingFieldsLabel = (n) => {
   if (n === 1) return "حقل آخر";
@@ -236,7 +211,6 @@ const remainingFieldsLabel = (n) => {
   if (n <= 10) return `${n} حقول أخرى`;
   return `${n} حقلاً آخر`;
 };
-
 
 const getChangedFieldsLabel = (req) => {
   if (!isPlainObject(req.body)) return null;
@@ -248,7 +222,6 @@ const getChangedFieldsLabel = (req) => {
   const visible = labels.slice(0, MAX_VISIBLE_FIELDS).join(MESSAGES.fieldsSeparator);
   return `${visible} و${remainingFieldsLabel(labels.length - MAX_VISIBLE_FIELDS)}`;
 };
-
 
 const composeEvent = (def, req, user) => {
   const uses = def.uses ?? [];
@@ -269,8 +242,6 @@ const composeEvent = (def, req, user) => {
   return text;
 };
 
-
-
 const getActor = (req, user) => {
   const u = user || req.user;
   if (!u) return GUEST_ACTOR;
@@ -282,7 +253,6 @@ const getAttemptedEmail = (req, user) => {
   const email = getEmail(req);
   return email ? { attemptedEmail: email } : {};
 };
-
 
 const identifyUser = (req, user) => {
   const u = user || req.user;
@@ -299,8 +269,6 @@ const getClientInfo = (req) => {
   };
 };
 
-
- 
 const clean = (value, depth = 0, ancestors = new WeakSet()) => {
   if (value === null || value === undefined) return undefined;
 
@@ -355,7 +323,6 @@ const clean = (value, depth = 0, ancestors = new WeakSet()) => {
   }
 };
 
-
 const persist = async (doc) => {
   try {
     await ActivityLog.create(clean(doc) || {});
@@ -375,8 +342,6 @@ const buildRecord = (req, { user, actionKey, action, event, details }) => ({
   details: { ...details, ...getClientInfo(req) },
 });
 
-
-
 const logActivity = (req, { user = null, action = null, details = null, event: eventOverride } = {}) => {
   try {
     const actionKey = action || resolveActionKey(req);
@@ -394,9 +359,6 @@ const logActivity = (req, { user = null, action = null, details = null, event: e
   }
 };
 
-
-
-
 const autoLogRecord = (req, status) => {
   const isSuccess = status >= 200 && status < 300;
   const isClientError = status >= 400 && status < 500;
@@ -412,13 +374,11 @@ const autoLogRecord = (req, status) => {
 
   const record = { user: req.user, actionKey };
 
-  
   if (isSuccess) {
     if (def.important === false) return null;
     return buildRecord(req, { ...record, action: def.label, event: composeEvent(def, req, req.user) });
   }
 
-  
   if (def.audit !== true) return null;
   return buildRecord(req, {
     ...record,
@@ -427,7 +387,6 @@ const autoLogRecord = (req, status) => {
     details: { statusCode: status },
   });
 };
-
 
 const activityLogger = (req, res, next) => {
   res.once("finish", () => {

@@ -1,4 +1,3 @@
-// مسارات مشترك على /api/files: GET /view، GET /download، GET /report/view، GET /report/download.
 const express = require("express");
 const auth = require("../../middleware/auth");
 const {

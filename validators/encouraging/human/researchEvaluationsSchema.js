@@ -1,4 +1,3 @@
-// تحقق Zod لـالجائزة التشجيعية للقطاع الإنساني: researchScoreSchema، researchScoresSchema، evaluationNotesSchema، councilApprovedScoreSchema، councilApprovedScoresSchema.
 const { z } = require("zod");
 const { RESEARCH_SCORE_MAX, RESEARCHER_ROLE_SCORE_MAX } = require("../../../config/formRules");
 

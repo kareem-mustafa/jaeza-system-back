@@ -1,4 +1,3 @@
-// أدوات الجائزة التفوق للقطاع العام: getRequestFiles، groupFilesByEntryIndex، fileToUrl، diskPathToUrl، urlToDiskPath، safeDecode، encodeOnce، encodeUrlSegment، contentDisposition، safeUnlink، safeUnlinkByUrl، deleteMulterFiles، groupResearchFilesByIndex، researchAttachmentsFromFiles، normalizeItemFieldPath، uploadedProofItemPaths، sanitizeAttachmentKey، ITEM_FILE_FIELDS، collectItemFileRefs، collectEmbeddedFileUrls، mergeItemFiles، ITEM_LABELS، RESEARCH_CATEGORY_LABELS، labelForField، sanitizeFileBaseName، draftNumber، labelFromStoredName، buildReadableBaseName، resolveUniquePath، relativeUrl، restoreCleanFileNames، renameStoredFile، renameUploadedFile، renameUploadedFiles، renameApplicationFiles، replaceUrlsInApplication.
 const fs = require("fs");
 const path = require("path");
 const { baseUploadsDir } = require("./multer");
@@ -8,7 +7,6 @@ const ENTRY_FILE_FIELD_REGEX = /^add(\d+)_([A-Za-z]+)$/;
 const UPLOADS_URL_PREFIX = /^\/?uploads\//;
 const UPLOADS_ROOT = path.resolve(baseUploadsDir);
 
- 
 const safeDecode = (value) => {
   try {
     return decodeURIComponent(value);
@@ -17,14 +15,11 @@ const safeDecode = (value) => {
   }
 };
 
- 
 const encodeOnce = (value) => encodeURIComponent(safeDecode(String(value ?? "")));
 
- 
 const encodeUrlSegment = (value) =>
   safeDecode(String(value ?? "")).replace(/[%#?]/g, (char) => encodeURIComponent(char));
 
- 
 const diskPathToUrl = (absolutePath) => {
   const relative = path
     .relative(UPLOADS_ROOT, path.resolve(absolutePath))
@@ -36,7 +31,6 @@ const diskPathToUrl = (absolutePath) => {
 
 const fileToUrl = (file) => diskPathToUrl(file.path);
 
- 
 const urlToDiskPath = (url) => {
   const relative = safeDecode(String(url).replace(UPLOADS_URL_PREFIX, ""));
   const resolved = path.resolve(UPLOADS_ROOT, relative);
@@ -44,7 +38,6 @@ const urlToDiskPath = (url) => {
   return resolved;
 };
 
- 
 const contentDisposition = (fileName, type = "attachment") => {
   const raw = String(fileName || "file");
   const asciiFallback = raw.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_").trim() || "file";
@@ -53,7 +46,6 @@ const contentDisposition = (fileName, type = "attachment") => {
 
 const getRequestFiles = (req) => (Array.isArray(req.files) ? req.files : []);
 
- 
 const groupFilesByEntryIndex = (files) => {
   const grouped = new Map();
 
@@ -72,7 +64,6 @@ const groupFilesByEntryIndex = (files) => {
   return grouped;
 };
 
- 
 const safeUnlink = async (filePath) => {
   if (!filePath) return false;
   try {
@@ -94,13 +85,10 @@ const deleteMulterFiles = async (files = []) => {
 
 const RESEARCH_FILE_REGEX = /^add(\d+)_([A-Za-z]+)$/;
 
- 
 const ENTRY_ATTACHMENT_FIELD_REGEX = /^internationalResearchEvaluation\[(\d+)\]\[attachments\]\[([^\[\]]+)\]$/;
 
- 
 const UNSAFE_KEY_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
 
- 
 const sanitizeAttachmentKey = (raw) => {
   const key = String(raw || "").trim();
   if (!key || key.length > 255) return null;
@@ -110,14 +98,12 @@ const sanitizeAttachmentKey = (raw) => {
   return key.replace(/\./g, "_");
 };
 
- 
 const isTraversable = (value) =>
   !!value &&
   typeof value === "object" &&
   !(value instanceof Date) &&
   !value._bsontype;
 
- 
 const groupResearchFilesByIndex = (files = [], categories = [], section = "internationalResearchEvaluation") => {
   const sectionRegex =
     section === "internationalResearchEvaluation"
@@ -129,7 +115,6 @@ const groupResearchFilesByIndex = (files = [], categories = [], section = "inter
     if (!grouped.has(entryIndex)) grouped.set(entryIndex, new Map());
     const map = grouped.get(entryIndex);
 
-    
     let key = category;
     if (map.has(key)) {
       let n = 1;
@@ -158,17 +143,14 @@ const groupResearchFilesByIndex = (files = [], categories = [], section = "inter
   return grouped;
 };
 
- 
 const normalizeItemFieldPath = (raw) =>
   String(raw || "")
     .replace(/\[([^\]]+)\]/g, ".$1")
     .replace(/^\./, "")
     .replace(/\.$/, "");
 
- 
 const ITEM_FILE_ROOTS = new Set(["scientificActivity", "internationalPublishing"]);
 
- 
 const uploadedProofItemPaths = (files = []) => {
   const flat = Array.isArray(files) ? files : Object.values(files || {}).flat();
   const paths = new Set();
@@ -185,7 +167,6 @@ const uploadedProofItemPaths = (files = []) => {
   return paths;
 };
 
- 
 const researchAttachmentsFromFiles = (entryFiles) => {
   const attachments = {};
   if (entryFiles) {
@@ -196,10 +177,8 @@ const researchAttachmentsFromFiles = (entryFiles) => {
   return attachments;
 };
 
- 
 const ITEM_FILE_FIELDS = ["file"];
 
- 
 const collectItemFileRefs = (scientificActivity, internationalPublishing) => {
   const refs = [];
 
@@ -232,17 +211,14 @@ const collectItemFileRefs = (scientificActivity, internationalPublishing) => {
   return refs;
 };
 
- 
 const collectEmbeddedFileUrls = (data) =>
   collectItemFileRefs(data?.scientificActivity, data?.internationalPublishing)
     .map((ref) => ref.url)
     .filter(Boolean);
 
- 
 const mergeItemFiles = (oldRoot, newRoot) => {
   if (!oldRoot || !newRoot) return;
 
-  
   const oldById = new Map();
   const collect = (node) => {
     if (!isTraversable(node)) return;
@@ -267,8 +243,7 @@ const mergeItemFiles = (oldRoot, newRoot) => {
         } else {
           oldItem = oldArr[idx] ?? null; 
         }
-        
-        
+
         if (item && typeof item === "object" && !item._id && oldItem?._id) {
           item._id = oldItem._id;
         }
@@ -306,7 +281,6 @@ const TEMP_PREFIX = "tmp";
 const DEFAULT_LABEL = "ملف";
 const MAX_BASE_NAME_LENGTH = 120;
 
-
 const ITEM_LABELS = {
   "scientificActivity.awardsGrantsPatents.isGlobal.award": "جائزة عالمية",
   "scientificActivity.awardsGrantsPatents.isGlobal.grants": "منحة عالمية",
@@ -327,13 +301,13 @@ const ITEM_LABELS = {
   "scientificActivity.reviewActivities.isInternational": "تحكيم دولي",
   "scientificActivity.reviewActivities.isThesis": "تحكيم رسائل",
   "scientificActivity.reviewActivities.isBook": "تحكيم كتاب",
-   
+
   "scientificActivity.academicActivities.thesisSupervision.isSupervised": "إشراف رسائل",
   "scientificActivity.academicActivities.publishedWorks": "مؤلف علمي",
   "scientificActivity.academicActivities.reviewActivities.isInternational": "تحكيم دولي",
   "scientificActivity.academicActivities.reviewActivities.isThesis": "تحكيم رسائل",
   "scientificActivity.academicActivities.reviewActivities.isBook": "تحكيم كتاب",
-   
+
   "scientificActivity.academicActivities.bookTranslations": "ترجمة كتاب",
   "scientificActivity.academicActivities.fundedResearch.isMain": "بحث ممول رئيسي",
   "scientificActivity.academicActivities.fundedResearch.isParticipant": "بحث ممول مشارك",
@@ -348,7 +322,6 @@ const ITEM_LABELS = {
   internationalPublishing: "النشر الدولي",
 };
 
-
 const RESEARCH_CATEGORY_LABELS = {
   journalFile: "المجلة",
   certificateFile: "الشهادة",
@@ -360,16 +333,14 @@ const RESEARCH_CATEGORY_LABELS = {
 
 const ITEM_FIELD_REGEX = /^file__(.+)$/;
 
-
 const stripIndexes = (itemPath) => itemPath.replace(/\.\d+(?=\.|$)/g, "");
 
- 
 const itemLabel = (itemPath) => {
   let normalized = String(itemPath || "")
     .replace(/\[([^\]]+)\]/g, ".$1")
     .replace(/^\./, "")
     .replace(/\.$/, "");
-  
+
   normalized = normalized.replace(/\.(?:file|proof)$/i, "");
   const label = ITEM_LABELS[stripIndexes(normalized)] || DEFAULT_LABEL;
   const indexes = normalized.match(/\.\d+(?=\.|$)/g) || [];
@@ -379,7 +350,6 @@ const itemLabel = (itemPath) => {
 };
 
 const researchFileLabel = (index, suffix) => `بحث ${Number(index) + 1} ${suffix}`;
-
 
 const PROOF_FIELD_REGEX = /^(.+)\[proof\]$/i;
 const FIELD_LABELERS = [
@@ -395,7 +365,6 @@ const FIELD_LABELERS = [
   ],
 ];
 
- 
 const labelForField = (fieldname = "") => {
   const field = String(fieldname);
   for (const [regex, buildLabel] of FIELD_LABELERS) {
@@ -405,7 +374,6 @@ const labelForField = (fieldname = "") => {
   return DEFAULT_LABEL;
 };
 
- 
 const sanitizeFileBaseName = (value) =>
   String(value || "")
     .normalize("NFC")
@@ -416,7 +384,6 @@ const sanitizeFileBaseName = (value) =>
     .slice(0, MAX_BASE_NAME_LENGTH)
     .replace(/[_\-.]+$/, "");
 
- 
 const draftNumber = (value) => {
   const text = String(value || "").trim();
   if (!text) return "0000";
@@ -426,12 +393,11 @@ const draftNumber = (value) => {
   return digits ? digits.padStart(4, "0") : "0000";
 };
 
- 
 const buildReadableBaseName = (label, applicationCode, draftId) => {
   const safeLabel = sanitizeFileBaseName(label) || DEFAULT_LABEL;
   const safeCode = sanitizeFileBaseName(applicationCode);
   if (safeCode) {
-    
+
     const prefix = "الملف الخاص بـ ";
     const suffix = " للطلب رقم " + safeCode;
     const budget = Math.max(20, MAX_BASE_NAME_LENGTH - prefix.length - suffix.length);
@@ -440,21 +406,20 @@ const buildReadableBaseName = (label, applicationCode, draftId) => {
   return [TEMP_PREFIX, draftNumber(draftId), safeLabel].join("-");
 };
 
- 
 const labelFromStoredName = (fileName) => {
   let name = String(fileName || "");
   try {
     name = decodeURIComponent(name);
   } catch {
-    
+
   }
   const base = path.basename(name, path.extname(name));
-  
+
   const owned = base.match(/^الملف الخاص بـ (.+?) للطلب رقم /);
   if (owned) return sanitizeFileBaseName(owned[1]) || DEFAULT_LABEL;
   const cleaned = base
     .replace(new RegExp(`^${TEMP_PREFIX}-[A-Za-z0-9]+-`), "")
-    
+
     .replace(/^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*-\d{4,}-/, "")
     .replace(/-(?:[2-9]|\d{2,})$/, "");
   return sanitizeFileBaseName(cleaned) || DEFAULT_LABEL;
@@ -471,7 +436,6 @@ const fileExists = (filePath) =>
     () => false,
   );
 
- 
 const resolveUniquePath = async (dir, base, ext) => {
   let candidate = path.join(dir, `${base}${ext}`);
   for (let counter = 2; await fileExists(candidate); counter += 1) {
@@ -480,11 +444,8 @@ const resolveUniquePath = async (dir, base, ext) => {
   return candidate;
 };
 
- 
-
 const relativeUrl = (absolutePath) => diskPathToUrl(absolutePath);
 
- 
 const renameStoredFile = async (
   currentPath,
   { label, applicationCode, draftId, overwrite = false } = {},
@@ -497,11 +458,11 @@ const renameStoredFile = async (
   const base = buildReadableBaseName(label, applicationCode, draftId);
   const extension = safeExtension(absolute);
   const desired = path.join(path.dirname(absolute), `${base}${extension}`);
-  
+
   if (desired === absolute) {
     return { path: absolute, fileName: path.basename(absolute), url: relativeUrl(absolute) };
   }
-  
+
   const desiredPath = path.join(path.dirname(absolute), `${base}${extension}`);
   const target = overwrite ? desiredPath : await resolveUniquePath(path.dirname(absolute), base, extension);
   if (overwrite) await fs.promises.rm(target, { force: true });
@@ -516,10 +477,9 @@ const renameStoredFile = async (
   return { path: target, fileName: path.basename(target), url: relativeUrl(target) };
 };
 
- 
 const renameUploadedFile = async (file, { label, applicationCode, applicationId } = {}) => {
   if (!file?.path) return;
-  
+
   const draftId = applicationId || file.filename || file.originalname;
 
   const result = await renameStoredFile(file.path, {
@@ -536,7 +496,6 @@ const renameUploadedFile = async (file, { label, applicationCode, applicationId 
   file.attachmentLabel = label;
 };
 
- 
 const renameUploadedFiles = async (files = [], options = {}) => {
   for (const file of files) {
     await renameUploadedFile(file, {
@@ -547,13 +506,10 @@ const renameUploadedFiles = async (files = [], options = {}) => {
   }
 };
 
- 
 const restoreCleanFileNames = async ({ files = [], applicationCode, applicationId, freedUrls = [] } = {}) => {
   const urlMap = new Map();
   if (!files.length) return urlMap;
 
-  
-  
   const ownedUrls = new Set(
     files.filter((file) => file?.path).map((file) => diskPathToUrl(path.resolve(file.path))),
   );
@@ -574,7 +530,6 @@ const restoreCleanFileNames = async ({ files = [], applicationCode, applicationI
     const cleanPath = path.join(path.dirname(currentPath), `${cleanBase}${ext}`);
     if (cleanPath === currentPath) continue;
 
-    
     const currentBase = path.basename(currentPath, ext);
     if (currentBase !== cleanBase && !currentBase.startsWith(`${cleanBase}-`)) continue;
 
@@ -587,12 +542,11 @@ const restoreCleanFileNames = async ({ files = [], applicationCode, applicationI
     }
     if (!isFree) continue;
 
-    
     const oldUrl = diskPathToUrl(currentPath);
     try {
       await fs.promises.rename(currentPath, cleanPath);
     } catch (err) {
-      
+
       log.warn("files.cleanNames.rename", {
         from: currentPath,
         to: cleanPath,
@@ -610,7 +564,6 @@ const restoreCleanFileNames = async ({ files = [], applicationCode, applicationI
   }
   return urlMap;
 };
-
 
 const replaceUrlsInApplication = (application, urlMap) => {
   if (!urlMap?.size) return application;
@@ -632,7 +585,6 @@ const replaceUrlsInApplication = (application, urlMap) => {
   return application;
 };
 
- 
 const renameApplicationFiles = async ({ application, applicationCode, Attachment, applicationId } = {}) => {
   if (!application || !applicationCode) return { application, renamed: 0 };
 
@@ -645,7 +597,7 @@ const renameApplicationFiles = async ({ application, applicationCode, Attachment
   const data = typeof application.toObject === "function"
     ? application.toObject({ flattenMaps: true })
     : application;
-  
+
   const embeddedUrls = collectEmbeddedFileUrls(data);
   const urls = [...new Set([...docs.map((doc) => doc.url), ...embeddedUrls].filter(Boolean))];
   if (!urls.length) return { application, renamed: 0 };
@@ -653,9 +605,6 @@ const renameApplicationFiles = async ({ application, applicationCode, Attachment
   const urlMap = new Map();
   const dbUpdates = [];
 
-  
-  
-  
   try {
     for (const url of urls) {
       const doc = docsByUrl.get(url);
@@ -672,7 +621,7 @@ const renameApplicationFiles = async ({ application, applicationCode, Attachment
       }
     }
   } finally {
-    
+
     if (dbUpdates.length && Attachment) await Attachment.bulkWrite(dbUpdates, { ordered: false });
   }
 

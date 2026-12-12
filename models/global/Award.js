@@ -1,4 +1,3 @@
-// نموذج Mongoose لـمشترك: model Award، الحقول: _id، category، type، title، description، year، startDate، endDate.
 const mongoose = require("mongoose");
 const Prize = require("./Prize");
 const {
@@ -7,9 +6,6 @@ const {
   SCIENTIFIC_PUBLISHING_TITLE,
 } = require("../../utils/awardStatus");
 
- 
-
- 
 const statusHistorySchema = new mongoose.Schema(
   {
     from: { type: String, enum: AWARD_STATUS_VALUES, required: true },
@@ -19,8 +15,6 @@ const statusHistorySchema = new mongoose.Schema(
   },
   { _id: false },
 );
-
- 
 
 const awardSchema = new mongoose.Schema(
   {
@@ -36,7 +30,6 @@ const awardSchema = new mongoose.Schema(
     title: { type: String, required: false, trim: true },
     description: { type: String, required: true, trim: true },
 
-     
     year: { type: String, trim: true, default: null },
 
     startDate: { type: Date, required: [true, "تاريخ البداية مطلوب"] },
@@ -53,18 +46,11 @@ const awardSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
- 
-
-
 awardSchema.index({ type: 1 });
 awardSchema.index({ category: 1 });
 
-
 awardSchema.index({ status: 1 });
 
- 
-
- 
 awardSchema.pre("validate", async function () {
   if (this.isModified("type") || this.isNew) {
     const prize = await Prize.findById(this.type);
