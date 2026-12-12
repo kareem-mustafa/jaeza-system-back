@@ -1,8 +1,8 @@
 // نموذج Mongoose لـجائزة التفوق للقطاع الإنساني: model SuperiorityApplicationHumanSector، الحقول: _id، referenceCode، awardId، applicantId، judgmentIds، replacedJudges، judgmentsBy، judgeProgress.
 const { Schema, model, Types } = require("mongoose");
-const councilResearchSchema = require("../../../subschemas/superiority/human/councilResearch");
-const internationalResearchSchema = require("../../../subschemas/superiority/human/internationalResearch");
-const scientificActivitySchema = require("../../../subschemas/superiority/human/scientificActivity");
+const { councilResearchSchema } = require("../../../subschemas/superiority/human");
+const { internationalResearchSchema } = require("../../../subschemas/superiority/human");
+const { scientificActivitySchema } = require("../../../subschemas/superiority/human");
 const {
   HUMAN_AWARD_STATUS_VALUES,
   STATUS,
