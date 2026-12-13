@@ -17,20 +17,20 @@ const {
   BOOKING_TTL_SECONDS,
 } = require("../services/eligibilityService");
 
-const eligibilityDocFor = (startYear) => ({
+const eligibilityDocFor = (lastParticipationYear) => ({
   _id: "elig-1",
   userId: "u1",
   prizeId: "prize-sup",
   sectorId: "sector-general",
-  startYear,
-  releaseYear: startYear + RESTRICTION_YEARS,
-  lastParticipationYear: startYear,
-  nextEligibleYear: startYear + RESTRICTION_YEARS,
+  lastParticipationYear,
+  nextEligibleYear: lastParticipationYear + RESTRICTION_YEARS,
+  lastParticipationYear: lastParticipationYear,
+  nextEligibleYear: lastParticipationYear + RESTRICTION_YEARS,
   lastParticipationId: "participation-1",
   origin: "submission",
   active: true,
 });
-const decide = (startYear, at) => decisionFromEligibilityDoc(eligibilityDocFor(startYear), at);
+const decide = (lastParticipationYear, at) => decisionFromEligibilityDoc(eligibilityDocFor(lastParticipationYear), at);
 const { isCountedStatus, COUNTED_APPLICATION_STATUSES } = require("../config/eligibility");
 const { makeEligibilityGate } = require("../middleware/eligibilityGate");
 const { startOfYearInTimeZone } = require("../utils/timeZone");
@@ -106,11 +106,11 @@ test("five-year restriction: a user with no eligibility doc is eligible", () => 
   assert.equal(result.reason, "NO_LOCK");
 });
 
-test("five-year restriction: openedEarlyFrom in the past allows despite an active doc", () => {
-  const doc = { ...eligibilityDocFor(2025), openedEarlyFrom: new Date("2026-01-01T00:00:00Z") };
+test("five-year restriction: a nextEligibleYear already reached allows despite an active doc", () => {
+  const doc = { ...eligibilityDocFor(2020) };
   const result = decisionFromEligibilityDoc(doc, new Date("2027-06-01T12:00:00Z"));
   assert.equal(result.eligible, true);
-  assert.equal(result.reason, "LOCK_OPENED_EARLY");
+  assert.equal(result.reason, "LOCK_RELEASED");
 });
 
 // ── 2) سياسة الحالات: المسودة لا تُحتسب ──

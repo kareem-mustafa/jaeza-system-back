@@ -15,7 +15,7 @@ const VISIBILITIES = ["applicant", "judge", "internal"];
 const deriveVisibility = (note, creatorRole) => {
   if (note && VISIBILITIES.includes(note.visibility)) return note.visibility;
   if (note && note.visibleToApplicant === false) {
-    return creatorRole === "admin" ? "internal" : "judge";
+    return creatorRole === "admin" || creatorRole === "supervisor" ? "internal" : "judge";
   }
   return "applicant";
 };

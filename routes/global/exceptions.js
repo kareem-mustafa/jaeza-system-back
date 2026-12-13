@@ -1,41 +1,115 @@
 const express = require("express");
 const auth = require("../../middleware/auth");
 const { allowRoles } = require("../../middleware/auth");
-const { writeLimiter, generalLimiter } = require("../../middleware/rateLimiter");
+const {
+  generalLimiter,
+  writeLimiter,
+} = require("../../middleware/rateLimiter");
 const { createExceptionsController } = require("../../controller/global/exceptions");
 
-const controller = createExceptionsController();
+const {
+  getCounts,
+  listEligibility,
+  listEligibilityCandidates,
+  createEligibility,
+  getEligibility,
+  updateEligibility,
+  listApplications,
+  listEvaluations,
+  getEvaluation,
+  updateEvaluation,
+  listNotes,
+  createNote,
+  updateNote,
+  deleteNote,
+  getRecentHistory,
+  restoreHistory,
+  getHistory,
+  listJudgeNotes,
+  listApplicantNotes,
+} = createExceptionsController();
 
 const router = express.Router();
 router.use(generalLimiter);
-// ملاحظات المحكم عن نفسه/تحكيماته — تسبق حارس الأدمن لأن المحكم ليس أدمن.
-router.get("/notes/mine", auth, allowRoles("judge"), controller.listJudgeNotes);
-router.use(auth, allowRoles("admin", "supervisor"));
 
-router.get("/counts", controller.getCounts);
+// ملاحظات المحكم عن نفسه/تحكيماته
+router.get("/notes/mine", auth, allowRoles("judge"), listJudgeNotes);
 
-// أهلية التقديم على applicanteligibilities — الوحدة الوحيدة لقفل الخمس سنين.
-// (مسارات /locks السابقة أُزيلت؛ نفس المستندات تُخدم من /eligibility فقط.)
-router.get("/eligibility", controller.listEligibility);
-router.get("/eligibility/candidates", controller.listLockCandidates);
-router.post("/eligibility", writeLimiter, controller.createEligibility);
-router.get("/eligibility/:id", controller.getEligibility);
-router.put("/eligibility/:id", writeLimiter, controller.updateEligibility);
-router.delete("/eligibility/:id", writeLimiter, controller.deleteEligibility);
+router.get("/counts", auth, allowRoles("admin", "supervisor"), getCounts);
 
-router.get("/applications", controller.listApplications);
-router.get("/evaluations", controller.listEvaluations);
-router.get("/evaluations/:id", controller.getEvaluation);
-router.put("/evaluations/:id", writeLimiter, controller.updateEvaluation);
+// أهلية التقديم على applicanteligibilities — مستند منع لكل (متقدم + جائزة + قطاع).
+// مفيش حذف نهائي: إلغاء المنع = PUT بـ active:false.
+router.get("/eligibility", auth, allowRoles("admin", "supervisor"), listEligibility);
+router.get(
+  "/eligibility/candidates",
+  auth,
+  allowRoles("admin", "supervisor"),
+  listEligibilityCandidates,
+);
+router.post(
+  "/eligibility",
+  auth,
+  allowRoles("admin", "supervisor"),
+  writeLimiter,
+  createEligibility,
+);
+router.get("/eligibility/:id", auth, allowRoles("admin", "supervisor"), getEligibility);
+router.put(
+  "/eligibility/:id",
+  auth,
+  allowRoles("admin", "supervisor"),
+  writeLimiter,
+  updateEligibility,
+);
 
-router.get("/notes", controller.listNotes);
-router.post("/notes", writeLimiter, controller.createNote);
-router.put("/notes/:id", writeLimiter, controller.updateNote);
-router.delete("/notes/:id", writeLimiter, controller.deleteNote);
+router.get("/applications", auth, allowRoles("admin", "supervisor"), listApplications);
+router.get("/evaluations", auth, allowRoles("admin", "supervisor"), listEvaluations);
+router.get("/evaluations/:id", auth, allowRoles("admin", "supervisor"), getEvaluation);
+router.put(
+  "/evaluations/:id",
+  auth,
+  allowRoles("admin", "supervisor"),
+  writeLimiter,
+  updateEvaluation,
+);
 
-router.get("/history", controller.getRecentHistory);
-router.post("/history/:id/restore", writeLimiter, controller.restoreHistory);
-router.get("/:entityType/:entityId/history", controller.getHistory);
+router.get("/notes", auth, allowRoles("admin", "supervisor"), listNotes);
+router.post(
+  "/notes",
+  auth,
+  allowRoles("admin", "supervisor"),
+  writeLimiter,
+  createNote,
+);
+router.put(
+  "/notes/:id",
+  auth,
+  allowRoles("admin", "supervisor"),
+  writeLimiter,
+  updateNote,
+);
+router.delete(
+  "/notes/:id",
+  auth,
+  allowRoles("admin", "supervisor"),
+  writeLimiter,
+  deleteNote,
+);
+
+router.get("/history", auth, allowRoles("admin", "supervisor"), getRecentHistory);
+router.post(
+  "/history/:id/restore",
+  auth,
+  allowRoles("admin", "supervisor"),
+  writeLimiter,
+  restoreHistory,
+);
+router.get(
+  "/:entityType/:entityId/history",
+  auth,
+  allowRoles("admin", "supervisor"),
+  getHistory,
+);
 
 // ملاحظات المتقدم الظاهرة فقط — تُركَّب على /api/application-notes
 const applicantNotesRouter = express.Router();
@@ -43,12 +117,12 @@ applicantNotesRouter.get(
   "/",
   auth,
   allowRoles("applicant", "judge"),
-  controller.listApplicantNotes,
+  listApplicantNotes,
 );
 
 // ملاحظات المحكم الظاهرة له — تُركَّب على /api/judge-notes
 const judgeNotesRouter = express.Router();
-judgeNotesRouter.get("/", auth, allowRoles("judge"), controller.listJudgeNotes);
+judgeNotesRouter.get("/", auth, allowRoles("judge"), listJudgeNotes);
 
 module.exports = router;
 module.exports.applicantNotesRouter = applicantNotesRouter;

@@ -49,7 +49,7 @@ const router = express.Router();
 router.use(generalLimiter);
 
 const staffOnly = [auth, allowRoles("admin", "supervisor")];
-const adminOnly = [auth, allowRoles("admin")];
+const adminOnly = [auth, allowRoles("admin", "supervisor")];
 
 router.post(
   "/register/first",

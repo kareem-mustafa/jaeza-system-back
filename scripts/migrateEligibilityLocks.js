@@ -8,8 +8,8 @@
  *   node scripts/migrateEligibilityLocks.js --out=reports/x    # مسار تقرير JSON
  *
  * القواعد:
- *  - مستند له lastParticipationId: يأخذ (prizeId, sectorId) من مشاركته، وstartYear/releaseYear
- *    من lastParticipationYear/nextEligibleYear، وorigin:'migration' — على نفس الـ_id.
+ *  - مستند له lastParticipationId: يأخذ (prizeId, sectorId) من مشاركته، وlastParticipationYear/nextEligibleYear
+ *    من lastParticipationYear/nextEligibleYear، وorigin:'submission' — على نفس الـ_id.
  *  - مستند بلا مشاركة وبلا حجز: بلا معنى → يُحذف (ويُسجَّل في التقرير).
  *  - مستند بحجز بلا مشاركة: يُسجَّل «محتاج تحديد جائزة وقطاع» ولا يُلمس.
  *  - كل ExceptionLock نشطة تتحول/تندمج في مستند أهلية origin:'exception'؛
@@ -86,13 +86,13 @@ function buildPlan({
     const id = doc._id;
     const trio = trioOf(doc);
     const hasScope =
-      trio.prizeId && trio.sectorId && doc.startYear != null && doc.releaseYear != null;
+      trio.prizeId && trio.sectorId && doc.lastParticipationYear != null && doc.nextEligibleYear != null;
 
     if (hasScope) {
       const fixes = {};
-      if (doc.nextEligibleYear == null) fixes.nextEligibleYear = doc.releaseYear;
-      if (doc.lastParticipationYear == null) fixes.lastParticipationYear = doc.startYear;
-      if (!doc.origin) fixes.origin = "migration";
+      if (doc.nextEligibleYear == null) fixes.nextEligibleYear = doc.nextEligibleYear;
+      if (doc.lastParticipationYear == null) fixes.lastParticipationYear = doc.lastParticipationYear;
+      if (!doc.origin) fixes.origin = "submission";
       if (Object.keys(fixes).length > 0) {
         addUpdate(id, fixes);
         report.normalized.push({ id, ...trio, set: fixes });
@@ -104,17 +104,17 @@ function buildPlan({
     if (doc.lastParticipationId) {
       const participation = participations.get(idStr(doc.lastParticipationId));
       if (participation?.prizeId && participation?.sectorId) {
-        const startYear = doc.lastParticipationYear ?? participation.submissionYear;
-        const releaseYear =
-          doc.nextEligibleYear ?? (startYear != null ? Number(startYear) + RESTRICTION_YEARS : null);
+        const lastParticipationYear = doc.lastParticipationYear ?? participation.submissionYear;
+        const nextEligibleYear =
+          doc.nextEligibleYear ?? (lastParticipationYear != null ? Number(lastParticipationYear) + RESTRICTION_YEARS : null);
         const set = {
           prizeId: idStr(participation.prizeId),
           sectorId: idStr(participation.sectorId),
-          startYear,
-          releaseYear,
-          lastParticipationYear: startYear,
-          nextEligibleYear: releaseYear,
-          origin: "migration",
+          lastParticipationYear,
+          nextEligibleYear,
+          lastParticipationYear: lastParticipationYear,
+          nextEligibleYear: nextEligibleYear,
+          origin: "submission",
           active: doc.active !== false,
         };
         addUpdate(id, set);
@@ -124,8 +124,8 @@ function buildPlan({
           userId: trio.userId,
           prizeId: set.prizeId,
           sectorId: set.sectorId,
-          startYear,
-          releaseYear,
+          lastParticipationYear,
+          nextEligibleYear,
           fromParticipationId: idStr(doc.lastParticipationId),
         });
       } else {
@@ -162,7 +162,7 @@ function buildPlan({
       continue;
     }
     const trio = trioOf(lock);
-    if (!trio.userId || !trio.prizeId || !trio.sectorId || lock.startYear == null || lock.releaseYear == null) {
+    if (!trio.userId || !trio.prizeId || !trio.sectorId || lock.lastParticipationYear == null || lock.nextEligibleYear == null) {
       report.needsManual.push({
         id: lock._id,
         source: "exceptionLock",
@@ -181,13 +181,12 @@ function buildPlan({
       userId: trio.userId,
       prizeId: trio.prizeId,
       sectorId: trio.sectorId,
-      startYear: lock.startYear,
-      releaseYear: lock.releaseYear,
-      lastParticipationYear: lock.startYear,
-      nextEligibleYear: lock.releaseYear,
+      lastParticipationYear: lock.lastParticipationYear,
+      nextEligibleYear: lock.nextEligibleYear,
+      lastParticipationYear: lock.lastParticipationYear,
+      nextEligibleYear: lock.nextEligibleYear,
       origin: "exception",
       reason: lock.reason ?? null,
-      openedEarlyFrom: lock.openedEarlyFrom ?? null,
       active: true,
     };
 
@@ -231,8 +230,8 @@ function buildPlan({
       exceptionLockId: lock._id,
       eligibilityId: newId,
       ...trio,
-      startYear: lock.startYear,
-      releaseYear: lock.releaseYear,
+      lastParticipationYear: lock.lastParticipationYear,
+      nextEligibleYear: lock.nextEligibleYear,
     });
   }
 
@@ -291,7 +290,7 @@ async function applyPlan(adapter, plan, { dropExceptionLocks = true } = {}) {
   return { applied: plan.operations.length, droppedExceptionLocks: Boolean(dropExceptionLocks) };
 }
 
-const DATE_FIELDS = new Set(["openedEarlyFrom", "bookedAt", "bookingExpiresAt", "createdAt", "updatedAt"]);
+const DATE_FIELDS = new Set(["bookedAt", "bookingExpiresAt", "createdAt", "updatedAt"]);
 const ID_FIELDS = new Set(["_id", "userId", "prizeId", "sectorId", "lastParticipationId", "createdBy", "updatedBy"]);
 const convertForWrite = (obj) => {
   const out = {};
@@ -437,14 +436,14 @@ const main = async () => {
 
       try {
         await eligibilityCollection.createIndex(
-          { userId: 1, prizeId: 1, sectorId: 1, releaseYear: 1 },
+          { userId: 1, prizeId: 1, sectorId: 1, nextEligibleYear: 1 },
           { unique: true },
         );
         await eligibilityCollection.createIndex(
           { userId: 1, prizeId: 1, sectorId: 1 },
           { unique: true, partialFilterExpression: { active: true } },
         );
-        await eligibilityCollection.createIndex({ userId: 1, active: 1, releaseYear: -1 });
+        await eligibilityCollection.createIndex({ userId: 1, active: 1, nextEligibleYear: -1 });
       } catch (err) {
         report.plan = report.plan || { warnings: [] };
         (report.plan.warnings ||= []).push(`index creation: ${err?.message}`);

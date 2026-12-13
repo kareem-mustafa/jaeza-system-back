@@ -55,6 +55,7 @@ async function auth(req, res, next) {
     if (
       providedIds.length > 0 &&
       req.user.role !== "admin" &&
+      req.user.role !== "supervisor" &&
       providedIds.some((id) => String(id) !== String(req.user._id))
     ) {
       return res.status(403).json({

@@ -81,10 +81,9 @@ const fixture = () => {
       applicant: user4,
       prize,
       sector,
-      startYear: 2026,
-      releaseYear: 2031,
+      lastParticipationYear: 2026,
+      nextEligibleYear: 2031,
       reason: "قرار لجنة",
-      openedEarlyFrom: null,
       active: true,
       createdAt: new Date("2026-05-01T00:00:00Z"),
       updatedAt: new Date("2026-05-01T00:00:00Z"),
@@ -101,8 +100,8 @@ test("migration plan: migrates by participation, deletes meaningless, flags book
   assert.equal(plan.report.migrated.length, 1);
   assert.equal(plan.report.migrated[0].prizeId, f.prize);
   assert.equal(plan.report.migrated[0].sectorId, f.sector);
-  assert.equal(plan.report.migrated[0].startYear, 2024);
-  assert.equal(plan.report.migrated[0].releaseYear, 2029);
+  assert.equal(plan.report.migrated[0].lastParticipationYear, 2024);
+  assert.equal(plan.report.migrated[0].nextEligibleYear, 2029);
   assert.equal(plan.report.migrated[0].id, f.eligibilityDocs[0]._id, "same _id");
 
   assert.deepEqual(
@@ -114,11 +113,11 @@ test("migration plan: migrates by participation, deletes meaningless, flags book
   assert.equal(plan.report.needsManual[0].id, f.eligibilityDocs[2]._id);
 
   assert.equal(plan.report.createdFromExceptions.length, 1);
-  assert.equal(plan.report.createdFromExceptions[0].startYear, 2026);
-  assert.equal(plan.report.createdFromExceptions[0].releaseYear, 2031);
+  assert.equal(plan.report.createdFromExceptions[0].lastParticipationYear, 2026);
+  assert.equal(plan.report.createdFromExceptions[0].nextEligibleYear, 2031);
 
   const migratedDoc = plan.plannedDocs.find((doc) => doc._id === f.eligibilityDocs[0]._id);
-  assert.equal(migratedDoc.origin, "migration");
+  assert.equal(migratedDoc.origin, "submission");
   assert.equal(migratedDoc.prizeId, f.prize);
   assert.equal(migratedDoc.sectorId, f.sector);
 
@@ -147,8 +146,8 @@ test("migration plan: newer exception lock wins over existing trio doc; older on
     userId: user,
     prizeId: prize,
     sectorId: sector,
-    startYear: 2024,
-    releaseYear: 2029,
+    lastParticipationYear: 2024,
+    nextEligibleYear: 2029,
     lastParticipationYear: 2024,
     nextEligibleYear: 2029,
     origin: "submission",
@@ -161,8 +160,8 @@ test("migration plan: newer exception lock wins over existing trio doc; older on
     applicant: user,
     prize,
     sector,
-    startYear: 2023,
-    releaseYear: 2028,
+    lastParticipationYear: 2023,
+    nextEligibleYear: 2028,
     active: true,
     createdAt: new Date("2023-06-01T00:00:00Z"),
     updatedAt: new Date("2023-06-01T00:00:00Z"),
@@ -172,8 +171,8 @@ test("migration plan: newer exception lock wins over existing trio doc; older on
     applicant: user,
     prize,
     sector,
-    startYear: 2026,
-    releaseYear: 2031,
+    lastParticipationYear: 2026,
+    nextEligibleYear: 2031,
     reason: "استثناء جديد",
     active: true,
     createdAt: new Date("2026-06-01T00:00:00Z"),
@@ -183,8 +182,8 @@ test("migration plan: newer exception lock wins over existing trio doc; older on
   const plan = buildPlan({ eligibilityDocs: [existing], participationDocs: [], exceptionLockDocs: [olderLock, newerLock] });
   const doc = plan.plannedDocs.find((row) => row._id === existing._id);
   assert.equal(doc.origin, "exception");
-  assert.equal(doc.startYear, 2026);
-  assert.equal(doc.releaseYear, 2031);
+  assert.equal(doc.lastParticipationYear, 2026);
+  assert.equal(doc.nextEligibleYear, 2031);
   assert.equal(plan.report.mergedFromExceptions.length, 2);
   assert.equal(plan.report.mergedFromExceptions[0].kept, "eligibility");
   assert.equal(plan.report.mergedFromExceptions[1].kept, "exception");
@@ -196,12 +195,12 @@ test("migration plan: competing active docs for one trio keep the newest updated
   const sector = oid();
   const older = {
     _id: oid(), userId: user, prizeId: prize, sectorId: sector,
-    startYear: 2020, releaseYear: 2025, origin: "submission", active: true,
+    lastParticipationYear: 2020, nextEligibleYear: 2025, origin: "submission", active: true,
     createdAt: new Date("2020-01-01T00:00:00Z"), updatedAt: new Date("2020-01-01T00:00:00Z"),
   };
   const newer = {
     _id: oid(), userId: user, prizeId: prize, sectorId: sector,
-    startYear: 2024, releaseYear: 2029, origin: "submission", active: true,
+    lastParticipationYear: 2024, nextEligibleYear: 2029, origin: "submission", active: true,
     createdAt: new Date("2024-01-01T00:00:00Z"), updatedAt: new Date("2024-01-01T00:00:00Z"),
   };
   const plan = buildPlan({ eligibilityDocs: [older, newer], participationDocs: [], exceptionLockDocs: [] });

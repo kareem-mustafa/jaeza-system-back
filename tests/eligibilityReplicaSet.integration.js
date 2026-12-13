@@ -54,16 +54,16 @@ const PRIZE = "507f1f77bcf86cd799439051";
 const SECTOR = "507f1f77bcf86cd799439052";
 const SCOPE = { prizeId: PRIZE, sectorId: SECTOR };
 
-const eligibilityFor = (userId, startYear, overrides = {}, scope = SCOPE) => ({
+const eligibilityFor = (userId, lastParticipationYear, overrides = {}, scope = SCOPE) => ({
   userId,
   prizeId: scope.prizeId,
   sectorId: scope.sectorId,
-  startYear,
-  releaseYear: startYear + 5,
-  lastParticipationYear: startYear,
-  nextEligibleYear: startYear + 5,
+  lastParticipationYear,
+  nextEligibleYear: lastParticipationYear + 5,
+  lastParticipationYear: lastParticipationYear,
+  nextEligibleYear: lastParticipationYear + 5,
   lastParticipationId: null,
-  origin: "migration",
+  origin: "submission",
   active: true,
   bookedAt: null,
   bookingExpiresAt: null,

@@ -60,8 +60,8 @@ const seedState = () => ({
       userId: "u4",
       prizeId: "prize1",
       sectorId: "sector1",
-      startYear: 2024,
-      releaseYear: 2029,
+      lastParticipationYear: 2024,
+      nextEligibleYear: 2029,
       lastParticipationYear: 2024,
       nextEligibleYear: 2029,
       lastParticipationId: "partX",
@@ -76,8 +76,8 @@ const seedState = () => ({
       userId: "u7",
       prizeId: "prize1",
       sectorId: "sector1",
-      startYear: 2020,
-      releaseYear: 2025,
+      lastParticipationYear: 2020,
+      nextEligibleYear: 2025,
       lastParticipationYear: 2020,
       nextEligibleYear: 2025,
       origin: "submission",
@@ -89,8 +89,8 @@ const seedState = () => ({
       userId: "u7",
       prizeId: "prize1",
       sectorId: "sector1",
-      startYear: 2021,
-      releaseYear: 2026,
+      lastParticipationYear: 2021,
+      nextEligibleYear: 2026,
       lastParticipationYear: 2021,
       nextEligibleYear: 2026,
       origin: "submission",
@@ -114,8 +114,8 @@ const seedState = () => ({
       applicant: "u4",
       prize: "prize1",
       sector: "sector1",
-      startYear: 2025,
-      releaseYear: 2030,
+      lastParticipationYear: 2025,
+      nextEligibleYear: 2030,
       reason: "قرار لجنة",
       active: true,
       createdAt: new Date("2025-12-01T00:00:00Z"),
@@ -126,8 +126,8 @@ const seedState = () => ({
       applicant: "u5",
       prize: "prize2",
       sector: "sector2",
-      startYear: 2026,
-      releaseYear: 2031,
+      lastParticipationYear: 2026,
+      nextEligibleYear: 2031,
       active: true,
       createdAt: new Date("2026-02-01T00:00:00Z"),
       updatedAt: new Date("2026-02-01T00:00:00Z"),
@@ -137,8 +137,8 @@ const seedState = () => ({
       applicant: "u6",
       prize: "prize1",
       sector: "sector1",
-      startYear: 2020,
-      releaseYear: 2025,
+      lastParticipationYear: 2020,
+      nextEligibleYear: 2025,
       active: false,
       updatedAt: new Date("2025-01-01T00:00:00Z"),
     },
@@ -200,9 +200,9 @@ test("migration apply: migrates in place, merges locks, drops exceptionlocks, se
   // (أ) رحّلت على نفس الـ_id بنطاق المشاركة
   assert.equal(byId.e1.prizeId, "prize1");
   assert.equal(byId.e1.sectorId, "sector1");
-  assert.equal(byId.e1.startYear, 2025);
-  assert.equal(byId.e1.releaseYear, 2030);
-  assert.equal(byId.e1.origin, "migration");
+  assert.equal(byId.e1.lastParticipationYear, 2025);
+  assert.equal(byId.e1.nextEligibleYear, 2030);
+  assert.equal(byId.e1.origin, "submission");
 
   // (ب) حُذفت
   assert.equal(byId.e2, undefined);
@@ -213,8 +213,8 @@ test("migration apply: migrates in place, merges locks, drops exceptionlocks, se
 
   // القفل الأحدث اندمج في المستند القائم بنفس الـ_id
   assert.equal(byId.e4.origin, "exception");
-  assert.equal(byId.e4.startYear, 2025);
-  assert.equal(byId.e4.releaseYear, 2030);
+  assert.equal(byId.e4.lastParticipationYear, 2025);
+  assert.equal(byId.e4.nextEligibleYear, 2030);
   assert.equal(byId.e4.reason, "قرار لجنة");
 
   // قفل بلا مستند سابق أُنشئ مستنده بنفس الـ_id

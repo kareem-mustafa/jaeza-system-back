@@ -46,7 +46,7 @@ const makeEligibilityModel = (store = []) => {
   const sorted = (rows) =>
     [...rows].sort(
       (a, b) =>
-        (b.releaseYear || 0) - (a.releaseYear || 0) ||
+        (b.nextEligibleYear || 0) - (a.nextEligibleYear || 0) ||
         new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0),
     );
   return {
@@ -100,13 +100,12 @@ const docRow = (overrides = {}) => ({
   userId: USER,
   prizeId: PRIZE,
   sectorId: SECTOR,
-  startYear: 2025,
-  releaseYear: 2030,
+  lastParticipationYear: 2025,
+  nextEligibleYear: 2030,
   lastParticipationYear: 2025,
   nextEligibleYear: 2030,
   lastParticipationId: oid(),
   origin: "submission",
-  openedEarlyFrom: null,
   active: true,
   bookedAt: null,
   bookingExpiresAt: null,
@@ -156,7 +155,7 @@ test("collection-only decision: no doc allows, active doc blocks, early-open and
   assert.equal(otherTrio.eligible, true, "another prize is not blocked");
 
   const earlyModel = makeEligibilityModel([
-    docRow({ openedEarlyFrom: at("2026-01-01T00:00:00Z") }),
+    docRow({ nextEligibleYear: 2026 }),
   ]);
   const early = await checkApplicantEligibility(USER, {
     at: at("2027-06-01T12:00:00Z"),
@@ -165,7 +164,7 @@ test("collection-only decision: no doc allows, active doc blocks, early-open and
     EligibilityModel: earlyModel,
   });
   assert.equal(early.eligible, true);
-  assert.equal(early.reason, "LOCK_OPENED_EARLY");
+  assert.equal(early.reason, "LOCK_RELEASED");
 
   const released = await checkApplicantEligibility(USER, {
     at: at("2030-01-02T12:00:00Z"),
@@ -206,8 +205,8 @@ test("submission upsert: creates the doc (+5 years), replays are idempotent, lat
   });
   assert.ok(created);
   assert.equal(created.origin, "submission");
-  assert.equal(created.startYear, 2026);
-  assert.equal(created.releaseYear, 2031);
+  assert.equal(created.lastParticipationYear, 2026);
+  assert.equal(created.nextEligibleYear, 2031);
   assert.equal(created.nextEligibleYear, 2031);
   assert.equal(String(created.lastParticipationId), String(participation._id));
   assert.equal(Model._store.length, 1);
@@ -228,7 +227,7 @@ test("submission upsert: creates the doc (+5 years), replays are idempotent, lat
     EligibilityModel: Model,
   });
   assert.equal(String(replay._id), String(created._id));
-  assert.equal(replay.startYear, 2026);
+  assert.equal(replay.lastParticipationYear, 2026);
   assert.equal(Model._store.length, 1);
 
   // تقديم جديد بعد الإفراج يحدّث نفس المستند.
@@ -246,7 +245,7 @@ test("submission upsert: creates the doc (+5 years), replays are idempotent, lat
     EligibilityModel: Model,
   });
   assert.equal(String(updated._id), String(created._id), "same doc");
-  assert.equal(updated.startYear, 2031);
+  assert.equal(updated.lastParticipationYear, 2031);
   assert.equal(updated.nextEligibleYear, 2036);
   assert.equal(Model._store.length, 1);
 });
@@ -255,10 +254,9 @@ test("submission upsert never touches an active exception doc", async () => {
   const exceptionDoc = docRow({
     origin: "exception",
     reason: "قرار لجنة",
-    startYear: 2025,
-    releaseYear: 2040,
+    lastParticipationYear: 2025,
     nextEligibleYear: 2040,
-    openedEarlyFrom: at("2026-01-01T00:00:00Z"),
+    nextEligibleYear: 2040,
   });
   const Model = makeEligibilityModel([exceptionDoc]);
   const result = await upsertEligibilityFromSubmission({
@@ -275,7 +273,7 @@ test("submission upsert never touches an active exception doc", async () => {
   });
   assert.equal(String(result._id), String(exceptionDoc._id));
   assert.equal(Model._store[0].origin, "exception");
-  assert.equal(Model._store[0].releaseYear, 2040, "exception years untouched");
+  assert.equal(Model._store[0].nextEligibleYear, 2040, "exception years untouched");
   assert.equal(Model._store[0].reason, "قرار لجنة");
   assert.equal(Model._store.length, 1);
 });
@@ -413,7 +411,7 @@ const makeFakeModel = (initialRows = []) => {
   };
 };
 
-test("admin eligibility CRUD: exception blocks, editing the same _id opens early, delete frees", async () => {
+test("admin eligibility CRUD: exception blocks, editing the same _id releases early, deactivation frees", async () => {
   const { createExceptionsController } = require("../controller/global/exceptions");
   const adminId = oid();
   const User = makeFakeModel([
@@ -476,8 +474,8 @@ test("admin eligibility CRUD: exception blocks, editing the same _id opens early
         userId: USER,
         prizeId: PRIZE,
         sectorId: SECTOR,
-        startYear: 2025,
-        releaseYear: 2030,
+        lastParticipationYear: 2025,
+        nextEligibleYear: 2030,
         reason: "قرار لجنة",
       },
     }),
@@ -492,12 +490,12 @@ test("admin eligibility CRUD: exception blocks, editing the same _id opens early
   assert.equal(blocked.eligible, false);
   assert.equal(blocked.nextEligibleYear, 2030);
 
-  // تعديل نفس المستند: فتح مبكر في الماضي فيسمح فورًا، وبلا مستند جديد.
+  // تعديل نفس المستند: تقديم سنة الإفراج لما فات يسمح فورًا، وبلا مستند جديد.
   const opened = resOf();
   await controller.updateEligibility(
     reqOf({
       params: { id: docId },
-      body: { openedEarlyFrom: "2026-01-01T00:00:00.000Z", reason: "فتح مبكر" },
+      body: { nextEligibleYear: 2026, reason: "تقديم الإفراج" },
     }),
     opened,
     failNext,
@@ -508,14 +506,14 @@ test("admin eligibility CRUD: exception blocks, editing the same _id opens early
 
   const allowedEarly = await checkNow();
   assert.equal(allowedEarly.eligible, true);
-  assert.equal(allowedEarly.reason, "LOCK_OPENED_EARLY");
+  assert.equal(allowedEarly.reason, "LOCK_RELEASED");
 
-  // إغلاق الفتح المبكر وتمديد سنة الإفراج على نفس المستند يمنع من جديد.
+  // تمديد سنة الإفراج على نفس المستند يمنع من جديد.
   const extended = resOf();
   await controller.updateEligibility(
     reqOf({
       params: { id: docId },
-      body: { openedEarlyFrom: null, releaseYear: 2035, reason: "تمديد" },
+      body: { nextEligibleYear: 2035, reason: "تمديد" },
     }),
     extended,
     failNext,
@@ -530,8 +528,8 @@ test("admin eligibility CRUD: exception blocks, editing the same _id opens early
 
   // حذف ناعم على نفس المستند يحرر الثلاثية.
   const deleted = resOf();
-  await controller.deleteEligibility(
-    reqOf({ params: { id: docId }, body: { reason: "إلغاء" } }),
+  await controller.updateEligibility(
+    reqOf({ params: { id: docId }, body: { active: false, reason: "إلغاء" } }),
     deleted,
     failNext,
   );

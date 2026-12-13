@@ -38,7 +38,7 @@ const eligibilityModelOf = (opts = {}) =>
   opts.eligibilityModel ||
   ApplicantEligibility;
 
-const findEligibilityOne = async (Model, filter, sortSpec = { releaseYear: -1, updatedAt: -1 }) => {
+const findEligibilityOne = async (Model, filter, sortSpec = { nextEligibleYear: -1, updatedAt: -1 }) => {
   if (!Model || typeof Model.findOne !== "function") return null;
   return (await runQuery(Model.findOne(filter), sortSpec)) || null;
 };
@@ -81,7 +81,7 @@ const isStaleBooking = (lock, participation = null, at = new Date()) => {
   const expiresAt = new Date(lock.bookingExpiresAt).getTime();
   if (!Number.isFinite(expiresAt) || expiresAt > new Date(at).getTime()) return false;
   if (participation) {
-    const lockedYear = lock.lastParticipationYear ?? lock.startYear ?? 0;
+    const lockedYear = lock.lastParticipationYear ?? 0;
     const recordedYear = participation?.submissionYear ?? 0;
     return lockedYear > recordedYear;
   }
@@ -185,7 +185,8 @@ const resolveSubAwardScope = async ({
 const isScientificScope = (scope) =>
   Boolean(scope?.prizeTitle && String(scope.prizeTitle).trim() === SCIENTIFIC_PUBLISHING_TITLE);
 
-// القرار من مستند أهلية واحد فقط: فتح مبكر مسموح، قبل سنة الإفراج ممنوع، وبعدها مسموح.
+// القرار من مستند أهلية واحد فقط (نشط): قبل سنة الإفراج ممنوع، ومن سنة الإفراج مسموح.
+// مستند حجز بلا مشاركة بعد (booking-only) لا يمنع — المنع يبدأ عند ربط المشاركة الفعلية.
 const decisionFromEligibilityDoc = (doc, at = new Date(), scope = {}) => {
   const now = new Date(at);
   const currentYear = yearInTimeZone(now, ELIGIBILITY_TIME_ZONE);
@@ -210,23 +211,18 @@ const decisionFromEligibilityDoc = (doc, at = new Date(), scope = {}) => {
       exceptionLockId: null,
       lastParticipation: null,
       origin: null,
-      startYear: null,
-      releaseYear: null,
-      openedEarlyFrom: null,
       bookedAt: null,
       bookingExpiresAt: null,
       ...scopeFields,
     };
   }
 
-  const startYear = doc.startYear ?? doc.lastParticipationYear ?? null;
-  const releaseYear =
-    doc.releaseYear ?? doc.nextEligibleYear ?? (startYear != null ? Number(startYear) + RESTRICTION_YEARS : null);
-  const lastParticipationYear = doc.lastParticipationYear ?? startYear;
+  const nextEligibleYear = doc.nextEligibleYear ?? null;
+  const lastParticipationYear = doc.lastParticipationYear ?? null;
   const fields = {
     currentYear,
-    lastParticipationYear: lastParticipationYear ?? null,
-    nextEligibleYear: releaseYear ?? null,
+    lastParticipationYear,
+    nextEligibleYear,
     sameYearRepeat: currentYear === lastParticipationYear,
     eligibilityId: doc._id ?? null,
     exceptionLockId: doc.origin === "exception" ? doc._id ?? null : null,
@@ -234,9 +230,6 @@ const decisionFromEligibilityDoc = (doc, at = new Date(), scope = {}) => {
       ? { _id: doc.lastParticipationId, submissionYear: lastParticipationYear ?? null }
       : null,
     origin: doc.origin ?? null,
-    startYear: startYear ?? null,
-    releaseYear: releaseYear ?? null,
-    openedEarlyFrom: doc.openedEarlyFrom ?? null,
     bookedAt: doc.bookedAt ?? null,
     bookingExpiresAt: doc.bookingExpiresAt ?? null,
     active: doc.active !== false,
@@ -256,20 +249,11 @@ const decisionFromEligibilityDoc = (doc, at = new Date(), scope = {}) => {
     };
   }
 
-  if (doc.openedEarlyFrom && now.getTime() >= new Date(doc.openedEarlyFrom).getTime()) {
-    return {
-      ...fields,
-      eligible: true,
-      blockedUntil: null,
-      reason: "LOCK_OPENED_EARLY",
-      lockReason: "LOCK_OPENED_EARLY",
-    };
-  }
-  if (releaseYear != null && currentYear < Number(releaseYear)) {
+  if (nextEligibleYear != null && currentYear < Number(nextEligibleYear)) {
     return {
       ...fields,
       eligible: false,
-      blockedUntil: startOfYearInTimeZone(Number(releaseYear), ELIGIBILITY_TIME_ZONE),
+      blockedUntil: startOfYearInTimeZone(Number(nextEligibleYear), ELIGIBILITY_TIME_ZONE),
       reason: "LOCK_ACTIVE",
       lockReason: "LOCK_ACTIVE",
     };
@@ -300,10 +284,10 @@ const findActiveEligibility = async (
 };
 
 // عند تعارض فهرس فريد (مستند غير نشط بنفس الثلاثية وسنة الإفراج): أعد تفعيله بنفس الـ_id.
-const reactivateSameReleaseYear = async (Model, trio, releaseYear, set, { protectException = false } = {}) => {
+const reactivateSameNextEligibleYear = async (Model, trio, nextEligibleYear, set, { protectException = false } = {}) => {
   const existing = await findEligibilityOne(
     Model,
-    { userId: trio.userId, prizeId: trio.prizeId, sectorId: trio.sectorId, releaseYear },
+    { userId: trio.userId, prizeId: trio.prizeId, sectorId: trio.sectorId, nextEligibleYear },
     null,
   );
   if (!existing) return null;
@@ -311,7 +295,7 @@ const reactivateSameReleaseYear = async (Model, trio, releaseYear, set, { protec
   return updateEligibilityById(Model, existing._id, { ...set, active: true });
 };
 
-const upsertActiveEligibility = async (Model, { userId, prizeId, sectorId, releaseYear, set, setOnInsert }) => {
+const upsertActiveEligibility = async (Model, { userId, prizeId, sectorId, nextEligibleYear, set, setOnInsert }) => {
   const filter = { userId, prizeId, sectorId, active: true };
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
@@ -326,10 +310,10 @@ const upsertActiveEligibility = async (Model, { userId, prizeId, sectorId, relea
       break;
     } catch (err) {
       if (err?.code !== 11000) throw err;
-      const reactivated = await reactivateSameReleaseYear(
+      const reactivated = await reactivateSameNextEligibleYear(
         Model,
         { userId, prizeId, sectorId },
-        releaseYear,
+        nextEligibleYear,
         set,
         { protectException: true },
       );
@@ -439,7 +423,7 @@ const bookEligibilitySlot = async (
         booked: false,
         currentYear,
         lastParticipationYear: null,
-        nextEligibleYear: existing.releaseYear ?? decision.nextEligibleYear,
+        nextEligibleYear: existing.nextEligibleYear ?? decision.nextEligibleYear,
         blockedUntil: decision.blockedUntil,
         reason: "BOOKING_ACTIVE",
         lockReason: "BOOKING_ACTIVE",
@@ -496,13 +480,10 @@ const bookEligibilitySlot = async (
       userId,
       prizeId: scope.prizeId,
       sectorId: scope.sectorId,
-      startYear: currentYear,
-      releaseYear: currentYear + RESTRICTION_YEARS,
       lastParticipationYear: currentYear,
       nextEligibleYear: currentYear + RESTRICTION_YEARS,
       bookedAt: now,
       bookingExpiresAt,
-      openedEarlyFrom: null,
       origin: "submission",
       active: true,
       updatedBy: userId,
@@ -523,20 +504,17 @@ const bookEligibilitySlot = async (
     userId,
     prizeId: scope.prizeId,
     sectorId: scope.sectorId,
-    startYear: currentYear,
-    releaseYear: currentYear + RESTRICTION_YEARS,
     lastParticipationYear: currentYear,
     nextEligibleYear: currentYear + RESTRICTION_YEARS,
     bookedAt: now,
     bookingExpiresAt,
-    openedEarlyFrom: null,
     origin: "submission",
     active: true,
     updatedBy: userId,
   };
   const record = await upsertActiveEligibility(Model, {
     ...trio,
-    releaseYear: set.releaseYear,
+    nextEligibleYear: set.nextEligibleYear,
     set,
     setOnInsert: { ...trio, origin: "submission", active: true, createdBy: userId },
   });
@@ -546,7 +524,7 @@ const bookEligibilitySlot = async (
       currentYear,
       lastParticipationYear: null,
       nextEligibleYear: set.nextEligibleYear,
-      blockedUntil: startOfYearInTimeZone(set.releaseYear, ELIGIBILITY_TIME_ZONE),
+      blockedUntil: startOfYearInTimeZone(set.nextEligibleYear, ELIGIBILITY_TIME_ZONE),
       reason: "BOOKING_CONFLICT",
       lockReason: "BOOKING_CONFLICT",
       ...scopeFields,
@@ -593,7 +571,7 @@ const releaseEligibilitySlot = async (
   if (!doc) return { lastParticipationYear: null, nextEligibleYear: null };
 
   const keepLock =
-    Boolean(doc.lastParticipationId) || doc.origin === "exception" || doc.origin === "migration";
+    Boolean(doc.lastParticipationId) || doc.origin === "exception";
   await updateEligibilityById(
     Model,
     doc._id,
@@ -603,8 +581,8 @@ const releaseEligibilitySlot = async (
   );
   if (!keepLock) return { lastParticipationYear: null, nextEligibleYear: null };
   return {
-    lastParticipationYear: doc.lastParticipationYear ?? doc.startYear ?? null,
-    nextEligibleYear: doc.releaseYear ?? doc.nextEligibleYear ?? null,
+    lastParticipationYear: doc.lastParticipationYear ?? null,
+    nextEligibleYear: doc.nextEligibleYear ?? null,
   };
 };
 
@@ -637,9 +615,9 @@ const upsertEligibilityFromSubmission = async ({
     : submittedAt
       ? new Date(submittedAt)
       : new Date();
-  const startYear =
+  const participationYear =
     participationDoc?.submissionYear ?? yearInTimeZone(submitted, ELIGIBILITY_TIME_ZONE);
-  const releaseYear = startYear + RESTRICTION_YEARS;
+  const nextEligibleYear = participationYear + RESTRICTION_YEARS;
 
   const scope = await resolveSubAwardScope({
     awardId,
@@ -656,14 +634,11 @@ const upsertEligibilityFromSubmission = async ({
     userId,
     prizeId: scope.prizeId,
     sectorId: scope.sectorId,
-    startYear,
-    releaseYear,
-    lastParticipationYear: startYear,
-    nextEligibleYear: releaseYear,
+    lastParticipationYear: participationYear,
+    nextEligibleYear,
     lastParticipationId: resolvedParticipationId,
     bookedAt: null,
     bookingExpiresAt: null,
-    openedEarlyFrom: null,
     origin: "submission",
     active: true,
     updatedBy: userId,
@@ -686,7 +661,7 @@ const upsertEligibilityFromSubmission = async ({
 
   return upsertActiveEligibility(Model, {
     ...trio,
-    releaseYear,
+    nextEligibleYear,
     set,
     setOnInsert: { ...trio, origin: "submission", active: true, createdBy: userId },
   });

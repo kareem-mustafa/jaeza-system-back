@@ -106,9 +106,8 @@ const eligibilityRow = (overrides = {}) => ({
   userId: null,
   prizeId: null,
   sectorId: null,
-  startYear: 2025,
-  releaseYear: 2030,
-  openedEarlyFrom: null,
+  lastParticipationYear: 2025,
+  nextEligibleYear: 2030,
   origin: "exception",
   active: true,
   ...overrides,
@@ -119,7 +118,7 @@ const noParticipation = {
 };
 
 // ── 1+2+3: القفل يغلب الحساب على نطاقه فقط، والفتح المبكر، والحذف ──
-test("exceptions: an active lock blocks its own sub-award until releaseYear only", async () => {
+test("exceptions: an active lock blocks its own sub-award until nextEligibleYear only", async () => {
   const { checkApplicantEligibility } = require("../services/eligibilityService");
   const applicant = oid();
   const prize = oid();
@@ -161,7 +160,7 @@ test("exceptions: an active lock blocks its own sub-award until releaseYear only
   assert.equal(otherSectorResult.eligible, true, "lock must not block another sector");
 });
 
-test("exceptions: openedEarlyFrom in the past allows while the lock row still exists", async () => {
+test("exceptions: a nextEligibleYear already reached allows while the row still exists", async () => {
   const { checkApplicantEligibility } = require("../services/eligibilityService");
   const applicant = oid();
   const prize = oid();
@@ -171,7 +170,7 @@ test("exceptions: openedEarlyFrom in the past allows while the lock row still ex
       userId: applicant,
       prizeId: prize,
       sectorId: sector,
-      openedEarlyFrom: new Date("2026-01-01T00:00:00Z"),
+      nextEligibleYear: 2026,
     }),
   ]);
   const result = await checkApplicantEligibility(applicant, {
@@ -182,7 +181,7 @@ test("exceptions: openedEarlyFrom in the past allows while the lock row still ex
     EligibilityModel,
   });
   assert.equal(result.eligible, true);
-  assert.equal(result.reason, "LOCK_OPENED_EARLY");
+  assert.equal(result.reason, "LOCK_RELEASED");
   assert.equal(EligibilityModel._store.length, 1, "eligibility row still exists");
   assert.equal(EligibilityModel._store[0].active, true);
 });
@@ -197,7 +196,7 @@ test("exceptions: deleting the lock frees the sub-award on the next eligibility 
       userId: applicant,
       prizeId: prize,
       sectorId: sector,
-      releaseYear: 2035,
+      nextEligibleYear: 2035,
       active: false,
     }),
   ]);
@@ -221,7 +220,7 @@ test("exceptions: scientific publishing is never blocked by an exception lock", 
       userId: applicant,
       prizeId: prize,
       sectorId: sector,
-      releaseYear: 2035,
+      nextEligibleYear: 2035,
     }),
   ]);
   const result = await checkApplicantEligibility(applicant, {
@@ -368,16 +367,16 @@ test("exceptions: a second active lock on the same (applicant, prize, sector) re
     userId: env.ids.applicantId,
     prizeId: env.ids.prize1,
     sectorId: env.ids.sector1,
-    startYear: 2025,
-    releaseYear: 2030,
+    lastParticipationYear: 2025,
+    nextEligibleYear: 2030,
     reason: "قرار لجنة",
   };
   const first = resOf();
   await env.controller.createEligibility(env.adminReq({ body }), first, nextFail);
   assert.equal(first.statusCode, 201, JSON.stringify(first.body));
   assert.equal(first.body.data.origin, "exception");
-  assert.equal(first.body.data.userId, env.ids.applicantId);
-  assert.equal(first.body.data.prizeId, env.ids.prize1);
+  assert.equal(first.body.data.userId._id, env.ids.applicantId);
+  assert.equal(first.body.data.prizeId._id, env.ids.prize1);
 
   const second = resOf();
   await env.controller.createEligibility(env.adminReq({ body }), second, nextFail);
@@ -386,14 +385,14 @@ test("exceptions: a second active lock on the same (applicant, prize, sector) re
 
   // الأسماء القديمة (applicant/prize/sector) مقبولة أيضًا بنفس المستند ونفس الـ409.
   const legacy = resOf();
-  await env.controller.createLock(
+  await env.controller.createEligibility(
     env.adminReq({
       body: {
         applicant: env.ids.applicantId,
         prize: env.ids.prize1,
         sector: env.ids.sector1,
-        startYear: 2025,
-        releaseYear: 2030,
+        lastParticipationYear: 2025,
+        nextEligibleYear: 2030,
       },
     }),
     legacy,
@@ -410,14 +409,14 @@ test("exceptions: creating a lock on scientific publishing is refused (400)", as
   env.models.Category.create({ title: "العلوم والبحث العلمى التطبيقى", type: env.ids.scientificPrize }).then(() => {});
   const sectorRow = env.models.Category._store.find((s) => s.type === env.ids.scientificPrize);
   const res = resOf();
-  await env.controller.createLock(
+  await env.controller.createEligibility(
     env.adminReq({
       body: {
         applicant: env.ids.applicantId,
         prize: env.ids.scientificPrize,
         sector: sectorRow ? sectorRow._id : env.ids.sector1,
-        startYear: 2025,
-        releaseYear: 2030,
+        lastParticipationYear: 2025,
+        nextEligibleYear: 2030,
       },
     }),
     res,
@@ -549,14 +548,14 @@ test("exceptions: restore re-applies the old value and writes its own AuditLog r
 test("exceptions: restore on a deleted lock is refused with 400", async () => {
   const env = buildEnv();
   const createRes = resOf();
-  await env.controller.createLock(
+  await env.controller.createEligibility(
     env.adminReq({
       body: {
         applicant: env.ids.applicantId,
         prize: env.ids.prize1,
         sector: env.ids.sector1,
-        startYear: 2025,
-        releaseYear: 2030,
+        lastParticipationYear: 2025,
+        nextEligibleYear: 2030,
       },
     }),
     createRes,
@@ -564,18 +563,18 @@ test("exceptions: restore on a deleted lock is refused with 400", async () => {
   );
   const lockId = createRes.body.data._id;
   const updRes = resOf();
-  await env.controller.updateLock(
-    env.adminReq({ params: { id: lockId }, body: { releaseYear: 2032 } }),
+  await env.controller.updateEligibility(
+    env.adminReq({ params: { id: lockId }, body: { nextEligibleYear: 2032 } }),
     updRes,
     nextFail,
   );
   assert.equal(updRes.statusCode, 200);
   const delRes = resOf();
-  await env.controller.deleteLock(env.adminReq({ params: { id: lockId }, body: {} }), delRes, nextFail);
+  await env.controller.updateEligibility(env.adminReq({ params: { id: lockId }, body: { active: false } }), delRes, nextFail);
   assert.equal(delRes.statusCode, 200);
 
   const audit = env.models.AuditLog._store.find(
-    (a) => a.entityType === "eligibility" && a.field === "releaseYear",
+    (a) => a.entityType === "eligibility" && a.field === "nextEligibleYear",
   );
   assert.ok(audit, "eligibility audit row exists");
   const restoreRes = resOf();
@@ -586,7 +585,7 @@ test("exceptions: restore on a deleted lock is refused with 400", async () => {
   );
   assert.equal(restoreRes.statusCode, 400);
   assert.equal(restoreRes.body.code, "RESTORE_NOT_SAFE");
-  assert.equal(env.models.ExceptionLock._store[0].releaseYear, 2032);
+  assert.equal(env.models.ExceptionLock._store[0].nextEligibleYear, 2032);
 });
 
 // ── 9+10: الملاحظات — الظهور للمتقدم، وإشعار وبريد واحد ──
@@ -726,14 +725,12 @@ test("exceptions: router refuses judge/applicant tokens with 403 and anonymous w
     const paths = [
       "/eligibility",
       "/eligibility/candidates",
-      "/locks",
-      "/locks/candidates",
       "/evaluations",
       "/notes",
       "/counts",
       "/history?entityType=lock",
       "/history?entityType=eligibility",
-      `/${oid()}/history`,
+      `/eligibility/${oid()}/history`,
     ];
     for (const role of ["judge", "applicant"]) {
       for (const path of paths) {
@@ -752,7 +749,7 @@ test("exceptions: router refuses judge/applicant tokens with 403 and anonymous w
       });
       assert.equal(postResponse.status, 403, `${role} POST /notes must be 403`);
     }
-    const anon = await fetch(`${base}/locks`);
+    const anon = await fetch(`${base}/eligibility`);
     assert.equal(anon.status, 401);
   } finally {
     await new Promise((resolve) => server.close(resolve));
@@ -909,7 +906,7 @@ test("exceptions: lock candidates returns last participation per trio, searchabl
   });
 
   const res = resOf();
-  await env.controller.listLockCandidates(env.adminReq({ query: { q: "متقدم" } }), res, nextFail);
+  await env.controller.listEligibilityCandidates(env.adminReq({ query: { q: "متقدم" } }), res, nextFail);
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   assert.equal(res.body.total, 1);
   const candidate = res.body.data[0];
@@ -917,30 +914,30 @@ test("exceptions: lock candidates returns last participation per trio, searchabl
   assert.equal(candidate.applicant.email, "app@svu.edu.eg");
   assert.equal(candidate.prize.title, "جائزة الجامعة التقديرية");
   assert.equal(candidate.sector.title, "العلوم والبحث العلمى التطبيقى");
-  assert.equal(candidate.startYear, 2024);
-  assert.equal(candidate.releaseYear, 2029);
+  assert.equal(candidate.lastParticipationYear, 2024);
+  assert.equal(candidate.nextEligibleYear, 2029);
   assert.equal(candidate.lastParticipationYear, 2024);
   assert.equal(candidate.lastParticipation.referenceCode, "AGA-0001");
   assert.equal(candidate.applicationId, env.ids.applicationId);
 
   const byEmail = resOf();
-  await env.controller.listLockCandidates(env.adminReq({ query: { q: "app@svu" } }), byEmail, nextFail);
+  await env.controller.listEligibilityCandidates(env.adminReq({ query: { q: "app@svu" } }), byEmail, nextFail);
   assert.equal(byEmail.body.total, 1);
 
   const noMatch = resOf();
-  await env.controller.listLockCandidates(env.adminReq({ query: { q: "غير موجود إطلاقًا" } }), noMatch, nextFail);
+  await env.controller.listEligibilityCandidates(env.adminReq({ query: { q: "غير موجود إطلاقًا" } }), noMatch, nextFail);
   assert.equal(noMatch.body.total, 0);
 
   // بعد قفل الثلاثية نفسها يخرج المرشح من القائمة.
   const lockRes = resOf();
-  await env.controller.createLock(
+  await env.controller.createEligibility(
     env.adminReq({
       body: {
         applicant: env.ids.applicantId,
         prize: env.ids.prize1,
         sector: env.ids.sector1,
-        startYear: 2024,
-        releaseYear: 2029,
+        lastParticipationYear: 2024,
+        nextEligibleYear: 2029,
       },
     }),
     lockRes,
@@ -948,7 +945,7 @@ test("exceptions: lock candidates returns last participation per trio, searchabl
   );
   assert.equal(lockRes.statusCode, 201, JSON.stringify(lockRes.body));
   const afterLock = resOf();
-  await env.controller.listLockCandidates(env.adminReq({ query: {} }), afterLock, nextFail);
+  await env.controller.listEligibilityCandidates(env.adminReq({ query: {} }), afterLock, nextFail);
   assert.equal(afterLock.body.total, 0, "already-locked trio is excluded");
 });
 
@@ -961,20 +958,20 @@ test("exceptions: from/to filter locks, evaluations, notes and applications and 
   env.models.ExceptionLock._store.push(
     {
       _id: oid(), userId: env.ids.applicantId, prizeId: env.ids.prize1, sectorId: env.ids.sector1, origin: "exception",
-      startYear: 2020, releaseYear: 2025, active: true,
+      lastParticipationYear: 2020, nextEligibleYear: 2025, active: true,
       createdAt: new Date("2026-01-10T00:00:00Z"), updatedAt: new Date("2026-01-10T00:00:00Z"),
     },
     {
       _id: oid(), userId: env.ids.applicantId, prizeId: env.ids.prize2, sectorId: env.ids.sector2, origin: "exception",
-      startYear: 2020, releaseYear: 2025, active: true,
+      lastParticipationYear: 2020, nextEligibleYear: 2025, active: true,
       createdAt: new Date("2025-06-10T00:00:00Z"), updatedAt: new Date("2026-01-20T00:00:00Z"),
     },
   );
   const locksJan = resOf();
-  await env.controller.listLocks(env.adminReq({ query: jan }), locksJan, nextFail);
+  await env.controller.listEligibility(env.adminReq({ query: jan }), locksJan, nextFail);
   assert.equal(locksJan.body.total, 1, "from/to filters on createdAt only");
   const locksFeb = resOf();
-  await env.controller.listLocks(env.adminReq({ query: feb }), locksFeb, nextFail);
+  await env.controller.listEligibility(env.adminReq({ query: feb }), locksFeb, nextFail);
   assert.equal(locksFeb.body.total, 0);
 
   env.models.Evaluation._store[0].createdAt = new Date("2026-01-05T00:00:00Z");
@@ -1147,28 +1144,9 @@ test("exceptions: updateEvaluation accepts verdict/statusOfJudgment, audits and 
   assert.equal(env.models.Evaluation._store[0].statusOfJudgment, "قيد المراجعة");
 });
 
-// ── 5: openedEarlyFrom محفوظة في الشكل الجديد — اختيارية، تُتحقق وتُسرّد ──
-test("exceptions: openedEarlyFrom is optional, validated and serialized on eligibility", async () => {
+// ── 5: الحقول القديمة تُتجاهل بهدوء؛ سنة الإفراج وحدها تُحفظ وتُسرّد ──
+test("exceptions: legacy year fields are ignored; nextEligibleYear is stored and serialized", async () => {
   const env = buildEnv();
-  const invalid = resOf();
-  await env.controller.createEligibility(
-    env.adminReq({
-      body: {
-        userId: env.ids.applicantId,
-        prizeId: env.ids.prize1,
-        sectorId: env.ids.sector1,
-        startYear: 2025,
-        releaseYear: 2030,
-        openedEarlyFrom: "not-a-date",
-      },
-    }),
-    invalid,
-    nextFail,
-  );
-  assert.equal(invalid.statusCode, 400, JSON.stringify(invalid.body));
-  assert.equal(invalid.body.code, "INVALID_OPENED_EARLY_FROM");
-  assert.equal(env.models.ExceptionLock._store.length, 0, "nothing saved on invalid date");
-
   const created = resOf();
   await env.controller.createEligibility(
     env.adminReq({
@@ -1176,8 +1154,8 @@ test("exceptions: openedEarlyFrom is optional, validated and serialized on eligi
         userId: env.ids.applicantId,
         prizeId: env.ids.prize1,
         sectorId: env.ids.sector1,
-        startYear: 2025,
-        releaseYear: 2030,
+        nextEligibleYear: 2030,
+        lastParticipationYear: 2025,
         reason: "قرار لجنة",
       },
     }),
@@ -1185,39 +1163,37 @@ test("exceptions: openedEarlyFrom is optional, validated and serialized on eligi
     nextFail,
   );
   assert.equal(created.statusCode, 201, JSON.stringify(created.body));
-  assert.equal(created.body.data.openedEarlyFrom, null, "omitted openedEarlyFrom stays null");
+  assert.equal(created.body.data.nextEligibleYear, 2030);
+  assert.equal(created.body.data.lastParticipationYear, 2025);
   assert.equal(created.body.data.origin, "exception");
+  assert.equal(created.body.data.hasEdits, false, "a fresh doc has no edits");
 
   const updated = resOf();
   await env.controller.updateEligibility(
     env.adminReq({
       params: { id: created.body.data._id },
-      body: { releaseYear: 2032, openedEarlyFrom: "2026-01-01T00:00:00.000Z" },
+      body: { nextEligibleYear: 2032 },
     }),
     updated,
     nextFail,
   );
   assert.equal(updated.statusCode, 200, JSON.stringify(updated.body));
-  assert.equal(updated.body.changes, 2, "releaseYear and openedEarlyFrom changed on the same doc");
+  assert.equal(updated.body.changes, 1, "nextEligibleYear changed on the same doc");
   assert.equal(String(updated.body.data._id), String(created.body.data._id), "same _id");
   assert.equal(env.models.ExceptionLock._store.length, 1, "edit creates no new doc");
-  assert.equal(env.models.ExceptionLock._store[0].releaseYear, 2032);
-  assert.equal(
-    new Date(env.models.ExceptionLock._store[0].openedEarlyFrom).toISOString(),
-    "2026-01-01T00:00:00.000Z",
-  );
-  assert.ok("openedEarlyFrom" in updated.body.data, "openedEarlyFrom is serialized");
+  assert.equal(env.models.ExceptionLock._store[0].nextEligibleYear, 2032);
+  assert.equal(updated.body.data.hasEdits, true, "a year edit is an edit");
 });
 
 // ── قفل نشط واحد لكل ثلاثية مهما اختلفت الفترة (§2)؛ بعد الحذف الناعم يُسمح بمستند جديد ──
 test("exceptions: one active eligibility per (user, prize, sector) regardless of period", async () => {
   const env = buildEnv();
-  const bodyFor = (releaseYear) => ({
+  const bodyFor = (nextEligibleYear) => ({
     userId: env.ids.applicantId,
     prizeId: env.ids.prize1,
     sectorId: env.ids.sector1,
-    startYear: 2025,
-    releaseYear,
+    lastParticipationYear: 2025,
+    nextEligibleYear,
   });
   const first = resOf();
   await env.controller.createEligibility(env.adminReq({ body: bodyFor(2030) }), first, nextFail);
@@ -1225,7 +1201,7 @@ test("exceptions: one active eligibility per (user, prize, sector) regardless of
 
   const otherYear = resOf();
   await env.controller.createEligibility(env.adminReq({ body: bodyFor(2035) }), otherYear, nextFail);
-  assert.equal(otherYear.statusCode, 409, "same trio, different releaseYear is refused while one is active");
+  assert.equal(otherYear.statusCode, 409, "same trio, different nextEligibleYear is refused while one is active");
   assert.equal(otherYear.body.code, "ELIGIBILITY_ALREADY_EXISTS");
   assert.equal(env.models.ExceptionLock._store.length, 1);
 
@@ -1236,8 +1212,8 @@ test("exceptions: one active eligibility per (user, prize, sector) regardless of
 
   // حذف ناعم (active:false) على نفس المستند، ثم إنشاء جديد مسموح
   const delRes = resOf();
-  await env.controller.deleteEligibility(
-    env.adminReq({ params: { id: first.body.data._id }, body: {} }),
+  await env.controller.updateEligibility(
+    env.adminReq({ params: { id: first.body.data._id }, body: { active: false } }),
     delRes,
     nextFail,
   );
@@ -1249,11 +1225,11 @@ test("exceptions: one active eligibility per (user, prize, sector) regardless of
   await env.controller.createEligibility(env.adminReq({ body: bodyFor(2035) }), recreated, nextFail);
   assert.equal(recreated.statusCode, 201, JSON.stringify(recreated.body));
   assert.equal(env.models.ExceptionLock._store.length, 2);
-  assert.equal(env.models.ExceptionLock._store[1].releaseYear, 2035);
+  assert.equal(env.models.ExceptionLock._store[1].nextEligibleYear, 2035);
 });
 
 // ── v9-6+7: فلاتر وباجينيشن الطلبات، وفلترا سنة القفل في الأقفال ──
-test("exceptions: listApplications supports prize/sector/status and paging; listLocks supports releaseYear/startYear", async () => {
+test("exceptions: listApplications supports prize/sector/status and paging; listLocks supports nextEligibleYear/lastParticipationYear", async () => {
   const env = buildEnv();
   env.models.Application._store[0].status = "pending";
   env.models.Application._store[0].createdAt = new Date("2026-01-05T00:00:00Z");
@@ -1296,23 +1272,23 @@ test("exceptions: listApplications supports prize/sector/status and paging; list
   env.models.ExceptionLock._store.push(
     {
       _id: oid(), userId: env.ids.applicantId, prizeId: env.ids.prize1, sectorId: env.ids.sector1, origin: "exception",
-      startYear: 2020, releaseYear: 2030, active: true,
+      lastParticipationYear: 2020, nextEligibleYear: 2030, active: true,
       createdAt: new Date("2026-01-01T00:00:00Z"), updatedAt: new Date("2026-01-01T00:00:00Z"),
     },
     {
       _id: oid(), userId: env.ids.applicantId, prizeId: env.ids.prize2, sectorId: env.ids.sector2, origin: "exception",
-      startYear: 2024, releaseYear: 2035, active: true,
+      lastParticipationYear: 2024, nextEligibleYear: 2035, active: true,
       createdAt: new Date("2026-01-02T00:00:00Z"), updatedAt: new Date("2026-01-02T00:00:00Z"),
     },
   );
   const byRelease = resOf();
-  await env.controller.listLocks(env.adminReq({ query: { releaseYear: "2035" } }), byRelease, nextFail);
+  await env.controller.listEligibility(env.adminReq({ query: { year: "2035" } }), byRelease, nextFail);
   assert.equal(byRelease.body.total, 1);
-  assert.equal(byRelease.body.data[0].releaseYear, 2035);
+  assert.equal(byRelease.body.data[0].nextEligibleYear, 2035);
   const byStart = resOf();
-  await env.controller.listLocks(env.adminReq({ query: { startYear: "2020" } }), byStart, nextFail);
+  await env.controller.listEligibility(env.adminReq({ query: { year: "2030" } }), byStart, nextFail);
   assert.equal(byStart.body.total, 1);
-  assert.equal(byStart.body.data[0].startYear, 2020);
+  assert.equal(byStart.body.data[0].lastParticipationYear, 2020);
 });
 
 // ── v9-8: بحث نصي وفلاتر ظهور/إشعار في الملاحظات ──
@@ -1398,7 +1374,7 @@ test("exceptions: listEvaluations filters by statusOfJudgment and getCounts foll
   assert.equal(counts.statusCode, 200, JSON.stringify(counts.body));
   assert.equal(counts.body.data.applications, 1);
   assert.equal(counts.body.data.evaluations, 1);
-  assert.equal(counts.body.data.locks, 0);
+  assert.equal(counts.body.data.eligibility, 0);
   assert.equal(counts.body.data.notes, 0);
 
   const countsFiltered = resOf();
@@ -1420,7 +1396,7 @@ test("exceptions: listEvaluations filters by statusOfJudgment and getCounts foll
 
   env.models.ExceptionLock._store.push({
     _id: oid(), userId: env.ids.applicantId, prizeId: env.ids.prize1, sectorId: env.ids.sector1, origin: "exception",
-    startYear: 2020, releaseYear: 2030, active: true,
+    lastParticipationYear: 2020, nextEligibleYear: 2030, active: true,
     createdAt: new Date("2026-01-10T00:00:00Z"), updatedAt: new Date("2026-01-10T00:00:00Z"),
   });
   const countsRange = resOf();
@@ -1429,14 +1405,14 @@ test("exceptions: listEvaluations filters by statusOfJudgment and getCounts foll
     countsRange,
     nextFail,
   );
-  assert.equal(countsRange.body.data.locks, 0, "from/to applies to locks count");
+  assert.equal(countsRange.body.data.eligibility, 0, "from/to applies to locks count");
   const countsYear = resOf();
   await env.controller.getCounts(
-    env.adminReq({ query: { releaseYear: "2030" } }),
+    env.adminReq({ query: { nextEligibleYear: "2030" } }),
     countsYear,
     nextFail,
   );
-  assert.equal(countsYear.body.data.locks, 1);
+  assert.equal(countsYear.body.data.eligibility, 1);
 
   const countsInvalid = resOf();
   await env.controller.getCounts(env.adminReq({ query: { from: "junk" } }), countsInvalid, nextFail);
@@ -1478,7 +1454,7 @@ test("exceptions: note visibility gates applicant and judge audiences, filters, 
   assert.equal(invalid.statusCode, 400);
   assert.equal(invalid.body.code, "INVALID_VISIBILITY");
 
-  // اشتقاق التوافق القديم: مخفي من مدير نظام ← internal، ومن مشرف ← judge.
+  // اشتقاق التوافق القديم: مخفي من مدير نظام أو مشرف ← internal.
   const legacyAdmin = await make({
     body: { targetType: "evaluation", targetId: env.ids.evaluationId, body: "قديمة مخفية", visibleToApplicant: false },
   });
@@ -1492,7 +1468,7 @@ test("exceptions: note visibility gates applicant and judge audiences, filters, 
     legacySupervisor,
     nextFail,
   );
-  assert.equal(legacySupervisor.body.data.visibility, "judge");
+  assert.equal(legacySupervisor.body.data.visibility, "internal");
 
   const applicantMine = resOf();
   await env.controller.listApplicantNotes(
@@ -1508,7 +1484,7 @@ test("exceptions: note visibility gates applicant and judge audiences, filters, 
     judgeMine,
     nextFail,
   );
-  assert.deepEqual(judgeMine.body.data.map((n) => n.body).sort(), ["للمحكم", "مخفية عن المتقدم"]);
+  assert.deepEqual(judgeMine.body.data.map((n) => n.body).sort(), ["للمحكم"]);
 
   const byVisibility = async (visibility) => {
     const res = resOf();
@@ -1516,8 +1492,8 @@ test("exceptions: note visibility gates applicant and judge audiences, filters, 
     return res;
   };
   assert.equal((await byVisibility("applicant")).body.total, 1);
-  assert.equal((await byVisibility("judge")).body.total, 2);
-  assert.equal((await byVisibility("internal")).body.total, 2);
+  assert.equal((await byVisibility("judge")).body.total, 1);
+  assert.equal((await byVisibility("internal")).body.total, 3);
   const bogus = await byVisibility("bogus");
   assert.equal(bogus.statusCode, 400);
 
@@ -1547,7 +1523,7 @@ test("exceptions: note visibility gates applicant and judge audiences, filters, 
   // اشتقاق سكربت الهجرة نفسه مطابق.
   const { deriveVisibility } = require("../scripts/backfillApplicationNoteVisibility");
   assert.equal(deriveVisibility({ visibleToApplicant: true }, "admin"), "applicant");
-  assert.equal(deriveVisibility({ visibleToApplicant: false }, "supervisor"), "judge");
+  assert.equal(deriveVisibility({ visibleToApplicant: false }, "supervisor"), "internal");
   assert.equal(deriveVisibility({ visibleToApplicant: false }, "admin"), "internal");
   assert.equal(deriveVisibility({ visibility: "judge", visibleToApplicant: true }, "admin"), "judge");
 });
@@ -1556,14 +1532,14 @@ test("exceptions: note visibility gates applicant and judge audiences, filters, 
 test("exceptions: lock rows carry lastChangeReason and lastChangedAt from the latest audit row", async () => {
   const env = buildEnv();
   const created = resOf();
-  await env.controller.createLock(
+  await env.controller.createEligibility(
     env.adminReq({
       body: {
         applicant: env.ids.applicantId,
         prize: env.ids.prize1,
         sector: env.ids.sector1,
-        startYear: 2025,
-        releaseYear: 2030,
+        lastParticipationYear: 2025,
+        nextEligibleYear: 2030,
         reason: "قرار لجنة",
       },
     }),
@@ -1576,22 +1552,22 @@ test("exceptions: lock rows carry lastChangeReason and lastChangedAt from the la
 
   const lockId = created.body.data._id;
   const updated = resOf();
-  await env.controller.updateLock(
-    env.adminReq({ params: { id: lockId }, body: { releaseYear: 2032, reason: "تمديد استثنائي" } }),
+  await env.controller.updateEligibility(
+    env.adminReq({ params: { id: lockId }, body: { nextEligibleYear: 2032, reason: "تمديد استثنائي" } }),
     updated,
     nextFail,
   );
   assert.equal(updated.body.data.lastChangeReason, "تمديد استثنائي");
 
   const listed = resOf();
-  await env.controller.listLocks(env.adminReq({ query: {} }), listed, nextFail);
+  await env.controller.listEligibility(env.adminReq({ query: {} }), listed, nextFail);
   assert.equal(listed.body.data[0].lastChangeReason, "تمديد استثنائي");
   assert.ok(listed.body.data[0].lastChangedAt);
 
   // أحدث حركة بلا سبب تُخفي العمود (null) ولا تعود لسبب أقدم.
   const silent = resOf();
-  await env.controller.updateLock(
-    env.adminReq({ params: { id: lockId }, body: { releaseYear: 2033 } }),
+  await env.controller.updateEligibility(
+    env.adminReq({ params: { id: lockId }, body: { nextEligibleYear: 2033 } }),
     silent,
     nextFail,
   );
@@ -1600,11 +1576,11 @@ test("exceptions: lock rows carry lastChangeReason and lastChangedAt from the la
   // قفل مزروع مباشرة بلا أي سجل تدقيق: الحقلان null.
   env.models.ExceptionLock._store.push({
     _id: oid(), userId: env.ids.applicantId, prizeId: env.ids.prize2, sectorId: env.ids.sector2, origin: "exception",
-    startYear: 2020, releaseYear: 2025, active: true,
+    lastParticipationYear: 2020, nextEligibleYear: 2025, active: true,
     createdAt: new Date(), updatedAt: new Date(),
   });
   const listed2 = resOf();
-  await env.controller.listLocks(env.adminReq({ query: { active: "all" } }), listed2, nextFail);
+  await env.controller.listEligibility(env.adminReq({ query: { active: "all" } }), listed2, nextFail);
   const seeded = listed2.body.data.find((l) => l.prize._id === env.ids.prize2);
   assert.equal(seeded.lastChangeReason, null);
   assert.equal(seeded.lastChangedAt, null);
@@ -1635,7 +1611,7 @@ test("exceptions: listEvaluations filters by judge, getCounts returns byState, h
   assert.equal(counts.body.data.byState.evaluations.finished, 1);
   assert.equal(counts.body.data.byState.applications.total, 1);
   assert.equal(counts.body.data.byState.notes.total, 0);
-  assert.equal(counts.body.data.byState.locks.total, 0);
+  assert.equal(counts.body.data.byState.eligibility.total, 0);
 
   // حركتان متميزتان على التحكيم: تعديل درجة + ملاحظة على التحكيم نفسه.
   await env.controller.updateEvaluation(

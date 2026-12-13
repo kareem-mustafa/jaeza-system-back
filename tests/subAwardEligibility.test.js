@@ -105,13 +105,12 @@ const eligibilityDocForParticipation = (row) => ({
   userId: row.userId,
   prizeId: row.prizeId,
   sectorId: row.sectorId,
-  startYear: row.submissionYear,
-  releaseYear: row.submissionYear + 5,
+  lastParticipationYear: row.submissionYear,
+  nextEligibleYear: row.submissionYear + 5,
   lastParticipationYear: row.submissionYear,
   nextEligibleYear: row.submissionYear + 5,
   lastParticipationId: `part-${row.applicationId}`,
   origin: "submission",
-  openedEarlyFrom: null,
   active: true,
   bookedAt: null,
   bookingExpiresAt: null,
@@ -122,7 +121,7 @@ const makeEligibilityModel = (store) => {
   const findMatching = (filter = {}) => {
     const found = store
       .filter((row) => matches(row, filter))
-      .sort((a, b) => (b.releaseYear || 0) - (a.releaseYear || 0));
+      .sort((a, b) => (b.nextEligibleYear || 0) - (a.nextEligibleYear || 0));
     return found[0] || null;
   };
   const queryOf = (produce) => {
