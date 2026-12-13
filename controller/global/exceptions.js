@@ -9,6 +9,9 @@ const PrizeModel = require("../../models/global/Prize");
 const CategoryModel = require("../../models/global/Category");
 const AwardModel = require("../../models/global/Award");
 const ScientificApplicationModel = require("../../models/scientificPublishing/Application");
+const ApplicationParticipationModel = require("../../models/global/ApplicationParticipation");
+const { isCountedStatus } = require("../../config/eligibility");
+const { yearInTimeZone } = require("../../utils/timeZone");
 const {
   getRegistry,
   buildGroups,
@@ -16,11 +19,31 @@ const {
   validateAndRecompute,
   labelFor,
 } = require("../../services/exceptionEvaluationService");
-const { SCIENTIFIC_PUBLISHING_TITLE } = require("../../services/eligibilityService");
+const {
+  SCIENTIFIC_PUBLISHING_TITLE,
+  ELIGIBILITY_TIME_ZONE,
+  RESTRICTION_YEARS,
+} = require("../../services/eligibilityService");
 const { createAuditWriter, sanitizeReason, actorOf } = require("../../utils/auditWriter");
 
-const LOCK_FIELDS = ["applicant", "prize", "sector", "startYear", "releaseYear", "openedEarlyFrom"];
+const LOCK_FIELDS = ["applicant", "prize", "sector", "startYear", "releaseYear"];
 const JUDGING_STATUSES = ["not_started", "started", "finished"];
+const JUDGMENT_STATUSES = ["قيد المراجعة", "مقبول", "مرفوض", "مستبدل"];
+const VISIBILITIES = ["applicant", "judge", "internal"];
+// أسماء بديلة لجمهور الملاحظة تُطبع على قيم التخزين الأساسية.
+const VISIBILITY_ALIASES = { applicant_and_admin: "applicant", admin_only: "internal" };
+const normalizeVisibility = (value) => {
+  const text = String(value ?? "").trim();
+  return VISIBILITY_ALIASES[text] || text;
+};
+const ALL_VISIBILITIES = [...VISIBILITIES, ...Object.keys(VISIBILITY_ALIASES)];
+// قيم متعددة مفصولة بفاصلة من الدروب داون متعدد الاختيار في الفرونت.
+const splitComma = (value) =>
+  String(value ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+const inFilter = (values) => (values.length > 1 ? { $in: values } : values[0]);
 const EXCLUDED_JUDGMENT_STATUSES = ["مرفوض", "مستبدل"];
 const ENTITY_TYPES = ["lock", "evaluation", "note", "application"];
 
@@ -58,6 +81,56 @@ const fail = (res, statusCode, code, message, field = "", hint = "") =>
     errors: [{ code, field, message, hint }],
   });
 
+// مدى زمني اختياري من ?from=&to= (ISO) — يُطبَّق في الذاكرة على تاريخ الشاشة
+// ويُحسب الإجمالي بعده، بنفس أسلوب باقي فلاتر هذه القوائم. الحدّان شاملان،
+// وتاريخٌ بصيغة YYYY-MM-DD فقط في `to` يمتد لنهاية اليوم.
+const parseDateRange = (res, query = {}) => {
+  const parseBound = (raw, isTo) => {
+    if (raw === undefined || raw === null || String(raw).trim() === "") return null;
+    const text = String(raw).trim();
+    const date = new Date(text);
+    if (Number.isNaN(date.getTime())) return undefined;
+    if (isTo && /^\d{4}-\d{2}-\d{2}$/.test(text)) date.setUTCHours(23, 59, 59, 999);
+    return date;
+  };
+  const from = parseBound(query.from, false);
+  if (from === undefined) {
+    fail(res, 400, "INVALID_DATE", "تاريخ البداية غير صالح", "from");
+    return null;
+  }
+  const to = parseBound(query.to, true);
+  if (to === undefined) {
+    fail(res, 400, "INVALID_DATE", "تاريخ النهاية غير صالح", "to");
+    return null;
+  }
+  if (from && to && from.getTime() > to.getTime()) {
+    fail(res, 400, "INVALID_DATE_RANGE", "تاريخ البداية يجب ألا يكون بعد تاريخ النهاية", "from");
+    return null;
+  }
+  return { from, to };
+};
+
+const inDateRange = (value, range) => {
+  if (!range || (!range.from && !range.to)) return true;
+  if (value === undefined || value === null || value === "") return false;
+  const time = new Date(value).getTime();
+  if (Number.isNaN(time)) return false;
+  if (range.from && time < range.from.getTime()) return false;
+  if (range.to && time > range.to.getTime()) return false;
+  return true;
+};
+
+const yearOfDate = (value) => {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  try {
+    return yearInTimeZone(date, ELIGIBILITY_TIME_ZONE);
+  } catch {
+    return date.getUTCFullYear();
+  }
+};
+
 const createExceptionsController = (deps = {}) => {
   const ExceptionLock = deps.ExceptionLock || ExceptionLockModel;
   const AuditLog = deps.AuditLog || AuditLogModel;
@@ -70,6 +143,9 @@ const createExceptionsController = (deps = {}) => {
   const scientificApplicationModels = deps.scientificApplicationModels || [
     ScientificApplicationModel,
   ];
+  const ApplicationParticipation =
+    deps.ApplicationParticipation || ApplicationParticipationModel;
+  const participationInjected = Boolean(deps.ApplicationParticipation);
   const nowFn = deps.now || (() => new Date());
 
   const sendNotification =
@@ -181,7 +257,7 @@ const createExceptionsController = (deps = {}) => {
   };
 
   // ── القفل الاستثنائي
-  const serializeLock = (lock, maps) => {
+  const serializeLock = (lock, maps, lastChange = null) => {
     if (!lock) return null;
     return {
       _id: String(lock._id),
@@ -190,12 +266,13 @@ const createExceptionsController = (deps = {}) => {
       sector: maps.sectors.get(String(idOf(lock.sector))) || { _id: String(idOf(lock.sector) || ""), title: null },
       startYear: lock.startYear,
       releaseYear: lock.releaseYear,
-      openedEarlyFrom: lock.openedEarlyFrom || null,
       active: lock.active !== false,
       createdBy: lock.createdBy ? pickUser(maps.users, lock.createdBy) : null,
       updatedBy: lock.updatedBy ? pickUser(maps.users, lock.updatedBy) : null,
       createdAt: lock.createdAt || null,
       updatedAt: lock.updatedAt || null,
+      lastChangeReason: lastChange ? lastChange.reason || null : null,
+      lastChangedAt: lastChange ? lastChange.at || null : null,
     };
   };
 
@@ -210,6 +287,39 @@ const createExceptionsController = (deps = {}) => {
     const prizeTitleMap = new Map([...prizes].map(([k, v]) => [k, { _id: k, title: v.title }]));
     const sectorTitleMap = new Map([...sectors].map(([k, v]) => [k, { _id: k, title: v.title }]));
     return { users, prizes: prizeTitleMap, sectors: sectorTitleMap };
+  };
+
+  // سبب آخر تغيير على القفل من أحدث حركة تدقيق عليه (reason + at) لعمود «السبب».
+  const fetchLastChangeByLock = async (locks) => {
+    const map = new Map();
+    const ids = [...new Set((locks || []).map((l) => (l ? String(l._id) : null)).filter(Boolean))];
+    if (ids.length === 0) return map;
+    let rows = [];
+    try {
+      rows = await findLean(AuditLog, { entityType: "lock", entityId: { $in: ids } });
+    } catch {
+      rows = [];
+    }
+    const sorted = [...(rows || [])]
+      .map((row, index) => ({ row, index }))
+      .sort(
+        (a, b) =>
+          new Date(b.row.at || 0) - new Date(a.row.at || 0) || b.index - a.index,
+      )
+      .map((item) => item.row);
+    for (const row of sorted) {
+      const key = String(idOf(row.entityId));
+      if (key && !map.has(key)) {
+        map.set(key, { reason: row.reason || null, at: row.at || null });
+      }
+    }
+    return map;
+  };
+
+  const serializeLockWithLastChange = async (lock, maps) => {
+    if (!lock) return null;
+    const lastChanges = await fetchLastChangeByLock([lock]);
+    return serializeLock(lock, maps, lastChanges.get(String(lock._id)) || null);
   };
 
   const validateLockTrio = async (res, { applicant, prize, sector }) => {
@@ -265,23 +375,24 @@ const createExceptionsController = (deps = {}) => {
     return { startYear: start, releaseYear: release };
   };
 
-  const parseOpenedEarlyFrom = (res, value) => {
-    if (value === undefined || value === null || value === "") return { openedEarlyFrom: null };
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) {
-      fail(res, 400, "INVALID_DATE", "تاريخ الفتح المبكر غير صالح", "openedEarlyFrom");
-      return null;
-    }
-    return { openedEarlyFrom: date };
-  };
-
-  const findDuplicateActiveLock = async ({ applicant, prize, sector, excludeId = null }) => {
-    const existing = await findOneLean(ExceptionLock, {
+  // التكرار على (متقدم، جائزة، قطاع، سنة إفراج): نفس الثلاثية بسنة مختلفة قفل جديد مسموح.
+  const findDuplicateActiveLock = async ({
+    applicant,
+    prize,
+    sector,
+    releaseYear,
+    excludeId = null,
+  }) => {
+    const filter = {
       applicant,
       prize,
       sector,
       active: true,
-    });
+    };
+    if (releaseYear !== undefined && releaseYear !== null && releaseYear !== "") {
+      filter.releaseYear = Number(releaseYear);
+    }
+    const existing = await findOneLean(ExceptionLock, filter);
     if (!existing) return null;
     if (excludeId && sameId(existing._id, excludeId)) return null;
     return existing;
@@ -293,16 +404,25 @@ const createExceptionsController = (deps = {}) => {
     sector: String(idOf(lock.sector)),
     startYear: lock.startYear,
     releaseYear: lock.releaseYear,
-    openedEarlyFrom: lock.openedEarlyFrom ? new Date(lock.openedEarlyFrom).toISOString() : null,
     active: lock.active !== false,
   });
 
   const listLocks = async (req, res, next) => {
     try {
+      const range = parseDateRange(res, req.query);
+      if (!range) return undefined;
       const search = String(req.query.search || req.query.q || "").trim();
       const prizeFilter = req.query.prize || req.query.prizeId || "";
       const sectorFilter = req.query.sector || req.query.sectorId || "";
       const activeParam = String(req.query.active || "true");
+      const releaseYearFilter =
+        req.query.releaseYear !== undefined && req.query.releaseYear !== ""
+          ? Number(req.query.releaseYear)
+          : null;
+      const startYearFilter =
+        req.query.startYear !== undefined && req.query.startYear !== ""
+          ? Number(req.query.startYear)
+          : null;
 
       let applicantIds = null;
       if (search) {
@@ -318,11 +438,27 @@ const createExceptionsController = (deps = {}) => {
 
       const filter = {};
       if (activeParam !== "all") filter.active = activeParam === "false" ? false : true;
-      if (prizeFilter) filter.prize = prizeFilter;
-      if (sectorFilter) filter.sector = sectorFilter;
+      const prizeValues = splitComma(prizeFilter);
+      if (prizeValues.length) filter.prize = inFilter(prizeValues);
+      const sectorValues = splitComma(sectorFilter);
+      if (sectorValues.length) filter.sector = inFilter(sectorValues);
 
       let locks = await findLean(ExceptionLock, filter);
       if (applicantIds) locks = locks.filter((l) => applicantIds.has(String(idOf(l.applicant))));
+      // from/to يفلتران على createdAt فقط.
+      locks = locks.filter((l) => inDateRange(l.createdAt, range));
+      const releaseYears = splitComma(req.query.releaseYear).map(Number).filter(Number.isFinite);
+      if (releaseYears.length) {
+        locks = locks.filter((l) => releaseYears.includes(Number(l.releaseYear)));
+      } else if (releaseYearFilter !== null) {
+        locks = locks.filter((l) => Number(l.releaseYear) === releaseYearFilter);
+      }
+      const startYears = splitComma(req.query.startYear).map(Number).filter(Number.isFinite);
+      if (startYears.length) {
+        locks = locks.filter((l) => startYears.includes(Number(l.startYear)));
+      } else if (startYearFilter !== null) {
+        locks = locks.filter((l) => Number(l.startYear) === startYearFilter);
+      }
       locks = [...locks].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
       const total = locks.length;
@@ -330,9 +466,234 @@ const createExceptionsController = (deps = {}) => {
       const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
       const paged = locks.slice((page - 1) * limit, page * limit);
       const maps = await lockMapsFor(paged);
+      const lastChanges = await fetchLastChangeByLock(paged);
       return res.status(200).json({
         success: true,
-        data: paged.map((lock) => serializeLock(lock, maps)),
+        data: paged.map((lock) =>
+          serializeLock(lock, maps, lastChanges.get(String(lock._id)) || null),
+        ),
+        total,
+        page,
+        pages: Math.max(1, Math.ceil(total / limit)),
+      });
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  // مرشحو القفل: صف لكل (متقدم، جائزة، قطاع) له مشاركة سابقة، بآخر مشاركة
+  // وسنة بدايتها، مع استبعاد الثلاثيات المقفولة نشطًا والجائزة العلمية.
+  // المصدر: سجل المشاركات عند توفره، وطلبات الريجستري (المحسوبة فقط) احتياطيًا.
+  const listLockCandidates = async (req, res, next) => {
+    try {
+      const q = String(req.query.q ?? req.query.search ?? "").trim();
+      const prizeFilter = String(req.query.prizeId || req.query.prize || "").trim();
+      const sectorFilter = String(req.query.sectorId || req.query.sector || "").trim();
+
+      let matchedApplicantIds = null;
+      if (q) {
+        const pattern = new RegExp(escapeRegExp(q), "i");
+        const matched = await findLean(User, {
+          $or: [{ fullName: pattern }, { email: pattern }],
+        });
+        matchedApplicantIds = new Set((matched || []).map((u) => String(u._id)));
+        if (matchedApplicantIds.size === 0) {
+          return res.status(200).json({ success: true, data: [], total: 0, page: 1, pages: 1 });
+        }
+      }
+
+      const byTrio = new Map();
+      const addRecord = (record) => {
+        const applicantId = record.applicantId ? String(idOf(record.applicantId)) : "";
+        const prizeId = record.prizeId ? String(idOf(record.prizeId)) : "";
+        const sectorId = record.sectorId ? String(idOf(record.sectorId)) : "";
+        if (!applicantId || !prizeId || !sectorId) return;
+        const year = Number.isInteger(Number(record.year)) && record.year !== undefined && record.year !== null
+          ? Number(record.year)
+          : yearOfDate(record.date);
+        const dateTime =
+          record.date && !Number.isNaN(new Date(record.date).getTime())
+            ? new Date(record.date).getTime()
+            : year
+              ? Date.UTC(year, 0, 1)
+              : Number.NEGATIVE_INFINITY;
+        const key = `${applicantId}|${prizeId}|${sectorId}`;
+        const current = byTrio.get(key);
+        if (!current) {
+          byTrio.set(key, {
+            applicantId,
+            prizeId,
+            sectorId,
+            awardId: record.awardId ? String(idOf(record.awardId)) : null,
+            applicationId: record.applicationId ? String(idOf(record.applicationId)) : null,
+            referenceCode: record.referenceCode || null,
+            date: record.date || null,
+            time: dateTime,
+            lastYear: year,
+            firstYear: year,
+          });
+          return;
+        }
+        if (year && (!current.firstYear || year < current.firstYear)) current.firstYear = year;
+        const isLater =
+          dateTime > current.time ||
+          (dateTime === current.time && year && (!current.lastYear || year > current.lastYear));
+        if (isLater) {
+          current.time = dateTime;
+          if (record.date) current.date = record.date;
+          current.lastYear = year;
+          if (record.applicationId) current.applicationId = String(idOf(record.applicationId));
+          if (record.referenceCode) current.referenceCode = record.referenceCode;
+          if (record.awardId) current.awardId = String(idOf(record.awardId));
+        } else if (year && !current.lastYear) {
+          current.lastYear = year;
+        }
+      };
+
+      const collectedApplications = [];
+      for (const entry of registry) {
+        const rows = await findLean(entry.Application, {});
+        for (const application of rows || []) collectedApplications.push(application);
+      }
+      for (const Model of scientificApplicationModels) {
+        const rows = await findLean(Model, {});
+        for (const application of rows || []) collectedApplications.push(application);
+      }
+      const awardMap = await fetchAwardsByIds(collectedApplications.map((a) => a.awardId));
+      const prizeTitleMap = await fetchTitles(
+        Prize,
+        [...awardMap.values()].map((a) => a.type),
+      );
+      const sectorTitleMap = await fetchTitles(
+        Category,
+        [...awardMap.values()].map((a) => a.category),
+      );
+      for (const application of collectedApplications) {
+        if (application.status && !isCountedStatus(application.status)) continue;
+        const award = application.awardId ? awardMap.get(String(application.awardId)) : null;
+        const scope = await resolveAwardScope(award, prizeTitleMap, sectorTitleMap);
+        addRecord({
+          applicantId: application.applicantId,
+          prizeId: scope.prizeId,
+          sectorId: scope.sectorId,
+          awardId: application.awardId,
+          applicationId: application._id,
+          referenceCode: application.referenceCode,
+          date: application.createdAt || application.updatedAt || null,
+        });
+      }
+
+      const canUseParticipation =
+        participationInjected || mongoose.connection.readyState === 1;
+      if (canUseParticipation) {
+        try {
+          const rows = await findLean(ApplicationParticipation, {});
+          for (const row of rows || []) {
+            addRecord({
+              applicantId: row.userId,
+              prizeId: row.prizeId,
+              sectorId: row.sectorId,
+              awardId: row.awardId,
+              applicationId: row.applicationId,
+              referenceCode: row.referenceCode || null,
+              date: row.submittedAt || null,
+              year: row.submissionYear,
+            });
+          }
+        } catch {
+          // سجل المشاركات احتياطي؛ غيابه لا يمنع المرشحين من الطلبات.
+        }
+      }
+
+      let activeLocks = [];
+      try {
+        activeLocks = await findLean(ExceptionLock, { active: true });
+      } catch {
+        activeLocks = [];
+      }
+      const lockedKeys = new Set(
+        (activeLocks || []).map(
+          (l) => `${idOf(l.applicant)}|${idOf(l.prize)}|${idOf(l.sector)}|${Number(l.releaseYear)}`,
+        ),
+      );
+
+      const candidates = [...byTrio.values()];
+      const users = await fetchUsersByIds(candidates.map((c) => c.applicantId));
+      const prizes = await fetchTitles(Prize, candidates.map((c) => c.prizeId));
+      const sectors = await fetchTitles(Category, candidates.map((c) => c.sectorId));
+
+      const rows = [];
+      for (const candidate of candidates) {
+        const candidateReleaseYear = candidate.lastYear
+          ? candidate.lastYear + RESTRICTION_YEARS
+          : null;
+        if (
+          lockedKeys.has(
+            `${candidate.applicantId}|${candidate.prizeId}|${candidate.sectorId}|${candidateReleaseYear}`,
+          )
+        ) {
+          continue;
+        }
+        if (prizeFilter && candidate.prizeId !== prizeFilter) continue;
+        if (sectorFilter && candidate.sectorId !== sectorFilter) continue;
+        if (matchedApplicantIds && !matchedApplicantIds.has(candidate.applicantId)) continue;
+        const applicantDoc = users.get(candidate.applicantId) || null;
+        if (applicantDoc && applicantDoc.role && applicantDoc.role !== "applicant") continue;
+        const prizeDoc = prizes.get(candidate.prizeId) || null;
+        const prizeTitle = prizeDoc ? prizeDoc.title || null : null;
+        if (String(prizeTitle || "").trim() === SCIENTIFIC_PUBLISHING_TITLE) continue;
+        const sectorDoc = sectors.get(candidate.sectorId) || null;
+        rows.push({
+          _id: String(candidate.applicantId),
+          applicantId: String(candidate.applicantId),
+          applicant: pickUser(users, candidate.applicantId),
+          fullName: applicantDoc ? applicantDoc.fullName || null : null,
+          name: applicantDoc ? applicantDoc.fullName || null : null,
+          email: applicantDoc ? applicantDoc.email || null : null,
+          prize: { _id: String(candidate.prizeId), title: prizeTitle },
+          prizeId: String(candidate.prizeId),
+          sector: {
+            _id: String(candidate.sectorId),
+            title: sectorDoc ? sectorDoc.title || null : null,
+          },
+          sectorId: String(candidate.sectorId),
+          awardId: candidate.awardId ? String(candidate.awardId) : null,
+          applicationId: candidate.applicationId ? String(candidate.applicationId) : null,
+          referenceCode: candidate.referenceCode || null,
+          startYear: candidate.lastYear,
+          releaseYear: candidateReleaseYear,
+          lastParticipationYear: candidate.lastYear,
+          firstParticipationYear: candidate.firstYear,
+          lastParticipationAt: candidate.date || null,
+          lastParticipation:
+            candidate.applicationId || candidate.date || candidate.lastYear
+              ? {
+                  applicationId: candidate.applicationId
+                    ? String(candidate.applicationId)
+                    : null,
+                  referenceCode: candidate.referenceCode || null,
+                  year: candidate.lastYear,
+                  submittedAt: candidate.date || null,
+                  createdAt: candidate.date || null,
+                }
+              : null,
+          _time: candidate.time,
+        });
+      }
+      rows.sort((a, b) => {
+        if (b._time !== a._time) return b._time - a._time;
+        const aName = String(a.fullName || a.email || "");
+        const bName = String(b.fullName || b.email || "");
+        return aName < bName ? -1 : aName > bName ? 1 : 0;
+      });
+      for (const row of rows) delete row._time;
+
+      const total = rows.length;
+      const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+      const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
+      return res.status(200).json({
+        success: true,
+        data: rows.slice((page - 1) * limit, page * limit),
         total,
         page,
         pages: Math.max(1, Math.ceil(total / limit)),
@@ -348,7 +709,7 @@ const createExceptionsController = (deps = {}) => {
       const lock = await findByIdLean(ExceptionLock, req.params.id);
       if (!lock) return fail(res, 404, "LOCK_NOT_FOUND", "القفل غير موجود", "id");
       const maps = await lockMapsFor([lock]);
-      return res.status(200).json({ success: true, data: serializeLock(lock, maps) });
+      return res.status(200).json({ success: true, data: await serializeLockWithLastChange(lock, maps) });
     } catch (err) {
       return next(err);
     }
@@ -363,16 +724,19 @@ const createExceptionsController = (deps = {}) => {
       if (!(await validateLockTrio(res, { applicant, prize, sector }))) return undefined;
       const years = validateLockYears(res, body.startYear, body.releaseYear);
       if (!years) return undefined;
-      const opened = parseOpenedEarlyFrom(res, body.openedEarlyFrom);
-      if (!opened) return undefined;
 
-      const duplicate = await findDuplicateActiveLock({ applicant, prize, sector });
+      const duplicate = await findDuplicateActiveLock({
+        applicant,
+        prize,
+        sector,
+        releaseYear: years.releaseYear,
+      });
       if (duplicate) {
         return fail(
           res,
           409,
           "LOCK_ALREADY_EXISTS",
-          "يوجد قفل نشط بالفعل على هذا المتقدم في هذه الجائزة والقطاع",
+          "يوجد قفل نشط بالفعل على هذا المتقدم في هذه الجائزة والقطاع وسنة الإفراج",
           "applicant",
           "حرّر القفل القائم أو احذفه أولًا قبل إضافة قفل جديد.",
         );
@@ -385,7 +749,6 @@ const createExceptionsController = (deps = {}) => {
         sector,
         startYear: years.startYear,
         releaseYear: years.releaseYear,
-        openedEarlyFrom: opened.openedEarlyFrom,
         active: true,
         createdBy: actor,
         updatedBy: actor,
@@ -402,7 +765,7 @@ const createExceptionsController = (deps = {}) => {
         },
       ]);
       const maps = await lockMapsFor([lock]);
-      return res.status(201).json({ success: true, data: serializeLock(lock, maps) });
+      return res.status(201).json({ success: true, data: await serializeLockWithLastChange(lock, maps) });
     } catch (err) {
       return next(err);
     }
@@ -432,20 +795,20 @@ const createExceptionsController = (deps = {}) => {
       const releaseYear = body.releaseYear !== undefined ? body.releaseYear : lock.releaseYear;
       const years = validateLockYears(res, startYear, releaseYear);
       if (!years) return undefined;
-      const opened =
-        body.openedEarlyFrom !== undefined
-          ? parseOpenedEarlyFrom(res, body.openedEarlyFrom)
-          : { openedEarlyFrom: lock.openedEarlyFrom || null };
-      if (!opened) return undefined;
 
-      if (trioChanged) {
-        const duplicate = await findDuplicateActiveLock({ ...nextTrio, excludeId: lock._id });
+      const releaseYearChanged = Number(years.releaseYear) !== Number(lock.releaseYear);
+      if (trioChanged || releaseYearChanged) {
+        const duplicate = await findDuplicateActiveLock({
+          ...nextTrio,
+          releaseYear: years.releaseYear,
+          excludeId: lock._id,
+        });
         if (duplicate) {
           return fail(
             res,
             409,
             "LOCK_ALREADY_EXISTS",
-            "يوجد قفل نشط بالفعل على هذا المتقدم في هذه الجائزة والقطاع",
+            "يوجد قفل نشط بالفعل على هذا المتقدم في هذه الجائزة والقطاع وسنة الإفراج",
             "applicant",
           );
         }
@@ -457,18 +820,15 @@ const createExceptionsController = (deps = {}) => {
         sector: nextTrio.sector,
         startYear: years.startYear,
         releaseYear: years.releaseYear,
-        openedEarlyFrom: opened.openedEarlyFrom,
       };
       const changes = [];
       for (const field of LOCK_FIELDS) {
         const before = lock[field] ?? null;
         const after = proposed[field] ?? null;
         const equal =
-          field === "openedEarlyFrom"
-            ? (before ? new Date(before).getTime() : null) === (after ? new Date(after).getTime() : null)
-            : field === "applicant" || field === "prize" || field === "sector"
-              ? sameId(before, after)
-              : Number(before) === Number(after);
+          field === "applicant" || field === "prize" || field === "sector"
+            ? sameId(before, after)
+            : Number(before) === Number(after);
         if (!equal) changes.push({ field, before, after });
       }
 
@@ -492,7 +852,7 @@ const createExceptionsController = (deps = {}) => {
       );
       const updated = (await findByIdLean(ExceptionLock, lock._id)) || { ...lock, ...set };
       const maps = await lockMapsFor([updated]);
-      return res.status(200).json({ success: true, data: serializeLock(updated, maps), changes: changes.length });
+      return res.status(200).json({ success: true, data: await serializeLockWithLastChange(updated, maps), changes: changes.length });
     } catch (err) {
       return next(err);
     }
@@ -523,7 +883,7 @@ const createExceptionsController = (deps = {}) => {
       }
       const updated = (await findByIdLean(ExceptionLock, lock._id)) || { ...lock, active: false };
       const maps = await lockMapsFor([updated]);
-      return res.status(200).json({ success: true, data: serializeLock(updated, maps) });
+      return res.status(200).json({ success: true, data: await serializeLockWithLastChange(updated, maps) });
     } catch (err) {
       return next(err);
     }
@@ -577,29 +937,85 @@ const createExceptionsController = (deps = {}) => {
     }
   };
 
-  const serializeAuditRows = async (rows) => {
+  const serializeAuditRows = async (rows, fieldLabelOf = null) => {
     const users = await fetchUsersByIds((rows || []).map((row) => row.actor));
     return (rows || []).map((row) => {
       const actorDoc = row.actor ? users.get(String(idOf(row.actor))) : null;
+      const before = row.before ?? null;
+      const after = row.after ?? null;
+      const at = row.at || null;
       return {
         _id: String(row._id),
         entityType: row.entityType,
         entityId: String(row.entityId),
         field: row.field,
-        before: row.before ?? null,
-        after: row.after ?? null,
+        fieldLabel: fieldLabelOf ? fieldLabelOf(row) : null,
+        before,
+        after,
+        // أسماء بديلة لنفس القيم (from/to/createdAt) كما في عقد السجل بالحقل.
+        from: before,
+        to: after,
         reason: row.reason || null,
         actor: actorDoc || (row.actor ? pickUser(users, row.actor) : null),
         actorRole: row.actorRole || (actorDoc && actorDoc.role) || null,
-        at: row.at || null,
+        at,
+        createdAt: at,
       };
     });
   };
 
+  // تجميع الصفوف بالحركة: فاعل + دور + وقت + سبب واحد، وتحته تغييرات الحقول.
+  const groupAuditRows = (rows) => {
+    const movements = [];
+    const byKey = new Map();
+    for (const row of rows || []) {
+      const actorId = row.actor && row.actor._id ? String(row.actor._id) : "";
+      const at = row.at || row.createdAt || null;
+      const key = [actorId, row.actorRole || "", at ? new Date(at).toISOString() : "", row.reason || ""].join("|");
+      let movement = byKey.get(key);
+      if (!movement) {
+        movement = {
+          actor: row.actor || null,
+          actorRole: row.actorRole || null,
+          role: row.actorRole || null,
+          createdAt: at,
+          at,
+          reason: row.reason || null,
+          changes: [],
+        };
+        byKey.set(key, movement);
+        movements.push(movement);
+      }
+      movement.changes.push({
+        _id: row._id,
+        field: row.field,
+        fieldLabel: row.fieldLabel || null,
+        from: row.from ?? row.before ?? null,
+        to: row.to ?? row.after ?? null,
+        before: row.before ?? null,
+        after: row.after ?? null,
+      });
+    }
+    return movements;
+  };
+
   const historyFor = async (entityType, entityId) => {
     let rows = await findLean(AuditLog, { entityType, entityId });
-    rows = [...rows].sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
-    return serializeAuditRows(rows);
+    rows = [...rows]
+      .map((row, index) => ({ row, index }))
+      .sort((a, b) => new Date(b.row.at || 0) - new Date(a.row.at || 0) || b.index - a.index)
+      .map((item) => item.row);
+    let fieldLabelOf = null;
+    if (entityType === "evaluation") {
+      const resolved = await resolveEvaluation(entityId).catch(() => null);
+      if (resolved) {
+        fieldLabelOf = (row) =>
+          String(row.field || "").startsWith("evaluation.")
+            ? labelFor(resolved.entry.scoring, String(row.field).slice("evaluation.".length))
+            : null;
+      }
+    }
+    return serializeAuditRows(rows, fieldLabelOf);
   };
 
   const buildEvaluationDetail = async (resolved) => {
@@ -615,6 +1031,10 @@ const createExceptionsController = (deps = {}) => {
       application && application.applicantId,
     ]);
     const applicantId = evaluation.applicantId || (application && application.applicantId);
+    const evaluationNotes = await findLean(ApplicationNote, {
+      targetType: "evaluation",
+      targetId: evaluation._id,
+    });
     return {
       _id: String(evaluation._id),
       evaluationId: String(evaluation._id),
@@ -634,6 +1054,7 @@ const createExceptionsController = (deps = {}) => {
           : null,
       evaluation: evaluation.evaluation || {},
       groups: buildGroups(evaluation.evaluation || {}, entry),
+      notesCount: (evaluationNotes || []).length,
       createdAt: evaluation.createdAt || null,
       updatedAt: evaluation.updatedAt || null,
     };
@@ -642,7 +1063,12 @@ const createExceptionsController = (deps = {}) => {
   // قائمة طلبات مختصرة لاختيار هدف ملاحظة من نوع «طلب» في واجهة الإنشاء.
   const listApplications = async (req, res, next) => {
     try {
-      const search = String(req.query.search || "").trim();
+      const range = parseDateRange(res, req.query);
+      if (!range) return undefined;
+      const search = String(req.query.search || req.query.q || "").trim();
+      const prizeFilter = String(req.query.prizeId || req.query.prize || "").trim();
+      const sectorFilter = String(req.query.sectorId || req.query.sector || "").trim();
+      const statusFilter = String(req.query.status || "").trim();
       let applicantIds = null;
       if (search) {
         const pattern = new RegExp(escapeRegExp(search), "i");
@@ -673,8 +1099,16 @@ const createExceptionsController = (deps = {}) => {
           application.referenceCode &&
           String(application.referenceCode).toLowerCase().includes(search.toLowerCase());
         if (search && !matchesApplicant && !matchesCode) continue;
+        // from/to يفلتران على createdAt فقط.
+        if (!inDateRange(application.createdAt, range)) continue;
+        const statusValues = splitComma(statusFilter);
+        if (statusValues.length && !statusValues.includes(String(application.status || ""))) continue;
         const award = application.awardId ? awardMap.get(String(application.awardId)) : null;
         const scope = await resolveAwardScope(award, prizeMap, sectorMap);
+        const prizeValues = splitComma(prizeFilter);
+        if (prizeValues.length && !prizeValues.includes(scope.prizeId)) continue;
+        const sectorValues = splitComma(sectorFilter);
+        if (sectorValues.length && !sectorValues.includes(scope.sectorId)) continue;
         items.push({
           _id: String(application._id),
           applicationId: String(application._id),
@@ -689,11 +1123,14 @@ const createExceptionsController = (deps = {}) => {
       }
       items.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
       const total = items.length;
+      const page = Math.max(1, parseInt(req.query.page, 10) || 1);
       const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 100));
       return res.status(200).json({
         success: true,
-        data: items.slice(0, limit),
+        data: items.slice((page - 1) * limit, page * limit),
         total,
+        page,
+        pages: Math.max(1, Math.ceil(total / limit)),
       });
     } catch (err) {
       return next(err);
@@ -702,31 +1139,30 @@ const createExceptionsController = (deps = {}) => {
 
   const listEvaluations = async (req, res, next) => {
     try {
+      const range = parseDateRange(res, req.query);
+      if (!range) return undefined;
       const search = String(req.query.search || req.query.q || "").trim();
       const prizeFilter = String(req.query.prizeId || req.query.prize || "").trim();
       const sectorFilter = String(req.query.sectorId || req.query.sector || "").trim();
       const judgingFilter = String(req.query.judgingStatus || "").trim();
+      const judgmentFilter = String(
+        req.query.statusOfJudgment || req.query.verdict || "",
+      ).trim();
+      const judgeValues = splitComma(req.query.judge || req.query.judgeId || req.query.judgeIds);
 
-      let applicantIds = null;
+      let matchedUserIds = null;
       if (search) {
         const pattern = new RegExp(escapeRegExp(search), "i");
         const matched = await findLean(User, {
           $or: [{ fullName: pattern }, { email: pattern }],
         });
-        applicantIds = new Set((matched || []).map((u) => String(u._id)));
+        matchedUserIds = new Set((matched || []).map((u) => String(u._id)));
       }
 
       const collected = [];
       for (const entry of registry) {
-        const filter = applicantIds ? { applicantId: { $in: [...applicantIds] } } : {};
-        const rows = await findLean(entry.Evaluation, filter);
+        const rows = await findLean(entry.Evaluation, {});
         for (const evaluation of rows || []) collected.push({ entry, evaluation });
-      }
-
-      // تطبيق البحث على كود الطلب أيضًا
-      let filtered = collected;
-      if (search && applicantIds && applicantIds.size === 0) {
-        filtered = [];
       }
       const awardMap = await fetchAwardsByIds(
         collected.map((item) => item.evaluation.awardId),
@@ -770,20 +1206,35 @@ const createExceptionsController = (deps = {}) => {
       for (const { entry, evaluation } of collected) {
         const application = applicationsMap.get(String(evaluation.application || "")) || null;
         if (search) {
-          const applicantMatch = applicantIds && applicantIds.has(String(idOf(evaluation.applicantId)));
+          const applicantMatch =
+            matchedUserIds && matchedUserIds.has(String(idOf(evaluation.applicantId)));
+          const judgeMatch =
+            matchedUserIds && matchedUserIds.has(String(idOf(evaluation.judgeId)));
           const codeMatch =
             application &&
             application.referenceCode &&
             String(application.referenceCode).toLowerCase().includes(search.toLowerCase());
-          if (!applicantMatch && !codeMatch) continue;
+          if (!applicantMatch && !judgeMatch && !codeMatch) continue;
         }
         const awardId = evaluation.awardId || (application && application.awardId);
         const award = awardId ? awardMap.get(String(awardId)) : null;
         const scope = await resolveAwardScope(award, prizeMap, sectorMap);
-        if (prizeFilter && scope.prizeId !== prizeFilter) continue;
-        if (sectorFilter && scope.sectorId !== sectorFilter) continue;
+        const prizeValues = splitComma(prizeFilter);
+        if (prizeValues.length && !prizeValues.includes(scope.prizeId)) continue;
+        const sectorValues = splitComma(sectorFilter);
+        if (sectorValues.length && !sectorValues.includes(scope.sectorId)) continue;
+        if (judgeValues.length && !judgeValues.includes(String(idOf(evaluation.judgeId)))) continue;
         const judgingStatus = judgingStatusOf(application, evaluation.judgeId);
-        if (judgingFilter && judgingStatus !== judgingFilter) continue;
+        const judgingValues = splitComma(judgingFilter);
+        if (judgingValues.length && !judgingValues.includes(judgingStatus)) continue;
+        if (
+          judgmentFilter &&
+          !splitComma(judgmentFilter).includes(String(evaluation.statusOfJudgment || ""))
+        ) {
+          continue;
+        }
+        // from/to يفلتران على createdAt فقط.
+        if (!inDateRange(evaluation.createdAt, range)) continue;
         items.push({
           entry,
           evaluation,
@@ -808,6 +1259,15 @@ const createExceptionsController = (deps = {}) => {
         ...paged.map((item) => item.evaluation.judgeId),
       ]);
 
+      const notesCountByEvaluation = new Map();
+      if (paged.length > 0) {
+        const evaluationNotes = await findLean(ApplicationNote, { targetType: "evaluation" });
+        for (const note of evaluationNotes || []) {
+          const key = String(idOf(note.targetId));
+          notesCountByEvaluation.set(key, (notesCountByEvaluation.get(key) || 0) + 1);
+        }
+      }
+
       return res.status(200).json({
         success: true,
         data: paged.map(({ evaluation, application, scope, judgingStatus }) => ({
@@ -826,6 +1286,7 @@ const createExceptionsController = (deps = {}) => {
             evaluation.evaluation && evaluation.evaluation.finalScore !== undefined
               ? evaluation.evaluation.finalScore
               : null,
+          notesCount: notesCountByEvaluation.get(String(evaluation._id)) || 0,
           createdAt: evaluation.createdAt || null,
         })),
         total,
@@ -899,9 +1360,31 @@ const createExceptionsController = (deps = {}) => {
       if (!resolved) return fail(res, 404, "EVALUATION_NOT_FOUND", "التحكيم غير موجود", "id");
       const { entry, evaluation } = resolved;
       const body = req.body || {};
-      const payloadEvaluation = body.evaluation;
-      if (!payloadEvaluation || typeof payloadEvaluation !== "object") {
+      let payloadEvaluation = body.evaluation;
+      // حالة الحكم: تُرسل من شاشة التفاصيل باسم verdict (أو statusOfJudgment مطابقةً للموديل).
+      const verdictField =
+        body.verdict !== undefined
+          ? "verdict"
+          : body.statusOfJudgment !== undefined
+            ? "statusOfJudgment"
+            : null;
+      const verdictRaw = verdictField ? body[verdictField] : undefined;
+      const verdictValue = typeof verdictRaw === "string" ? verdictRaw.trim() : verdictRaw;
+      const hasVerdict =
+        verdictField !== null &&
+        verdictValue !== undefined &&
+        verdictValue !== null &&
+        verdictValue !== "";
+      if (
+        (!payloadEvaluation || typeof payloadEvaluation !== "object") &&
+        !hasVerdict &&
+        !body.judgingStatus
+      ) {
         return fail(res, 400, "EVALUATION_REQUIRED", "يجب إرسال مجموعة الدرجات الكاملة في حقل evaluation", "evaluation");
+      }
+      if (!payloadEvaluation || typeof payloadEvaluation !== "object") payloadEvaluation = {};
+      if (hasVerdict && !JUDGMENT_STATUSES.includes(verdictValue)) {
+        return fail(res, 400, "INVALID_VERDICT", "حالة الحكم غير صالحة", verdictField);
       }
       if (
         body.judgingStatus !== undefined &&
@@ -938,14 +1421,30 @@ const createExceptionsController = (deps = {}) => {
         });
       }
 
-      if (computed.changes.length > 0) {
-        await entry.Evaluation.updateOne(
-          { _id: evaluation._id },
-          { $set: { evaluation: computed.next } },
-        );
+      const verdictChanges = [];
+      if (hasVerdict && verdictValue !== (evaluation.statusOfJudgment || null)) {
+        verdictChanges.push({
+          field: "statusOfJudgment",
+          before: evaluation.statusOfJudgment || null,
+          after: verdictValue,
+        });
       }
 
-      const allChanges = [...computed.changes, ...judgingChanges];
+      if (computed.changes.length > 0 || verdictChanges.length > 0) {
+        const set = {};
+        if (computed.changes.length > 0) set.evaluation = computed.next;
+        if (verdictChanges.length > 0) set.statusOfJudgment = verdictValue;
+        await entry.Evaluation.updateOne({ _id: evaluation._id }, { $set: set });
+      }
+
+      // الدرجة النهائية تُعاد حسابها من البنود؛ تغيّرها يُسجَّل كحقل مستقل.
+      const finalBefore = evaluation.evaluation?.finalScore ?? null;
+      const finalAfter = computed.next?.finalScore ?? null;
+      if (finalBefore !== null && finalAfter !== null && Number(finalBefore) !== Number(finalAfter)) {
+        computed.changes.push({ field: "evaluation.finalScore", before: finalBefore, after: finalAfter });
+      }
+
+      const allChanges = [...computed.changes, ...judgingChanges, ...verdictChanges];
       await writeAudit(
         req,
         allChanges.map((change) => ({
@@ -974,8 +1473,23 @@ const createExceptionsController = (deps = {}) => {
   };
 
   // ── الملاحظات
+  // المصدر الوحيد للجمهور هو visibility؛ للسجلات القديمة بلا حقل يُشتق من
+  // visibleToApplicant والمنشئ (نفس اشتقاق هجرة البيانات): ظاهر ← applicant،
+  // مخفي ← judge، ومخفي من مدير نظام ← internal.
+  const visibilityOf = (note, creatorMap) => {
+    if (note && ALL_VISIBILITIES.includes(note.visibility)) return normalizeVisibility(note.visibility);
+    if (note && note.visibleToApplicant === false) {
+      const creatorId = note.createdBy ? String(idOf(note.createdBy)) : null;
+      const creator = creatorId && creatorMap ? creatorMap.get(creatorId) : null;
+      if (creator && creator.role === "admin") return "internal";
+      return "judge";
+    }
+    return "applicant";
+  };
+
   const serializeNote = (note, creatorMap, targetLabel = null) => {
     if (!note) return null;
+    const visibility = visibilityOf(note, creatorMap);
     return {
       _id: String(note._id),
       targetType: note.targetType,
@@ -984,8 +1498,11 @@ const createExceptionsController = (deps = {}) => {
       application: note.application ? String(idOf(note.application)) : null,
       applicant: note.applicant ? String(idOf(note.applicant)) : null,
       body: note.body,
-      visibleToApplicant: note.visibleToApplicant !== false,
+      visibility,
+      status: note.status === "archived" ? "archived" : "active",
+      visibleToApplicant: visibility === "applicant",
       notifyApplicant: note.notifyApplicant === true,
+      notifyJudge: note.notifyJudge === true,
       createdBy: note.createdBy ? pickUser(creatorMap, note.createdBy) : null,
       createdAt: note.createdAt || null,
       updatedAt: note.updatedAt || null,
@@ -1044,8 +1561,11 @@ const createExceptionsController = (deps = {}) => {
       let applicationId = null;
       let applicantId = null;
       let applicationDoc = null;
+      let judgeId = null;
+      let evaluationAwardId = null;
 
       if (targetType === "judge") {
+        judgeId = targetId;
         const judge = await findByIdLean(User, targetId);
         if (!judge || judge.role !== "judge") {
           return fail(res, 400, "JUDGE_NOT_FOUND", "المحكّم غير موجود", "targetId");
@@ -1065,6 +1585,8 @@ const createExceptionsController = (deps = {}) => {
         if (!resolved) return fail(res, 400, "EVALUATION_NOT_FOUND", "التحكيم غير موجود", "targetId");
         applicationId = resolved.evaluation.application || null;
         applicantId = resolved.evaluation.applicantId || null;
+        judgeId = resolved.evaluation.judgeId ? String(idOf(resolved.evaluation.judgeId)) : null;
+        evaluationAwardId = resolved.evaluation.awardId ? String(idOf(resolved.evaluation.awardId)) : null;
         if (applicationId) {
           applicationDoc =
             (resolved.entry.Application &&
@@ -1079,9 +1601,33 @@ const createExceptionsController = (deps = {}) => {
         applicantId = applicationDoc.applicantId || null;
       }
 
-      const visibleToApplicant = body.visibleToApplicant === undefined ? true : body.visibleToApplicant === true;
+      const { actor, actorRole } = actorOf(req);
+      // visibility هو المصدر الوحيد للجمهور؛ عند غيابه يُشتق من visibleToApplicant
+      // القديم بنفس قاعدة الهجرة (مخفي + منشئ مدير نظام ← internal، وإلا judge).
+      let visibility;
+      if (body.visibility !== undefined && body.visibility !== null && body.visibility !== "") {
+        const rawVisibility = String(body.visibility).trim();
+        if (!ALL_VISIBILITIES.includes(rawVisibility)) {
+          return fail(res, 400, "INVALID_VISIBILITY", "جمهور الملاحظة يجب أن يكون متقدمًا أو محكمًا أو داخليًا فقط", "visibility");
+        }
+        visibility = normalizeVisibility(rawVisibility);
+      } else if (body.visibleToApplicant !== undefined && body.visibleToApplicant !== null) {
+        visibility =
+          body.visibleToApplicant === true
+            ? "applicant"
+            : actorRole === "admin"
+              ? "internal"
+              : "judge";
+      } else {
+        visibility = "applicant";
+      }
+      const visibleToApplicant = visibility === "applicant";
       const notifyApplicant = body.notifyApplicant === true;
-      const { actor } = actorOf(req);
+      // إشعار المحكم افتراضيًا لملاحظات جمهور المحكم، وقابل للإلغاء/التفعيل الصريح بـ notifyJudge.
+      const notifyJudge =
+        body.notifyJudge === undefined || body.notifyJudge === null
+          ? visibility === "judge"
+          : body.notifyJudge === true;
 
       const note = await ApplicationNote.create({
         targetType,
@@ -1089,8 +1635,10 @@ const createExceptionsController = (deps = {}) => {
         application: applicationId,
         applicant: applicantId,
         body: noteBody,
+        visibility,
         visibleToApplicant,
         notifyApplicant,
+        notifyJudge,
         createdBy: actor,
       });
 
@@ -1100,10 +1648,31 @@ const createExceptionsController = (deps = {}) => {
           entityId: note._id,
           field: "created",
           before: null,
-          after: { targetType, targetId, visibleToApplicant, notifyApplicant },
+          after: { targetType, targetId, visibility, visibleToApplicant, notifyApplicant, notifyJudge },
           reason: null,
         },
       ]);
+
+      // الملاحظة المضافة تظهر كحركة في سجل صاحبها (نوع السجل الهدف، والسبب = نص الملاحظة).
+      const targetAudit =
+        targetType === "evaluation"
+          ? { entityType: "evaluation", entityId: targetId }
+          : targetType === "application"
+            ? { entityType: "application", entityId: targetId }
+            : applicationId
+              ? { entityType: "application", entityId: applicationId }
+              : null;
+      if (targetAudit) {
+        await writeAudit(req, [
+          {
+            ...targetAudit,
+            field: "note",
+            before: null,
+            after: noteBody,
+            reason: noteBody,
+          },
+        ]);
+      }
 
       // إشعار+bريد واحد فقط، وعندما تكون الملاحظة ظاهرة للمتقدم أصلًا.
       let notified = false;
@@ -1142,25 +1711,347 @@ const createExceptionsController = (deps = {}) => {
         }
       }
 
+      // إشعار المحكم عندما يكون الهدف محكمًا أو تحكيمًا له — مستقل عن
+      // ظهور الملاحظة للمتقدم وإشعاره (علماه الخاصان بالمتقدم فقط).
+      let judgeNotified = false;
+      if (notifyJudge && judgeId && !sameId(judgeId, applicantId)) {
+        try {
+          const title =
+            targetType === "evaluation"
+              ? "ملاحظة جديدة على تحكيمك"
+              : "ملاحظة جديدة موجّهة إليك كمحكّم";
+          let award = null;
+          const awardIdHint =
+            (applicationDoc && applicationDoc.awardId) || evaluationAwardId || null;
+          if (awardIdHint) award = await findByIdLean(Award, awardIdHint);
+          if (!award && targetType === "judge") {
+            // بلا طلب صريح: استخرج جائزة أي تحكيم سابق لهذا المحكم لملء نوع الإشعار.
+            searchAward: for (const entry of registry) {
+              let judgeEvaluations = [];
+              try {
+                judgeEvaluations = await findLean(entry.Evaluation, { judgeId });
+              } catch {
+                judgeEvaluations = [];
+              }
+              for (const ev of judgeEvaluations || []) {
+                if (ev.awardId) {
+                  award = await findByIdLean(Award, ev.awardId);
+                  if (award) break searchAward;
+                }
+                if (ev.application && entry.Application) {
+                  const app = await findByIdLean(entry.Application, ev.application);
+                  if (app && app.awardId) {
+                    award = await findByIdLean(Award, app.awardId);
+                    if (award) break searchAward;
+                  }
+                }
+              }
+            }
+          }
+          const prizeId = award && award.type ? String(award.type) : null;
+          const sectorId = award && award.category ? String(award.category) : null;
+          if (prizeId) {
+            await sendNotification({
+              userId: String(idOf(judgeId)),
+              title,
+              message: noteBody,
+              notificationType: "judge_note",
+              category: sectorId,
+              type: prizeId,
+              awardId: award ? String(award._id) : null,
+              link: "",
+            });
+            judgeNotified = true;
+            const judgeDoc = await findByIdLean(User, judgeId);
+            if (judgeDoc && judgeDoc.email) {
+              await sendNoteEmail({
+                to: judgeDoc.email,
+                subject: title,
+                title,
+                body: noteBody,
+              });
+            }
+          }
+        } catch (judgeNotifyErr) {
+          console.error(
+            "exceptions note judge notify failed:",
+            judgeNotifyErr && judgeNotifyErr.message,
+          );
+        }
+      }
+
       const creatorMap = await fetchUsersByIds([note.createdBy]);
       const targetLabel = await noteTargetLabel(note);
       return res.status(201).json({
         success: true,
         data: serializeNote(note, creatorMap, targetLabel),
         notified,
+        judgeNotified,
+        notifiedJudge: judgeNotified,
       });
     } catch (err) {
       return next(err);
     }
   };
 
+  // تعديل ملاحظة: diff على مستوى الحقل في AuditLog (نص، جمهور/ظهور، إشعار، حالة).
+  const updateNote = async (req, res, next) => {
+    try {
+      if (!isId(req.params.id)) return fail(res, 400, "INVALID_ID", "معرّف الملاحظة غير صالح", "id");
+      const note = await findByIdLean(ApplicationNote, req.params.id);
+      if (!note) return fail(res, 404, "NOTE_NOT_FOUND", "الملاحظة غير موجودة", "id");
+      const body = req.body || {};
+      const creatorMap = await fetchUsersByIds([note.createdBy]);
+      const currentVisibility = visibilityOf(note, creatorMap);
+      const reason = sanitizeReason(body.reason);
+
+      let nextVisibility = currentVisibility;
+      if (body.visibility !== undefined && body.visibility !== null && body.visibility !== "") {
+        const rawVisibility = String(body.visibility).trim();
+        if (!ALL_VISIBILITIES.includes(rawVisibility)) {
+          return fail(res, 400, "INVALID_VISIBILITY", "جمهور الملاحظة يجب أن يكون متقدمًا أو محكمًا أو داخليًا فقط", "visibility");
+        }
+        nextVisibility = normalizeVisibility(rawVisibility);
+      } else if (body.visibleToApplicant !== undefined && body.visibleToApplicant !== null) {
+        nextVisibility = body.visibleToApplicant === true ? "applicant" : "internal";
+      }
+
+      let nextBody = typeof note.body === "string" ? note.body : "";
+      if (body.body !== undefined) {
+        nextBody = typeof body.body === "string" ? body.body.trim() : "";
+        if (!nextBody) return fail(res, 400, "NOTE_BODY_REQUIRED", "نص الملاحظة مطلوب", "body");
+        if (nextBody.length > 2000) return fail(res, 400, "NOTE_TOO_LONG", "الملاحظة يجب ألا تتجاوز 2000 حرف", "body");
+      }
+
+      const nextStatus =
+        body.status !== undefined && body.status !== null && body.status !== ""
+          ? String(body.status).trim()
+          : note.status === "archived"
+            ? "archived"
+            : "active";
+      if (!["active", "archived"].includes(nextStatus)) {
+        return fail(res, 400, "INVALID_STATUS", "حالة الملاحظة يجب أن تكون نشطة أو مؤرشفة فقط", "status");
+      }
+
+      const proposed = {
+        body: nextBody,
+        visibility: nextVisibility,
+        visibleToApplicant: nextVisibility === "applicant",
+        notifyApplicant: body.notifyApplicant !== undefined ? body.notifyApplicant === true : note.notifyApplicant === true,
+        notifyJudge: body.notifyJudge !== undefined ? body.notifyJudge === true : note.notifyJudge === true,
+        status: nextStatus,
+      };
+      const current = {
+        body: note.body,
+        visibility: currentVisibility,
+        visibleToApplicant: currentVisibility === "applicant",
+        notifyApplicant: note.notifyApplicant === true,
+        notifyJudge: note.notifyJudge === true,
+        status: note.status === "archived" ? "archived" : "active",
+      };
+      const changes = [];
+      for (const field of ["body", "visibility", "notifyApplicant", "notifyJudge", "status"]) {
+        if (current[field] !== proposed[field]) changes.push({ field, before: current[field], after: proposed[field] });
+      }
+      if (current.visibleToApplicant !== proposed.visibleToApplicant) {
+        changes.push({ field: "visibleToApplicant", before: current.visibleToApplicant, after: proposed.visibleToApplicant });
+      }
+
+      if (changes.length > 0) {
+        await ApplicationNote.updateOne({ _id: note._id }, { $set: proposed });
+        await writeAudit(
+          req,
+          changes.map((change) => ({
+            entityType: "note",
+            entityId: note._id,
+            field: change.field,
+            before: change.before,
+            after: change.after,
+            reason,
+          })),
+        );
+      }
+      const updated = (await findByIdLean(ApplicationNote, note._id)) || { ...note, ...proposed };
+      return res.status(200).json({
+        success: true,
+        data: serializeNote(updated, creatorMap, await noteTargetLabel(updated)),
+        changes: changes.length,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  // حذف ملاحظة = أرشفة (status=archived) مع صف تدقيق على مستوى الحقل.
+  const deleteNote = async (req, res, next) => {
+    try {
+      if (!isId(req.params.id)) return fail(res, 400, "INVALID_ID", "معرّف الملاحظة غير صالح", "id");
+      const note = await findByIdLean(ApplicationNote, req.params.id);
+      if (!note) return fail(res, 404, "NOTE_NOT_FOUND", "الملاحظة غير موجودة", "id");
+      const creatorMap = await fetchUsersByIds([note.createdBy]);
+      if (note.status !== "archived") {
+        await ApplicationNote.updateOne({ _id: note._id }, { $set: { status: "archived" } });
+        await writeAudit(req, [
+          {
+            entityType: "note",
+            entityId: note._id,
+            field: "status",
+            before: "active",
+            after: "archived",
+            reason: sanitizeReason((req.body && req.body.reason) || req.query.reason),
+          },
+        ]);
+      }
+      const updated = (await findByIdLean(ApplicationNote, note._id)) || { ...note, status: "archived" };
+      return res.status(200).json({
+        success: true,
+        data: serializeNote(updated, creatorMap, await noteTargetLabel(updated)),
+      });
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  // بحث نصي في الملاحظات: نص الملاحظة أو اسم المحكم (هدف/صاحب تحكيم) أو كود الطلب.
+  const filterNotesBySearch = async (notes, search) => {
+    if (!search) return notes || [];
+    const lower = search.toLowerCase();
+    const pattern = new RegExp(escapeRegExp(search), "i");
+    let matchedUserIds = new Set();
+    try {
+      const matched = await findLean(User, {
+        $or: [{ fullName: pattern }, { email: pattern }],
+      });
+      matchedUserIds = new Set((matched || []).map((u) => String(u._id)));
+    } catch {
+      matchedUserIds = new Set();
+    }
+    const filtered = [];
+    for (const note of notes || []) {
+      let matches = String(note.body || "").toLowerCase().includes(lower);
+      if (
+        !matches &&
+        note.targetType === "judge" &&
+        matchedUserIds.has(String(idOf(note.targetId)))
+      ) {
+        matches = true;
+      }
+      if (!matches && note.targetType === "evaluation") {
+        let resolved = null;
+        try {
+          resolved = await resolveEvaluation(note.targetId);
+        } catch {
+          resolved = null;
+        }
+        if (
+          resolved &&
+          (matchedUserIds.has(String(idOf(resolved.evaluation.judgeId))) ||
+            matchedUserIds.has(String(idOf(resolved.evaluation.applicantId))))
+        ) {
+          matches = true;
+        }
+      }
+      // اسم صاحب السجل (المتقدم) بحثًا أيضًا للملاحظات على الطلبات.
+      if (!matches && note.applicant && matchedUserIds.has(String(idOf(note.applicant)))) {
+        matches = true;
+      }
+      if (!matches && note.targetType === "application") {
+        let resolvedAppByOwner = null;
+        try {
+          resolvedAppByOwner = await resolveApplication(note.targetId);
+        } catch {
+          resolvedAppByOwner = null;
+        }
+        if (
+          resolvedAppByOwner &&
+          matchedUserIds.has(String(idOf(resolvedAppByOwner.application.applicantId)))
+        ) {
+          matches = true;
+        }
+      }
+      if (!matches) {
+        const appId = note.application
+          ? String(idOf(note.application))
+          : note.targetType === "application"
+            ? String(idOf(note.targetId))
+            : null;
+        if (appId) {
+          let resolvedApp = null;
+          try {
+            resolvedApp = await resolveApplication(appId);
+          } catch {
+            resolvedApp = null;
+          }
+          if (
+            resolvedApp &&
+            resolvedApp.application.referenceCode &&
+            String(resolvedApp.application.referenceCode).toLowerCase().includes(lower)
+          ) {
+            matches = true;
+          }
+        }
+      }
+      if (matches) filtered.push(note);
+    }
+    return filtered;
+  };
+
+  const parseBoolQuery = (raw) => {
+    if (raw === undefined || raw === null) return null;
+    const text = String(raw).trim().toLowerCase();
+    if (text === "" || text === "all") return null;
+    if (text === "true" || text === "1") return true;
+    if (text === "false" || text === "0") return false;
+    return null;
+  };
+
   const listNotes = async (req, res, next) => {
     try {
+      const range = parseDateRange(res, req.query);
+      if (!range) return undefined;
       const filter = {};
-      if (req.query.targetType) filter.targetType = String(req.query.targetType);
+      const targetTypes = splitComma(req.query.targetType);
+      if (targetTypes.length) filter.targetType = inFilter(targetTypes);
       if (req.query.targetId) filter.targetId = String(req.query.targetId);
       if (req.query.application) filter.application = String(req.query.application);
       let notes = await findLean(ApplicationNote, filter);
+      // المؤرشفة مستبعدة افتراضيًا؛ status=archived|active للتصريح بها صراحة.
+      const statusFilter =
+        req.query.status !== undefined && req.query.status !== "" ? String(req.query.status).trim() : null;
+      if (statusFilter !== null && !["active", "archived"].includes(statusFilter)) {
+        return fail(res, 400, "INVALID_STATUS", "حالة الملاحظة يجب أن تكون نشطة أو مؤرشفة فقط", "status");
+      }
+      notes = (notes || []).filter((n) => {
+        const noteStatus = n.status === "archived" ? "archived" : "active";
+        return noteStatus === (statusFilter || "active");
+      });
+      // from/to يفلتران على createdAt فقط.
+      notes = notes.filter((n) => inDateRange(n.createdAt, range));
+      const search = String(req.query.search || req.query.q || "").trim();
+      if (search) notes = await filterNotesBySearch(notes, search);
+      const visibilityValues =
+        req.query.visibility !== undefined && req.query.visibility !== ""
+          ? splitComma(req.query.visibility).map(normalizeVisibility)
+          : [];
+      if (visibilityValues.some((v) => !VISIBILITIES.includes(v))) {
+        return fail(res, 400, "INVALID_VISIBILITY", "جمهور الملاحظة يجب أن يكون متقدمًا أو محكمًا أو داخليًا فقط", "visibility");
+      }
+      const visibleFilter = parseBoolQuery(req.query.visibleToApplicant);
+      if (visibilityValues.length || visibleFilter !== null) {
+        const creatorMapAll = await fetchUsersByIds(notes.map((n) => n.createdBy));
+        if (visibilityValues.length) {
+          notes = notes.filter((n) => visibilityValues.includes(visibilityOf(n, creatorMapAll)));
+        }
+        if (visibleFilter !== null) {
+          notes = notes.filter(
+            (n) => (visibilityOf(n, creatorMapAll) === "applicant") === visibleFilter,
+          );
+        }
+      }
+      const notifyFilter = parseBoolQuery(req.query.notifyApplicant);
+      if (notifyFilter !== null) {
+        notes = notes.filter((n) => (n.notifyApplicant === true) === notifyFilter);
+      }
       notes = [...notes].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
       const total = notes.length;
       const page = Math.max(1, parseInt(req.query.page, 10) || 1);
@@ -1181,18 +2072,59 @@ const createExceptionsController = (deps = {}) => {
     }
   };
 
-  const listApplicantNotes = async (req, res, next) => {
+  // ملاحظات المحكم: ما استهدف حسابه كمحكم وما استهدف تحكيماتِه هو.
+  const listJudgeNotes = async (req, res, next) => {
     try {
       const userId = req.user && (req.user._id || req.user.id);
       if (!userId) return fail(res, 401, "UNAUTHENTICATED", "يجب تسجيل الدخول أولًا");
-      let notes = await findLean(ApplicationNote, {
-        applicant: userId,
-        visibleToApplicant: { $ne: false },
-      });
-      // ضمان إضافي عند النماذج الوهمية: استبعاد غير الظاهرة صراحة دائمًا.
-      notes = notes.filter((n) => n.visibleToApplicant !== false);
+      const range = parseDateRange(res, req.query);
+      if (!range) return undefined;
+      const ownEvaluationIds = new Set();
+      for (const entry of registry) {
+        let rows = [];
+        try {
+          rows = await findLean(entry.Evaluation, { judgeId: userId });
+        } catch {
+          rows = [];
+        }
+        for (const row of rows || []) ownEvaluationIds.add(String(row._id));
+      }
+      const allNotes = await findLean(ApplicationNote, {});
+      const targeted = (allNotes || []).filter(
+        (n) =>
+          (n.targetType === "judge" && sameId(n.targetId, userId)) ||
+          (n.targetType === "evaluation" && ownEvaluationIds.has(String(idOf(n.targetId)))),
+      );
+      const creatorMap = await fetchUsersByIds(targeted.map((n) => n.createdBy));
+      // جمهور المحكم فقط: لا ملاحظات المتقدم ولا الداخلية تصل له.
+      let notes = targeted.filter((n) => visibilityOf(n, creatorMap) === "judge");
+      notes = notes.filter((n) => inDateRange(n.createdAt, range));
       notes = [...notes].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-      const creatorMap = await fetchUsersByIds(notes.map((n) => n.createdBy));
+      const data = [];
+      for (const note of notes) {
+        data.push(serializeNote(note, creatorMap, await noteTargetLabel(note)));
+      }
+      return res.status(200).json({
+        success: true,
+        data,
+        total: data.length,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  const listApplicantNotes = async (req, res, next) => {
+    // نفس المسار يخدم المحكم بملاحظاته الخاصة عند دخوله بتوكن محكم.
+    if (req.user && req.user.role === "judge") return listJudgeNotes(req, res, next);
+    try {
+      const userId = req.user && (req.user._id || req.user.id);
+      if (!userId) return fail(res, 401, "UNAUTHENTICATED", "يجب تسجيل الدخول أولًا");
+      let notes = await findLean(ApplicationNote, { applicant: userId });
+      const creatorMap = await fetchUsersByIds((notes || []).map((n) => n.createdBy));
+      // جمهور المتقدم فقط — visibility هو المصدر، وvisibleToApplicant مشتق منه.
+      notes = (notes || []).filter((n) => visibilityOf(n, creatorMap) === "applicant");
+      notes = [...notes].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
       return res.status(200).json({
         success: true,
         data: notes.map((note) => serializeNote(note, creatorMap)),
@@ -1212,7 +2144,12 @@ const createExceptionsController = (deps = {}) => {
       }
       if (!isId(entityId)) return fail(res, 400, "INVALID_ID", "معرّف السجل غير صالح", "entityId");
       const data = await historyFor(entityType, entityId);
-      return res.status(200).json({ success: true, data, total: data.length });
+      return res.status(200).json({
+        success: true,
+        data,
+        movements: groupAuditRows(data),
+        total: data.length,
+      });
     } catch (err) {
       return next(err);
     }
@@ -1249,14 +2186,15 @@ const createExceptionsController = (deps = {}) => {
     const beforeValue = audit.before;
     const currentValue = lock[audit.field] ?? null;
     const equal =
-      audit.field === "openedEarlyFrom"
-        ? (currentValue ? new Date(currentValue).getTime() : null) ===
-          (beforeValue ? new Date(beforeValue).getTime() : null)
-        : audit.field === "applicant" || audit.field === "prize" || audit.field === "sector"
-          ? sameId(currentValue, beforeValue)
-          : Number(currentValue) === Number(beforeValue);
+      audit.field === "applicant" || audit.field === "prize" || audit.field === "sector"
+        ? sameId(currentValue, beforeValue)
+        : Number(currentValue) === Number(beforeValue);
     if (equal) {
-      return res.status(200).json({ success: true, data: serializeLock(lock, await lockMapsFor([lock])), restored: false });
+      return res.status(200).json({
+        success: true,
+        data: await serializeLockWithLastChange(lock, await lockMapsFor([lock])),
+        restored: false,
+      });
     }
     // المرور بنفس مسار التحديث الأصلي: فحص الثلاثي والتكرار قبل التطبيق
     const proposed = {
@@ -1265,13 +2203,18 @@ const createExceptionsController = (deps = {}) => {
       sector: audit.field === "sector" ? beforeValue : String(idOf(lock.sector)),
     };
     if (!(await validateLockTrio(res, proposed))) return undefined;
-    const duplicate = await findDuplicateActiveLock({ ...proposed, excludeId: lock._id });
+    const effectiveReleaseYear =
+      audit.field === "releaseYear" ? Number(beforeValue) : Number(lock.releaseYear);
+    const duplicate = await findDuplicateActiveLock({
+      ...proposed,
+      releaseYear: effectiveReleaseYear,
+      excludeId: lock._id,
+    });
     if (duplicate) {
-      return fail(res, 409, "LOCK_ALREADY_EXISTS", "يوجد قفل نشط بالفعل على هذا المتقدم في هذه الجائزة والقطاع", "applicant");
+      return fail(res, 409, "LOCK_ALREADY_EXISTS", "يوجد قفل نشط بالفعل على هذا المتقدم في هذه الجائزة والقطاع وسنة الإفراج", "applicant");
     }
     const { actor } = actorOf(req);
-    const afterValue =
-      audit.field === "openedEarlyFrom" && beforeValue ? new Date(beforeValue) : beforeValue;
+    const afterValue = beforeValue;
     await ExceptionLock.updateOne(
       { _id: lock._id },
       { $set: { [audit.field]: afterValue, updatedBy: actor } },
@@ -1290,7 +2233,7 @@ const createExceptionsController = (deps = {}) => {
     const updated = (await findByIdLean(ExceptionLock, lock._id)) || lock;
     return res.status(200).json({
       success: true,
-      data: serializeLock(updated, await lockMapsFor([updated])),
+      data: await serializeLockWithLastChange(updated, await lockMapsFor([updated])),
       restoredAudit: restoredAudit || null,
       restored: true,
     });
@@ -1304,6 +2247,46 @@ const createExceptionsController = (deps = {}) => {
     if (!resolved) return restoreUnsafe(res, "التحكيم غير موجود ولا يمكن الاسترجاع");
     const { entry, evaluation } = resolved;
     const reason = sanitizeReason(req.body && req.body.reason);
+
+    if (audit.field === "verdict" || audit.field === "statusOfJudgment") {
+      if (!JUDGMENT_STATUSES.includes(audit.before)) {
+        return restoreUnsafe(res, "قيمة حالة الحكم السابقة غير صالحة للاسترجاع");
+      }
+      const currentValue = evaluation.statusOfJudgment || null;
+      if (currentValue === audit.before) {
+        const fresh = await resolveEvaluation(evaluation._id);
+        return res.status(200).json({
+          success: true,
+          data: await buildEvaluationDetail(fresh || resolved),
+          restoredAudit: null,
+          restored: false,
+        });
+      }
+      await entry.Evaluation.updateOne(
+        { _id: evaluation._id },
+        { $set: { statusOfJudgment: audit.before } },
+      );
+      const [restoredAudit] = await writeAudit(req, [
+        {
+          entityType: "evaluation",
+          entityId: evaluation._id,
+          field: "statusOfJudgment",
+          before: currentValue,
+          after: audit.before,
+          reason,
+        },
+      ]);
+      if (evaluation.application) {
+        await refreshApplicationScores(entry, evaluation.application).catch(() => {});
+      }
+      const fresh = await resolveEvaluation(evaluation._id);
+      return res.status(200).json({
+        success: true,
+        data: await buildEvaluationDetail(fresh || resolved),
+        restoredAudit: restoredAudit || null,
+        restored: true,
+      });
+    }
 
     if (audit.field === "judgingStatus" || audit.field === "lockedByJudgeAt") {
       const application =
@@ -1420,6 +2403,67 @@ const createExceptionsController = (deps = {}) => {
     });
   };
 
+  // استرجاع أي حقل ملاحظة اتغيّر (نص، جمهور/ظهور، إشعار، حالة) من سجل التدقيق.
+  const restoreNoteVisibility = async (req, res, audit) => {
+    const RESTORABLE = ["body", "visibility", "visibleToApplicant", "notifyApplicant", "notifyJudge", "status"];
+    if (!RESTORABLE.includes(audit.field)) {
+      return restoreUnsafe(res, "لا يمكن استرجاع هذا الحقل على ملاحظة");
+    }
+    const note = await findByIdLean(ApplicationNote, audit.entityId);
+    if (!note) return restoreUnsafe(res, "الملاحظة غير موجودة ولا يمكن الاسترجاع");
+    const creatorMap = await fetchUsersByIds([note.createdBy]);
+    const currentVisibility = visibilityOf(note, creatorMap);
+    const currentValues = {
+      body: note.body,
+      visibility: currentVisibility,
+      visibleToApplicant: currentVisibility === "applicant",
+      notifyApplicant: note.notifyApplicant === true,
+      notifyJudge: note.notifyJudge === true,
+      status: note.status === "archived" ? "archived" : "active",
+    };
+    let targetValue = audit.before;
+    if (audit.field === "visibility") {
+      if (!ALL_VISIBILITIES.includes(targetValue)) {
+        return restoreUnsafe(res, "قيمة جمهور الملاحظة السابقة غير صالحة للاسترجاع");
+      }
+      targetValue = normalizeVisibility(targetValue);
+    }
+    if (audit.field === "status" && !["active", "archived"].includes(targetValue)) {
+      return restoreUnsafe(res, "قيمة حالة الملاحظة السابقة غير صالحة للاسترجاع");
+    }
+    const current = currentValues[audit.field] ?? null;
+    if (current === targetValue) {
+      return res.status(200).json({
+        success: true,
+        data: serializeNote(note, creatorMap, await noteTargetLabel(note)),
+        restoredAudit: null,
+        restored: false,
+      });
+    }
+    const set = { [audit.field]: targetValue };
+    if (audit.field === "visibility") set.visibleToApplicant = targetValue === "applicant";
+    if (audit.field === "visibleToApplicant") set.visibility = targetValue === true ? "applicant" : "internal";
+    await ApplicationNote.updateOne({ _id: note._id }, { $set: set });
+    const reason = sanitizeReason(req.body && req.body.reason);
+    const [restoredAudit] = await writeAudit(req, [
+      {
+        entityType: "note",
+        entityId: note._id,
+        field: audit.field,
+        before: current,
+        after: targetValue,
+        reason,
+      },
+    ]);
+    const updated = (await findByIdLean(ApplicationNote, note._id)) || { ...note, ...set };
+    return res.status(200).json({
+      success: true,
+      data: serializeNote(updated, creatorMap, await noteTargetLabel(updated)),
+      restoredAudit: restoredAudit || null,
+      restored: true,
+    });
+  };
+
   const restoreHistory = async (req, res, next) => {
     try {
       if (!isId(req.params.id)) return fail(res, 400, "INVALID_ID", "معرّف سجل التاريخ غير صالح", "id");
@@ -1430,31 +2474,145 @@ const createExceptionsController = (deps = {}) => {
       if (audit.entityType === "application") {
         return restoreUnsafe(res, "لا يمكن استرجاع حقل طلب من السجل مباشرة");
       }
+      if (audit.entityType === "note") return restoreNoteVisibility(req, res, audit);
       return restoreUnsafe(res, "الملاحظات سجلات ثابتة ولا يمكن استرجاعها");
     } catch (err) {
       return next(err);
     }
   };
 
+  // الأعداد من نفس مسارات القوائم وبنفس فلاترها (from/to وغيرها) حتى لا تخالف
+  // أرقام الهيرو الجداول المفلترة؛ وعدد الطلبات من الريجستري الفعلي لا من سجل التدقيق.
   const getCounts = async (req, res, next) => {
     try {
-      const locks = await findLean(ExceptionLock, { active: true });
-      const notes = await findLean(ApplicationNote, {});
-      let evaluations = 0;
-      for (const entry of registry) {
-        const rows = await findLean(entry.Evaluation, {});
-        evaluations += rows.length;
+      const query = req.query || {};
+      const pick = (keys) => {
+        const out = {};
+        for (const key of keys) {
+          if (query[key] !== undefined) out[key] = query[key];
+        }
+        return out;
+      };
+      const countViaList = async (handler, subset) => {
+        const fakeRes = {
+          statusCode: 200,
+          body: null,
+          status(code) {
+            this.statusCode = code;
+            return this;
+          },
+          json(payload) {
+            this.body = payload;
+            return this;
+          },
+        };
+        let nextErr = null;
+        await handler(
+          {
+            query: { ...subset, page: 1, limit: 1 },
+            params: {},
+            body: {},
+            user: req.user,
+          },
+          fakeRes,
+          (err) => {
+            nextErr = err;
+          },
+        );
+        if (nextErr) throw nextErr;
+        if (!fakeRes.body || fakeRes.body.success === false) {
+          const err = new Error("counts list failed");
+          err.statusCode = fakeRes.statusCode;
+          err.payload = fakeRes.body;
+          throw err;
+        }
+        return fakeRes.body.total || 0;
+      };
+
+      const locksQuery = pick([
+        "from", "to", "search", "q", "prize", "prizeId", "sector", "sectorId",
+        "releaseYear", "startYear",
+      ]);
+      const evaluationsQuery = pick([
+        "from", "to", "search", "q", "prize", "prizeId", "sector", "sectorId", "judge", "judgeId",
+      ]);
+      const notesQuery = pick([
+        "from", "to", "search", "q", "targetType", "targetId", "application", "status",
+      ]);
+      const applicationsQuery = pick([
+        "from", "to", "search", "q", "prize", "prizeId", "sector", "sectorId",
+      ]);
+
+      let locks;
+      let evaluations;
+      let notes;
+      let applications;
+      let byState;
+      try {
+        locks = await countViaList(listLocks, { ...locksQuery, active: pick(["active"]).active ?? "all" });
+        evaluations = await countViaList(listEvaluations, {
+          ...evaluationsQuery,
+          judgingStatus: pick(["judgingStatus"]).judgingStatus,
+          statusOfJudgment: pick(["statusOfJudgment", "verdict"]).statusOfJudgment ?? pick(["verdict"]).verdict,
+        });
+        notes = await countViaList(listNotes, {
+          ...notesQuery,
+          visibility: pick(["visibility"]).visibility,
+          visibleToApplicant: pick(["visibleToApplicant"]).visibleToApplicant,
+          notifyApplicant: pick(["notifyApplicant"]).notifyApplicant,
+        });
+        applications = await countViaList(listApplications, {
+          ...applicationsQuery,
+          status: pick(["status"]).status,
+        });
+
+        // أعداد لكل حالة لكل نوع في نفس الرد — تُستخدم في كروت الأرقام،
+        // وبنفس فلاتر القوائم أعلاه حتى لا تخالف أرقام الكروت الجداول.
+        const [locksActive, locksInactive] = await Promise.all([
+          countViaList(listLocks, { ...locksQuery, active: "true" }),
+          countViaList(listLocks, { ...locksQuery, active: "false" }),
+        ]);
+        const [evalNotStarted, evalStarted, evalFinished] = await Promise.all([
+          countViaList(listEvaluations, { ...evaluationsQuery, judgingStatus: "not_started" }),
+          countViaList(listEvaluations, { ...evaluationsQuery, judgingStatus: "started" }),
+          countViaList(listEvaluations, { ...evaluationsQuery, judgingStatus: "finished" }),
+        ]);
+        const [notesVisible, notesHidden] = await Promise.all([
+          countViaList(listNotes, { ...notesQuery, visibleToApplicant: "true" }),
+          countViaList(listNotes, { ...notesQuery, visibleToApplicant: "false" }),
+        ]);
+        const applicationStatuses = [
+          "draft", "pending", "under_review", "evaluated", "grievance", "grievance_editing", "finished",
+        ];
+        const applicationStateCounts = {};
+        for (const status of applicationStatuses) {
+          applicationStateCounts[status] = await countViaList(listApplications, {
+            ...applicationsQuery,
+            status,
+          });
+        }
+        byState = {
+          locks: { total: locks, active: locksActive, inactive: locksInactive },
+          evaluations: {
+            total: evaluations,
+            not_started: evalNotStarted,
+            started: evalStarted,
+            finished: evalFinished,
+            pending: evalStarted + evalNotStarted,
+          },
+          notes: { total: notes, visible: notesVisible, hidden: notesHidden },
+          applications: { total: applications, ...applicationStateCounts },
+        };
+      } catch (countErr) {
+        if (countErr && countErr.payload) {
+          return res.status(countErr.statusCode || 400).json(countErr.payload);
+        }
+        throw countErr;
       }
-      let applicationIds = [];
-      if (typeof AuditLog.distinct === "function") {
-        applicationIds = await AuditLog.distinct("entityId", { entityType: "application" });
-      } else {
-        const applicationRows = await findLean(AuditLog, { entityType: "application" });
-        applicationIds = [...new Set(applicationRows.map((row) => String(row.entityId)))];
-      }
+
       return res.status(200).json({
         success: true,
-        data: { locks: locks.length, evaluations, notes: notes.length, applications: applicationIds.length },
+        data: { locks, evaluations, notes, applications, byState },
       });
     } catch (err) {
       return next(err);
@@ -1463,6 +2621,10 @@ const createExceptionsController = (deps = {}) => {
 
   return {
     listLocks,
+    listLockCandidates,
+    getLockCandidates: listLockCandidates,
+    listCandidates: listLockCandidates,
+    candidates: listLockCandidates,
     getLock,
     createLock,
     updateLock,
@@ -1472,7 +2634,10 @@ const createExceptionsController = (deps = {}) => {
     getEvaluation,
     updateEvaluation,
     createNote,
+    updateNote,
+    deleteNote,
     listNotes,
+    listJudgeNotes,
     listApplicantNotes,
     getHistory,
     getRecentHistory,

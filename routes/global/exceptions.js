@@ -8,11 +8,14 @@ const controller = createExceptionsController();
 
 const router = express.Router();
 router.use(generalLimiter);
+// ملاحظات المحكم عن نفسه/تحكيماته — تسبق حارس الأدمن لأن المحكم ليس أدمن.
+router.get("/notes/mine", auth, allowRoles("judge"), controller.listJudgeNotes);
 router.use(auth, allowRoles("admin", "supervisor"));
 
 router.get("/counts", controller.getCounts);
 
 router.get("/locks", controller.listLocks);
+router.get("/locks/candidates", controller.listLockCandidates);
 router.post("/locks", writeLimiter, controller.createLock);
 router.get("/locks/:id", controller.getLock);
 router.put("/locks/:id", writeLimiter, controller.updateLock);
@@ -25,6 +28,8 @@ router.put("/evaluations/:id", writeLimiter, controller.updateEvaluation);
 
 router.get("/notes", controller.listNotes);
 router.post("/notes", writeLimiter, controller.createNote);
+router.put("/notes/:id", writeLimiter, controller.updateNote);
+router.delete("/notes/:id", writeLimiter, controller.deleteNote);
 
 router.get("/history", controller.getRecentHistory);
 router.post("/history/:id/restore", writeLimiter, controller.restoreHistory);
@@ -39,5 +44,10 @@ applicantNotesRouter.get(
   controller.listApplicantNotes,
 );
 
+// ملاحظات المحكم الظاهرة له — تُركَّب على /api/judge-notes
+const judgeNotesRouter = express.Router();
+judgeNotesRouter.get("/", auth, allowRoles("judge"), controller.listJudgeNotes);
+
 module.exports = router;
 module.exports.applicantNotesRouter = applicantNotesRouter;
+module.exports.judgeNotesRouter = judgeNotesRouter;

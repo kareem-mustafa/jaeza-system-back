@@ -8,7 +8,6 @@ const exceptionLockSchema = new Schema(
     sector: { type: Schema.Types.ObjectId, ref: "Category", required: true },
     startYear: { type: Number, required: true },
     releaseYear: { type: Number, required: true },
-    openedEarlyFrom: { type: Date, default: null },
     active: { type: Boolean, default: true },
     createdBy: { type: Schema.Types.ObjectId, ref: "User" },
     updatedBy: { type: Schema.Types.ObjectId, ref: "User" },
@@ -17,7 +16,7 @@ const exceptionLockSchema = new Schema(
 );
 
 exceptionLockSchema.index(
-  { applicant: 1, prize: 1, sector: 1 },
+  { applicant: 1, prize: 1, sector: 1, releaseYear: 1 },
   { unique: true, partialFilterExpression: { active: true } },
 );
 exceptionLockSchema.index({ active: 1, createdAt: -1 });

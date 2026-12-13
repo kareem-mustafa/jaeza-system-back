@@ -613,7 +613,7 @@ test("exceptions: a hidden note is absent from applicant endpoints; a visible on
   assert.deepEqual(bodies, ["ملاحظة ظاهرة"]);
 });
 
-test("exceptions: notifyApplicant sends exactly one notification and one email", async () => {
+test("exceptions: notifyApplicant sends exactly one notification and one email to the applicant", async () => {
   const env = buildEnv();
   const res = resOf();
   await env.controller.createNote(
@@ -642,6 +642,7 @@ test("exceptions: notifyApplicant sends exactly one notification and one email",
         targetType: "evaluation",
         targetId: env.ids.evaluationId,
         body: "من غير إشعار",
+        visibility: "judge",
         notifyApplicant: false,
       },
     }),
@@ -649,8 +650,20 @@ test("exceptions: notifyApplicant sends exactly one notification and one email",
     nextFail,
   );
   assert.equal(res2.statusCode, 201);
-  assert.equal(env.sent.notifications.length, 1, "no second notification");
-  assert.equal(env.sent.emails.length, 1, "no second email");
+  // لا إشعار ثانٍ للمتقدم، لكن المحكم يُشعَر لأن الهدف تحكيمه.
+  assert.equal(
+    env.sent.notifications.filter((n) => String(n.userId) === env.ids.applicantId).length,
+    1,
+    "no second applicant notification",
+  );
+  assert.equal(env.sent.emails.filter((m) => m.to === "app@svu.edu.eg").length, 1, "no second applicant email");
+  const judgeNotifications = env.sent.notifications.filter(
+    (n) => String(n.userId) === env.ids.judgeId,
+  );
+  assert.equal(judgeNotifications.length, 1, "judge is notified on his evaluation");
+  assert.equal(judgeNotifications[0].notificationType, "judge_note");
+  assert.equal(env.sent.emails.filter((m) => m.to === "judge@svu.edu.eg").length, 1);
+  assert.equal(res2.body.judgeNotified, true);
 });
 
 // ── 11: الحارس — محكّم/متقدم 403 على كل مسارات الاستثناءات ──
@@ -692,6 +705,7 @@ test("exceptions: router refuses judge/applicant tokens with 403 and anonymous w
   try {
     const paths = [
       "/locks",
+      "/locks/candidates",
       "/evaluations",
       "/notes",
       "/counts",
@@ -831,4 +845,847 @@ test("application audit: history endpoint accepts entityType=application, restor
   await env.controller.getCounts(env.adminReq({}), countsRes, nextFail);
   assert.equal(countsRes.statusCode, 200, JSON.stringify(countsRes.body));
   assert.equal(countsRes.body.data.applications, 1);
+});
+
+// ── 1: مرشحو القفل ──
+test("exceptions: lock candidates returns last participation per trio, searchable, excluding locked and scientific", async () => {
+  const env = buildEnv();
+  env.models.Application._store[0].createdAt = new Date("2024-03-01T00:00:00Z");
+  env.models.Application._store[0].status = "pending";
+  env.models.Application._store.push({
+    _id: oid(),
+    awardId: env.ids.awardId,
+    applicantId: env.ids.applicantId,
+    referenceCode: "AGA-OLD",
+    createdAt: new Date("2021-01-01T00:00:00Z"),
+    status: "pending",
+  });
+  // طلب على الجائزة العلمية: لا ينفع مرشح قفل أبدًا.
+  const sciSectorId = oid();
+  env.models.Category._store.push({ _id: sciSectorId, title: "العلوم والبحث العلمى التطبيقى", type: env.ids.scientificPrize });
+  const sciAwardId = oid();
+  env.models.Award._store.push({ _id: sciAwardId, type: env.ids.scientificPrize, category: sciSectorId });
+  env.models.Application._store.push({
+    _id: oid(),
+    awardId: sciAwardId,
+    applicantId: env.ids.applicantId,
+    referenceCode: "SCI-1",
+    createdAt: new Date("2025-01-01T00:00:00Z"),
+    status: "pending",
+  });
+  // مسودة لم تُحتسب مشاركة بعد.
+  const draftAwardId = oid();
+  env.models.Award._store.push({ _id: draftAwardId, type: env.ids.prize2, category: env.ids.sector2 });
+  env.models.Application._store.push({
+    _id: oid(),
+    awardId: draftAwardId,
+    applicantId: env.ids.applicantId,
+    referenceCode: "DRAFT-1",
+    createdAt: new Date("2025-06-01T00:00:00Z"),
+    status: "draft",
+  });
+
+  const res = resOf();
+  await env.controller.listLockCandidates(env.adminReq({ query: { q: "متقدم" } }), res, nextFail);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(res.body.total, 1);
+  const candidate = res.body.data[0];
+  assert.equal(candidate.applicant.fullName, "متقدم اختبار");
+  assert.equal(candidate.applicant.email, "app@svu.edu.eg");
+  assert.equal(candidate.prize.title, "جائزة الجامعة التقديرية");
+  assert.equal(candidate.sector.title, "العلوم والبحث العلمى التطبيقى");
+  assert.equal(candidate.startYear, 2024);
+  assert.equal(candidate.releaseYear, 2029);
+  assert.equal(candidate.lastParticipationYear, 2024);
+  assert.equal(candidate.lastParticipation.referenceCode, "AGA-0001");
+  assert.equal(candidate.applicationId, env.ids.applicationId);
+
+  const byEmail = resOf();
+  await env.controller.listLockCandidates(env.adminReq({ query: { q: "app@svu" } }), byEmail, nextFail);
+  assert.equal(byEmail.body.total, 1);
+
+  const noMatch = resOf();
+  await env.controller.listLockCandidates(env.adminReq({ query: { q: "غير موجود إطلاقًا" } }), noMatch, nextFail);
+  assert.equal(noMatch.body.total, 0);
+
+  // بعد قفل الثلاثية نفسها يخرج المرشح من القائمة.
+  const lockRes = resOf();
+  await env.controller.createLock(
+    env.adminReq({
+      body: {
+        applicant: env.ids.applicantId,
+        prize: env.ids.prize1,
+        sector: env.ids.sector1,
+        startYear: 2024,
+        releaseYear: 2029,
+      },
+    }),
+    lockRes,
+    nextFail,
+  );
+  assert.equal(lockRes.statusCode, 201, JSON.stringify(lockRes.body));
+  const afterLock = resOf();
+  await env.controller.listLockCandidates(env.adminReq({ query: {} }), afterLock, nextFail);
+  assert.equal(afterLock.body.total, 0, "already-locked trio is excluded");
+});
+
+// ── 2: from/to في الليستات الأربع + notesCount ──
+test("exceptions: from/to filter locks, evaluations, notes and applications and totals follow", async () => {
+  const env = buildEnv();
+  const jan = { from: "2026-01-01T00:00:00.000Z", to: "2026-01-31T23:59:59.999Z" };
+  const feb = { from: "2026-02-01T00:00:00.000Z", to: "2026-02-28T23:59:59.999Z" };
+
+  env.models.ExceptionLock._store.push(
+    {
+      _id: oid(), applicant: env.ids.applicantId, prize: env.ids.prize1, sector: env.ids.sector1,
+      startYear: 2020, releaseYear: 2025, active: true,
+      createdAt: new Date("2026-01-10T00:00:00Z"), updatedAt: new Date("2026-01-10T00:00:00Z"),
+    },
+    {
+      _id: oid(), applicant: env.ids.applicantId, prize: env.ids.prize2, sector: env.ids.sector2,
+      startYear: 2020, releaseYear: 2025, active: true,
+      createdAt: new Date("2025-06-10T00:00:00Z"), updatedAt: new Date("2026-01-20T00:00:00Z"),
+    },
+  );
+  const locksJan = resOf();
+  await env.controller.listLocks(env.adminReq({ query: jan }), locksJan, nextFail);
+  assert.equal(locksJan.body.total, 1, "from/to filters on createdAt only");
+  const locksFeb = resOf();
+  await env.controller.listLocks(env.adminReq({ query: feb }), locksFeb, nextFail);
+  assert.equal(locksFeb.body.total, 0);
+
+  env.models.Evaluation._store[0].createdAt = new Date("2026-01-05T00:00:00Z");
+  env.models.Application._store[0].createdAt = new Date("2026-01-20T00:00:00Z");
+
+  const noteRes = resOf();
+  await env.controller.createNote(
+    env.adminReq({ body: { targetType: "evaluation", targetId: env.ids.evaluationId, body: "ملاحظة عدّ" } }),
+    noteRes,
+    nextFail,
+  );
+  assert.equal(noteRes.statusCode, 201, JSON.stringify(noteRes.body));
+  env.models.ApplicationNote._store[0].createdAt = new Date("2026-01-15T00:00:00Z");
+
+  const evalsJan = resOf();
+  await env.controller.listEvaluations(env.adminReq({ query: jan }), evalsJan, nextFail);
+  assert.equal(evalsJan.body.total, 1);
+  assert.equal(evalsJan.body.data[0].notesCount, 1);
+  const evalsFeb = resOf();
+  await env.controller.listEvaluations(env.adminReq({ query: feb }), evalsFeb, nextFail);
+  assert.equal(evalsFeb.body.total, 0);
+
+  const appsJan = resOf();
+  await env.controller.listApplications(env.adminReq({ query: jan }), appsJan, nextFail);
+  assert.equal(appsJan.body.total, 1);
+  const appsFeb = resOf();
+  await env.controller.listApplications(env.adminReq({ query: feb }), appsFeb, nextFail);
+  assert.equal(appsFeb.body.total, 0);
+
+  const notesJan = resOf();
+  await env.controller.listNotes(env.adminReq({ query: jan }), notesJan, nextFail);
+  assert.equal(notesJan.body.total, 1);
+  const notesFeb = resOf();
+  await env.controller.listNotes(env.adminReq({ query: feb }), notesFeb, nextFail);
+  assert.equal(notesFeb.body.total, 0);
+
+  const invalid = resOf();
+  await env.controller.listNotes(env.adminReq({ query: { from: "junk" } }), invalid, nextFail);
+  assert.equal(invalid.statusCode, 400);
+  assert.equal(invalid.body.code, "INVALID_DATE");
+});
+
+// ── 3: إشعار المحكم وقائمة ملاحظاته ──
+test("exceptions: judge-targeted notes notify the judge and listJudgeNotes returns only his notes", async () => {
+  const env = buildEnv();
+  const judgeNote = resOf();
+  await env.controller.createNote(
+    env.adminReq({
+      body: { targetType: "judge", targetId: env.ids.judgeId, body: "ملاحظة للمحكم", visibility: "judge" },
+    }),
+    judgeNote,
+    nextFail,
+  );
+  assert.equal(judgeNote.statusCode, 201, JSON.stringify(judgeNote.body));
+  assert.equal(judgeNote.body.judgeNotified, true);
+  assert.equal(judgeNote.body.data.notifyJudge, true);
+  assert.equal(
+    env.sent.notifications.filter((n) => String(n.userId) === env.ids.judgeId).length,
+    1,
+  );
+
+  const silent = resOf();
+  await env.controller.createNote(
+    env.adminReq({
+      body: {
+        targetType: "judge",
+        targetId: env.ids.judgeId,
+        body: "بدون إشعار",
+        visibility: "judge",
+        notifyJudge: false,
+      },
+    }),
+    silent,
+    nextFail,
+  );
+  assert.equal(silent.body.judgeNotified, false);
+  assert.equal(
+    env.sent.notifications.filter((n) => String(n.userId) === env.ids.judgeId).length,
+    1,
+    "explicit notifyJudge:false suppresses the judge notification",
+  );
+
+  await env.controller.createNote(
+    env.adminReq({
+      body: { targetType: "evaluation", targetId: env.ids.evaluationId, body: "على تحكيمك", visibility: "judge" },
+    }),
+    resOf(),
+    nextFail,
+  );
+  await env.controller.createNote(
+    env.adminReq({ body: { targetType: "application", targetId: env.ids.applicationId, body: "على الطلب فقط" } }),
+    resOf(),
+    nextFail,
+  );
+
+  const mine = resOf();
+  await env.controller.listJudgeNotes(
+    reqOf({ user: { _id: env.ids.judgeId, role: "judge" } }),
+    mine,
+    nextFail,
+  );
+  assert.equal(mine.statusCode, 200, JSON.stringify(mine.body));
+  const bodies = mine.body.data.map((n) => n.body).sort();
+  assert.deepEqual(bodies, ["بدون إشعار", "على تحكيمك", "ملاحظة للمحكم"]);
+
+  // نفس مسار المتقدم يخدم المحكم بتوكنه بقائمة ملاحظاته هو.
+  const viaApplicantRoute = resOf();
+  await env.controller.listApplicantNotes(
+    reqOf({ user: { _id: env.ids.judgeId, role: "judge" } }),
+    viaApplicantRoute,
+    nextFail,
+  );
+  assert.equal(viaApplicantRoute.body.total, mine.body.total);
+});
+
+// ── 4: verdict في updateEvaluation ──
+test("exceptions: updateEvaluation accepts verdict/statusOfJudgment, audits and restores it", async () => {
+  const env = buildEnv();
+  const res = resOf();
+  await env.controller.updateEvaluation(
+    env.adminReq({
+      params: { id: env.ids.evaluationId },
+      body: { evaluation: {}, verdict: "مقبول", judgingStatus: "started", reason: "حكم" },
+    }),
+    res,
+    nextFail,
+  );
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(env.models.Evaluation._store[0].statusOfJudgment, "مقبول");
+  assert.equal(res.body.data.statusOfJudgment, "مقبول");
+  const verdictAudit = env.models.AuditLog._store.find((a) => a.field === "statusOfJudgment");
+  assert.ok(verdictAudit, "verdict change is audited");
+  assert.equal(verdictAudit.before, "قيد المراجعة");
+  assert.equal(verdictAudit.after, "مقبول");
+
+  const invalid = resOf();
+  await env.controller.updateEvaluation(
+    env.adminReq({
+      params: { id: env.ids.evaluationId },
+      body: { evaluation: {}, verdict: "حكم مخترع" },
+    }),
+    invalid,
+    nextFail,
+  );
+  assert.equal(invalid.statusCode, 400);
+  assert.equal(invalid.body.code, "INVALID_VERDICT");
+  assert.equal(env.models.Evaluation._store[0].statusOfJudgment, "مقبول", "nothing saved on invalid verdict");
+
+  // الاسم المطابق للموديل يعمل أيضًا، والحكم وحده من غير درجات يكفي.
+  const alias = resOf();
+  await env.controller.updateEvaluation(
+    env.adminReq({
+      params: { id: env.ids.evaluationId },
+      body: { statusOfJudgment: "مرفوض" },
+    }),
+    alias,
+    nextFail,
+  );
+  assert.equal(alias.statusCode, 200, JSON.stringify(alias.body));
+  assert.equal(env.models.Evaluation._store[0].statusOfJudgment, "مرفوض");
+  assert.equal(env.models.Application._store[0].finalAvgScore, null, "rejected verdict excluded from average");
+
+  const restoreRes = resOf();
+  await env.controller.restoreHistory(
+    env.adminReq({ params: { id: String(verdictAudit._id) }, body: {} }),
+    restoreRes,
+    nextFail,
+  );
+  assert.equal(restoreRes.statusCode, 200, JSON.stringify(restoreRes.body));
+  assert.equal(env.models.Evaluation._store[0].statusOfJudgment, "قيد المراجعة");
+});
+
+// ── 5: openedEarlyFrom خارج الواجهة تمامًا ──
+test("exceptions: openedEarlyFrom is neither required, validated nor serialized on locks", async () => {
+  const env = buildEnv();
+  const created = resOf();
+  await env.controller.createLock(
+    env.adminReq({
+      body: {
+        applicant: env.ids.applicantId,
+        prize: env.ids.prize1,
+        sector: env.ids.sector1,
+        startYear: 2025,
+        releaseYear: 2030,
+        openedEarlyFrom: "not-a-date",
+      },
+    }),
+    created,
+    nextFail,
+  );
+  assert.equal(created.statusCode, 201, JSON.stringify(created.body));
+  assert.equal("openedEarlyFrom" in created.body.data, false);
+  assert.equal("openedEarlyFrom" in env.models.ExceptionLock._store[0], false);
+
+  const updated = resOf();
+  await env.controller.updateLock(
+    env.adminReq({
+      params: { id: created.body.data._id },
+      body: { releaseYear: 2032, openedEarlyFrom: "2026-01-01T00:00:00.000Z" },
+    }),
+    updated,
+    nextFail,
+  );
+  assert.equal(updated.statusCode, 200, JSON.stringify(updated.body));
+  assert.equal(updated.body.changes, 1, "only releaseYear changed");
+  assert.equal("openedEarlyFrom" in updated.body.data, false);
+  assert.equal(env.models.ExceptionLock._store[0].releaseYear, 2032);
+});
+
+// ── v9-11: التكرار بالسنة — قفل مختلف السنة مسموح، ونفس السنة 409 ──
+test("exceptions: duplicate lock is per releaseYear, and moving a lock onto a taken year is refused", async () => {
+  const env = buildEnv();
+  const bodyFor = (releaseYear) => ({
+    applicant: env.ids.applicantId,
+    prize: env.ids.prize1,
+    sector: env.ids.sector1,
+    startYear: 2025,
+    releaseYear,
+  });
+  const first = resOf();
+  await env.controller.createLock(env.adminReq({ body: bodyFor(2030) }), first, nextFail);
+  assert.equal(first.statusCode, 201, JSON.stringify(first.body));
+
+  const otherYear = resOf();
+  await env.controller.createLock(env.adminReq({ body: bodyFor(2035) }), otherYear, nextFail);
+  assert.equal(otherYear.statusCode, 201, "same trio, different releaseYear is allowed");
+  assert.equal(env.models.ExceptionLock._store.length, 2);
+
+  const sameYear = resOf();
+  await env.controller.createLock(env.adminReq({ body: bodyFor(2030) }), sameYear, nextFail);
+  assert.equal(sameYear.statusCode, 409);
+  assert.equal(sameYear.body.code, "LOCK_ALREADY_EXISTS");
+
+  const moveOntoTaken = resOf();
+  await env.controller.updateLock(
+    env.adminReq({ params: { id: otherYear.body.data._id }, body: { releaseYear: 2030 } }),
+    moveOntoTaken,
+    nextFail,
+  );
+  assert.equal(moveOntoTaken.statusCode, 409, "changing releaseYear onto a taken year is refused");
+  assert.equal(env.models.ExceptionLock._store[1].releaseYear, 2035);
+});
+
+// ── v9-6+7: فلاتر وباجينيشن الطلبات، وفلترا سنة القفل في الأقفال ──
+test("exceptions: listApplications supports prize/sector/status and paging; listLocks supports releaseYear/startYear", async () => {
+  const env = buildEnv();
+  env.models.Application._store[0].status = "pending";
+  env.models.Application._store[0].createdAt = new Date("2026-01-05T00:00:00Z");
+  const award2 = oid();
+  env.models.Award._store.push({ _id: award2, type: env.ids.prize2, category: env.ids.sector2 });
+  env.models.Application._store.push({
+    _id: oid(),
+    awardId: award2,
+    applicantId: env.ids.applicantId,
+    referenceCode: "P2-0001",
+    status: "under_review",
+    createdAt: new Date("2026-02-05T00:00:00Z"),
+  });
+
+  const byPrize = resOf();
+  await env.controller.listApplications(env.adminReq({ query: { prize: env.ids.prize2 } }), byPrize, nextFail);
+  assert.equal(byPrize.body.total, 1);
+  assert.equal(byPrize.body.data[0].referenceCode, "P2-0001");
+
+  const bySector = resOf();
+  await env.controller.listApplications(env.adminReq({ query: { sectorId: env.ids.sector1 } }), bySector, nextFail);
+  assert.equal(bySector.body.total, 1);
+  assert.equal(bySector.body.data[0].referenceCode, "AGA-0001");
+
+  const byStatus = resOf();
+  await env.controller.listApplications(env.adminReq({ query: { status: "pending" } }), byStatus, nextFail);
+  assert.equal(byStatus.body.total, 1);
+
+  const page1 = resOf();
+  await env.controller.listApplications(env.adminReq({ query: { page: 1, limit: 1 } }), page1, nextFail);
+  assert.equal(page1.body.total, 2);
+  assert.equal(page1.body.pages, 2);
+  assert.equal(page1.body.page, 1);
+  assert.equal(page1.body.data.length, 1);
+  const page2 = resOf();
+  await env.controller.listApplications(env.adminReq({ query: { page: 2, limit: 1 } }), page2, nextFail);
+  assert.equal(page2.body.data.length, 1);
+  assert.notEqual(page2.body.data[0]._id, page1.body.data[0]._id);
+
+  env.models.ExceptionLock._store.push(
+    {
+      _id: oid(), applicant: env.ids.applicantId, prize: env.ids.prize1, sector: env.ids.sector1,
+      startYear: 2020, releaseYear: 2030, active: true,
+      createdAt: new Date("2026-01-01T00:00:00Z"), updatedAt: new Date("2026-01-01T00:00:00Z"),
+    },
+    {
+      _id: oid(), applicant: env.ids.applicantId, prize: env.ids.prize2, sector: env.ids.sector2,
+      startYear: 2024, releaseYear: 2035, active: true,
+      createdAt: new Date("2026-01-02T00:00:00Z"), updatedAt: new Date("2026-01-02T00:00:00Z"),
+    },
+  );
+  const byRelease = resOf();
+  await env.controller.listLocks(env.adminReq({ query: { releaseYear: "2035" } }), byRelease, nextFail);
+  assert.equal(byRelease.body.total, 1);
+  assert.equal(byRelease.body.data[0].releaseYear, 2035);
+  const byStart = resOf();
+  await env.controller.listLocks(env.adminReq({ query: { startYear: "2020" } }), byStart, nextFail);
+  assert.equal(byStart.body.total, 1);
+  assert.equal(byStart.body.data[0].startYear, 2020);
+});
+
+// ── v9-8: بحث نصي وفلاتر ظهور/إشعار في الملاحظات ──
+test("exceptions: listNotes searches body, judge name and reference code, and filters by visibility and notify", async () => {
+  const env = buildEnv();
+  const make = async (body) => {
+    const res = resOf();
+    await env.controller.createNote(env.adminReq({ body }), res, nextFail);
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+    return res;
+  };
+  await make({ targetType: "judge", targetId: env.ids.judgeId, body: "تنبيه سرّي للمحكم" });
+  await make({
+    targetType: "application",
+    targetId: env.ids.applicationId,
+    body: "ملاحظة ظاهرة على الطلب",
+    visibleToApplicant: false,
+    notifyApplicant: true,
+  });
+
+  const byBody = resOf();
+  await env.controller.listNotes(env.adminReq({ query: { search: "سرّي" } }), byBody, nextFail);
+  assert.equal(byBody.body.total, 1);
+  assert.match(byBody.body.data[0].body, /سرّي/);
+
+  const byJudgeName = resOf();
+  await env.controller.listNotes(env.adminReq({ query: { search: "محكم اختبار" } }), byJudgeName, nextFail);
+  assert.equal(byJudgeName.body.total, 1);
+  assert.equal(byJudgeName.body.data[0].targetType, "judge");
+
+  const byCode = resOf();
+  await env.controller.listNotes(env.adminReq({ query: { search: "AGA-0001" } }), byCode, nextFail);
+  assert.equal(byCode.body.total, 1);
+  assert.equal(byCode.body.data[0].targetType, "application");
+
+  const hiddenOnly = resOf();
+  await env.controller.listNotes(env.adminReq({ query: { visibleToApplicant: "false" } }), hiddenOnly, nextFail);
+  assert.equal(hiddenOnly.body.total, 1);
+  assert.equal(hiddenOnly.body.data[0].visibleToApplicant, false);
+
+  const visibleOnly = resOf();
+  await env.controller.listNotes(env.adminReq({ query: { visibleToApplicant: "true" } }), visibleOnly, nextFail);
+  assert.equal(visibleOnly.body.total, 1);
+  assert.equal(visibleOnly.body.data[0].visibleToApplicant, true);
+
+  const notifyOnly = resOf();
+  await env.controller.listNotes(env.adminReq({ query: { notifyApplicant: "true" } }), notifyOnly, nextFail);
+  assert.equal(notifyOnly.body.total, 1);
+  assert.equal(notifyOnly.body.data[0].notifyApplicant, true);
+});
+
+// ── v9-9+10: فلتر حالة الحكم، وgetCounts بالفلاتر ومن الريجستري ──
+test("exceptions: listEvaluations filters by statusOfJudgment and getCounts follows list filters with registry applications", async () => {
+  const env = buildEnv();
+  const pending = resOf();
+  await env.controller.listEvaluations(
+    env.adminReq({ query: { statusOfJudgment: "قيد المراجعة" } }),
+    pending,
+    nextFail,
+  );
+  assert.equal(pending.body.total, 1);
+  const accepted = resOf();
+  await env.controller.listEvaluations(
+    env.adminReq({ query: { statusOfJudgment: "مقبول" } }),
+    accepted,
+    nextFail,
+  );
+  assert.equal(accepted.body.total, 0);
+
+  env.models.Evaluation._store[0].statusOfJudgment = "مرفوض";
+  const rejected = resOf();
+  await env.controller.listEvaluations(
+    env.adminReq({ query: { verdict: "مرفوض" } }),
+    rejected,
+    nextFail,
+  );
+  assert.equal(rejected.body.total, 1);
+
+  // العدد من الريجستري نفسه: لا سجلات تدقيق application هنا بعد، والعدد 1.
+  assert.equal(env.models.AuditLog._store.filter((a) => a.entityType === "application").length, 0);
+  const counts = resOf();
+  await env.controller.getCounts(env.adminReq({ query: {} }), counts, nextFail);
+  assert.equal(counts.statusCode, 200, JSON.stringify(counts.body));
+  assert.equal(counts.body.data.applications, 1);
+  assert.equal(counts.body.data.evaluations, 1);
+  assert.equal(counts.body.data.locks, 0);
+  assert.equal(counts.body.data.notes, 0);
+
+  const countsFiltered = resOf();
+  await env.controller.getCounts(
+    env.adminReq({ query: { prize: env.ids.prize2, statusOfJudgment: "مرفوض" } }),
+    countsFiltered,
+    nextFail,
+  );
+  assert.equal(countsFiltered.body.data.applications, 0, "prize filter applies to applications count");
+  assert.equal(countsFiltered.body.data.evaluations, 0, "prize filter applies to evaluations count");
+
+  const countsRejected = resOf();
+  await env.controller.getCounts(
+    env.adminReq({ query: { statusOfJudgment: "مرفوض" } }),
+    countsRejected,
+    nextFail,
+  );
+  assert.equal(countsRejected.body.data.evaluations, 1);
+
+  env.models.ExceptionLock._store.push({
+    _id: oid(), applicant: env.ids.applicantId, prize: env.ids.prize1, sector: env.ids.sector1,
+    startYear: 2020, releaseYear: 2030, active: true,
+    createdAt: new Date("2026-01-10T00:00:00Z"), updatedAt: new Date("2026-01-10T00:00:00Z"),
+  });
+  const countsRange = resOf();
+  await env.controller.getCounts(
+    env.adminReq({ query: { from: "2026-02-01T00:00:00.000Z", to: "2026-02-28T23:59:59.999Z" } }),
+    countsRange,
+    nextFail,
+  );
+  assert.equal(countsRange.body.data.locks, 0, "from/to applies to locks count");
+  const countsYear = resOf();
+  await env.controller.getCounts(
+    env.adminReq({ query: { releaseYear: "2030" } }),
+    countsYear,
+    nextFail,
+  );
+  assert.equal(countsYear.body.data.locks, 1);
+
+  const countsInvalid = resOf();
+  await env.controller.getCounts(env.adminReq({ query: { from: "junk" } }), countsInvalid, nextFail);
+  assert.equal(countsInvalid.statusCode, 400);
+});
+
+// ── v9-13: visibility ثلاثة جماهير ──
+test("exceptions: note visibility gates applicant and judge audiences, filters, legacy derivation and restore", async () => {
+  const env = buildEnv();
+  const make = async (reqOverrides) => {
+    const res = resOf();
+    await env.controller.createNote(env.adminReq(reqOverrides), res, nextFail);
+    return res;
+  };
+
+  const applicantNote = await make({
+    body: { targetType: "application", targetId: env.ids.applicationId, body: "للمتقدم", visibility: "applicant" },
+  });
+  assert.equal(applicantNote.statusCode, 201, JSON.stringify(applicantNote.body));
+  assert.equal(applicantNote.body.data.visibility, "applicant");
+  assert.equal(applicantNote.body.data.visibleToApplicant, true);
+
+  const judgeNote = await make({
+    body: { targetType: "evaluation", targetId: env.ids.evaluationId, body: "للمحكم", visibility: "judge" },
+  });
+  assert.equal(judgeNote.body.data.visibility, "judge");
+  assert.equal(judgeNote.body.data.visibleToApplicant, false);
+  assert.equal(judgeNote.body.judgeNotified, true, "judge audience notifies the judge by default");
+
+  const internalNote = await make({
+    body: { targetType: "judge", targetId: env.ids.judgeId, body: "داخلي فقط", visibility: "internal" },
+  });
+  assert.equal(internalNote.body.data.visibility, "internal");
+  assert.equal(internalNote.body.judgeNotified, false, "internal notes never notify the judge by default");
+
+  const invalid = await make({
+    body: { targetType: "application", targetId: env.ids.applicationId, body: "x", visibility: "everyone" },
+  });
+  assert.equal(invalid.statusCode, 400);
+  assert.equal(invalid.body.code, "INVALID_VISIBILITY");
+
+  // اشتقاق التوافق القديم: مخفي من مدير نظام ← internal، ومن مشرف ← judge.
+  const legacyAdmin = await make({
+    body: { targetType: "evaluation", targetId: env.ids.evaluationId, body: "قديمة مخفية", visibleToApplicant: false },
+  });
+  assert.equal(legacyAdmin.body.data.visibility, "internal");
+  const legacySupervisor = resOf();
+  await env.controller.createNote(
+    reqOf({
+      user: { _id: env.ids.supervisorId, role: "supervisor" },
+      body: { targetType: "judge", targetId: env.ids.judgeId, body: "مخفية عن المتقدم", visibleToApplicant: false },
+    }),
+    legacySupervisor,
+    nextFail,
+  );
+  assert.equal(legacySupervisor.body.data.visibility, "judge");
+
+  const applicantMine = resOf();
+  await env.controller.listApplicantNotes(
+    reqOf({ user: { _id: env.ids.applicantId, role: "applicant" } }),
+    applicantMine,
+    nextFail,
+  );
+  assert.deepEqual(applicantMine.body.data.map((n) => n.body), ["للمتقدم"]);
+
+  const judgeMine = resOf();
+  await env.controller.listJudgeNotes(
+    reqOf({ user: { _id: env.ids.judgeId, role: "judge" } }),
+    judgeMine,
+    nextFail,
+  );
+  assert.deepEqual(judgeMine.body.data.map((n) => n.body).sort(), ["للمحكم", "مخفية عن المتقدم"]);
+
+  const byVisibility = async (visibility) => {
+    const res = resOf();
+    await env.controller.listNotes(env.adminReq({ query: { visibility } }), res, nextFail);
+    return res;
+  };
+  assert.equal((await byVisibility("applicant")).body.total, 1);
+  assert.equal((await byVisibility("judge")).body.total, 2);
+  assert.equal((await byVisibility("internal")).body.total, 2);
+  const bogus = await byVisibility("bogus");
+  assert.equal(bogus.statusCode, 400);
+
+  // الاسترجاع: إعادة جمهور ملاحظة المحكم إلى applicant من سجل تدقيق.
+  const judgeNoteId = judgeNote.body.data._id;
+  const auditRow = await env.models.AuditLog.create({
+    entityType: "note",
+    entityId: judgeNoteId,
+    field: "visibility",
+    before: "applicant",
+    after: "judge",
+    actor: env.ids.adminId,
+    actorRole: "admin",
+    at: new Date(),
+  });
+  const restored = resOf();
+  await env.controller.restoreHistory(
+    env.adminReq({ params: { id: String(auditRow._id) }, body: {} }),
+    restored,
+    nextFail,
+  );
+  assert.equal(restored.statusCode, 200, JSON.stringify(restored.body));
+  assert.equal(restored.body.data.visibility, "applicant");
+  assert.equal(restored.body.data.visibleToApplicant, true);
+  assert.equal(env.models.ApplicationNote._store.find((n) => String(n._id) === judgeNoteId).visibility, "applicant");
+
+  // اشتقاق سكربت الهجرة نفسه مطابق.
+  const { deriveVisibility } = require("../scripts/backfillApplicationNoteVisibility");
+  assert.equal(deriveVisibility({ visibleToApplicant: true }, "admin"), "applicant");
+  assert.equal(deriveVisibility({ visibleToApplicant: false }, "supervisor"), "judge");
+  assert.equal(deriveVisibility({ visibleToApplicant: false }, "admin"), "internal");
+  assert.equal(deriveVisibility({ visibility: "judge", visibleToApplicant: true }, "admin"), "judge");
+});
+
+// ── v9-2 زيادة: lastChangeReason/lastChangedAt على صفوف الأقفال من أحدث تدقيق ──
+test("exceptions: lock rows carry lastChangeReason and lastChangedAt from the latest audit row", async () => {
+  const env = buildEnv();
+  const created = resOf();
+  await env.controller.createLock(
+    env.adminReq({
+      body: {
+        applicant: env.ids.applicantId,
+        prize: env.ids.prize1,
+        sector: env.ids.sector1,
+        startYear: 2025,
+        releaseYear: 2030,
+        reason: "قرار لجنة",
+      },
+    }),
+    created,
+    nextFail,
+  );
+  assert.equal(created.statusCode, 201, JSON.stringify(created.body));
+  assert.equal(created.body.data.lastChangeReason, "قرار لجنة");
+  assert.ok(created.body.data.lastChangedAt, "creation audit counts as latest change");
+
+  const lockId = created.body.data._id;
+  const updated = resOf();
+  await env.controller.updateLock(
+    env.adminReq({ params: { id: lockId }, body: { releaseYear: 2032, reason: "تمديد استثنائي" } }),
+    updated,
+    nextFail,
+  );
+  assert.equal(updated.body.data.lastChangeReason, "تمديد استثنائي");
+
+  const listed = resOf();
+  await env.controller.listLocks(env.adminReq({ query: {} }), listed, nextFail);
+  assert.equal(listed.body.data[0].lastChangeReason, "تمديد استثنائي");
+  assert.ok(listed.body.data[0].lastChangedAt);
+
+  // أحدث حركة بلا سبب تُخفي العمود (null) ولا تعود لسبب أقدم.
+  const silent = resOf();
+  await env.controller.updateLock(
+    env.adminReq({ params: { id: lockId }, body: { releaseYear: 2033 } }),
+    silent,
+    nextFail,
+  );
+  assert.equal(silent.body.data.lastChangeReason, null);
+
+  // قفل مزروع مباشرة بلا أي سجل تدقيق: الحقلان null.
+  env.models.ExceptionLock._store.push({
+    _id: oid(), applicant: env.ids.applicantId, prize: env.ids.prize2, sector: env.ids.sector2,
+    startYear: 2020, releaseYear: 2025, active: true,
+    createdAt: new Date(), updatedAt: new Date(),
+  });
+  const listed2 = resOf();
+  await env.controller.listLocks(env.adminReq({ query: { active: "all" } }), listed2, nextFail);
+  const seeded = listed2.body.data.find((l) => l.prize._id === env.ids.prize2);
+  assert.equal(seeded.lastChangeReason, null);
+  assert.equal(seeded.lastChangedAt, null);
+});
+
+// ── judge filter + counts byState + grouped history movements ──
+test("exceptions: listEvaluations filters by judge, getCounts returns byState, history groups movements", async () => {
+  const env = buildEnv();
+  const byJudge = resOf();
+  await env.controller.listEvaluations(
+    env.adminReq({ query: { judge: env.ids.judgeId } }),
+    byJudge,
+    nextFail,
+  );
+  assert.equal(byJudge.body.total, 1);
+  const otherJudge = resOf();
+  await env.controller.listEvaluations(
+    env.adminReq({ query: { judge: oid() } }),
+    otherJudge,
+    nextFail,
+  );
+  assert.equal(otherJudge.body.total, 0);
+
+  const counts = resOf();
+  await env.controller.getCounts(env.adminReq({ query: {} }), counts, nextFail);
+  assert.equal(counts.statusCode, 200);
+  assert.equal(counts.body.data.byState.evaluations.total, 1);
+  assert.equal(counts.body.data.byState.evaluations.finished, 1);
+  assert.equal(counts.body.data.byState.applications.total, 1);
+  assert.equal(counts.body.data.byState.notes.total, 0);
+  assert.equal(counts.body.data.byState.locks.total, 0);
+
+  // حركتان متميزتان على التحكيم: تعديل درجة + ملاحظة على التحكيم نفسه.
+  await env.controller.updateEvaluation(
+    env.adminReq({
+      params: { id: env.ids.evaluationId },
+      body: { evaluation: { scipScore: { hindexScore: 12 } }, reason: "تصحيح درجة" },
+    }),
+    resOf(),
+    nextFail,
+  );
+  const noteRes = resOf();
+  await env.controller.createNote(
+    env.adminReq({
+      body: { targetType: "evaluation", targetId: env.ids.evaluationId, body: "ملاحظة على التحكيم" },
+    }),
+    noteRes,
+    nextFail,
+  );
+  assert.equal(noteRes.statusCode, 201);
+
+  const history = resOf();
+  await env.controller.getHistory(
+    env.adminReq({ params: { entityType: "evaluation", entityId: env.ids.evaluationId } }),
+    history,
+    nextFail,
+  );
+  assert.equal(history.statusCode, 200, JSON.stringify(history.body));
+  assert.ok(Array.isArray(history.body.movements) && history.body.movements.length >= 2);
+  const noteMovement = history.body.movements.find((m) => m.reason === "ملاحظة على التحكيم");
+  assert.ok(noteMovement, "note added to the record appears in its history with the note text as reason");
+  assert.ok(noteMovement.changes.some((c) => c.field === "note"));
+
+  const scoreMovement = history.body.movements.find((m) => m.reason === "تصحيح درجة");
+  assert.ok(scoreMovement);
+  const scoreChange = scoreMovement.changes.find((c) => c.field === "evaluation.scipScore.hindexScore");
+  assert.ok(scoreChange, "field-level change row keeps the item field");
+  assert.equal(scoreChange.from, 10);
+  assert.equal(scoreChange.to, 12);
+  assert.equal(typeof scoreChange.fieldLabel, "string");
+});
+
+// ── updateNote/deleteNote: diff على مستوى الحقل + أرشفة ──
+test("exceptions: updateNote audits field changes and deleteNote archives the note", async () => {
+  const env = buildEnv();
+  const created = resOf();
+  await env.controller.createNote(
+    env.adminReq({
+      body: {
+        targetType: "application",
+        targetId: env.ids.applicationId,
+        body: "نص أول",
+        visibility: "applicant_and_admin",
+        notifyApplicant: false,
+      },
+    }),
+    created,
+    nextFail,
+  );
+  assert.equal(created.statusCode, 201, JSON.stringify(created.body));
+  assert.equal(created.body.data.visibility, "applicant", "applicant_and_admin normalizes to applicant");
+  assert.equal(created.body.data.status, "active");
+  const noteId = created.body.data._id;
+
+  const updated = resOf();
+  await env.controller.updateNote(
+    env.adminReq({
+      params: { id: noteId },
+      body: { body: "نص معدّل", visibility: "admin_only", notifyApplicant: true, reason: "تعديل الملاحظة" },
+    }),
+    updated,
+    nextFail,
+  );
+  assert.equal(updated.statusCode, 200, JSON.stringify(updated.body));
+  assert.equal(updated.body.data.body, "نص معدّل");
+  assert.equal(updated.body.data.visibility, "internal", "admin_only normalizes to internal");
+  assert.equal(updated.body.data.visibleToApplicant, false);
+  assert.equal(updated.body.data.notifyApplicant, true);
+  const noteAudits = env.models.AuditLog._store.filter(
+    (a) => a.entityType === "note" && String(a.entityId) === noteId && a.reason === "تعديل الملاحظة",
+  );
+  assert.deepEqual(
+    noteAudits.map((a) => a.field).sort(),
+    ["body", "notifyApplicant", "visibility", "visibleToApplicant"],
+  );
+
+  const deleted = resOf();
+  await env.controller.deleteNote(
+    env.adminReq({ params: { id: noteId }, body: { reason: "حذف الملاحظة" } }),
+    deleted,
+    nextFail,
+  );
+  assert.equal(deleted.statusCode, 200, JSON.stringify(deleted.body));
+  assert.equal(deleted.body.data.status, "archived");
+
+  const activeList = resOf();
+  await env.controller.listNotes(env.adminReq({ query: {} }), activeList, nextFail);
+  assert.equal(activeList.body.total, 0, "archived notes are excluded by default");
+  const archivedList = resOf();
+  await env.controller.listNotes(env.adminReq({ query: { status: "archived" } }), archivedList, nextFail);
+  assert.equal(archivedList.body.total, 1);
+
+  // بحث باسم صاحب السجل (المتقدم) يجد ملاحظات طلباته.
+  const byOwner = resOf();
+  await env.controller.listNotes(
+    env.adminReq({ query: { search: "متقدم اختبار", status: "archived" } }),
+    byOwner,
+    nextFail,
+  );
+  assert.equal(byOwner.body.total, 1);
 });

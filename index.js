@@ -67,6 +67,10 @@ app.use(
   "/api/application-notes",
   require("./routes/global/exceptions").applicantNotesRouter,
 );
+app.use(
+  "/api/judge-notes",
+  require("./routes/global/exceptions").judgeNotesRouter,
+);
 
 const { GLOBAL_ERRORS } = require("./config/formRules");
 
