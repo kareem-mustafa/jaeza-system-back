@@ -44,6 +44,14 @@ const splitComma = (value) =>
     .map((part) => part.trim())
     .filter(Boolean);
 const inFilter = (values) => (values.length > 1 ? { $in: values } : values[0]);
+// فلتر الفرز من الواجهة: ?sort=oldest|asc يقلب الترتيب الافتراضي (الأحدث أولًا).
+const sortDirectionOf = (query = {}) => {
+  const sort = String(query.sort || "").trim().toLowerCase();
+  return sort === "oldest" || sort === "asc" ? 1 : -1;
+};
+// فلتر «المتقدم» من القائمة المنسدلة: ?applicant=<id,id,...>
+const applicantFilterIds = (query = {}) =>
+  new Set(splitComma(query.applicant || query.applicantId || query.applicantIds));
 const EXCLUDED_JUDGMENT_STATUSES = ["مرفوض", "مستبدل"];
 const ENTITY_TYPES = ["lock", "evaluation", "note", "application"];
 
@@ -445,6 +453,10 @@ const createExceptionsController = (deps = {}) => {
 
       let locks = await findLean(ExceptionLock, filter);
       if (applicantIds) locks = locks.filter((l) => applicantIds.has(String(idOf(l.applicant))));
+      const applicantParamIds = applicantFilterIds(req.query);
+      if (applicantParamIds.size) {
+        locks = locks.filter((l) => applicantParamIds.has(String(idOf(l.applicant))));
+      }
       // from/to يفلتران على createdAt فقط.
       locks = locks.filter((l) => inDateRange(l.createdAt, range));
       const releaseYears = splitComma(req.query.releaseYear).map(Number).filter(Number.isFinite);
@@ -459,7 +471,10 @@ const createExceptionsController = (deps = {}) => {
       } else if (startYearFilter !== null) {
         locks = locks.filter((l) => Number(l.startYear) === startYearFilter);
       }
-      locks = [...locks].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+      const lockSortDir = sortDirectionOf(req.query);
+      locks = [...locks].sort(
+        (a, b) => lockSortDir * (new Date(a.createdAt || 0) - new Date(b.createdAt || 0)),
+      );
 
       const total = locks.length;
       const page = Math.max(1, parseInt(req.query.page, 10) || 1);
@@ -1091,9 +1106,11 @@ const createExceptionsController = (deps = {}) => {
       const sectorMap = await fetchTitles(Category, [...awardMap.values()].map((a) => a.category));
       const users = await fetchUsersByIds(collected.map((a) => a.applicantId));
 
+      const applicantParamIds = applicantFilterIds(req.query);
       const items = [];
       for (const application of collected) {
         const applicantId = application.applicantId;
+        if (applicantParamIds.size && !applicantParamIds.has(String(idOf(applicantId)))) continue;
         const matchesApplicant = !applicantIds || applicantIds.has(String(applicantId));
         const matchesCode =
           application.referenceCode &&
@@ -1121,7 +1138,8 @@ const createExceptionsController = (deps = {}) => {
           createdAt: application.createdAt || null,
         });
       }
-      items.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+      const appSortDir = sortDirectionOf(req.query);
+      items.sort((a, b) => appSortDir * (new Date(a.createdAt || 0) - new Date(b.createdAt || 0)));
       const total = items.length;
       const page = Math.max(1, parseInt(req.query.page, 10) || 1);
       const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 100));
@@ -1202,8 +1220,15 @@ const createExceptionsController = (deps = {}) => {
         [...awardMap.values()].map((a) => a.category),
       );
 
+      const evaluationApplicantParamIds = applicantFilterIds(req.query);
       const items = [];
       for (const { entry, evaluation } of collected) {
+        if (
+          evaluationApplicantParamIds.size &&
+          !evaluationApplicantParamIds.has(String(idOf(evaluation.applicantId)))
+        ) {
+          continue;
+        }
         const application = applicationsMap.get(String(evaluation.application || "")) || null;
         if (search) {
           const applicantMatch =
@@ -1245,9 +1270,10 @@ const createExceptionsController = (deps = {}) => {
         });
       }
 
+      const evaluationSortDir = sortDirectionOf(req.query);
       items.sort(
         (a, b) =>
-          new Date(b.evaluation.createdAt || 0) - new Date(a.evaluation.createdAt || 0),
+          evaluationSortDir * (new Date(a.evaluation.createdAt || 0) - new Date(b.evaluation.createdAt || 0)),
       );
       const total = items.length;
       const page = Math.max(1, parseInt(req.query.page, 10) || 1);
@@ -2052,7 +2078,10 @@ const createExceptionsController = (deps = {}) => {
       if (notifyFilter !== null) {
         notes = notes.filter((n) => (n.notifyApplicant === true) === notifyFilter);
       }
-      notes = [...notes].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+      const noteSortDir = sortDirectionOf(req.query);
+      notes = [...notes].sort(
+        (a, b) => noteSortDir * (new Date(a.createdAt || 0) - new Date(b.createdAt || 0)),
+      );
       const total = notes.length;
       const page = Math.max(1, parseInt(req.query.page, 10) || 1);
       const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
