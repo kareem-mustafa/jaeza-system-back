@@ -36,7 +36,10 @@ const HUMAN_ADMIN_STATUS_VALUES = [...HUMAN_AWARD_STATUS_VALUES];
 
 const HUMAN_STATUS_TRANSITIONS = {
   applicant: { [STATUS.DRAFT]: [STATUS.PENDING] },
-  judge: { [STATUS.PENDING]: [STATUS.UNDER_REVIEW] },
+  judge: {
+    [STATUS.PENDING]: [STATUS.UNDER_REVIEW],
+    [STATUS.UNDER_REVIEW]: [STATUS.PENDING],
+  },
   admin: Object.fromEntries(
     HUMAN_AWARD_STATUS_VALUES.map((from) => [
       from,
