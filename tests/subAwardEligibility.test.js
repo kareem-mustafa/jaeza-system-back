@@ -100,16 +100,61 @@ const makeAwardModel = () => {
   };
 };
 
-const makeLockModel = () => {
-  const state = { doc: null };
+const eligibilityDocForParticipation = (row) => ({
+  _id: `elig-${row.applicationId}`,
+  userId: row.userId,
+  prizeId: row.prizeId,
+  sectorId: row.sectorId,
+  startYear: row.submissionYear,
+  releaseYear: row.submissionYear + 5,
+  lastParticipationYear: row.submissionYear,
+  nextEligibleYear: row.submissionYear + 5,
+  lastParticipationId: `part-${row.applicationId}`,
+  origin: "submission",
+  openedEarlyFrom: null,
+  active: true,
+  bookedAt: null,
+  bookingExpiresAt: null,
+});
+
+const makeEligibilityModel = (store) => {
+  let seq = 0;
+  const findMatching = (filter = {}) => {
+    const found = store
+      .filter((row) => matches(row, filter))
+      .sort((a, b) => (b.releaseYear || 0) - (a.releaseYear || 0));
+    return found[0] || null;
+  };
+  const queryOf = (produce) => {
+    const query = { sort: () => query, lean: async () => produce() };
+    return query;
+  };
   return {
-    findOneAndUpdate: async (filter, update) => {
-      state.doc = { ...(state.doc || {}), userId: filter.userId, ...update.$set };
-      return state.doc;
+    _store: store,
+    findOne: (filter = {}) => queryOf(() => findMatching(filter)),
+    findById: (id) => queryOf(() => store.find((row) => String(row._id) === String(id)) || null),
+    findOneAndUpdate: async (filter, update, options = {}) => {
+      const existing = findMatching(filter);
+      if (existing) {
+        Object.assign(existing, update.$set || {});
+        return existing;
+      }
+      if (!options.upsert) return null;
+      seq += 1;
+      const created = {
+        _id: `elig-new-${seq}`,
+        ...(update.$setOnInsert || {}),
+        ...filter,
+        ...(update.$set || {}),
+      };
+      store.push(created);
+      return created;
     },
     updateOne: async (filter, update) => {
-      state.doc = { ...(state.doc || {}), userId: filter.userId, ...update.$set };
-      return { acknowledged: true };
+      const existing = findMatching(filter);
+      if (!existing) return { matchedCount: 0 };
+      Object.assign(existing, (update && update.$set) || {});
+      return { matchedCount: 1 };
     },
   };
 };
@@ -117,13 +162,18 @@ const makeLockModel = () => {
 const setup = (rows = seededRows()) => {
   const ParticipationModel = makeParticipationModel(rows);
   const AwardModel = makeAwardModel();
+  // القرار الآن من مستند الأهلية؛ سجل المشاركة يبقى لفحص تكرار النسخة نفسها فقط.
+  const eligibilityStore = rows.map(eligibilityDocForParticipation);
+  const EligibilityModel = makeEligibilityModel(eligibilityStore);
   const ctx = {
     rows,
+    eligibilityStore,
+    EligibilityModel,
     ParticipationModel,
     AwardModel,
     now: new Date("2026-06-01T09:00:00Z"),
     check: (userId, opts = {}) =>
-      checkApplicantEligibility(userId, { ...opts, ParticipationModel, AwardModel }),
+      checkApplicantEligibility(userId, { ...opts, EligibilityModel, AwardModel }),
   };
   return ctx;
 };
@@ -320,8 +370,8 @@ test("acceptance 9: a draft on Superiority/General blocks nothing until submitte
   assert.equal(draftRun.nextCalled, true);
   assert.equal(bookedCount(), 0, "saving a draft books nothing");
 
-  // عند الإرسال فقط تُسجَّل المشاركة ويبدأ القيد.
-  ctx.rows.push({
+  // عند الإرسال فقط تُسجَّل المشاركة ويُكتب مستند الأهلية ويبدأ القيد.
+  const submittedRow = {
     applicationId: "app-draft-sup-gen",
     userId: USER,
     awardId: SUP_GEN_2026,
@@ -330,7 +380,9 @@ test("acceptance 9: a draft on Superiority/General blocks nothing until submitte
     submissionYear: 2026,
     submittedAt: ctx.now,
     applicationStatus: "pending",
-  });
+  };
+  ctx.rows.push(submittedRow);
+  ctx.eligibilityStore.push(eligibilityDocForParticipation(submittedRow));
   const afterSubmit = await ctx.check(USER, { awardId: SUP_GEN_2026, at: ctx.now });
   assert.equal(afterSubmit.eligible, false);
   assert.equal(afterSubmit.nextEligibleYear, 2031);
@@ -342,23 +394,21 @@ test("acceptance 9: a draft on Superiority/General blocks nothing until submitte
 
 test("booking: another sub-award in the same year books, the same sub-award does not", async () => {
   const ctx = setup();
-  const LockModel = makeLockModel();
 
   const other = await bookEligibilitySlot(USER, {
     awardId: SUP_HUM_2026,
     at: ctx.now,
-    ParticipationModel: ctx.ParticipationModel,
     AwardModel: ctx.AwardModel,
-    LockModel,
+    EligibilityModel: ctx.EligibilityModel,
   });
   assert.equal(other.booked, true);
+  assert.equal(ctx.eligibilityStore.length, 2, "booking created the other sub-award doc");
 
   const same = await bookEligibilitySlot(USER, {
     awardId: SUP_GEN_2026,
     at: ctx.now,
-    ParticipationModel: ctx.ParticipationModel,
     AwardModel: ctx.AwardModel,
-    LockModel,
+    EligibilityModel: ctx.EligibilityModel,
   });
   assert.equal(same.booked, false);
   assert.equal(same.nextEligibleYear, 2031);

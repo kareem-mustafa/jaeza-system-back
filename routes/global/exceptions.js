@@ -14,12 +14,14 @@ router.use(auth, allowRoles("admin", "supervisor"));
 
 router.get("/counts", controller.getCounts);
 
-router.get("/locks", controller.listLocks);
-router.get("/locks/candidates", controller.listLockCandidates);
-router.post("/locks", writeLimiter, controller.createLock);
-router.get("/locks/:id", controller.getLock);
-router.put("/locks/:id", writeLimiter, controller.updateLock);
-router.delete("/locks/:id", writeLimiter, controller.deleteLock);
+// أهلية التقديم على applicanteligibilities — الوحدة الوحيدة لقفل الخمس سنين.
+// (مسارات /locks السابقة أُزيلت؛ نفس المستندات تُخدم من /eligibility فقط.)
+router.get("/eligibility", controller.listEligibility);
+router.get("/eligibility/candidates", controller.listLockCandidates);
+router.post("/eligibility", writeLimiter, controller.createEligibility);
+router.get("/eligibility/:id", controller.getEligibility);
+router.put("/eligibility/:id", writeLimiter, controller.updateEligibility);
+router.delete("/eligibility/:id", writeLimiter, controller.deleteEligibility);
 
 router.get("/applications", controller.listApplications);
 router.get("/evaluations", controller.listEvaluations);

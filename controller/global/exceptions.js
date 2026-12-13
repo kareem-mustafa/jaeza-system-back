@@ -1,7 +1,7 @@
 // كل التعديلات (admin/supervisor) تكتب AuditLog لكل حقل متغير مع السبب الاختياري والفاعل ودوره.
 const mongoose = require("mongoose");
 
-const ExceptionLockModel = require("../../models/global/ExceptionLock");
+const ApplicantEligibilityModel = require("../../models/global/ApplicantEligibility");
 const AuditLogModel = require("../../models/global/AuditLog");
 const ApplicationNoteModel = require("../../models/global/ApplicationNote");
 const UserModel = require("../../models/global/User");
@@ -26,7 +26,16 @@ const {
 } = require("../../services/eligibilityService");
 const { createAuditWriter, sanitizeReason, actorOf } = require("../../utils/auditWriter");
 
-const LOCK_FIELDS = ["applicant", "prize", "sector", "startYear", "releaseYear"];
+// حقول مستند الأهلية القابلة للتعديل والاسترجاع (أسماء التخزين الجديدة).
+const ELIGIBILITY_FIELDS = [
+  "userId", "prizeId", "sectorId", "startYear", "releaseYear", "reason", "openedEarlyFrom", "active",
+];
+// أسماء الحقول في سجلات التدقيق التاريخية (entityType:"lock") قبل التوحيد على applicanteligibilities.
+const LEGACY_LOCK_FIELD_ALIASES = { applicant: "userId", prize: "prizeId", sector: "sectorId" };
+const LOCK_FIELDS = ELIGIBILITY_FIELDS;
+const docUserId = (doc) => doc?.userId ?? doc?.applicant ?? null;
+const docPrizeId = (doc) => doc?.prizeId ?? doc?.prize ?? null;
+const docSectorId = (doc) => doc?.sectorId ?? doc?.sector ?? null;
 const JUDGING_STATUSES = ["not_started", "started", "finished"];
 const JUDGMENT_STATUSES = ["قيد المراجعة", "مقبول", "مرفوض", "مستبدل"];
 const VISIBILITIES = ["applicant", "judge", "internal"];
@@ -53,7 +62,7 @@ const sortDirectionOf = (query = {}) => {
 const applicantFilterIds = (query = {}) =>
   new Set(splitComma(query.applicant || query.applicantId || query.applicantIds));
 const EXCLUDED_JUDGMENT_STATUSES = ["مرفوض", "مستبدل"];
-const ENTITY_TYPES = ["lock", "evaluation", "note", "application"];
+const ENTITY_TYPES = ["lock", "eligibility", "evaluation", "note", "application"];
 
 const isId = (value) =>
   typeof value === "string" && value.trim() !== "" && mongoose.isValidObjectId(value.trim());
@@ -140,7 +149,9 @@ const yearOfDate = (value) => {
 };
 
 const createExceptionsController = (deps = {}) => {
-  const ExceptionLock = deps.ExceptionLock || ExceptionLockModel;
+  // اسم ExceptionLock في الحقن مقبول للتوافق ويُعامل كمخزن applicanteligibilities نفسه.
+  const Eligibility =
+    deps.ApplicantEligibility || deps.Eligibility || deps.ExceptionLock || ApplicantEligibilityModel;
   const AuditLog = deps.AuditLog || AuditLogModel;
   const ApplicationNote = deps.ApplicationNote || ApplicationNoteModel;
   const User = deps.User || UserModel;
@@ -264,16 +275,33 @@ const createExceptionsController = (deps = {}) => {
     };
   };
 
-  // ── القفل الاستثنائي
+  // ── أهلية التقديم (applicanteligibilities) — الوحدة الوحيدة لقفل الخمس سنين
   const serializeLock = (lock, maps, lastChange = null) => {
     if (!lock) return null;
+    const userId = idOf(docUserId(lock));
+    const prizeId = idOf(docPrizeId(lock));
+    const sectorId = idOf(docSectorId(lock));
+    const applicant = pickUser(maps.users, docUserId(lock));
     return {
       _id: String(lock._id),
-      applicant: pickUser(maps.users, lock.applicant),
-      prize: maps.prizes.get(String(idOf(lock.prize))) || { _id: String(idOf(lock.prize) || ""), title: null },
-      sector: maps.sectors.get(String(idOf(lock.sector))) || { _id: String(idOf(lock.sector) || ""), title: null },
+      // الأسماء الجديدة (الأساسية) + أسماء التوافق القديمة بنفس القيم
+      userId: userId ? String(userId) : null,
+      user: applicant,
+      applicant,
+      prizeId: prizeId ? String(prizeId) : null,
+      prize: maps.prizes.get(String(prizeId || "")) || { _id: String(prizeId || ""), title: null },
+      sectorId: sectorId ? String(sectorId) : null,
+      sector: maps.sectors.get(String(sectorId || "")) || { _id: String(sectorId || ""), title: null },
       startYear: lock.startYear,
       releaseYear: lock.releaseYear,
+      nextEligibleYear: lock.nextEligibleYear ?? lock.releaseYear ?? null,
+      lastParticipationYear: lock.lastParticipationYear ?? lock.startYear ?? null,
+      lastParticipationId: lock.lastParticipationId ? String(idOf(lock.lastParticipationId)) : null,
+      origin: lock.origin || "submission",
+      reason: lock.reason ?? null,
+      openedEarlyFrom: lock.openedEarlyFrom ?? null,
+      bookedAt: lock.bookedAt ?? null,
+      bookingExpiresAt: lock.bookingExpiresAt ?? null,
       active: lock.active !== false,
       createdBy: lock.createdBy ? pickUser(maps.users, lock.createdBy) : null,
       updatedBy: lock.updatedBy ? pickUser(maps.users, lock.updatedBy) : null,
@@ -286,16 +314,18 @@ const createExceptionsController = (deps = {}) => {
 
   const lockMapsFor = async (locks) => {
     const users = await fetchUsersByIds([
-      ...(locks || []).map((l) => l.applicant),
+      ...(locks || []).map((l) => docUserId(l)),
       ...(locks || []).map((l) => l.createdBy),
       ...(locks || []).map((l) => l.updatedBy),
     ]);
-    const prizes = await fetchTitles(Prize, (locks || []).map((l) => idOf(l.prize)));
-    const sectors = await fetchTitles(Category, (locks || []).map((l) => idOf(l.sector)));
+    const prizes = await fetchTitles(Prize, (locks || []).map((l) => idOf(docPrizeId(l))));
+    const sectors = await fetchTitles(Category, (locks || []).map((l) => idOf(docSectorId(l))));
     const prizeTitleMap = new Map([...prizes].map(([k, v]) => [k, { _id: k, title: v.title }]));
     const sectorTitleMap = new Map([...sectors].map(([k, v]) => [k, { _id: k, title: v.title }]));
     return { users, prizes: prizeTitleMap, sectors: sectorTitleMap };
   };
+  const eligibilityMapsFor = lockMapsFor;
+  const serializeEligibility = serializeLock;
 
   // سبب آخر تغيير على القفل من أحدث حركة تدقيق عليه (reason + at) لعمود «السبب».
   const fetchLastChangeByLock = async (locks) => {
@@ -304,7 +334,7 @@ const createExceptionsController = (deps = {}) => {
     if (ids.length === 0) return map;
     let rows = [];
     try {
-      rows = await findLean(AuditLog, { entityType: "lock", entityId: { $in: ids } });
+      rows = await findLean(AuditLog, { entityType: { $in: ["eligibility", "lock"] }, entityId: { $in: ids } });
     } catch {
       rows = [];
     }
@@ -330,7 +360,10 @@ const createExceptionsController = (deps = {}) => {
     return serializeLock(lock, maps, lastChanges.get(String(lock._id)) || null);
   };
 
-  const validateLockTrio = async (res, { applicant, prize, sector }) => {
+  const validateLockTrio = async (res, trio = {}) => {
+    const applicant = trio.userId ?? trio.applicant;
+    const prize = trio.prizeId ?? trio.prize;
+    const sector = trio.sectorId ?? trio.sector;
     if (!isId(applicant) || !isId(prize) || !isId(sector)) {
       fail(res, 400, "INVALID_ID", "يجب اختيار المتقدم والجائزة والقطاع بمعرّفات صحيحة", "applicant");
       return false;
@@ -383,39 +416,51 @@ const createExceptionsController = (deps = {}) => {
     return { startYear: start, releaseYear: release };
   };
 
-  // التكرار على (متقدم، جائزة، قطاع، سنة إفراج): نفس الثلاثية بسنة مختلفة قفل جديد مسموح.
-  const findDuplicateActiveLock = async ({
-    applicant,
-    prize,
-    sector,
-    releaseYear,
-    excludeId = null,
-  }) => {
-    const filter = {
-      applicant,
-      prize,
-      sector,
-      active: true,
-    };
-    if (releaseYear !== undefined && releaseYear !== null && releaseYear !== "") {
-      filter.releaseYear = Number(releaseYear);
+  const parseOpenedEarlyFrom = (res, value) => {
+    if (value === undefined) return { ok: true, value: undefined };
+    if (value === null || String(value).trim() === "") return { ok: true, value: null };
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      fail(res, 400, "INVALID_OPENED_EARLY_FROM", "تاريخ الفتح المبكر غير صالح", "openedEarlyFrom");
+      return { ok: false, value: null };
     }
-    const existing = await findOneLean(ExceptionLock, filter);
-    if (!existing) return null;
-    if (excludeId && sameId(existing._id, excludeId)) return null;
-    return existing;
+    return { ok: true, value: date };
   };
 
+  // التكرار على الثلاثية نفسها: قفل نشط واحد فقط لكل (متقدم، جائزة، قطاع) مهما اختلفت الفترة.
+  const findDuplicateActiveLock = async (trio = {}, excludeId = null) => {
+    const filter = {
+      userId: trio.userId ?? trio.applicant,
+      prizeId: trio.prizeId ?? trio.prize,
+      sectorId: trio.sectorId ?? trio.sector,
+      active: true,
+    };
+    const exclude = trio.excludeId ?? excludeId;
+    let existing = await findOneLean(Eligibility, filter);
+    if (!existing) return null;
+    if (exclude && sameId(existing._id, exclude)) {
+      // قد يوجد مستند نشط آخر بنفس الثلاثية (بيانات مزروعة) — ابحث عن غير المستبعد.
+      const rows = await findLean(Eligibility, filter);
+      existing = (rows || []).find((row) => !sameId(row._id, exclude)) || null;
+    }
+    return existing;
+  };
+  const findDuplicateActiveEligibility = findDuplicateActiveLock;
+
   const lockSnapshot = (lock) => ({
-    applicant: String(idOf(lock.applicant)),
-    prize: String(idOf(lock.prize)),
-    sector: String(idOf(lock.sector)),
+    userId: String(idOf(docUserId(lock))),
+    prizeId: String(idOf(docPrizeId(lock))),
+    sectorId: String(idOf(docSectorId(lock))),
     startYear: lock.startYear,
     releaseYear: lock.releaseYear,
+    origin: lock.origin || "exception",
+    reason: lock.reason ?? null,
+    openedEarlyFrom: lock.openedEarlyFrom ? new Date(lock.openedEarlyFrom).toISOString() : null,
     active: lock.active !== false,
   });
+  const eligibilitySnapshot = lockSnapshot;
 
-  const listLocks = async (req, res, next) => {
+  const listEligibility = async (req, res, next) => {
     try {
       const range = parseDateRange(res, req.query);
       if (!range) return undefined;
@@ -439,23 +484,29 @@ const createExceptionsController = (deps = {}) => {
           $or: [{ fullName: pattern }, { email: pattern }],
         });
         applicantIds = new Set((matched || []).map((u) => String(u._id)));
-        if (applicantIds.size === 0) {
-          return res.status(200).json({ success: true, data: [], total: 0, page: 1, pages: 1 });
-        }
       }
 
       const filter = {};
       if (activeParam !== "all") filter.active = activeParam === "false" ? false : true;
       const prizeValues = splitComma(prizeFilter);
-      if (prizeValues.length) filter.prize = inFilter(prizeValues);
+      if (prizeValues.length) filter.prizeId = inFilter(prizeValues);
       const sectorValues = splitComma(sectorFilter);
-      if (sectorValues.length) filter.sector = inFilter(sectorValues);
+      if (sectorValues.length) filter.sectorId = inFilter(sectorValues);
+      const originFilter = String(req.query.origin || "").trim();
+      if (originFilter) filter.origin = originFilter;
 
-      let locks = await findLean(ExceptionLock, filter);
-      if (applicantIds) locks = locks.filter((l) => applicantIds.has(String(idOf(l.applicant))));
-      const applicantParamIds = applicantFilterIds(req.query);
+      let locks = await findLean(Eligibility, filter);
+      if (search) {
+        locks = locks.filter(
+          (l) => applicantIds.has(String(idOf(docUserId(l)))) || String(l._id) === search,
+        );
+      }
+      const applicantParamIds = new Set([
+        ...applicantFilterIds(req.query),
+        ...splitComma(req.query.userId || req.query.user || ""),
+      ]);
       if (applicantParamIds.size) {
-        locks = locks.filter((l) => applicantParamIds.has(String(idOf(l.applicant))));
+        locks = locks.filter((l) => applicantParamIds.has(String(idOf(docUserId(l)))));
       }
       // from/to يفلتران على createdAt فقط.
       locks = locks.filter((l) => inDateRange(l.createdAt, range));
@@ -495,6 +546,7 @@ const createExceptionsController = (deps = {}) => {
       return next(err);
     }
   };
+  const listLocks = listEligibility;
 
   // مرشحو القفل: صف لكل (متقدم، جائزة، قطاع) له مشاركة سابقة، بآخر مشاركة
   // وسنة بدايتها، مع استبعاد الثلاثيات المقفولة نشطًا والجائزة العلمية.
@@ -622,13 +674,14 @@ const createExceptionsController = (deps = {}) => {
 
       let activeLocks = [];
       try {
-        activeLocks = await findLean(ExceptionLock, { active: true });
+        activeLocks = await findLean(Eligibility, { active: true });
       } catch {
         activeLocks = [];
       }
+      // مستند أهلية نشط واحد لكل ثلاثية يغلقها مهما اختلفت سنة الإفراج.
       const lockedKeys = new Set(
         (activeLocks || []).map(
-          (l) => `${idOf(l.applicant)}|${idOf(l.prize)}|${idOf(l.sector)}|${Number(l.releaseYear)}`,
+          (l) => `${idOf(docUserId(l))}|${idOf(docPrizeId(l))}|${idOf(docSectorId(l))}`,
         ),
       );
 
@@ -643,9 +696,7 @@ const createExceptionsController = (deps = {}) => {
           ? candidate.lastYear + RESTRICTION_YEARS
           : null;
         if (
-          lockedKeys.has(
-            `${candidate.applicantId}|${candidate.prizeId}|${candidate.sectorId}|${candidateReleaseYear}`,
-          )
+          lockedKeys.has(`${candidate.applicantId}|${candidate.prizeId}|${candidate.sectorId}`)
         ) {
           continue;
         }
@@ -718,60 +769,65 @@ const createExceptionsController = (deps = {}) => {
     }
   };
 
-  const getLock = async (req, res, next) => {
+  const getEligibility = async (req, res, next) => {
     try {
-      if (!isId(req.params.id)) return fail(res, 400, "INVALID_ID", "معرّف القفل غير صالح", "id");
-      const lock = await findByIdLean(ExceptionLock, req.params.id);
-      if (!lock) return fail(res, 404, "LOCK_NOT_FOUND", "القفل غير موجود", "id");
+      if (!isId(req.params.id)) return fail(res, 400, "INVALID_ID", "معرّف الأهلية غير صالح", "id");
+      const lock = await findByIdLean(Eligibility, req.params.id);
+      if (!lock) return fail(res, 404, "ELIGIBILITY_NOT_FOUND", "مستند الأهلية غير موجود", "id");
       const maps = await lockMapsFor([lock]);
       return res.status(200).json({ success: true, data: await serializeLockWithLastChange(lock, maps) });
     } catch (err) {
       return next(err);
     }
   };
+  const getLock = getEligibility;
 
-  const createLock = async (req, res, next) => {
+  const createEligibility = async (req, res, next) => {
     try {
       const body = req.body || {};
-      const applicant = body.applicant;
-      const prize = body.prize;
-      const sector = body.sector;
-      if (!(await validateLockTrio(res, { applicant, prize, sector }))) return undefined;
+      const trio = {
+        userId: body.userId ?? body.applicant,
+        prizeId: body.prizeId ?? body.prize,
+        sectorId: body.sectorId ?? body.sector,
+      };
+      if (!(await validateLockTrio(res, trio))) return undefined;
       const years = validateLockYears(res, body.startYear, body.releaseYear);
       if (!years) return undefined;
+      const opened = parseOpenedEarlyFrom(res, body.openedEarlyFrom);
+      if (!opened.ok) return undefined;
 
-      const duplicate = await findDuplicateActiveLock({
-        applicant,
-        prize,
-        sector,
-        releaseYear: years.releaseYear,
-      });
+      const duplicate = await findDuplicateActiveLock(trio);
       if (duplicate) {
         return fail(
           res,
           409,
-          "LOCK_ALREADY_EXISTS",
-          "يوجد قفل نشط بالفعل على هذا المتقدم في هذه الجائزة والقطاع وسنة الإفراج",
+          "ELIGIBILITY_ALREADY_EXISTS",
+          "يوجد مستند أهلية نشط بالفعل على هذا المتقدم في هذه الجائزة والقطاع",
           "applicant",
-          "حرّر القفل القائم أو احذفه أولًا قبل إضافة قفل جديد.",
+          "حرّر المستند القائم أو احذفه أولًا قبل إضافة مستند جديد.",
         );
       }
 
       const { actor } = actorOf(req);
-      const lock = await ExceptionLock.create({
-        applicant,
-        prize,
-        sector,
+      const reason = sanitizeReason(body.reason);
+      const lock = await Eligibility.create({
+        userId: trio.userId,
+        prizeId: trio.prizeId,
+        sectorId: trio.sectorId,
         startYear: years.startYear,
         releaseYear: years.releaseYear,
+        lastParticipationYear: years.startYear,
+        nextEligibleYear: years.releaseYear,
+        origin: "exception",
+        reason,
+        openedEarlyFrom: opened.value ?? null,
         active: true,
         createdBy: actor,
         updatedBy: actor,
       });
-      const reason = sanitizeReason(body.reason);
       await writeAudit(req, [
         {
-          entityType: "lock",
+          entityType: "eligibility",
           entityId: lock._id,
           field: "created",
           before: null,
@@ -785,25 +841,35 @@ const createExceptionsController = (deps = {}) => {
       return next(err);
     }
   };
+  const createLock = createEligibility;
 
-  const updateLock = async (req, res, next) => {
+  const updateEligibility = async (req, res, next) => {
     try {
-      if (!isId(req.params.id)) return fail(res, 400, "INVALID_ID", "معرّف القفل غير صالح", "id");
-      const lock = await findByIdLean(ExceptionLock, req.params.id);
-      if (!lock) return fail(res, 404, "LOCK_NOT_FOUND", "القفل غير موجود", "id");
-      if (lock.active === false) {
-        return fail(res, 400, "LOCK_DELETED", "لا يمكن تعديل قفل محذوف", "id");
-      }
+      if (!isId(req.params.id)) return fail(res, 400, "INVALID_ID", "معرّف الأهلية غير صالح", "id");
+      const lock = await findByIdLean(Eligibility, req.params.id);
+      if (!lock) return fail(res, 404, "ELIGIBILITY_NOT_FOUND", "مستند الأهلية غير موجود", "id");
       const body = req.body || {};
+      const currentUserId = String(idOf(docUserId(lock)));
+      const currentPrizeId = String(idOf(docPrizeId(lock)));
+      const currentSectorId = String(idOf(docSectorId(lock)));
       const nextTrio = {
-        applicant: body.applicant !== undefined ? body.applicant : String(idOf(lock.applicant)),
-        prize: body.prize !== undefined ? body.prize : String(idOf(lock.prize)),
-        sector: body.sector !== undefined ? body.sector : String(idOf(lock.sector)),
+        userId:
+          body.userId !== undefined ? body.userId
+          : body.applicant !== undefined ? body.applicant
+          : currentUserId,
+        prizeId:
+          body.prizeId !== undefined ? body.prizeId
+          : body.prize !== undefined ? body.prize
+          : currentPrizeId,
+        sectorId:
+          body.sectorId !== undefined ? body.sectorId
+          : body.sector !== undefined ? body.sector
+          : currentSectorId,
       };
       const trioChanged =
-        !sameId(nextTrio.applicant, lock.applicant) ||
-        !sameId(nextTrio.prize, lock.prize) ||
-        !sameId(nextTrio.sector, lock.sector);
+        !sameId(nextTrio.userId, currentUserId) ||
+        !sameId(nextTrio.prizeId, currentPrizeId) ||
+        !sameId(nextTrio.sectorId, currentSectorId);
       if (trioChanged && !(await validateLockTrio(res, nextTrio))) return undefined;
 
       const startYear = body.startYear !== undefined ? body.startYear : lock.startYear;
@@ -811,53 +877,78 @@ const createExceptionsController = (deps = {}) => {
       const years = validateLockYears(res, startYear, releaseYear);
       if (!years) return undefined;
 
-      const releaseYearChanged = Number(years.releaseYear) !== Number(lock.releaseYear);
-      if (trioChanged || releaseYearChanged) {
-        const duplicate = await findDuplicateActiveLock({
-          ...nextTrio,
-          releaseYear: years.releaseYear,
-          excludeId: lock._id,
-        });
+      const opened = parseOpenedEarlyFrom(
+        res,
+        body.openedEarlyFrom !== undefined ? body.openedEarlyFrom : lock.openedEarlyFrom ?? null,
+      );
+      if (!opened.ok) return undefined;
+
+      const nextActive =
+        body.active !== undefined ? body.active === true : lock.active !== false;
+      const activating = nextActive && lock.active === false;
+      if (nextActive && (trioChanged || activating)) {
+        const duplicate = await findDuplicateActiveLock({ ...nextTrio, excludeId: lock._id });
         if (duplicate) {
           return fail(
             res,
             409,
-            "LOCK_ALREADY_EXISTS",
-            "يوجد قفل نشط بالفعل على هذا المتقدم في هذه الجائزة والقطاع وسنة الإفراج",
+            "ELIGIBILITY_ALREADY_EXISTS",
+            "يوجد مستند أهلية نشط بالفعل على هذا المتقدم في هذه الجائزة والقطاع",
             "applicant",
           );
         }
       }
 
+      const reasonValue =
+        body.reason !== undefined ? sanitizeReason(body.reason) : lock.reason ?? null;
       const proposed = {
-        applicant: nextTrio.applicant,
-        prize: nextTrio.prize,
-        sector: nextTrio.sector,
+        userId: nextTrio.userId,
+        prizeId: nextTrio.prizeId,
+        sectorId: nextTrio.sectorId,
         startYear: years.startYear,
         releaseYear: years.releaseYear,
+        reason: reasonValue,
+        openedEarlyFrom: opened.value ?? null,
+        active: nextActive,
       };
+      const ID_FIELDS = new Set(["userId", "prizeId", "sectorId"]);
       const changes = [];
-      for (const field of LOCK_FIELDS) {
-        const before = lock[field] ?? null;
-        const after = proposed[field] ?? null;
-        const equal =
-          field === "applicant" || field === "prize" || field === "sector"
-            ? sameId(before, after)
-            : Number(before) === Number(after);
-        if (!equal) changes.push({ field, before, after });
+      for (const field of ELIGIBILITY_FIELDS) {
+        const before = field === "userId" ? currentUserId
+          : field === "prizeId" ? currentPrizeId
+          : field === "sectorId" ? currentSectorId
+          : field === "active" ? lock.active !== false
+          : field === "openedEarlyFrom"
+            ? lock.openedEarlyFrom ? new Date(lock.openedEarlyFrom).toISOString() : null
+            : lock[field] ?? null;
+        const afterRaw = proposed[field] ?? null;
+        const after = field === "openedEarlyFrom" && afterRaw
+          ? new Date(afterRaw).toISOString()
+          : afterRaw;
+        const equal = ID_FIELDS.has(field)
+          ? sameId(before, after)
+          : field === "startYear" || field === "releaseYear"
+            ? Number(before) === Number(after)
+            : field === "active"
+              ? before === after
+              : String(before ?? "") === String(after ?? "");
+        if (!equal) changes.push({ field, before: before ?? null, after });
       }
 
       const { actor } = actorOf(req);
       const set = { updatedBy: actor };
       for (const change of changes) set[change.field] = change.after;
+      // nextEligibleYear/lastParticipationYear تتبعان السنوات دائمًا على نفس المستند.
+      if (changes.some((c) => c.field === "releaseYear")) set.nextEligibleYear = years.releaseYear;
+      if (changes.some((c) => c.field === "startYear")) set.lastParticipationYear = years.startYear;
       if (changes.length > 0) {
-        await ExceptionLock.updateOne({ _id: lock._id }, { $set: set });
+        await Eligibility.updateOne({ _id: lock._id }, { $set: set });
       }
       const reason = sanitizeReason(body.reason);
       await writeAudit(
         req,
         changes.map((change) => ({
-          entityType: "lock",
+          entityType: "eligibility",
           entityId: lock._id,
           field: change.field,
           before: change.before,
@@ -865,29 +956,30 @@ const createExceptionsController = (deps = {}) => {
           reason,
         })),
       );
-      const updated = (await findByIdLean(ExceptionLock, lock._id)) || { ...lock, ...set };
+      const updated = (await findByIdLean(Eligibility, lock._id)) || { ...lock, ...set };
       const maps = await lockMapsFor([updated]);
       return res.status(200).json({ success: true, data: await serializeLockWithLastChange(updated, maps), changes: changes.length });
     } catch (err) {
       return next(err);
     }
   };
+  const updateLock = updateEligibility;
 
-  const deleteLock = async (req, res, next) => {
+  const deleteEligibility = async (req, res, next) => {
     try {
-      if (!isId(req.params.id)) return fail(res, 400, "INVALID_ID", "معرّف القفل غير صالح", "id");
-      const lock = await findByIdLean(ExceptionLock, req.params.id);
-      if (!lock) return fail(res, 404, "LOCK_NOT_FOUND", "القفل غير موجود", "id");
+      if (!isId(req.params.id)) return fail(res, 400, "INVALID_ID", "معرّف الأهلية غير صالح", "id");
+      const lock = await findByIdLean(Eligibility, req.params.id);
+      if (!lock) return fail(res, 404, "ELIGIBILITY_NOT_FOUND", "مستند الأهلية غير موجود", "id");
       if (lock.active !== false) {
         const { actor } = actorOf(req);
-        await ExceptionLock.updateOne(
+        await Eligibility.updateOne(
           { _id: lock._id },
-          { $set: { active: false, updatedBy: actor } },
+          { $set: { active: false, bookedAt: null, bookingExpiresAt: null, updatedBy: actor } },
         );
         const reason = sanitizeReason((req.body && req.body.reason) || req.query.reason);
         await writeAudit(req, [
           {
-            entityType: "lock",
+            entityType: "eligibility",
             entityId: lock._id,
             field: "active",
             before: true,
@@ -896,13 +988,14 @@ const createExceptionsController = (deps = {}) => {
           },
         ]);
       }
-      const updated = (await findByIdLean(ExceptionLock, lock._id)) || { ...lock, active: false };
+      const updated = (await findByIdLean(Eligibility, lock._id)) || { ...lock, active: false };
       const maps = await lockMapsFor([updated]);
       return res.status(200).json({ success: true, data: await serializeLockWithLastChange(updated, maps) });
     } catch (err) {
       return next(err);
     }
   };
+  const deleteLock = deleteEligibility;
 
   // ── التحكيمات
   const resolveEvaluation = async (evaluationId) => {
@@ -1015,7 +1108,12 @@ const createExceptionsController = (deps = {}) => {
   };
 
   const historyFor = async (entityType, entityId) => {
-    let rows = await findLean(AuditLog, { entityType, entityId });
+    // lock/eligibility سجل واحد عبر الزمن: صفوف ما قبل التوحيد entityType:"lock".
+    const filter =
+      entityType === "lock" || entityType === "eligibility"
+        ? { entityType: { $in: ["eligibility", "lock"] }, entityId }
+        : { entityType, entityId };
+    let rows = await findLean(AuditLog, filter);
     rows = [...rows]
       .map((row, index) => ({ row, index }))
       .sort((a, b) => new Date(b.row.at || 0) - new Date(a.row.at || 0) || b.index - a.index)
@@ -2190,7 +2288,11 @@ const createExceptionsController = (deps = {}) => {
       if (entityType && !ENTITY_TYPES.includes(entityType)) {
         return fail(res, 400, "INVALID_ENTITY_TYPE", "نوع السجل غير صالح", "entityType");
       }
-      const filter = entityType ? { entityType } : {};
+      const filter = !entityType
+        ? {}
+        : entityType === "lock" || entityType === "eligibility"
+          ? { entityType: { $in: ["eligibility", "lock"] } }
+          : { entityType };
       let rows = await findLean(AuditLog, filter);
       rows = [...rows].sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
       const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
@@ -2205,19 +2307,34 @@ const createExceptionsController = (deps = {}) => {
     fail(res, 400, "RESTORE_NOT_SAFE", message, "field", "لا يمكن استرجاع هذا الحقل بأمان الآن.");
 
   const restoreLockField = async (req, res, audit) => {
-    if (audit.field === "created" || audit.field === "active" || !LOCK_FIELDS.includes(audit.field)) {
-      return restoreUnsafe(res, "لا يمكن استرجاع هذا الحقل على قفل محذوف أو منشأ");
+    const storageField = LEGACY_LOCK_FIELD_ALIASES[audit.field] || audit.field;
+    if (
+      audit.field === "created" ||
+      audit.field === "active" ||
+      !ELIGIBILITY_FIELDS.includes(storageField)
+    ) {
+      return restoreUnsafe(res, "لا يمكن استرجاع هذا الحقل على مستند محذوف أو منشأ");
     }
-    const lock = await findByIdLean(ExceptionLock, audit.entityId);
+    const lock = await findByIdLean(Eligibility, audit.entityId);
     if (!lock || lock.active === false) {
-      return restoreUnsafe(res, "القفل محذوف ولا يمكن استرجاع أي حقل منه");
+      return restoreUnsafe(res, "المستند محذوف ولا يمكن استرجاع أي حقل منه");
     }
     const beforeValue = audit.before;
-    const currentValue = lock[audit.field] ?? null;
-    const equal =
-      audit.field === "applicant" || audit.field === "prize" || audit.field === "sector"
-        ? sameId(currentValue, beforeValue)
-        : Number(currentValue) === Number(beforeValue);
+    const currentByStorage = {
+      userId: docUserId(lock),
+      prizeId: docPrizeId(lock),
+      sectorId: docSectorId(lock),
+    };
+    const currentValue = (currentByStorage[storageField] ?? lock[storageField]) ?? null;
+    const isIdField = ["userId", "prizeId", "sectorId"].includes(storageField);
+    const equal = isIdField
+      ? sameId(currentValue, beforeValue)
+      : storageField === "openedEarlyFrom"
+        ? String(currentValue ? new Date(currentValue).toISOString() : "") ===
+          String(beforeValue ? new Date(beforeValue).toISOString() : "")
+        : storageField === "startYear" || storageField === "releaseYear"
+          ? Number(currentValue) === Number(beforeValue)
+          : String(currentValue ?? "") === String(beforeValue ?? "");
     if (equal) {
       return res.status(200).json({
         success: true,
@@ -2227,39 +2344,45 @@ const createExceptionsController = (deps = {}) => {
     }
     // المرور بنفس مسار التحديث الأصلي: فحص الثلاثي والتكرار قبل التطبيق
     const proposed = {
-      applicant: audit.field === "applicant" ? beforeValue : String(idOf(lock.applicant)),
-      prize: audit.field === "prize" ? beforeValue : String(idOf(lock.prize)),
-      sector: audit.field === "sector" ? beforeValue : String(idOf(lock.sector)),
+      userId: storageField === "userId" ? beforeValue : String(idOf(docUserId(lock))),
+      prizeId: storageField === "prizeId" ? beforeValue : String(idOf(docPrizeId(lock))),
+      sectorId: storageField === "sectorId" ? beforeValue : String(idOf(docSectorId(lock))),
     };
-    if (!(await validateLockTrio(res, proposed))) return undefined;
-    const effectiveReleaseYear =
-      audit.field === "releaseYear" ? Number(beforeValue) : Number(lock.releaseYear);
-    const duplicate = await findDuplicateActiveLock({
-      ...proposed,
-      releaseYear: effectiveReleaseYear,
-      excludeId: lock._id,
-    });
-    if (duplicate) {
-      return fail(res, 409, "LOCK_ALREADY_EXISTS", "يوجد قفل نشط بالفعل على هذا المتقدم في هذه الجائزة والقطاع وسنة الإفراج", "applicant");
+    const trioTouched = ["userId", "prizeId", "sectorId"].includes(storageField);
+    if (trioTouched && !(await validateLockTrio(res, proposed))) return undefined;
+    if (storageField === "startYear" || storageField === "releaseYear") {
+      const years = validateLockYears(
+        res,
+        storageField === "startYear" ? beforeValue : lock.startYear,
+        storageField === "releaseYear" ? beforeValue : lock.releaseYear,
+      );
+      if (!years) return undefined;
+    }
+    if (trioTouched) {
+      const duplicate = await findDuplicateActiveLock({ ...proposed, excludeId: lock._id });
+      if (duplicate) {
+        return fail(res, 409, "ELIGIBILITY_ALREADY_EXISTS", "يوجد مستند أهلية نشط بالفعل على هذا المتقدم في هذه الجائزة والقطاع", "applicant");
+      }
     }
     const { actor } = actorOf(req);
-    const afterValue = beforeValue;
-    await ExceptionLock.updateOne(
-      { _id: lock._id },
-      { $set: { [audit.field]: afterValue, updatedBy: actor } },
-    );
+    const afterValue =
+      storageField === "openedEarlyFrom" && beforeValue ? new Date(beforeValue) : beforeValue;
+    const set = { [storageField]: afterValue, updatedBy: actor };
+    if (storageField === "releaseYear") set.nextEligibleYear = Number(beforeValue);
+    if (storageField === "startYear") set.lastParticipationYear = Number(beforeValue);
+    await Eligibility.updateOne({ _id: lock._id }, { $set: set });
     const reason = sanitizeReason(req.body && req.body.reason);
     const [restoredAudit] = await writeAudit(req, [
       {
-        entityType: "lock",
+        entityType: "eligibility",
         entityId: lock._id,
-        field: audit.field,
+        field: storageField,
         before: currentValue,
         after: afterValue,
         reason,
       },
     ]);
-    const updated = (await findByIdLean(ExceptionLock, lock._id)) || lock;
+    const updated = (await findByIdLean(Eligibility, lock._id)) || lock;
     return res.status(200).json({
       success: true,
       data: await serializeLockWithLastChange(updated, await lockMapsFor([updated])),
@@ -2267,6 +2390,7 @@ const createExceptionsController = (deps = {}) => {
       restored: true,
     });
   };
+  const restoreEligibilityField = restoreLockField;
 
   const restoreEvaluationField = async (req, res, audit) => {
     if (audit.field === "created") {
@@ -2498,7 +2622,9 @@ const createExceptionsController = (deps = {}) => {
       if (!isId(req.params.id)) return fail(res, 400, "INVALID_ID", "معرّف سجل التاريخ غير صالح", "id");
       const audit = await findByIdLean(AuditLog, req.params.id);
       if (!audit) return fail(res, 404, "HISTORY_NOT_FOUND", "سجل التاريخ غير موجود", "id");
-      if (audit.entityType === "lock") return restoreLockField(req, res, audit);
+      if (audit.entityType === "lock" || audit.entityType === "eligibility") {
+        return restoreLockField(req, res, audit);
+      }
       if (audit.entityType === "evaluation") return restoreEvaluationField(req, res, audit);
       if (audit.entityType === "application") {
         return restoreUnsafe(res, "لا يمكن استرجاع حقل طلب من السجل مباشرة");
@@ -2622,6 +2748,7 @@ const createExceptionsController = (deps = {}) => {
         }
         byState = {
           locks: { total: locks, active: locksActive, inactive: locksInactive },
+          eligibility: { total: locks, active: locksActive, inactive: locksInactive },
           evaluations: {
             total: evaluations,
             not_started: evalNotStarted,
@@ -2641,7 +2768,7 @@ const createExceptionsController = (deps = {}) => {
 
       return res.status(200).json({
         success: true,
-        data: { locks, evaluations, notes, applications, byState },
+        data: { locks, eligibility: locks, evaluations, notes, applications, byState },
       });
     } catch (err) {
       return next(err);
@@ -2649,14 +2776,19 @@ const createExceptionsController = (deps = {}) => {
   };
 
   return {
+    listEligibility,
     listLocks,
     listLockCandidates,
     getLockCandidates: listLockCandidates,
     listCandidates: listLockCandidates,
     candidates: listLockCandidates,
+    getEligibility,
     getLock,
+    createEligibility,
     createLock,
+    updateEligibility,
     updateLock,
+    deleteEligibility,
     deleteLock,
     listApplications,
     listEvaluations,

@@ -24,7 +24,7 @@ const {
   COUNTED_APPLICATION_STATUSES,
   ELIGIBILITY_TIME_ZONE,
   recordParticipation,
-  syncEligibilityFromParticipations,
+  upsertEligibilityFromSubmission,
 } = require("../services/eligibilityService");
 const { yearInTimeZone, formatDateTimeInTimeZone } = require("../utils/timeZone");
 
@@ -148,7 +148,22 @@ const run = async () => {
       recordedYear: latest?.submissionYear ?? null,
       plannedYear,
     };
-    if (apply) await syncEligibilityFromParticipations(userId);
+    if (apply) {
+      // مستند أهلية لكل ثلاثية من مشاركاتها (الأحدث يغلق الفترة) — نفس مسار التقديم.
+      const participations = await ApplicationParticipation.find({ userId })
+        .sort({ submissionYear: 1, submittedAt: 1 })
+        .lean();
+      for (const participation of participations || []) {
+        await upsertEligibilityFromSubmission({
+          userId,
+          awardId: participation.awardId,
+          prizeId: participation.prizeId,
+          sectorId: participation.sectorId,
+          submittedAt: participation.submittedAt,
+          participation,
+        });
+      }
+    }
   }
 
   fs.mkdirSync(path.dirname(outBase), { recursive: true });

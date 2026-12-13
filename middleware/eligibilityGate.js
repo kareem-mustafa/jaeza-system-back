@@ -35,6 +35,11 @@ const blockedPayload = (eligibility) => ({
     eligibility,
   ),
   hint: BLOCKED_HINT,
+  reason: eligibility.reason ?? eligibility.lockReason ?? "LOCK_ACTIVE",
+  eligibilityId: eligibility.eligibilityId ?? eligibility.exceptionLockId ?? null,
+  origin: eligibility.origin ?? null,
+  startYear: eligibility.startYear ?? eligibility.lastParticipationYear ?? null,
+  releaseYear: eligibility.releaseYear ?? eligibility.nextEligibleYear ?? null,
   nextEligibleYear: eligibility.nextEligibleYear ?? null,
   lastParticipationYear: eligibility.lastParticipationYear ?? null,
   blockedUntil: eligibility.blockedUntil ?? null,
@@ -200,6 +205,11 @@ const makeEligibilityHandler = (deps = {}) => {
 
       const eligibility = await checkEligibility(userId, { awardId: validAwardId });
       const years = {
+        reason: eligibility.reason ?? eligibility.lockReason ?? "NO_LOCK",
+        eligibilityId: eligibility.eligibilityId ?? eligibility.exceptionLockId ?? null,
+        origin: eligibility.origin ?? null,
+        startYear: eligibility.startYear ?? eligibility.lastParticipationYear ?? null,
+        releaseYear: eligibility.releaseYear ?? eligibility.nextEligibleYear ?? null,
         nextEligibleYear: eligibility.nextEligibleYear ?? null,
         lastParticipationYear: eligibility.lastParticipationYear ?? null,
         blockedUntil: eligibility.blockedUntil ?? null,

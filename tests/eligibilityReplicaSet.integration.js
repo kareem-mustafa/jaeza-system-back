@@ -27,6 +27,7 @@ const {
   checkApplicantEligibility,
   releaseEligibilitySlot,
   recordParticipation,
+  upsertEligibilityFromSubmission,
 } = require("../services/eligibilityService");
 const ApplicantEligibility = require("../models/global/ApplicantEligibility");
 const ApplicationParticipation = require("../models/global/ApplicationParticipation");
@@ -52,6 +53,22 @@ const at = (iso) => new Date(iso);
 const PRIZE = "507f1f77bcf86cd799439051";
 const SECTOR = "507f1f77bcf86cd799439052";
 const SCOPE = { prizeId: PRIZE, sectorId: SECTOR };
+
+const eligibilityFor = (userId, startYear, overrides = {}, scope = SCOPE) => ({
+  userId,
+  prizeId: scope.prizeId,
+  sectorId: scope.sectorId,
+  startYear,
+  releaseYear: startYear + 5,
+  lastParticipationYear: startYear,
+  nextEligibleYear: startYear + 5,
+  lastParticipationId: null,
+  origin: "migration",
+  active: true,
+  bookedAt: null,
+  bookingExpiresAt: null,
+  ...overrides,
+});
 
 const participationFor = (userId, submissionYear, submittedAt, scope = SCOPE) => ({
   applicationId: oid(),
@@ -93,7 +110,10 @@ after(async () => {
 
 test("replica set: a blocked applicant cannot win any of 6 parallel submissions on the same sub-award", async () => {
   const userId = newUser();
-  await ApplicationParticipation.create(participationFor(userId, 2025));
+  const participation = await ApplicationParticipation.create(participationFor(userId, 2025));
+  await ApplicantEligibility.create(
+    eligibilityFor(userId, 2025, { lastParticipationId: participation._id }),
+  );
 
   const year = 2026;
   const results = await Promise.all(
@@ -103,8 +123,9 @@ test("replica set: a blocked applicant cannot win any of 6 parallel submissions 
   );
   assert.equal(results.filter((entry) => entry.booked).length, 0);
 
-  const lock = await ApplicantEligibility.findOne({ userId }).lean();
-  assert.equal(lock, null, "no booking record is written for a blocked applicant");
+  const locks = await ApplicantEligibility.find({ userId }).lean();
+  assert.equal(locks.length, 1, "no new booking doc is written for a blocked applicant");
+  assert.equal(locks[0].bookedAt, null);
   const check = await checkApplicantEligibility(userId, {
     ...SCOPE,
     at: at(`${year}-06-01T09:00:00Z`),
@@ -115,7 +136,10 @@ test("replica set: a blocked applicant cannot win any of 6 parallel submissions 
 
 test("replica set: parallel submissions in an allowed year all succeed, one lock mirror", async () => {
   const userId = newUser();
-  await ApplicationParticipation.create(participationFor(userId, 2025));
+  const participation = await ApplicationParticipation.create(participationFor(userId, 2025));
+  await ApplicantEligibility.create(
+    eligibilityFor(userId, 2025, { lastParticipationId: participation._id }),
+  );
 
   const year = 2030;
   const results = await Promise.all(
@@ -133,7 +157,10 @@ test("replica set: parallel submissions in an allowed year all succeed, one lock
 
 test("replica set: 2030 submission blocks the same sub-award in 2031-2034 and allows 2035", async () => {
   const userId = newUser();
-  await ApplicationParticipation.create(participationFor(userId, 2030));
+  const participation = await ApplicationParticipation.create(participationFor(userId, 2030));
+  await ApplicantEligibility.create(
+    eligibilityFor(userId, 2030, { lastParticipationId: participation._id }),
+  );
 
   for (const year of [2031, 2032, 2033, 2034]) {
     const result = await bookEligibilitySlot(userId, {
@@ -154,7 +181,7 @@ test("replica set: 2030 submission blocks the same sub-award in 2031-2034 and al
     ...otherScope,
     at: at("2031-03-01T09:00:00Z"),
   });
-  assert.equal(other.booked, true, "another sub-award is not blocked by this participation");
+  assert.equal(other.booked, true, "another sub-award is not blocked by this eligibility doc");
 });
 
 test("replica set: a second submission in the same year books only on another sub-award", async () => {
@@ -162,7 +189,12 @@ test("replica set: a second submission in the same year books only on another su
   const day = at("2030-04-01T09:00:00Z");
   const first = await bookEligibilitySlot(userId, { ...SCOPE, at: day });
   assert.equal(first.booked, true);
-  await ApplicationParticipation.create(participationFor(userId, 2030, day));
+  const participation = await ApplicationParticipation.create(participationFor(userId, 2030, day));
+  await upsertEligibilityFromSubmission({
+    userId,
+    submittedAt: day,
+    participation,
+  });
 
   const sameSubAward = await bookEligibilitySlot(userId, { ...SCOPE, at: day });
   assert.equal(sameSubAward.booked, false, "same sub-award in the same year is now blocked");
@@ -174,20 +206,22 @@ test("replica set: a second submission in the same year books only on another su
 
 test("replica set: a stale legacy booking (no participation) does not block a scoped check", async () => {
   const userId = newUser();
-  await ApplicantEligibility.create({
-    userId,
-    lastParticipationYear: 2025,
-    nextEligibleYear: 2030,
-    bookedAt: at("2025-01-01T09:00:00Z"),
-    bookingExpiresAt: at("2025-01-01T09:05:00Z"),
-  });
+  await ApplicantEligibility.create(
+    eligibilityFor(userId, 2025, {
+      origin: "submission",
+      lastParticipationId: null,
+      bookedAt: at("2025-01-01T09:00:00Z"),
+      bookingExpiresAt: at("2025-01-01T09:05:00Z"),
+    }),
+  );
 
   const eligibility = await checkApplicantEligibility(userId, {
     ...SCOPE,
     at: at("2026-02-01T09:00:00Z"),
   });
-  assert.equal(eligibility.eligible, true, "participation rows decide, not the legacy lock");
+  assert.equal(eligibility.eligible, true, "a stale booking-only doc does not block");
   assert.equal(eligibility.lastParticipationYear, null);
+  assert.equal(eligibility.reason, "BOOKING_EXPIRED");
 
   const booking = await bookEligibilitySlot(userId, {
     ...SCOPE,
@@ -198,14 +232,15 @@ test("replica set: a stale legacy booking (no participation) does not block a sc
 
 test("replica set: an expired booking backed by a real participation still blocks", async () => {
   const userId = newUser();
-  await ApplicationParticipation.create(participationFor(userId, 2025));
-  await ApplicantEligibility.create({
-    userId,
-    lastParticipationYear: 2025,
-    nextEligibleYear: 2030,
-    bookedAt: at("2025-01-01T09:00:00Z"),
-    bookingExpiresAt: at("2025-01-01T09:05:00Z"),
-  });
+  const participation = await ApplicationParticipation.create(participationFor(userId, 2025));
+  await ApplicantEligibility.create(
+    eligibilityFor(userId, 2025, {
+      origin: "submission",
+      lastParticipationId: participation._id,
+      bookedAt: at("2025-01-01T09:00:00Z"),
+      bookingExpiresAt: at("2025-01-01T09:05:00Z"),
+    }),
+  );
 
   const eligibility = await checkApplicantEligibility(userId, {
     ...SCOPE,
@@ -232,7 +267,8 @@ test("replica set: releasing after a failure restores eligibility from participa
   assert.equal(eligibility.eligible, true, "no participation was recorded, so no block");
 
   const lock = await ApplicantEligibility.findOne({ userId }).lean();
-  assert.equal(lock.lastParticipationYear, null);
+  assert.equal(lock.active, false, "booking-only doc is deactivated on release");
+  assert.equal(lock.bookedAt, null);
 });
 
 test("replica set: participation is idempotent per application", async () => {

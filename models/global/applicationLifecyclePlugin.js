@@ -2,7 +2,7 @@ const {
   DRAFT_STATUS,
   SUBMITTING_STATUSES,
 } = require("../../config/eligibility");
-const { recordParticipation } = require("../../services/eligibilityService");
+const { recordParticipation, upsertEligibilityFromSubmission } = require("../../services/eligibilityService");
 
 const submissionDateOf = (doc) => {
   const history = Array.isArray(doc.statusHistory) ? doc.statusHistory : [];
@@ -25,26 +25,37 @@ const applicationLifecyclePlugin = (schema) => {
 
     if (doc.status && doc.status !== DRAFT_STATUS) {
       const submittedAt = submissionDateOf(doc) || doc.updatedAt || new Date();
+      // المشاركة سجل تاريخي؛ وقفل الخمس سنوات يُكتب على applicanteligibilities نفسها.
       recordParticipation({
         applicationId: doc._id,
         userId: doc.applicantId,
         awardId: doc.awardId,
         status: doc.status,
         submittedAt,
-      }).catch((err) => {
-        try {
-          require("../../utils/logger")
-            .createModuleLogger("applicationLifecycle")
-            .error("participation.record", {
-              applicationId: String(doc._id),
-              message: err?.message,
-            });
-        } catch (_) {
+      })
+        .then(async (participation) => {
+          if (!participation) return;
+          await upsertEligibilityFromSubmission({
+            userId: doc.applicantId,
+            awardId: doc.awardId,
+            submittedAt,
+            participation,
+          });
+        })
+        .catch((err) => {
+          try {
+            require("../../utils/logger")
+              .createModuleLogger("applicationLifecycle")
+              .error("participation.record", {
+                applicationId: String(doc._id),
+                message: err?.message,
+              });
+          } catch (_) {
 
-        }
-      });
+          }
+        });
     }
   });
 };
 
-module.exports = { applicationLifecyclePlugin};
+module.exports = { applicationLifecyclePlugin };
