@@ -29,6 +29,7 @@ const councilApprovedScoreSchema = z.object({
     .nullable()
     .optional(),
   researchScore: z.coerce.number().min(0).max(RESEARCH_SCORE_MAX).nullable().optional(),
+  researcherRoleScore: z.coerce.number().min(0).max(RESEARCHER_ROLE_SCORE_MAX).nullable().optional(),
   note: z.string().max(2000).nullable().optional(),
 });
 

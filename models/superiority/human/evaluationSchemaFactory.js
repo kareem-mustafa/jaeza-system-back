@@ -63,6 +63,7 @@ const buildEvaluationSchema = (config) => {
       _id: false,
       researchId: { type: Schema.Types.ObjectId },
       researchScore: { type: Number, min: 0, max: 5 },
+      researcherRoleScore: { type: Number, min: 0, max: 2 },
       note: { type: String, trim: true, maxlength: 2000 },
     },
   ];

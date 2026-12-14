@@ -31,11 +31,35 @@ const makeFakeModel = (initialRows = [], extra = {}) => {
     lean: async () => produce(),
     sort: () => ({ lean: async () => produce() }),
   });
+  // محاكاة CastError الحقيقي: معرّف مركّب (فيه "__") في موضع ObjectId يرمي كما يفعل Mongoose
+  const castError = (value, path) => {
+    const err = new Error(`Cast to ObjectId failed for value "${value}" at path "${path}"`);
+    err.name = "CastError";
+    return err;
+  };
+  const castCheckFilter = (filter = {}) => {
+    for (const key of ["_id", "targetId", "entityId"]) {
+      const v = filter[key];
+      if (typeof v === "string" && v.includes("__")) throw castError(v, key);
+    }
+  };
   const model = {
     _store: store,
-    find: (filter = {}) => queryOf(() => store.filter((row) => matches(row, filter))),
-    findOne: (filter = {}) => queryOf(() => store.find((row) => matches(row, filter)) || null),
-    findById: (id) => queryOf(() => store.find((row) => String(row._id) === String(id)) || null),
+    find: (filter = {}) =>
+      queryOf(() => {
+        castCheckFilter(filter);
+        return store.filter((row) => matches(row, filter));
+      }),
+    findOne: (filter = {}) =>
+      queryOf(() => {
+        castCheckFilter(filter);
+        return store.find((row) => matches(row, filter)) || null;
+      }),
+    findById: (id) =>
+      queryOf(() => {
+        if (typeof id === "string" && id.includes("__")) throw castError(id, "_id");
+        return store.find((row) => String(row._id) === String(id)) || null;
+      }),
     create: async (doc) => {
       const docs = Array.isArray(doc) ? doc : [doc];
       const created = docs.map((entry) => {
@@ -1121,11 +1145,12 @@ test("exceptions: updateEvaluation accepts verdict/statusOfJudgment, audits and 
   assert.equal(env.models.Evaluation._store[0].statusOfJudgment, "مقبول", "nothing saved on invalid verdict");
 
   // الاسم المطابق للموديل يعمل أيضًا، والحكم وحده من غير درجات يكفي.
+  // التحكيم منتهٍ هنا، فالسبب إجباري مع تغيير الحكم (القاعدة الجديدة).
   const alias = resOf();
   await env.controller.updateEvaluation(
     env.adminReq({
       params: { id: env.ids.evaluationId },
-      body: { statusOfJudgment: "مرفوض" },
+      body: { statusOfJudgment: "مرفوض", reason: "حكم مرفوض استثنائيًا" },
     }),
     alias,
     nextFail,
@@ -1721,4 +1746,512 @@ test("exceptions: updateNote audits field changes and deleteNote archives the no
     nextFail,
   );
   assert.equal(byOwner.body.total, 1);
+});
+
+// ── السبب اختياري: الحفظ على التحكيم المنتهي/المقفول يتم بدونه، ويُحفَظ في السجل إن كُتب ──
+test("exceptions: finished evaluation saves without a reason, and with one", async () => {
+  const env = buildEnv();
+  const auditCountBefore = env.models.AuditLog._store.length;
+  const noReason = resOf();
+  await env.controller.updateEvaluation(
+    env.adminReq({
+      params: { id: env.ids.evaluationId },
+      body: { evaluation: { scipScore: { hindexScore: 12 } } },
+    }),
+    noReason,
+    nextFail,
+  );
+  assert.equal(noReason.statusCode, 200, JSON.stringify(noReason.body));
+  assert.ok(noReason.body.changes > 0);
+  assert.equal(env.models.Evaluation._store[0].evaluation.scipScore.hindexScore, 12, "saved without reason");
+  assert.ok(env.models.AuditLog._store.length > auditCountBefore, "audit written without reason");
+
+  const withReason = resOf();
+  await env.controller.updateEvaluation(
+    env.adminReq({
+      params: { id: env.ids.evaluationId },
+      body: { evaluation: { scipScore: { hindexScore: 13 } }, reason: "تصحيح استثنائي" },
+    }),
+    withReason,
+    nextFail,
+  );
+  assert.equal(withReason.statusCode, 200, JSON.stringify(withReason.body));
+  assert.ok(withReason.body.changes > 0);
+  assert.equal(env.models.Evaluation._store[0].evaluation.scipScore.hindexScore, 13);
+  assert.equal(withReason.body.data.judgingStatus, "finished");
+  assert.equal(typeof withReason.body.data.statusOfJudgment, "string");
+});
+
+test("exceptions: status/verdict change saves without a reason while started, scores alone do not", async () => {
+  const env = buildEnv();
+  env.models.Application._store[0].judgeProgress[0].status = "started";
+  env.models.Evaluation._store[0].lockedByJudgeAt = null;
+
+  const verdictNoReason = resOf();
+  await env.controller.updateEvaluation(
+    env.adminReq({
+      params: { id: env.ids.evaluationId },
+      body: { evaluation: {}, verdict: "مقبول" },
+    }),
+    verdictNoReason,
+    nextFail,
+  );
+  assert.equal(verdictNoReason.statusCode, 200, JSON.stringify(verdictNoReason.body));
+  assert.equal(env.models.Evaluation._store[0].statusOfJudgment, "مقبول", "verdict saved without reason");
+
+  const statusNoReason = resOf();
+  await env.controller.updateEvaluation(
+    env.adminReq({
+      params: { id: env.ids.evaluationId },
+      body: { evaluation: {}, judgingStatus: "finished" },
+    }),
+    statusNoReason,
+    nextFail,
+  );
+  assert.equal(statusNoReason.statusCode, 200, JSON.stringify(statusNoReason.body));
+  assert.equal(env.models.Application._store[0].judgeProgress[0].status, "finished", "status saved without reason");
+
+  const scoresOnly = resOf();
+  await env.controller.updateEvaluation(
+    env.adminReq({
+      params: { id: env.ids.evaluationId },
+      body: { evaluation: { scipScore: { hindexScore: 15 } } },
+    }),
+    scoresOnly,
+    nextFail,
+  );
+  assert.equal(scoresOnly.statusCode, 200, JSON.stringify(scoresOnly.body));
+  assert.equal(env.models.Evaluation._store[0].evaluation.scipScore.hindexScore, 15);
+});
+
+// ── تعيين محكّم بلا مستند تقييم: يظهر في القائمة، وتفاصيله فارغة، وأول حفظ ينشئ المستند ──
+test("exceptions: judge assignment without evaluation is listed, opens empty, and first save creates the document", async () => {
+  const env = buildEnv();
+  env.models.Evaluation._store.length = 0;
+  env.models.Application._store[0].judgeProgress[0].status = "not_started";
+
+  const listed = resOf();
+  await env.controller.listEvaluations(env.adminReq({ query: {} }), listed, nextFail);
+  assert.equal(listed.statusCode, 200, JSON.stringify(listed.body));
+  assert.equal(listed.body.total, 1);
+  const compositeId = `${env.ids.applicationId}__${env.ids.judgeId}`;
+  assert.equal(listed.body.data[0].evaluationId, compositeId);
+  assert.equal(listed.body.data[0].judgingStatus, "not_started");
+  assert.equal(listed.body.data[0].finalScore, null);
+
+  const detail = resOf();
+  await env.controller.getEvaluation(env.adminReq({ params: { id: compositeId } }), detail, nextFail);
+  assert.equal(detail.statusCode, 200, JSON.stringify(detail.body));
+  assert.equal(detail.body.data.evaluationId, compositeId);
+  assert.equal(detail.body.data.judgingStatus, "not_started");
+  assert.ok(Array.isArray(detail.body.data.groups) && detail.body.data.groups.length > 0);
+
+  const saved = resOf();
+  await env.controller.updateEvaluation(
+    env.adminReq({
+      params: { id: compositeId },
+      body: { evaluation: { scipScore: { hindexScore: 12 } } },
+    }),
+    saved,
+    nextFail,
+  );
+  assert.equal(saved.statusCode, 200, JSON.stringify(saved.body));
+  assert.equal(env.models.Evaluation._store.length, 1, "first save creates the evaluation document");
+  assert.equal(env.models.Evaluation._store[0].evaluation.scipScore.hindexScore, 12);
+  assert.notEqual(String(saved.body.data.evaluationId), compositeId, "response uses the real document id");
+
+  const relisted = resOf();
+  await env.controller.listEvaluations(env.adminReq({ query: {} }), relisted, nextFail);
+  assert.equal(relisted.body.total, 1);
+  assert.equal(String(relisted.body.data[0].evaluationId), String(env.models.Evaluation._store[0]._id));
+});
+
+// ── تعيين بلا مستند (لم يبدأ التحكيم): البدء من القائمة/التفاصيل والسجل والملاحظة بلا أخطاء ──
+test("exceptions: starting a not-started assignment (composite id) creates the doc, audits it, and stays out of the average", async () => {
+  const env = buildEnv();
+  env.models.Evaluation._store.length = 0;
+  env.models.Application._store[0].judgeProgress[0].status = "not_started";
+  const compositeId = `${env.ids.applicationId}__${env.ids.judgeId}`;
+  const supervisorReq = (overrides = {}) =>
+    reqOf({ user: { _id: env.ids.supervisorId, role: "supervisor" }, ...overrides });
+
+  // فتح السجل لتعيين لم يبدأ بعد: فارغ صالح بدل خطأ
+  const history = resOf();
+  await env.controller.getHistory(
+    supervisorReq({ params: { entityType: "evaluation", entityId: compositeId } }),
+    history,
+    nextFail,
+  );
+  assert.equal(history.statusCode, 200, JSON.stringify(history.body));
+  assert.equal(history.body.data.length, 0);
+
+  // بدء التحكيم فقط (بلا درجات): ينتقل للبدء، يُنشأ المستند، ويُكتب السجل بمعرّفه الحقيقي
+  const started = resOf();
+  await env.controller.updateEvaluation(
+    supervisorReq({
+      params: { id: compositeId },
+      body: { evaluation: {}, judgingStatus: "started", reason: "بدء من قائمة التحكيمات" },
+    }),
+    started,
+    nextFail,
+  );
+  assert.equal(started.statusCode, 200, JSON.stringify(started.body));
+  assert.equal(started.body.data.judgingStatus, "started");
+  assert.equal(env.models.Application._store[0].judgeProgress[0].status, "started");
+  assert.equal(env.models.Evaluation._store.length, 1, "first start creates the evaluation document");
+  const createdId = String(env.models.Evaluation._store[0]._id);
+  assert.equal(String(started.body.data.evaluationId), createdId);
+  assert.ok(
+    env.models.AuditLog._store.some(
+      (row) =>
+        String(row.entityId) === createdId &&
+        row.field === "judgingStatus" &&
+        row.before === "not_started" &&
+        row.after === "started",
+    ),
+    "audit written against the real document id",
+  );
+  // المستند الفارغ لا يدخل في متوسط الطلب
+  assert.equal(env.models.Application._store[0].finalAvgScore, null);
+  assert.deepEqual(env.models.Application._store[0].judgmentsBy, []);
+
+  // ملاحظة على تحكيم بلا مستند (معرّف مركّب جديد بعد مسح المستندات): تُنشئه وتُخزَّن بمعرّفه
+  env.models.Evaluation._store.length = 0;
+  env.models.Application._store[0].judgeProgress[0].status = "not_started";
+  const noteRes = resOf();
+  await env.controller.createNote(
+    env.adminReq({
+      body: { targetType: "evaluation", targetId: compositeId, body: "ملاحظة على تعيين لم يبدأ", visibility: "judge" },
+    }),
+    noteRes,
+    nextFail,
+  );
+  assert.equal(noteRes.statusCode, 201, JSON.stringify(noteRes.body));
+  assert.equal(env.models.Evaluation._store.length, 1, "note creates the evaluation document");
+  assert.equal(
+    String(env.models.ApplicationNote._store[0].targetId),
+    String(env.models.Evaluation._store[0]._id),
+    "note stored against the real evaluation id",
+  );
+
+  // إنهاء مباشر من «لم يبدأ» على تعيين بلا مستند: يُنشأ المستند مقفولًا وتُكتب حالة التحكيم في السجل
+  env.models.Evaluation._store.length = 0;
+  env.models.Application._store[0].judgeProgress[0].status = "not_started";
+  const finished = resOf();
+  await env.controller.updateEvaluation(
+    supervisorReq({
+      params: { id: compositeId },
+      body: {
+        evaluation: { scipScore: { hindexScore: 5 } },
+        judgingStatus: "finished",
+        verdict: "مقبول",
+        reason: "إنهاء مباشر من التفاصيل",
+      },
+    }),
+    finished,
+    nextFail,
+  );
+  assert.equal(finished.statusCode, 200, JSON.stringify(finished.body));
+  assert.equal(finished.body.data.judgingStatus, "finished");
+  assert.equal(env.models.Evaluation._store.length, 1, "finish creates the evaluation document");
+  assert.ok(env.models.Evaluation._store[0].lockedByJudgeAt, "created document is locked at finish");
+  assert.ok(
+    env.models.AuditLog._store.some(
+      (row) =>
+        String(row.entityId) === String(env.models.Evaluation._store[0]._id) &&
+        row.field === "judgingStatus" &&
+        row.before === "not_started" &&
+        row.after === "finished",
+    ),
+    "finish transition audited",
+  );
+
+  // فتح التفاصيل نفسها بالمعرّف المركّب (قبل أي حفظ) لا يرمي CastError
+  env.models.Evaluation._store.length = 0;
+  env.models.Application._store[0].judgeProgress[0].status = "not_started";
+  const detail = resOf();
+  await env.controller.getEvaluation(supervisorReq({ params: { id: compositeId } }), detail, nextFail);
+  assert.equal(detail.statusCode, 200, JSON.stringify(detail.body));
+  assert.equal(detail.body.data.judgingStatus, "not_started");
+});
+
+// ── getCounts: notes.judge + edited (عدد الكيانات عليها تعديل فعلي) ──
+test("exceptions: getCounts returns notes.judge and distinct edited evaluation/application counts", async () => {
+  const env = buildEnv();
+  await env.controller.createNote(
+    env.adminReq({
+      body: { targetType: "judge", targetId: env.ids.judgeId, body: "للمحكم", visibility: "judge" },
+    }),
+    resOf(),
+    nextFail,
+  );
+  await env.controller.createNote(
+    env.adminReq({
+      body: { targetType: "application", targetId: env.ids.applicationId, body: "للمتقدم", visibility: "applicant" },
+    }),
+    resOf(),
+    nextFail,
+  );
+  await env.controller.createNote(
+    env.adminReq({
+      body: { targetType: "judge", targetId: env.ids.judgeId, body: "داخلي", visibility: "internal" },
+    }),
+    resOf(),
+    nextFail,
+  );
+  // صفوف سجل مزروعة لتجربة التمييز: تحكيمان متميزان (أحدهما مكرر) وطلب واحد.
+  const otherEvaluationId = oid();
+  for (const [entityType, entityId] of [
+    ["evaluation", env.ids.evaluationId],
+    ["evaluation", env.ids.evaluationId],
+    ["evaluation", otherEvaluationId],
+    ["application", env.ids.applicationId],
+  ]) {
+    await env.models.AuditLog.create({
+      entityType,
+      entityId,
+      field: "status",
+      before: "a",
+      after: "b",
+      actor: env.ids.adminId,
+      actorRole: "admin",
+      at: new Date(),
+    });
+  }
+
+  const counts = resOf();
+  await env.controller.getCounts(env.adminReq({ query: {} }), counts, nextFail);
+  assert.equal(counts.statusCode, 200, JSON.stringify(counts.body));
+  assert.equal(counts.body.data.byState.notes.judge, 1);
+  assert.equal(counts.body.data.byState.notes.total, 3);
+  assert.equal(counts.body.data.evaluationsEdited, 2);
+  assert.equal(counts.body.data.applicationsEdited, 1);
+  assert.equal(counts.body.data.byState.evaluations.edited, 2);
+  assert.equal(counts.body.data.byState.applications.edited, 1);
+});
+
+// ── ملاحظات الاستمارة evaluation.notes: حفظ/عرض/سجل/استرجاع دون مساس بالإجمالي ──
+test("exceptions: evaluation.notes round-trips through groups, audits, and restores without changing finalScore", async () => {
+  const env = buildEnv();
+  const finalBefore = env.models.Evaluation._store[0].evaluation.finalScore;
+  const put = resOf();
+  await env.controller.updateEvaluation(
+    env.adminReq({
+      params: { id: env.ids.evaluationId },
+      body: {
+        reason: "ملاحظات استثنائية",
+        evaluation: {
+          notes: {
+            "scipScore.hindexScore": "  ملاحظة معيار  ",
+            scipScore: "ملاحظة قسم",
+            "unknown.key": "تُتجاهل",
+            "scipScore.citationsScore": "   ",
+          },
+        },
+      },
+    }),
+    put,
+    nextFail,
+  );
+  assert.equal(put.statusCode, 200, JSON.stringify(put.body));
+  const storedNotes = env.models.Evaluation._store[0].evaluation.notes;
+  assert.deepEqual(storedNotes, {
+    "scipScore.hindexScore": "ملاحظة معيار",
+    scipScore: "ملاحظة قسم",
+  });
+  assert.equal(env.models.Evaluation._store[0].evaluation.finalScore, finalBefore, "notes never affect totals");
+
+  const noteAudits = env.models.AuditLog._store.filter((a) =>
+    String(a.field).startsWith("evaluation.notes."),
+  );
+  assert.deepEqual(
+    noteAudits.map((a) => a.field).sort(),
+    ["evaluation.notes.scipScore", "evaluation.notes.scipScore.hindexScore"],
+  );
+
+  const detail = resOf();
+  await env.controller.getEvaluation(
+    env.adminReq({ params: { id: env.ids.evaluationId } }),
+    detail,
+    nextFail,
+  );
+  assert.equal(detail.statusCode, 200, JSON.stringify(detail.body));
+  for (const group of detail.body.data.groups) {
+    assert.equal(typeof group.notes, "object", `group ${group.key} carries a notes object`);
+    assert.notEqual(group.notes, null);
+  }
+  const scipGroup = detail.body.data.groups.find((g) => g.key === "scipScore");
+  assert.equal(scipGroup.notes["scipScore.hindexScore"], "ملاحظة معيار");
+  assert.equal(scipGroup.notes.scipScore, "ملاحظة قسم");
+
+  // مسح ملاحظة المعيار يزيلها من الخريطة.
+  const clear = resOf();
+  await env.controller.updateEvaluation(
+    env.adminReq({
+      params: { id: env.ids.evaluationId },
+      body: { reason: "مسح ملاحظة", evaluation: { notes: { "scipScore.hindexScore": "" } } },
+    }),
+    clear,
+    nextFail,
+  );
+  assert.equal(clear.statusCode, 200, JSON.stringify(clear.body));
+  assert.equal(env.models.Evaluation._store[0].evaluation.notes["scipScore.hindexScore"], undefined);
+  assert.equal(env.models.Evaluation._store[0].evaluation.finalScore, finalBefore);
+
+  // استرجاع تغيير ملاحظة من السجل يعيد القيمة السابقة (null = مسح).
+  const restoreRes = resOf();
+  await env.controller.restoreHistory(
+    env.adminReq({ params: { id: String(noteAudits.find((a) => a.field === "evaluation.notes.scipScore.hindexScore")._id) }, body: {} }),
+    restoreRes,
+    nextFail,
+  );
+  assert.equal(restoreRes.statusCode, 200, JSON.stringify(restoreRes.body));
+  assert.equal(env.models.Evaluation._store[0].evaluation.notes["scipScore.hindexScore"], undefined);
+  assert.equal(env.models.Evaluation._store[0].evaluation.notes.scipScore, "ملاحظة قسم");
+});
+
+// ── derivedFrom: القيم المفردة المشتقة من صفوف الأبحاث دون كشف أسماء المسارات للواجهة ──
+test("exceptions: buildGroups exposes derivedFrom for research-derived scalar groups", async () => {
+  const { buildGroups } = require("../services/exceptionEvaluationService");
+  const researchId = oid();
+  const superiorityHumanEntry = {
+    Evaluation: require("../models/superiority/human/evaluation"),
+    scoring: require("../utils/superiority/human/scoring"),
+  };
+  const groups = buildGroups(
+    {
+      councilApprovedResearchScore: 5,
+      internationalResearchScore: 7,
+      researchScores: [{ researchId, researchScore: 2, researcherRoleScore: 1, note: "صف أول" }],
+      councilApproved: [{ researchId: oid(), researchScore: 3, note: "" }],
+      notes: { internationalResearchScore: "ملاحظة نشر دولي", scipScore: "x" },
+    },
+    superiorityHumanEntry,
+  );
+  const council = groups.find((g) => g.key === "councilApprovedResearchScore");
+  const international = groups.find((g) => g.key === "internationalResearchScore");
+  assert.equal(council.derivedFrom, "councilApproved");
+  assert.equal(international.derivedFrom, "researchScores");
+  assert.equal(international.notes.internationalResearchScore, "ملاحظة نشر دولي");
+  const researchRows = groups.find((g) => g.key === "researchScores");
+  assert.equal(researchRows.rows[0].note, "صف أول");
+  assert.equal(researchRows.rows[0].rowTotal, 3);
+
+  const appreciationHumanEntry = {
+    Evaluation: require("../models/appreciation/human/evaluation"),
+    scoring: require("../utils/appreciation/human/scoring"),
+  };
+  const humanGroups = buildGroups(
+    {
+      councilApprovedResearchScore: 9,
+      researchScores: [{ researchId, researchScore: 4, researcherRoleScore: 0, note: "" }],
+      councilApproved: [{ researchId: oid(), researchScore: 1, note: "" }],
+      notes: {},
+    },
+    appreciationHumanEntry,
+  );
+  const humanCouncil = humanGroups.find((g) => g.key === "councilApprovedResearchScore");
+  assert.equal(humanCouncil.derivedFrom, "councilApproved+researchScores");
+});
+
+// ── صفوف المجلس: درجة دور الباحث بحد أقصى 2 في كل تركيبات القطاع الإنساني ──
+test("exceptions: councilApproved rows carry researcherRoleScore max in human entries", async () => {
+  const { buildGroups, validateAndRecompute } = require("../services/exceptionEvaluationService");
+  const entries = [
+    ["appreciation-human", require("../models/appreciation/human/evaluation"), require("../utils/appreciation/human/scoring")],
+    ["encouraging-human", require("../models/encouraging/human/evaluation"), require("../utils/encouraging/human/scoring")],
+    ["superiority-human", require("../models/superiority/human/evaluation"), require("../utils/superiority/human/scoring")],
+  ];
+  for (const [key, Evaluation, scoring] of entries) {
+    const researchId = oid();
+    const entry = { key, Evaluation, scoring };
+    const groups = buildGroups(
+      { councilApproved: [{ researchId, researchScore: 5, researcherRoleScore: 2, note: "" }] },
+      entry,
+    );
+    const councilRows = groups.find((g) => g.key === "councilApproved");
+    assert.equal(councilRows.rowMaxes.researcherRoleScore, 2, key);
+    assert.equal(councilRows.rows[0].researcherRoleScore, 2, key);
+    assert.throws(
+      () =>
+        validateAndRecompute(
+          { councilApproved: [{ researchId, researchScore: 5, researcherRoleScore: 2 }] },
+          { councilApproved: [{ researchId, researchScore: 5, researcherRoleScore: 3 }] },
+          entry,
+        ),
+      (err) => err.status === 400 && String(err.field).endsWith(".researcherRoleScore"),
+      key,
+    );
+  }
+});
+
+// ── القطاع العام (تفوق): صفوف أبحاث من الطلب تُغذّي بندَي القسم المجمّع ──
+test("exceptions: general superiority synthesizes research rows and maps sums to section leaves", async () => {
+  const { buildGroups, validateAndRecompute } = require("../services/exceptionEvaluationService");
+  const entry = {
+    key: "superiority-general",
+    Evaluation: require("../models/superiority/general/evaluation"),
+    scoring: require("../utils/superiority/general/scoring"),
+  };
+  const r1 = oid();
+  const r2 = oid();
+  const stored = {
+    scipScore: { total: 20, hindexScore: 12, citationsScore: 8 },
+    internationalResearchEvaluationScore: { total: 10, quartileScore: 9, researchRoleScore: 1 },
+    scientificActivity: {
+      total: 10, awardsGrantsPatents: 1, scientificBodyMembership: 1, conferenceParticipation: 1,
+      thesisSupervision: 1, publishedWorks: 1, reviewActivities: 1, fundedResearch: 2, communityActivities: 2,
+    },
+    finalScore: 40,
+  };
+  const groups = buildGroups(stored, entry, { internationalResearchEvaluation: [{ _id: r1 }, { _id: r2 }] });
+  const rowsGroup = groups.find((g) => g.key === "researchScores");
+  assert.ok(rowsGroup, "researchScores group synthesized");
+  assert.deepEqual(rowsGroup.mapsTo, {
+    researchScore: "internationalResearchEvaluationScore.quartileScore",
+    researcherRoleScore: "internationalResearchEvaluationScore.researchRoleScore",
+  });
+  assert.deepEqual(rowsGroup.rows.map((r) => r.researchId), [r1, r2]);
+  assert.deepEqual(rowsGroup.rows.map((r) => r.researchScore), [null, null]);
+
+  const payload = JSON.parse(JSON.stringify(stored));
+  payload.researchScores = [
+    { researchId: r1, researchScore: 6, researcherRoleScore: 1, note: "" },
+    { researchId: r2, researchScore: 4, researcherRoleScore: 0.5, note: "ملاحظة" },
+  ];
+  const { next } = validateAndRecompute(stored, payload, entry);
+  assert.equal(next.internationalResearchEvaluationScore.quartileScore, 10);
+  assert.equal(next.internationalResearchEvaluationScore.researchRoleScore, 1.5);
+  assert.equal(next.internationalResearchEvaluationScore.total, 11.5);
+  assert.equal(next.finalScore, 41.5);
+  assert.equal(next.researchScores.length, 2);
+
+  // إرسال الصفوف بلا أي درجة متغيّرة (ملاحظة فقط) لا يمسّ البنود المجمّعة المخزّنة.
+  const noteOnlyPayload = JSON.parse(JSON.stringify(stored));
+  noteOnlyPayload.researchScores = [
+    { researchId: r1, researchScore: null, researcherRoleScore: null, note: "ملاحظة فقط" },
+    { researchId: r2, researchScore: null, researcherRoleScore: null, note: "" },
+  ];
+  const noteOnly = validateAndRecompute(stored, noteOnlyPayload, entry);
+  assert.equal(noteOnly.next.internationalResearchEvaluationScore.quartileScore, 9);
+  assert.equal(noteOnly.next.internationalResearchEvaluationScore.researchRoleScore, 1);
+});
+
+// ── مجاميع القائمة: من الصفوف إن وُجدت وإلا من بندَي القسم المجمّع ──
+test("exceptions: researchSubtotals sums rows or falls back to aggregate leaves", async () => {
+  const { researchSubtotals } = require("../services/exceptionEvaluationService");
+  assert.deepEqual(
+    researchSubtotals({
+      researchScores: [{ researchScore: 4, researcherRoleScore: 2 }],
+      councilApproved: [{ researchScore: 5, researcherRoleScore: 1 }],
+    }),
+    { researchScoreTotal: 9, researcherRoleScoreTotal: 3 },
+  );
+  assert.deepEqual(
+    researchSubtotals({
+      internationalResearchEvaluationScore: { quartileScore: 9, researcherRoleScore: 1 },
+    }),
+    { researchScoreTotal: 9, researcherRoleScoreTotal: 1 },
+  );
+  assert.deepEqual(researchSubtotals({}), { researchScoreTotal: null, researcherRoleScoreTotal: null });
 });
