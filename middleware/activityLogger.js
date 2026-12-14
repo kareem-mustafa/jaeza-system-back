@@ -223,6 +223,18 @@ const getChangedFieldsLabel = (req) => {
   return `${visible} و${remainingFieldsLabel(labels.length - MAX_VISIBLE_FIELDS)}`;
 };
 
+const getChangedFieldsWithValues = (req) => {
+  if (!isPlainObject(req.body)) return null;
+  const entries = Object.entries(req.body).filter(([key]) => fieldLabel(key) !== null);
+  if (!entries.length) return null;
+  const out = {};
+  for (const [key, value] of entries) {
+    const label = fieldLabel(key) || key;
+    out[label] = isSensitiveKey(key) ? "[REDACTED]" : value;
+  }
+  return out;
+};
+
 const composeEvent = (def, req, user) => {
   const uses = def.uses ?? [];
   let text = def.event ?? def.label;
@@ -376,7 +388,8 @@ const autoLogRecord = (req, status) => {
 
   if (isSuccess) {
     if (def.important === false) return null;
-    return buildRecord(req, { ...record, action: def.label, event: composeEvent(def, req, req.user) });
+    const details = (def.uses || []).includes("fields") ? { changedFields: getChangedFieldsWithValues(req) } : null;
+    return buildRecord(req, { ...record, action: def.label, event: composeEvent(def, req, req.user), details });
   }
 
   if (def.audit !== true) return null;

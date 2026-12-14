@@ -59,6 +59,11 @@ const {
   fourthJudgeId,
 } = require("../../../services/fourthJudge");
 const mongoose = require("mongoose");
+const {
+  parsePagination,
+  applyPagination,
+  paginationMeta,
+} = require("../../../utils/pagination");
 
 const PRIVILEGED_ROLES = ["admin", "supervisor"];
 
@@ -468,13 +473,12 @@ const populateRefs = async (application) => {
 };
 
 const toApiApplication = async (application, attachmentDocs, viewer) => {
-  const [docs, , avgByApp] = await Promise.all([
+  const [docs] = await Promise.all([
     attachmentDocs ?? getAttachmentDocs([application._id]),
     populateRefs(application),
-    finalAvgByApplication([application._id]),
   ]);
   const plain = application.toObject({ flattenMaps: true });
-  plain.finalAvgScore = avgByApp.get(String(plain._id)) ?? null;
+  plain.finalAvgScore = plain.finalAvgScore ?? null;
   return shapeApplication(plain, docs, viewer);
 };
 
@@ -482,7 +486,11 @@ const toApiApplications = async (applications, viewer, { withAttachments = true 
   if (applications.length === 0) return [];
 
   const docsByApplication = new Map();
-  const avgByApp = await finalAvgByApplication(applications.map((app) => app._id));
+  // finalAvgScore على المستندات نفسها أصلًا (قائمة lean بلا استبعاده) — قراءته منها
+  // بدل إعادة استعلام بنفس المعرّفات في كل مرة.
+  const avgByApp = new Map(
+    applications.map((app) => [String(app._id), app.finalAvgScore ?? null]),
+  );
   if (withAttachments) {
     const docs = await getAttachmentDocs(applications.map((app) => app._id));
     for (const doc of docs) {
@@ -536,7 +544,7 @@ const AWARD_LIST_FIELDS = "title type category status startDate endDate";
 
 const listApplications = (
   filter,
-  { withJudges = false, slim = false } = {},
+  { withJudges = false, slim = false, pagination = null } = {},
 ) => {
   const query = Application.find(filter)
     .populate("awardId", AWARD_LIST_FIELDS)
@@ -544,7 +552,28 @@ const listApplications = (
   if (withJudges) query.populate(judgePopulate(JUDGE_PROFILE_FIELDS));
   query.sort({ createdAt: -1 });
   if (slim) query.select(LIST_EXCLUDED_FIELDS);
+  if (pagination) applyPagination(query, pagination);
   return query.lean();
+};
+
+const listWithMeta = async (req, res, filter, options) => {
+  const pagination = parsePagination(req.query);
+  const [applications, total] = await Promise.all([
+    listApplications(filter, {
+      ...options,
+      pagination: pagination.active ? pagination : null,
+    }),
+    pagination.active ? Application.countDocuments(filter) : Promise.resolve(undefined),
+  ]);
+  const items = await toApiApplications(applications, req.user, {
+    withAttachments: false,
+  });
+  return ok(
+    res,
+    items,
+    200,
+    pagination.active ? { pagination: paginationMeta(pagination, total) } : {},
+  );
 };
 
 const briefOf = (application) => ({
@@ -1578,20 +1607,19 @@ const getApplication = async (req, res, next) => {
     const { id } = req.params;
     if (!isValidId(id)) return fail(res, 400, "INVALID_ID");
 
-    const [application, attachmentDocs, avgByApp] = await Promise.all([
+    const [application, attachmentDocs] = await Promise.all([
       Application.findById(id)
-        .populate("awardId")
+        .populate("awardId", AWARD_LIST_FIELDS + " description isActive")
         .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS))
         .populate(judgePopulate(JUDGE_PROFILE_FIELDS))
         .lean(),
       getAttachmentDocs([id]),
-      finalAvgByApplication([id]),
     ]);
 
     if (!application) return fail(res, 404, "APPLICATION_NOT_FOUND");
     if (!canViewApplication(application, req.user)) return fail(res, 403, "FORBIDDEN_VIEW");
 
-    application.finalAvgScore = avgByApp.get(String(id)) ?? null;
+    application.finalAvgScore = application.finalAvgScore ?? null;
     return ok(res, shapeApplication(application, attachmentDocs, req.user));
   } catch (err) {
     return handleError(err, res, next);
@@ -1600,14 +1628,11 @@ const getApplication = async (req, res, next) => {
 
 const getAllApplications = async (req, res, next) => {
   try {
-    const applications = await listApplications(
+    return await listWithMeta(
+      req,
+      res,
       { status: { $ne: STATUS.DRAFT } },
       { withJudges: true, slim: true },
-    );
-    return ok(
-      res,
-      await toApiApplications(applications, req.user, { withAttachments: false }),
-      200,
     );
   } catch (err) {
     return next(err);
@@ -1616,17 +1641,14 @@ const getAllApplications = async (req, res, next) => {
 
 const getJudgeApplications = async (req, res, next) => {
   try {
-    const applications = await listApplications(
+    return await listWithMeta(
+      req,
+      res,
       {
         judgmentIds: getRequesterId(req),
         status: { $ne: STATUS.DRAFT },
       },
       { slim: true },
-    );
-    return ok(
-      res,
-      await toApiApplications(applications, req.user, { withAttachments: false }),
-      200,
     );
   } catch (err) {
     return next(err);
@@ -1648,15 +1670,7 @@ const getApplicationByUserId = async (req, res, next) => {
     const filter = { applicantId: targetUserId };
     if (!isOwner) filter.status = { $ne: STATUS.DRAFT };
 
-    const applications = await listApplications(filter, {
-
-      slim: true,
-    });
-    return ok(
-      res,
-      await toApiApplications(applications, req.user, { withAttachments: false }),
-      200,
-    );
+    return await listWithMeta(req, res, filter, { slim: true });
   } catch (err) {
     return next(err);
   }

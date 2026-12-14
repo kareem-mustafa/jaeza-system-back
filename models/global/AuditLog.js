@@ -11,6 +11,8 @@ const auditLogSchema = new Schema(
     },
     entityId: { type: Schema.Types.ObjectId, required: true },
     field: { type: String, required: true, trim: true },
+    // اسم الحقل كما يظهر في السجل، يُحفظ مع الداتا وقت الكتابة.
+    fieldLabel: { type: String, trim: true, default: null },
     before: { type: Schema.Types.Mixed, default: null },
     after: { type: Schema.Types.Mixed, default: null },
     reason: { type: String, trim: true, default: null },

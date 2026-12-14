@@ -4,14 +4,15 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
-const puppeteer = require("puppeteer");
 const mongoose = require("mongoose");
 const { GLOBAL_ERRORS } = require("../config/formRules");
 
 const Report = require("../models/global/Report");
-const { applicantPopulate, judgePopulate, academicTitle, withApplicantFirst } = require("../utils/academicRefs");
-const { safeUnlink } = require("../utils/files");
-const { STATUS } = require("../utils/applicationStatus");
+const { applicantPopulate, judgePopulate, academicTitle, withApplicantFirst } = require("./academicRefs");
+const { safeUnlink } = require("./files");
+const { STATUS } = require("./applicationStatus");
+const encouragingHumanScoring = require("./encouraging/human/scoring");
+const appreciationHumanScoring = require("./appreciation/human/scoring");
 
 const PROJECT_ROOT = path.join(__dirname, "../");
 const EMPTY = "—";
@@ -608,16 +609,9 @@ const humanPublishingSplit = ({ app, evaluation, prizeKey }) => {
     ...(Array.isArray(evaluation?.researchScores) ? evaluation.researchScores : []),
   ];
 
-  let scoresArePublishing = false;
-  try {
-    const cfg =
-      prizeKey === "Encouraging"
-        ? require("./encouraging/human/scoringConfig")
-        : require("./appreciation/human/scoringConfig");
-    scoresArePublishing = cfg.researchDetail?.target === "publishing";
-  } catch {
-    scoresArePublishing = false;
-  }
+  const cfg =
+    prizeKey === "Encouraging" ? encouragingHumanScoring : appreciationHumanScoring;
+  const scoresArePublishing = cfg.researchDetail?.target === "publishing";
   if (scores.length && scoresArePublishing) {
     let council = 0;
     let intl = 0;
@@ -635,34 +629,11 @@ const humanPublishingSplit = ({ app, evaluation, prizeKey }) => {
     }
   }
 
-  try {
-
-    const grades =
-      prizeKey === "Encouraging"
-        ? require("./encouraging/human/humanGrades")
-        : require("./appreciation/human/humanGrades");
-    const { scoreDetails } = grades.calculateGrades(app);
-    const detail = scoreDetails.find(
-      (item) => item.key === "councilApprovedResearchScore",
-    );
-    const council = Number(detail?.councilScore) || 0;
-    const intl = Number(detail?.internationalScore) || 0;
-    const sum = council + intl;
-    if (sum > 0) {
-      return {
-        council: round2((total * council) / sum),
-        intl: round2((total * intl) / sum),
-      };
-    }
-  } catch {
-
-  }
-
   return { council: total, intl: 0 };
 };
 
 const buildEncouragingHumanRows = ({ evaluation, app }) => {
-  const cfg = require("./encouraging/human/scoringConfig");
+  const cfg = encouragingHumanScoring;
   const ev = evaluation || {};
   const sa = ev.scientificActivity || {};
   const a = app.scientificActivity || {};
@@ -777,7 +748,7 @@ const buildEncouragingHumanRows = ({ evaluation, app }) => {
 };
 
 const buildAppreciationHumanRows = ({ evaluation, app }) => {
-  const cfg = require("./appreciation/human/scoringConfig");
+  const cfg = appreciationHumanScoring;
   const ev = evaluation || {};
   const sa = ev.scientificActivity || {};
   const ca = ev.communityActivities || {};

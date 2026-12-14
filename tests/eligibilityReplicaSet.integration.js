@@ -30,7 +30,6 @@ const {
   upsertEligibilityFromSubmission,
 } = require("../services/eligibilityService");
 const ApplicantEligibility = require("../models/global/ApplicantEligibility");
-const ApplicationParticipation = require("../models/global/ApplicationParticipation");
 
 const APP_ID = "507f1f77bcf86cd799439011";
 const JUDGES = [
@@ -60,9 +59,7 @@ const eligibilityFor = (userId, lastParticipationYear, overrides = {}, scope = S
   sectorId: scope.sectorId,
   lastParticipationYear,
   nextEligibleYear: lastParticipationYear + 5,
-  lastParticipationYear: lastParticipationYear,
-  nextEligibleYear: lastParticipationYear + 5,
-  lastParticipationId: null,
+  participations: [],
   origin: "submission",
   active: true,
   bookedAt: null,
@@ -98,7 +95,6 @@ before(async () => {
   uri = replSet.getUri();
   await mongoose.connect(uri);
   await ApplicantEligibility.init();
-  await ApplicationParticipation.init();
   Application = require("../models/encouraging/human/application");
   await Application.init();
 });
@@ -110,9 +106,9 @@ after(async () => {
 
 test("replica set: a blocked applicant cannot win any of 6 parallel submissions on the same sub-award", async () => {
   const userId = newUser();
-  const participation = await ApplicationParticipation.create(participationFor(userId, 2025));
+  const participation = participationFor(userId, 2025);
   await ApplicantEligibility.create(
-    eligibilityFor(userId, 2025, { lastParticipationId: participation._id }),
+    eligibilityFor(userId, 2025, { participations: [participation] }),
   );
 
   const year = 2026;
@@ -136,9 +132,9 @@ test("replica set: a blocked applicant cannot win any of 6 parallel submissions 
 
 test("replica set: parallel submissions in an allowed year all succeed, one lock mirror", async () => {
   const userId = newUser();
-  const participation = await ApplicationParticipation.create(participationFor(userId, 2025));
+  const participation = participationFor(userId, 2025);
   await ApplicantEligibility.create(
-    eligibilityFor(userId, 2025, { lastParticipationId: participation._id }),
+    eligibilityFor(userId, 2025, { participations: [participation] }),
   );
 
   const year = 2030;
@@ -157,9 +153,9 @@ test("replica set: parallel submissions in an allowed year all succeed, one lock
 
 test("replica set: 2030 submission blocks the same sub-award in 2031-2034 and allows 2035", async () => {
   const userId = newUser();
-  const participation = await ApplicationParticipation.create(participationFor(userId, 2030));
+  const participation = participationFor(userId, 2030);
   await ApplicantEligibility.create(
-    eligibilityFor(userId, 2030, { lastParticipationId: participation._id }),
+    eligibilityFor(userId, 2030, { participations: [participation] }),
   );
 
   for (const year of [2031, 2032, 2033, 2034]) {
@@ -189,7 +185,7 @@ test("replica set: a second submission in the same year books only on another su
   const day = at("2030-04-01T09:00:00Z");
   const first = await bookEligibilitySlot(userId, { ...SCOPE, at: day });
   assert.equal(first.booked, true);
-  const participation = await ApplicationParticipation.create(participationFor(userId, 2030, day));
+  const participation = participationFor(userId, 2030, day);
   await upsertEligibilityFromSubmission({
     userId,
     submittedAt: day,
@@ -209,7 +205,6 @@ test("replica set: a stale legacy booking (no participation) does not block a sc
   await ApplicantEligibility.create(
     eligibilityFor(userId, 2025, {
       origin: "submission",
-      lastParticipationId: null,
       bookedAt: at("2025-01-01T09:00:00Z"),
       bookingExpiresAt: at("2025-01-01T09:05:00Z"),
     }),
@@ -232,11 +227,11 @@ test("replica set: a stale legacy booking (no participation) does not block a sc
 
 test("replica set: an expired booking backed by a real participation still blocks", async () => {
   const userId = newUser();
-  const participation = await ApplicationParticipation.create(participationFor(userId, 2025));
+  const participation = participationFor(userId, 2025);
   await ApplicantEligibility.create(
     eligibilityFor(userId, 2025, {
       origin: "submission",
-      lastParticipationId: participation._id,
+      participations: [participation],
       bookedAt: at("2025-01-01T09:00:00Z"),
       bookingExpiresAt: at("2025-01-01T09:05:00Z"),
     }),
@@ -277,12 +272,15 @@ test("replica set: participation is idempotent per application", async () => {
   const payload = {
     applicationId,
     userId,
+    prizeId: PRIZE,
+    sectorId: SECTOR,
     status: "pending",
     submittedAt: at("2025-07-01T09:00:00Z"),
   };
   await recordParticipation(payload);
   await recordParticipation(payload);
-  const rows = await ApplicationParticipation.find({ applicationId }).lean();
+  const docs = await ApplicantEligibility.find({ "participations.applicationId": applicationId }).lean();
+  const rows = docs.flatMap((doc) => doc.participations || []);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].submissionYear, 2025);
 });

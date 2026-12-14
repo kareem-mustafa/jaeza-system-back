@@ -226,10 +226,17 @@ const createEvaluationController = (deps) => {
       return rejectEvaluation(400, "EVALUATION_RESEARCH_NOT_FOUND");
     }
 
-    const previousEvaluation = await Evaluation.findOne({
+    let previousQuery = Evaluation.findOne({
       application: application._id,
       judgeId: requesterId,
     });
+    if (previousQuery && typeof previousQuery.select === "function") {
+      previousQuery = previousQuery.select("_id statusOfJudgment");
+    }
+    const previousEvaluation =
+      previousQuery && typeof previousQuery.lean === "function"
+        ? await previousQuery.lean()
+        : await previousQuery;
     if (previousEvaluation) {
       if (previousEvaluation.statusOfJudgment !== REPLACED_STATUS) {
         return rejectEvaluation(409, "ALREADY_EVALUATED");
@@ -350,7 +357,14 @@ const createEvaluationController = (deps) => {
     if (!isValidId(id) || !isValidId(evaluationId)) {
       return failJson(res, 400, "INVALID_ID");
     }
-    const application = await Application.findById(id);
+    let applicationQuery = Application.findById(id);
+    if (applicationQuery && typeof applicationQuery.select === "function") {
+      applicationQuery = applicationQuery.select("status judgeProgress replacedJudges");
+    }
+    const application =
+      applicationQuery && typeof applicationQuery.lean === "function"
+        ? await applicationQuery.lean()
+        : await applicationQuery;
     if (!application) {
       return failJson(res, 404, "APPLICATION_NOT_FOUND");
     }
@@ -400,7 +414,14 @@ const createEvaluationController = (deps) => {
     if (!isValidId(id) || !isValidId(evaluationId)) {
       return failJson(res, 400, "INVALID_ID");
     }
-    const application = await Application.findById(id);
+    let applicationQuery = Application.findById(id);
+    if (applicationQuery && typeof applicationQuery.select === "function") {
+      applicationQuery = applicationQuery.select("status judgeProgress replacedJudges");
+    }
+    const application =
+      applicationQuery && typeof applicationQuery.lean === "function"
+        ? await applicationQuery.lean()
+        : await applicationQuery;
     if (!application) {
       return failJson(res, 404, "APPLICATION_NOT_FOUND");
     }

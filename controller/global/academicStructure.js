@@ -265,10 +265,11 @@ const getUniversities = async (req, res, next) => {
 };
 
 const loadAcademicStructure = async () => {
+  // حقول الشجرة فقط (التي تُبنى منها الردود أدناه) بدل مستندات كاملة
   const [universities, colleges, departments] = await Promise.all([
-    University.find().sort({ title: 1 }).lean(),
-    College.find().sort({ title: 1 }).lean(),
-    Department.find().sort({ title: 1 }).lean(),
+    University.find().select("title createdAt updatedAt").sort({ title: 1 }).lean(),
+    College.find().select("title university createdAt updatedAt").sort({ title: 1 }).lean(),
+    Department.find().select("title college").sort({ title: 1 }).lean(),
   ]);
 
   const departmentsByCollege = new Map();

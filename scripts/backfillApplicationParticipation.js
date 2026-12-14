@@ -19,12 +19,13 @@ const fs = require("fs");
 const path = require("path");
 const mongoose = require("mongoose");
 const { MODULES } = require("../services/awardRegistry");
-const ApplicationParticipation = require("../models/global/ApplicationParticipation");
+const ApplicantEligibility = require("../models/global/ApplicantEligibility");
 const {
   COUNTED_APPLICATION_STATUSES,
   ELIGIBILITY_TIME_ZONE,
   recordParticipation,
   upsertEligibilityFromSubmission,
+  participationsOf,
 } = require("../services/eligibilityService");
 const { yearInTimeZone, formatDateTimeInTimeZone } = require("../utils/timeZone");
 
@@ -50,6 +51,11 @@ const submittedAtOf = (application) => {
     if (entry?.to === "pending" && entry?.changedAt) return new Date(entry.changedAt);
   }
   return null;
+};
+
+const participationsOfUser = async (userId) => {
+  const docs = await ApplicantEligibility.find({ userId }).lean();
+  return (docs || []).flatMap((doc) => participationsOf(doc));
 };
 
 const run = async () => {
@@ -97,9 +103,12 @@ const run = async () => {
       }
 
       const submissionYear = yearInTimeZone(submittedAt, ELIGIBILITY_TIME_ZONE);
-      const existing = await ApplicationParticipation.findOne({
-        applicationId: application._id,
+      const existingDoc = await ApplicantEligibility.findOne({
+        "participations.applicationId": application._id,
       }).lean();
+      const existing = participationsOf(existingDoc).find(
+        (p) => String(p.applicationId) === String(application._id),
+      );
 
       const record = {
         module: entry.key,
@@ -136,9 +145,12 @@ const run = async () => {
   }
 
   for (const userId of touchedUsers) {
-    const latest = await ApplicationParticipation.findOne({ userId })
-      .sort({ submissionYear: -1, submittedAt: -1 })
-      .lean();
+    const userParticipations = await participationsOfUser(userId);
+    const latest = [...userParticipations].sort(
+      (a, b) =>
+        Number(b.submissionYear ?? 0) - Number(a.submissionYear ?? 0) ||
+        new Date(b.submittedAt ?? 0).getTime() - new Date(a.submittedAt ?? 0).getTime(),
+    )[0];
     const plannedYear = plannedYears.get(String(userId)) ?? null;
     // في الـDry-run لا توجد سجلات جديدة، فنعرض السنة المخطَّطة بجوار المسجَّلة.
     const lastYear =
@@ -150,9 +162,11 @@ const run = async () => {
     };
     if (apply) {
       // مستند أهلية لكل ثلاثية من مشاركاتها (الأحدث يغلق الفترة) — نفس مسار التقديم.
-      const participations = await ApplicationParticipation.find({ userId })
-        .sort({ submissionYear: 1, submittedAt: 1 })
-        .lean();
+      const participations = (await participationsOfUser(userId)).sort(
+        (a, b) =>
+          Number(a.submissionYear ?? 0) - Number(b.submissionYear ?? 0) ||
+          new Date(a.submittedAt ?? 0).getTime() - new Date(b.submittedAt ?? 0).getTime(),
+      );
       for (const participation of participations || []) {
         await upsertEligibilityFromSubmission({
           userId,

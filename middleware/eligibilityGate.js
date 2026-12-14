@@ -40,6 +40,9 @@ const blockedPayload = (eligibility) => ({
   origin: eligibility.origin ?? null,
   nextEligibleYear: eligibility.nextEligibleYear ?? null,
   lastParticipationYear: eligibility.lastParticipationYear ?? null,
+  lastParticipationId: eligibility.lastParticipationId ?? null,
+  lastParticipation: eligibility.lastParticipation ?? null,
+  participations: eligibility.participations ?? [],
   blockedUntil: eligibility.blockedUntil ?? null,
   prizeId: eligibility.prizeId ?? null,
   sectorId: eligibility.sectorId ?? null,
@@ -55,6 +58,9 @@ const duplicatePayload = (eligibility = null) => ({
     ? {
         nextEligibleYear: eligibility.nextEligibleYear ?? null,
         lastParticipationYear: eligibility.lastParticipationYear ?? null,
+        lastParticipationId: eligibility.lastParticipationId ?? null,
+        lastParticipation: eligibility.lastParticipation ?? null,
+        participations: eligibility.participations ?? [],
         blockedUntil: eligibility.blockedUntil ?? null,
         prizeId: eligibility.prizeId ?? null,
         sectorId: eligibility.sectorId ?? null,
@@ -132,11 +138,14 @@ const makeEligibilityGate = (deps = {}) => {
 
       const awardId = req._existingApplication?.awardId || req.body?.awardId;
       // الأهلية لكل جائزة فرعية (prize + sector) من awardId؛ التكرار للنسخة نفسها أولًا.
-      const eligibility = await checkEligibility(ownerId, { awardId });
-      const duplicate = await findSubAward(ownerId, {
-        awardId,
-        excludeApplicationId: req._existingApplication?._id || null,
-      });
+      // الفحصان مستقلان (نفس المدخلات) — بالتوازي؛ أولوية الرد (تكرار قبل منع) محفوظة تحتًا
+      const [eligibility, duplicate] = await Promise.all([
+        checkEligibility(ownerId, { awardId }),
+        findSubAward(ownerId, {
+          awardId,
+          excludeApplicationId: req._existingApplication?._id || null,
+        }),
+      ]);
       if (duplicate) return sendDuplicateSubAward(res, eligibility);
 
       if (!eligibility.eligible) {
@@ -201,13 +210,21 @@ const makeEligibilityHandler = (deps = {}) => {
       const validAwardId =
         awardId && mongoose.isValidObjectId(awardId) ? awardId : null;
 
-      const eligibility = await checkEligibility(userId, { awardId: validAwardId });
+      // الفحصان مستقلان — يُبدآن معًا ويُنتظران معًا تحت (نفس أولوية الرد)
+      const eligibilityPromise = checkEligibility(userId, { awardId: validAwardId });
+      const duplicatePromise = validAwardId
+        ? findSubAward(userId, { awardId: validAwardId })
+        : Promise.resolve(null);
+      const eligibility = await eligibilityPromise;
       const years = {
         reason: eligibility.reason ?? eligibility.lockReason ?? "NO_LOCK",
         eligibilityId: eligibility.eligibilityId ?? eligibility.exceptionLockId ?? null,
         origin: eligibility.origin ?? null,
         nextEligibleYear: eligibility.nextEligibleYear ?? null,
         lastParticipationYear: eligibility.lastParticipationYear ?? null,
+        lastParticipationId: eligibility.lastParticipationId ?? null,
+        lastParticipation: eligibility.lastParticipation ?? null,
+        participations: eligibility.participations ?? [],
         blockedUntil: eligibility.blockedUntil ?? null,
         prizeId: eligibility.prizeId ?? null,
         sectorId: eligibility.sectorId ?? null,
@@ -215,9 +232,7 @@ const makeEligibilityHandler = (deps = {}) => {
         sectorTitle: eligibility.sectorTitle ?? eligibility.sector ?? null,
       };
 
-      const duplicate = validAwardId
-        ? await findSubAward(userId, { awardId: validAwardId })
-        : null;
+      const duplicate = await duplicatePromise;
       if (duplicate) {
         return res.status(200).json({
           success: true,

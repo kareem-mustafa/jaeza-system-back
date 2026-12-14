@@ -7,12 +7,14 @@ const express = require("express");
 const mongoose = require("mongoose");
 const http = require("http");
 const cors = require("cors");
+const compression = require("compression");
 const path = require("path");
 const multer = require("multer");
 require("dotenv").config();
 const { activityLogger } = require("./middleware/activityLogger");
 
 const app = express();
+app.disable("x-powered-by");
 const server = http.createServer(app);
 const trustProxyEnv = String(process.env.TRUST_PROXY ?? "1");
 let trustProxy = 1;
@@ -27,6 +29,7 @@ const { startAwardScheduler } = require("./utils/cron-jobs/awardStatusScheduler"
 
 if (process.env.DISABLE_CRON !== "true") startAwardScheduler();
 
+app.use(compression({ threshold: 1024 }));
 app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || "2mb" }));
 app.use(express.urlencoded({ extended: true, limit: process.env.JSON_BODY_LIMIT || "2mb" }));
 
@@ -41,6 +44,32 @@ app.use(
   }),
 );
 app.use(activityLogger);
+
+app.get("/api/health", (req, res) => {
+  const connected = mongoose.connection.readyState === 1;
+  res.status(connected ? 200 : 503).json({
+    success: connected,
+    data: { db: connected ? "connected" : "disconnected" },
+  });
+});
+
+app.use("/api", (req, res, next) => {
+  if (mongoose.connection.readyState === 1) return next();
+  return res.status(503).json({
+    success: false,
+    code: "SERVICE_UNAVAILABLE",
+    message: "قاعدة البيانات غير متاحة حاليًا، يُرجى المحاولة بعد قليل.",
+    hint: "",
+    errors: [
+      {
+        code: "SERVICE_UNAVAILABLE",
+        field: "",
+        message: "قاعدة البيانات غير متاحة حاليًا، يُرجى المحاولة بعد قليل.",
+        hint: "",
+      },
+    ],
+  });
+});
 
 const { mountProtectedStatic } = require("./middleware/protectedStatic");
 mountProtectedStatic(app);
@@ -62,15 +91,10 @@ app.use("/api/encouraging/human/applications", require("./routes/encouraging/hum
 app.use("/api/appreciation/human/applications", require("./routes/appreciation/human/application"));
 app.use("/api/notifications", require("./routes/global/notifications"));
 app.use("/api/config", require("./routes/global/config"));
-app.use("/api/admin/exceptions", require("./routes/global/exceptions"));
-app.use(
-  "/api/application-notes",
-  require("./routes/global/exceptions").applicantNotesRouter,
-);
-app.use(
-  "/api/judge-notes",
-  require("./routes/global/exceptions").judgeNotesRouter,
-);
+const exceptionsRoutes = require("./routes/global/exceptions");
+app.use("/api/admin/exceptions", exceptionsRoutes);
+app.use("/api/application-notes", exceptionsRoutes.applicantNotesRouter);
+app.use("/api/judge-notes", exceptionsRoutes.judgeNotesRouter);
 
 const { GLOBAL_ERRORS } = require("./config/formRules");
 
@@ -138,8 +162,11 @@ app.use((err, req, res, next) => {
 });
 mongoose
   .connect(process.env.MONGO_URL, {
-
     autoIndex: process.env.NODE_ENV !== "production",
+    maxPoolSize: Number(process.env.MONGO_MAX_POOL_SIZE) || 10,
+    minPoolSize: 0,
+    serverSelectionTimeoutMS: 5000,
+    connectTimeoutMS: 10000,
   })
   .then(() => {
     console.log("تم الاتصال بقاعدة البيانات بنجاح");

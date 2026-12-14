@@ -11,7 +11,7 @@ const { test } = require("node:test");
 
 const { makeEligibilityGate } = require("../middleware/eligibilityGate");
 const { findSubAwardApplication } = require("../services/eligibilityService");
-const ApplicationParticipation = require("../models/global/ApplicationParticipation");
+const ApplicantEligibility = require("../models/global/ApplicantEligibility");
 
 const reqOf = (overrides = {}) => ({
   method: "POST",
@@ -118,37 +118,39 @@ test("sub-award rule: only the same edition counts as already applied, not the w
       submissionYear: 2026,
     },
   ];
-  const ParticipationModel = {
-    findOne: (filter = {}) => {
-      const matches = (row, key, value) => {
-        if (value && typeof value === "object" && "$ne" in value) {
-          return String(row[key]) !== String(value.$ne);
-        }
-        return String(row[key] ?? "") === String(value ?? "");
+  const EligibilityModel = {
+    find: (filter = {}) => {
+      const docs = [{ userId: "u1", active: true, participations: rows }];
+      const found = docs.filter(
+        (doc) =>
+          String(doc.userId) === String(filter.userId) &&
+          doc.participations.some(
+            (row) => String(row.awardId) === String(filter["participations.awardId"]),
+          ),
+      );
+      const query = {
+        limit: () => query,
+        lean: async () => found,
       };
-      const found =
-        rows.find((row) =>
-          Object.entries(filter).every(([key, value]) => matches(row, key, value)),
-        ) ?? null;
-      return { lean: async () => found };
+      return query;
     },
   };
 
   const sameEdition = await findSubAwardApplication("u1", {
     awardId: award2026,
-    ParticipationModel,
+    EligibilityModel,
   });
   assert.equal(sameEdition?.applicationId, "app-2026");
 
   const laterEdition = await findSubAwardApplication("u1", {
     awardId: award2031,
-    ParticipationModel,
+    EligibilityModel,
   });
   assert.equal(laterEdition, null, "a later edition of the same sub-award is not a duplicate");
 });
 
 test("sub-award rule: participations are keyed by prize and sector", () => {
-  const indexes = ApplicationParticipation.schema.indexes();
+  const indexes = ApplicantEligibility.schema.indexes();
   const subAward = indexes.find(
     ([fields]) => fields.userId === 1 && fields.prizeId === 1 && fields.sectorId === 1,
   );

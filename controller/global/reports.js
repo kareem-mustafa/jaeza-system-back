@@ -72,22 +72,29 @@ const buildSearchFilters = async (req) => {
     extra.awardId = String(awardId);
   }
 
-  if (uploaderName && String(uploaderName).trim()) {
-    const rx = new RegExp(Report.escapeRegExp(String(uploaderName).trim()), "i");
-    const users = await User.find({ fullName: rx }).select("_id").lean();
-    extra.createdBy = { $in: users.map((u) => u._id) };
-  }
-
-  if (refNumber && String(refNumber).trim()) {
-    const rx = new RegExp(Report.escapeRegExp(String(refNumber).trim()), "i");
-    const apps = await Promise.all(
-      APPLICATION_MODELS.map((Model) =>
-        Model.find({ referenceCode: rx }).select("_id").lean(),
-      ),
-    );
-    const ids = apps.flat().map((a) => a._id);
-    extra.applicationId = { $in: ids };
-  }
+  // بحثا الاسم والمرجع مستقلان — يُبدآن معًا
+  const [users, apps] = await Promise.all([
+    uploaderName && String(uploaderName).trim()
+      ? User.find({
+          fullName: new RegExp(Report.escapeRegExp(String(uploaderName).trim()), "i"),
+        })
+          .select("_id")
+          .lean()
+      : null,
+    refNumber && String(refNumber).trim()
+      ? Promise.all(
+          APPLICATION_MODELS.map((Model) =>
+            Model.find({
+              referenceCode: new RegExp(Report.escapeRegExp(String(refNumber).trim()), "i"),
+            })
+              .select("_id")
+              .lean(),
+          ),
+        )
+      : null,
+  ]);
+  if (users) extra.createdBy = { $in: users.map((u) => u._id) };
+  if (apps) extra.applicationId = { $in: apps.flat().map((a) => a._id) };
 
   return extra;
 };

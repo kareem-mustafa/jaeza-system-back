@@ -849,6 +849,36 @@ test("application audit: editing two fields writes two rows with before and afte
   assert.equal(byField.status.after, "pending");
   assert.equal(byField.grievanceReason.before, null);
   assert.equal(byField.grievanceReason.after, "سبب التظلم");
+  assert.equal(byField.status.fieldLabel, "الحالة");
+  assert.equal(byField.grievanceReason.fieldLabel, "سبب التظلم");
+});
+
+test("audit writer: every row keeps a field name, including research fields", async () => {
+  const { createAuditWriter } = require("../utils/auditWriter");
+  const AuditLog = makeFakeModel([]);
+  const writer = createAuditWriter({ AuditLog });
+  await writer({ user: { _id: oid(), role: "admin" } }, [
+    {
+      entityType: "evaluation",
+      entityId: oid(),
+      field: "evaluation.researchScores.65a100000000000000000000.researchScore",
+      before: 1,
+      after: 2,
+    },
+    {
+      entityType: "application",
+      entityId: oid(),
+      field: "grievanceReason",
+      label: "سبب التظلم",
+      before: null,
+      after: "سبب",
+    },
+    { entityType: "note", entityId: oid(), field: "someWeirdField", before: null, after: 1 },
+  ]);
+  assert.equal(AuditLog._store[0].fieldLabel, "درجة البحث");
+  assert.equal(AuditLog._store[1].fieldLabel, "سبب التظلم");
+  assert.equal(AuditLog._store[2].fieldLabel, "someWeirdField");
+  assert.ok(AuditLog._store.every((row) => typeof row.fieldLabel === "string" && row.fieldLabel.length > 0));
 });
 
 test("application audit: history endpoint accepts entityType=application, restore is refused, counts include applications", async () => {

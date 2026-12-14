@@ -28,7 +28,7 @@ const attachmentSchema = new mongoose.Schema(
 
     fileName: { type: String, required: true },
     originalName: { type: String },
-    url: { type: String, required: true },
+    url: { type: String, required: true, index: true },
     label: { type: String },
     mimeType: { type: String, required: true },
     category: { type: String, enum: ALLOWED_CATEGORIES, default: "other" },

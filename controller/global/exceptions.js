@@ -9,7 +9,6 @@ const PrizeModel = require("../../models/global/Prize");
 const CategoryModel = require("../../models/global/Category");
 const AwardModel = require("../../models/global/Award");
 const ScientificApplicationModel = require("../../models/scientificPublishing/Application");
-const ApplicationParticipationModel = require("../../models/global/ApplicationParticipation");
 const AttachmentModel = require("../../models/global/Attachment");
 const { isCountedStatus } = require("../../config/eligibility");
 const { yearInTimeZone } = require("../../utils/timeZone");
@@ -25,6 +24,9 @@ const {
   SCIENTIFIC_PUBLISHING_TITLE,
   ELIGIBILITY_TIME_ZONE,
   RESTRICTION_YEARS,
+  participationsOf,
+  latestParticipationOf,
+  serializeParticipation,
 } = require("../../services/eligibilityService");
 const { createAuditWriter, sanitizeReason, actorOf } = require("../../utils/auditWriter");
 
@@ -32,6 +34,7 @@ const { createAuditWriter, sanitizeReason, actorOf } = require("../../utils/audi
 const ELIGIBILITY_EDITABLE_FIELDS = ["nextEligibleYear", "lastParticipationYear", "reason"];
 // أسماء الحقول بالعربي لسجل الحركات (تُحسب عند قراءة السجل؛ auditlogs ما بيخزّنش fieldLabel).
 const ELIGIBILITY_FIELD_LABELS = {
+  userId: "المتقدم",
   prizeId: "الجائزة",
   sectorId: "القطاع",
   nextEligibleYear: "سنة الإفراج",
@@ -39,6 +42,20 @@ const ELIGIBILITY_FIELD_LABELS = {
   reason: "السبب",
   active: "الحالة",
   created: "إنشاء المستند",
+};
+// أسماء حقول المشاركة الواحدة في سجل الحركات (الحقل الكامل participation.<id>.<field>).
+const PARTICIPATION_FIELD_LABELS = {
+  applicationId: "الطلب المرتبط بالمشاركة",
+  userId: "متقدم المشاركة",
+  awardId: "الجائزة الفرعية للمشاركة",
+  prizeId: "جائزة المشاركة",
+  sectorId: "قطاع المشاركة",
+  submissionYear: "سنة تقديم المشاركة",
+  submittedAt: "تاريخ تقديم المشاركة",
+  applicationStatus: "حالة المشاركة",
+  source: "مصدر المشاركة",
+  note: "ملاحظة المشاركة",
+  createdAt: "تاريخ تسجيل المشاركة",
 };
 // أسماء الحقول في سجلات التدقيق التاريخية قبل التوحيد على applicanteligibilities.
 const LEGACY_FIELD_ALIASES = { applicant: "userId", prize: "prizeId", sector: "sectorId" };
@@ -179,9 +196,6 @@ const createExceptionsController = (deps = {}) => {
   const scientificApplicationModels = deps.scientificApplicationModels || [
     ScientificApplicationModel,
   ];
-  const ApplicationParticipation =
-    deps.ApplicationParticipation || ApplicationParticipationModel;
-  const participationInjected = Boolean(deps.ApplicationParticipation);
   const nowFn = deps.now || (() => new Date());
 
   const sendNotification =
@@ -210,16 +224,19 @@ const createExceptionsController = (deps = {}) => {
       rows = [];
     }
     for (const row of rows || []) map.set(String(row._id), row);
-    // احتياطي عند نماذج واختبار لا تدعم $in
-    for (const id of unique) {
-      if (!map.has(id)) {
-        try {
-          const row = await findByIdLean(User, id);
-          if (row) map.set(String(row._id), row);
-        } catch {
-          /* تجاهل */
-        }
-      }
+    // احتياطي عند نماذج واختبار لا تدعم $in — بالتوازي بدل await واحد لكل معرّف ناقص
+    const missingUsers = unique.filter((id) => !map.has(id));
+    if (missingUsers.length) {
+      const fallback = await Promise.all(
+        missingUsers.map(async (id) => {
+          try {
+            return await findByIdLean(User, id);
+          } catch {
+            return null;
+          }
+        }),
+      );
+      for (const row of fallback) if (row) map.set(String(row._id), row);
     }
     return map;
   };
@@ -241,15 +258,18 @@ const createExceptionsController = (deps = {}) => {
       rows = [];
     }
     for (const row of rows || []) map.set(String(row._id), row);
-    for (const id of unique) {
-      if (!map.has(id)) {
-        try {
-          const row = await findByIdLean(Model, id);
-          if (row) map.set(String(row._id), row);
-        } catch {
-          /* تجاهل */
-        }
-      }
+    const missingTitles = unique.filter((id) => !map.has(id));
+    if (missingTitles.length) {
+      const fallback = await Promise.all(
+        missingTitles.map(async (id) => {
+          try {
+            return await findByIdLean(Model, id);
+          } catch {
+            return null;
+          }
+        }),
+      );
+      for (const row of fallback) if (row) map.set(String(row._id), row);
     }
     return map;
   };
@@ -265,15 +285,18 @@ const createExceptionsController = (deps = {}) => {
       rows = [];
     }
     for (const row of rows || []) map.set(String(row._id), row);
-    for (const id of unique) {
-      if (!map.has(id)) {
-        try {
-          const row = await findByIdLean(Award, id);
-          if (row) map.set(String(row._id), row);
-        } catch {
-          /* تجاهل */
-        }
-      }
+    const missingAwards = unique.filter((id) => !map.has(id));
+    if (missingAwards.length) {
+      const fallback = await Promise.all(
+        missingAwards.map(async (id) => {
+          try {
+            return await findByIdLean(Award, id);
+          } catch {
+            return null;
+          }
+        }),
+      );
+      for (const row of fallback) if (row) map.set(String(row._id), row);
     }
     return map;
   };
@@ -289,6 +312,93 @@ const createExceptionsController = (deps = {}) => {
       sectorId: sectorId ? String(sectorId) : null,
       prize: prizeId ? { _id: String(prizeId), title: prizeRow ? prizeRow.title : null } : null,
       sector: sectorId ? { _id: String(sectorId), title: sectorRow ? sectorRow.title : null } : null,
+    };
+  };
+
+  // طلبات المشاركات بالمعرّف عبر كل موديلات الطلبات (للعرض المُجمّع بدل الـ id الخام).
+  const fetchApplicationsByIds = async (ids) => {
+    const map = new Map();
+    const unique = [...new Set((ids || []).filter(Boolean).map(String))];
+    if (!unique.length) return map;
+    const models = [
+      ...(registry || []).map((entry) => entry && entry.Application).filter(Boolean),
+      ...(scientificApplicationModels || []),
+    ];
+    // جلب دفعة واحدة ($in) من كل موديل بالتوازي — كان الاستعلام لكل (معرّف × موديل)
+    // متسلسلًا وهو أكبر سبب لبطء قوائم الأهلية.
+    const perModel = await Promise.all(
+      models.map(async (Model) => {
+        try {
+          return (await findLean(Model, { _id: { $in: unique } })) || [];
+        } catch {
+          return [];
+        }
+      }),
+    );
+    for (const rows of perModel) {
+      for (const row of rows || []) {
+        const key = String(idOf(row && row._id));
+        if (key && !map.has(key)) map.set(key, row);
+      }
+    }
+    // احتياطي للمعرّفات التي لم ترد في أي دفعة (نماذج لا تدعم $in) — بالتوازي أيضًا
+    const missingApps = unique.filter((id) => !map.has(id));
+    if (missingApps.length) {
+      const fallback = await Promise.all(
+        missingApps.map(async (id) => {
+          for (const Model of models) {
+            try {
+              const row = await findByIdLean(Model, id);
+              if (row) return [id, row];
+            } catch {
+              /* جرّب الموديل التالي */
+            }
+          }
+          return null;
+        }),
+      );
+      for (const entry of fallback) if (entry) map.set(entry[0], entry[1]);
+    }
+    return map;
+  };
+
+  // مشاركة واحدة بشكلها الأساسي (ids) + نسخ مُجمّعة (populate) للعرض:
+  // user / prize / sector / award (بجائزته وقطاعه) / application (بكود الطلب) / manuallyEditedByUser.
+  const serializeParticipationPopulated = (p, maps = {}) => {
+    const base = serializeParticipation(p);
+    if (!base) return base;
+    const users = maps.users || new Map();
+    const prizes = maps.prizes || new Map();
+    const sectors = maps.sectors || new Map();
+    const awards = maps.awards || new Map();
+    const applications = maps.applications || new Map();
+    const titleRef = (map, id) => {
+      if (!id) return null;
+      const key = String(idOf(id) || "");
+      const row = key ? map.get(key) : null;
+      return { _id: key || String(id), title: row ? row.title ?? null : null };
+    };
+    const awardRow = p.awardId ? awards.get(String(idOf(p.awardId))) : null;
+    return {
+      ...base,
+      user: p.userId ? pickUser(users, p.userId) : null,
+      prize: titleRef(prizes, p.prizeId),
+      sector: titleRef(sectors, p.sectorId),
+      award: p.awardId
+        ? {
+            _id: String(idOf(p.awardId)),
+            title: awardRow ? awardRow.title ?? null : null,
+            prize: awardRow ? titleRef(prizes, awardRow.type) : null,
+            sector: awardRow ? titleRef(sectors, awardRow.category) : null,
+          }
+        : null,
+      application: p.applicationId
+        ? {
+            _id: String(idOf(p.applicationId)),
+            referenceCode: applications.get(String(idOf(p.applicationId)))?.referenceCode ?? null,
+          }
+        : null,
+      manuallyEditedByUser: p.manuallyEditedBy ? pickUser(users, p.manuallyEditedBy) : null,
     };
   };
 
@@ -316,7 +426,13 @@ const createExceptionsController = (deps = {}) => {
       sector: sectorRef,
       nextEligibleYear: doc.nextEligibleYear ?? null,
       lastParticipationYear: doc.lastParticipationYear ?? null,
-      lastParticipationId: doc.lastParticipationId ? String(idOf(doc.lastParticipationId)) : null,
+      lastParticipationId:
+        latestParticipationOf(doc)?._id
+          ? String(idOf(latestParticipationOf(doc)._id))
+          : doc.lastParticipationId
+            ? String(idOf(doc.lastParticipationId))
+            : null,
+      participations: participationsOf(doc).map((p) => serializeParticipationPopulated(p, maps)),
       origin: doc.origin || "submission",
       reason: doc.reason ?? null,
       active: doc.active !== false,
@@ -332,16 +448,37 @@ const createExceptionsController = (deps = {}) => {
   };
 
   const eligibilityMapsFor = async (records) => {
-    const users = await fetchUsersByIds([
-      ...(records || []).map((r) => docUserId(r)),
-      ...(records || []).map((r) => r.createdBy),
-      ...(records || []).map((r) => r.updatedBy),
+    const allParticipations = (records || []).flatMap((r) => participationsOf(r || {}));
+    // كل الجلبات مستقلة عن بعضها — بالتوازي بدل ستة استعلامات متسلسلة
+    const [users, prizes, sectors, awards, applications] = await Promise.all([
+      fetchUsersByIds([
+        ...(records || []).map((r) => docUserId(r)),
+        ...(records || []).map((r) => r.createdBy),
+        ...(records || []).map((r) => r.updatedBy),
+        ...allParticipations.map((p) => p.userId),
+        ...allParticipations.map((p) => p.manuallyEditedBy),
+      ]),
+      fetchTitles(Prize, [
+        ...(records || []).map((r) => idOf(docPrizeId(r))),
+        ...allParticipations.map((p) => idOf(p.prizeId)),
+      ]),
+      fetchTitles(Category, [
+        ...(records || []).map((r) => idOf(docSectorId(r))),
+        ...allParticipations.map((p) => idOf(p.sectorId)),
+      ]),
+      fetchAwardsByIds(allParticipations.map((p) => p.awardId)),
+      fetchApplicationsByIds(allParticipations.map((p) => p.applicationId)),
     ]);
-    const prizes = await fetchTitles(Prize, (records || []).map((r) => idOf(docPrizeId(r))));
-    const sectors = await fetchTitles(Category, (records || []).map((r) => idOf(docSectorId(r))));
+    // جوائز/قطاعات الجوائز الفرعية نفسها (للعرض المُجمّع Denormalized في المشاركة).
+    const [awardPrizes, awardSectors] = await Promise.all([
+      fetchTitles(Prize, [...awards.values()].map((a) => a.type)),
+      fetchTitles(Category, [...awards.values()].map((a) => a.category)),
+    ]);
     const prizeTitleMap = new Map([...prizes].map(([k, v]) => [k, { _id: k, title: v.title }]));
     const sectorTitleMap = new Map([...sectors].map(([k, v]) => [k, { _id: k, title: v.title }]));
-    return { users, prizes: prizeTitleMap, sectors: sectorTitleMap };
+    for (const [k, v] of awardPrizes) if (!prizeTitleMap.has(k)) prizeTitleMap.set(k, { _id: k, title: v.title });
+    for (const [k, v] of awardSectors) if (!sectorTitleMap.has(k)) sectorTitleMap.set(k, { _id: k, title: v.title });
+    return { users, prizes: prizeTitleMap, sectors: sectorTitleMap, awards, applications };
   };
 
   // ميتاداتا السجل على دفعة واحدة: آخر تغيير (سبب + وقت)، وهل فيه تعديلات
@@ -512,19 +649,30 @@ const createExceptionsController = (deps = {}) => {
       if (sectorValues.length) filter.sectorId = inFilter(sectorValues);
       const originFilter = String(req.query.origin || "").trim();
       if (originFilter) filter.origin = originFilter;
-
-      let records = await findLean(Eligibility, filter);
-      if (search) {
-        records = records.filter(
-          (r) => applicantIds.has(String(idOf(docUserId(r)))) || String(r._id) === search,
-        );
+      // فلاتر قابلة للدفع لقاعدة البيانات مباشرة بدل تصفية كل السجلات في الذاكرة
+      // (السنين والمتقدم المختار من الدروب داون). البحث النصي والمدى الزمني
+      // يظلان في الذاكرة لاحتياجهما مطابقة مرنة/تحويل توقيت.
+      if (yearValues.length) {
+        filter.nextEligibleYear = yearValues.length > 1 ? { $in: yearValues } : yearValues[0];
+      }
+      if (lastYearValues.length) {
+        filter.lastParticipationYear =
+          lastYearValues.length > 1 ? { $in: lastYearValues } : lastYearValues[0];
       }
       const applicantParamIds = new Set([
         ...applicantFilterIds(req.query),
         ...splitComma(req.query.userId || req.query.user || ""),
       ]);
       if (applicantParamIds.size) {
-        records = records.filter((r) => applicantParamIds.has(String(idOf(docUserId(r)))));
+        const ids = [...applicantParamIds];
+        filter.userId = ids.length > 1 ? { $in: ids } : ids[0];
+      }
+
+      let records = await findLean(Eligibility, filter);
+      if (search) {
+        records = records.filter(
+          (r) => applicantIds.has(String(idOf(docUserId(r)))) || String(r._id) === search,
+        );
       }
       // from/to يفلتران على createdAt فقط.
       records = records.filter((r) => inDateRange(r.createdAt, range));
@@ -555,8 +703,10 @@ const createExceptionsController = (deps = {}) => {
       const page = Math.max(1, parseInt(req.query.page, 10) || 1);
       const limit = Math.min(1000, Math.max(1, parseInt(req.query.limit, 10) || 50));
       const paged = records.slice((page - 1) * limit, page * limit);
-      const maps = await eligibilityMapsFor(paged);
-      const metas = await fetchEligibilityAuditMeta(paged);
+      const [maps, metas] = await Promise.all([
+        eligibilityMapsFor(paged),
+        fetchEligibilityAuditMeta(paged),
+      ]);
       return res.status(200).json({
         success: true,
         data: paged.map((record) =>
@@ -640,24 +790,26 @@ const createExceptionsController = (deps = {}) => {
         }
       };
 
-      const collectedApplications = [];
-      for (const entry of registry) {
-        const rows = await findLean(entry.Application, {});
-        for (const application of rows || []) collectedApplications.push(application);
-      }
-      for (const Model of scientificApplicationModels) {
-        const rows = await findLean(Model, {});
-        for (const application of rows || []) collectedApplications.push(application);
-      }
+      // كل موديلات الطلبات + مستندات الأهلية بالتوازي (كانت متسلسلة موديلًا موديلًا)
+      const [collectedApplications, eligibilityDocs] = await Promise.all([
+        (async () => {
+          const groups = await Promise.all(
+            [
+              ...registry.map((entry) => entry.Application),
+              ...scientificApplicationModels,
+            ]
+              .filter(Boolean)
+              .map(async (Model) => (await findLean(Model, {})) || []),
+          );
+          return groups.flat();
+        })(),
+        findLean(Eligibility, {}).catch(() => []),
+      ]);
       const awardMap = await fetchAwardsByIds(collectedApplications.map((a) => a.awardId));
-      const prizeTitleMap = await fetchTitles(
-        Prize,
-        [...awardMap.values()].map((a) => a.type),
-      );
-      const sectorTitleMap = await fetchTitles(
-        Category,
-        [...awardMap.values()].map((a) => a.category),
-      );
+      const [prizeTitleMap, sectorTitleMap] = await Promise.all([
+        fetchTitles(Prize, [...awardMap.values()].map((a) => a.type)),
+        fetchTitles(Category, [...awardMap.values()].map((a) => a.category)),
+      ]);
       for (const application of collectedApplications) {
         if (application.status && !isCountedStatus(application.status)) continue;
         const award = application.awardId ? awardMap.get(String(application.awardId)) : null;
@@ -673,45 +825,38 @@ const createExceptionsController = (deps = {}) => {
         });
       }
 
-      const canUseParticipation =
-        participationInjected || mongoose.connection.readyState === 1;
-      if (canUseParticipation) {
-        try {
-          const rows = await findLean(ApplicationParticipation, {});
-          for (const row of rows || []) {
-            addRecord({
-              applicantId: row.userId,
-              prizeId: row.prizeId,
-              sectorId: row.sectorId,
-              awardId: row.awardId,
-              applicationId: row.applicationId,
-              referenceCode: row.referenceCode || null,
-              date: row.submittedAt || null,
-              year: row.submissionYear,
-            });
-          }
-        } catch {
-          // سجل المشاركات احتياطي؛ غيابه لا يمنع المرشحين من الطلبات.
+      // المشاركات بقت جوه مستندات الأهلية (participations[]) — لا كولكشن منفصل.
+      // إعادة استخدام نفس الجلب أعلاه بدل استعلامين إضافيين على نفس الكولكشن.
+      for (const doc of eligibilityDocs || []) {
+        for (const p of participationsOf(doc)) {
+          addRecord({
+            applicantId: p.userId ?? docUserId(doc),
+            prizeId: p.prizeId ?? docPrizeId(doc),
+            sectorId: p.sectorId ?? docSectorId(doc),
+            awardId: p.awardId,
+            applicationId: p.applicationId,
+            referenceCode: p.referenceCode ?? null,
+            date: p.submittedAt ?? null,
+            year: p.submissionYear,
+          });
         }
       }
 
-      let activeRecords = [];
-      try {
-        activeRecords = await findLean(Eligibility, { active: true });
-      } catch {
-        activeRecords = [];
-      }
       // مستند أهلية نشط واحد لكل ثلاثية يمنعها مهما اختلفت سنة الإفراج.
       const blockedKeys = new Set(
-        (activeRecords || []).map(
-          (r) => `${idOf(docUserId(r))}|${idOf(docPrizeId(r))}|${idOf(docSectorId(r))}`,
-        ),
+        (eligibilityDocs || [])
+          .filter((r) => r.active !== false)
+          .map(
+            (r) => `${idOf(docUserId(r))}|${idOf(docPrizeId(r))}|${idOf(docSectorId(r))}`,
+          ),
       );
 
       const candidates = [...byTrio.values()];
-      const users = await fetchUsersByIds(candidates.map((c) => c.applicantId));
-      const prizes = await fetchTitles(Prize, candidates.map((c) => c.prizeId));
-      const sectors = await fetchTitles(Category, candidates.map((c) => c.sectorId));
+      const [users, prizes, sectors] = await Promise.all([
+        fetchUsersByIds(candidates.map((c) => c.applicantId)),
+        fetchTitles(Prize, candidates.map((c) => c.prizeId)),
+        fetchTitles(Category, candidates.map((c) => c.sectorId)),
+      ]);
 
       const rows = [];
       for (const candidate of candidates) {
@@ -879,7 +1024,7 @@ const createExceptionsController = (deps = {}) => {
       const currentPrizeId = String(idOf(docPrizeId(record)));
       const currentSectorId = String(idOf(docSectorId(record)));
 
-      // المتقدم ثابت لا يتعدل؛ الجائزة والقطاع قابلان للتعديل (مع التحقق من التبعية).
+      // المتقدم ثابت لا يتعدل (بيان مرجعي للمستند)؛ الجائزة والقطاع قابلان للتعديل الاستثنائي مع التحقق من التبعية.
       const sentUserId = body.userId !== undefined ? body.userId : body.applicant;
       if (sentUserId !== undefined && !sameId(sentUserId, currentUserId)) {
         return fail(
@@ -890,15 +1035,16 @@ const createExceptionsController = (deps = {}) => {
           "applicant",
         );
       }
+      const nextUserId = currentUserId;
       const sentPrizeId = body.prizeId !== undefined ? body.prizeId : body.prize;
       const sentSectorId = body.sectorId !== undefined ? body.sectorId : body.sector;
       const nextPrizeId = sentPrizeId !== undefined ? String(idOf(sentPrizeId) || sentPrizeId) : currentPrizeId;
       const nextSectorId = sentSectorId !== undefined ? String(idOf(sentSectorId) || sentSectorId) : currentSectorId;
-      const prizeScopeChanged =
+      const scopeChanged =
         !sameId(nextPrizeId, currentPrizeId) || !sameId(nextSectorId, currentSectorId);
-      if (prizeScopeChanged) {
+      if (scopeChanged) {
         const trioOk = await validateEligibilityTrio(res, {
-          userId: currentUserId,
+          userId: nextUserId,
           prizeId: nextPrizeId,
           sectorId: nextSectorId,
         });
@@ -931,9 +1077,9 @@ const createExceptionsController = (deps = {}) => {
       const nextActive =
         body.active !== undefined ? body.active === true : record.active !== false;
       const activating = nextActive && record.active === false;
-      if (nextActive && (activating || prizeScopeChanged)) {
+      if (nextActive && (activating || scopeChanged)) {
         const duplicate = await findDuplicateActiveEligibility(
-          { userId: currentUserId, prizeId: nextPrizeId, sectorId: nextSectorId, excludeId: record._id },
+          { userId: nextUserId, prizeId: nextPrizeId, sectorId: nextSectorId, excludeId: record._id },
         );
         if (duplicate) {
           return fail(
@@ -1143,12 +1289,14 @@ const createExceptionsController = (deps = {}) => {
       { _id: applicationId },
       { $set: { judgmentsBy, finalAvgScore: average } },
     );
-    for (const ev of evaluations) {
-      await entry.Evaluation.updateOne(
-        { _id: ev._id },
-        { $set: { myFinalScore: (ev.evaluation && ev.evaluation.finalScore) ?? null } },
-      );
-    }
+    await Promise.all(
+      evaluations.map((ev) =>
+        entry.Evaluation.updateOne(
+          { _id: ev._id },
+          { $set: { myFinalScore: (ev.evaluation && ev.evaluation.finalScore) ?? null } },
+        ),
+      ),
+    );
   };
 
   const serializeAuditRows = async (rows, fieldLabelOf = null) => {
@@ -1163,7 +1311,8 @@ const createExceptionsController = (deps = {}) => {
         entityType: row.entityType,
         entityId: String(row.entityId),
         field: row.field,
-        fieldLabel: fieldLabelOf ? fieldLabelOf(row) : null,
+        // الاسم المحفوظ في الصف هو الأساس؛ حساب وقت القراءة يكون احتياطي للسجلات القديمة.
+        fieldLabel: row.fieldLabel || (fieldLabelOf && fieldLabelOf(row)) || null,
         before,
         after,
         // أسماء بديلة لنفس القيم (from/to/createdAt) كما في عقد السجل بالحقل.
@@ -1217,11 +1366,12 @@ const createExceptionsController = (deps = {}) => {
     // معرّف مركّب بلا مستند تقييم بعد: لا صفوف سجل يمكن أن تكون مكتوبة به (entityId في السجل ObjectId)،
     // فإن وُجد مستند حقيقي لاحقًا اقرأ سجلّه وإلا فالسجل فارغ — بدل خطأ CastError.
     let auditEntityId = entityId;
+    let resolvedEvaluation = null;
     if (!isId(entityId)) {
       if (entityType !== "evaluation") return [];
-      const resolved = await resolveEvaluation(entityId).catch(() => null);
-      if (!resolved || resolved.synthetic) return [];
-      auditEntityId = String(resolved.evaluation._id);
+      resolvedEvaluation = await resolveEvaluation(entityId).catch(() => null);
+      if (!resolvedEvaluation || resolvedEvaluation.synthetic) return [];
+      auditEntityId = String(resolvedEvaluation.evaluation._id);
     }
     // lock/eligibility سجل واحد عبر الزمن: صفوف ما قبل التوحيد entityType:"lock".
     const filter =
@@ -1235,10 +1385,19 @@ const createExceptionsController = (deps = {}) => {
       .map((item) => item.row);
     let fieldLabelOf = null;
     if (entityType === "lock" || entityType === "eligibility") {
-      fieldLabelOf = (row) => ELIGIBILITY_FIELD_LABELS[row.field] || null;
+      fieldLabelOf = (row) => {
+        if (ELIGIBILITY_FIELD_LABELS[row.field]) return ELIGIBILITY_FIELD_LABELS[row.field];
+        if (String(row.field || "").startsWith("participation.")) {
+          const leaf = String(row.field).split(".").pop();
+          return PARTICIPATION_FIELD_LABELS[leaf] || null;
+        }
+        return null;
+      };
     }
     if (entityType === "evaluation") {
-      const resolved = await resolveEvaluation(entityId).catch(() => null);
+      // إعادة استخدام نفس الحلّ أعلاه بدل بحث ثانٍ في كل موديلات التحكيم
+      const resolved =
+        resolvedEvaluation || (await resolveEvaluation(auditEntityId).catch(() => null));
       if (resolved) {
         fieldLabelOf = (row) =>
           String(row.field || "").startsWith("evaluation.")
@@ -1252,24 +1411,30 @@ const createExceptionsController = (deps = {}) => {
   const buildEvaluationDetail = async (resolved) => {
     const { entry, evaluation } = resolved;
     const application = entry ? await findByIdLean(entry.Application, evaluation.application) : null;
-    const award = application ? await findByIdLean(Award, application.awardId) : null;
-    const prizeMap = await fetchTitles(Prize, award ? [award.type] : []);
-    const sectorMap = await fetchTitles(Category, award ? [award.category] : []);
-    const scope = await resolveAwardScope(award, prizeMap, sectorMap);
-    const users = await fetchUsersByIds([
-      evaluation.applicantId,
-      evaluation.judgeId,
-      application && application.applicantId,
+    // الجائزة والمستخدمون وملاحظات التحكيم مستقلة عن بعضها بعد جلب الطلب — بالتوازي
+    // (كانت ست جلبات متسلسلة). معرّف مركّب (بلا مستند بعد) لا يمكن أن توجد له
+    // ملاحظات مخزّنة — وتخطّي الاستعلام يمنع CastError
+    const [award, users, evaluationNotes] = await Promise.all([
+      application ? findByIdLean(Award, application.awardId) : null,
+      fetchUsersByIds([
+        evaluation.applicantId,
+        evaluation.judgeId,
+        application && application.applicantId,
+      ]),
+      isId(evaluation._id)
+        ? findLean(ApplicationNote, {
+            targetType: "evaluation",
+            targetId: evaluation._id,
+          }).catch(() => [])
+        : [],
     ]);
+    const [prizeMap, sectorMap] = await Promise.all([
+      fetchTitles(Prize, award ? [award.type] : []),
+      fetchTitles(Category, award ? [award.category] : []),
+    ]);
+    const scope = await resolveAwardScope(award, prizeMap, sectorMap);
     const applicantId = evaluation.applicantId || (application && application.applicantId);
     if (application) application.attachments = await builtAttachmentsList(application);
-    // معرّف مركّب (بلا مستند بعد) لا يمكن أن توجد له ملاحظات مخزّنة — وتخطّي الاستعلام يمنع CastError
-    const evaluationNotes = isId(evaluation._id)
-      ? await findLean(ApplicationNote, {
-          targetType: "evaluation",
-          targetId: evaluation._id,
-        })
-      : [];
     return {
       _id: String(evaluation._id),
       evaluationId: String(evaluation._id),
@@ -1300,6 +1465,166 @@ const createExceptionsController = (deps = {}) => {
   };
 
   // قائمة طلبات مختصرة لاختيار هدف ملاحظة من نوع «طلب» في واجهة الإنشاء.
+
+  const updateEligibilityParticipation = async (req, res, next) => {
+    try {
+      if (!isId(req.params.id)) return fail(res, 400, "INVALID_ID", "معرّف الأهلية غير صالح", "id");
+      if (!isId(req.params.participationId)) return fail(res, 400, "INVALID_ID", "معرّف المشاركة غير صالح", "participationId");
+      const record = await findByIdLean(Eligibility, req.params.id);
+      if (!record) return fail(res, 404, "ELIGIBILITY_NOT_FOUND", "مسند الأهلية غير موجود", "id");
+      const rows = Array.isArray(record.participations) ? [...record.participations] : [];
+      const index = rows.findIndex((row) => String(row && row._id) === String(req.params.participationId));
+      if (index < 0) return fail(res, 404, "PARTICIPATION_NOT_FOUND", "المشاركة غير موجودة", "participationId");
+
+      const body = req.body || {};
+      const current = rows[index] || {};
+      const nextVal = { ...current };
+
+      // بيانات مرجعية ثابتة لا تتعدل أبدًا: الطلب المرتبط والمتقدم والجائزة الفرعية وتاريخ التسجيل —
+      // أي محاولة تغيير ليهم مرفوضة صراحة (PARTICIPATION_FIELD_IMMUTABLE).
+      const immutableRefs = [
+        ["applicationId", "الطلب المرتبط بالمشاركة"],
+        ["userId", "متقدم المشاركة"],
+        ["awardId", "الجائزة الفرعية للمشاركة"],
+      ];
+      for (const [field, label] of immutableRefs) {
+        if (body[field] !== undefined && !sameId(body[field], current[field])) {
+          return fail(res, 400, "PARTICIPATION_FIELD_IMMUTABLE", `لا يمكن تغيير ${label}، فهو بيان ثابت للمشاركة`, field);
+        }
+      }
+      if (body.createdAt !== undefined) {
+        const sentAt = body.createdAt ? new Date(body.createdAt).getTime() : null;
+        const currentAt = current.createdAt ? new Date(current.createdAt).getTime() : null;
+        if (sentAt !== currentAt) {
+          return fail(res, 400, "PARTICIPATION_FIELD_IMMUTABLE", "لا يمكن تغيير تاريخ تسجيل المشاركة، فهو بيان ثابت لها", "createdAt");
+        }
+      }
+      // sectorId يقبل الفراغ null زي prizeId.
+      const optionalRef = (field, label) => {
+        if (body[field] === undefined) return true;
+        if (body[field] === null || String(body[field]).trim() === "") {
+          nextVal[field] = null;
+          return true;
+        }
+        if (!isId(String(body[field]))) {
+          fail(res, 400, "INVALID_ID", `${label} غير صالح`, field);
+          return false;
+        }
+        nextVal[field] = String(body[field]);
+        return true;
+      };
+      if (!optionalRef("sectorId", "معرّف القطاع")) return undefined;
+
+      if (body.prizeId !== undefined) {
+        if (body.prizeId === null || String(body.prizeId).trim() === "") {
+          nextVal.prizeId = null;
+        } else if (!isId(String(body.prizeId))) {
+          return fail(res, 400, "INVALID_ID", "معرّف الجائزة غير صالح", "prizeId");
+        } else {
+          nextVal.prizeId = body.prizeId;
+        }
+      }
+
+      if (body.submissionYear !== undefined) {
+        const year = Number(body.submissionYear);
+        if (!Number.isInteger(year) || year < 1900 || year > 3000) {
+          return fail(res, 400, "INVALID_YEAR", "سنة التقديم يجب أن تكون رقمًا صحيحًا بين 1900 و3000", "submissionYear");
+        }
+        nextVal.submissionYear = year;
+      }
+
+      if (body.submittedAt !== undefined) {
+        if (body.submittedAt === null || String(body.submittedAt).trim() === "") {
+          return fail(res, 400, "INVALID_DATE", "تاريخ التقديم مطلوب", "submittedAt");
+        }
+        const date = new Date(body.submittedAt);
+        if (Number.isNaN(date.getTime())) {
+          return fail(res, 400, "INVALID_DATE", "تاريخ التقديم غير صالح", "submittedAt");
+        }
+        nextVal.submittedAt = date;
+      }
+
+      if (body.applicationStatus !== undefined) {
+        const status = String(body.applicationStatus || "").trim();
+        if (!status) return fail(res, 400, "INVALID_STATUS", "حالة الطلب مطلوبة", "applicationStatus");
+        nextVal.applicationStatus = status;
+      }
+
+      if (body.source !== undefined) {
+        const source = String(body.source || "").trim();
+        if (!["submission", "backfill"].includes(source)) {
+          return fail(res, 400, "INVALID_SOURCE", "مصدر المشاركة غير صالح", "source");
+        }
+        nextVal.source = source;
+      }
+
+      if (body.note !== undefined) {
+        if (body.note === null || String(body.note).trim() === "") nextVal.note = null;
+        else nextVal.note = String(body.note).trim().slice(0, 1000);
+      }
+
+      const editableFields = [
+        "prizeId",
+        "sectorId",
+        "submissionYear",
+        "submittedAt",
+        "applicationStatus",
+        "source",
+        "note",
+      ];
+      const changes = [];
+      for (const field of editableFields) {
+        const before = current[field] ?? null;
+        const after = nextVal[field] ?? null;
+        let equal = false;
+        if (field === "submittedAt") {
+          const b = before ? new Date(before).getTime() : null;
+          const a = after ? new Date(after).getTime() : null;
+          equal = b === a;
+        } else if (field === "submissionYear") {
+          equal = Number(before) === Number(after);
+        } else {
+          equal = String(before ?? "") === String(after ?? "");
+        }
+        if (!equal) changes.push({ field, before, after });
+      }
+
+      if (changes.length === 0) {
+        const maps = await eligibilityMapsFor([record]);
+        return res.status(200).json({ success: true, data: await serializeEligibilityWithMeta(record, maps), changes: 0 });
+      }
+
+      const { actor } = actorOf(req);
+      const now = nowFn();
+      nextVal.manuallyEditedAt = now;
+      nextVal.manuallyEditedBy = actor || null;
+      rows[index] = nextVal;
+
+      await Eligibility.updateOne(
+        { _id: record._id },
+        { $set: { participations: rows, updatedBy: actor || null } },
+      );
+
+      const reason = sanitizeReason(body.reason);
+      await writeAudit(
+        req,
+        changes.map((change) => ({
+          entityType: "eligibility",
+          entityId: record._id,
+          field: `participation.${String(req.params.participationId)}.${change.field}`,
+          before: change.before,
+          after: change.after,
+          reason,
+        })),
+      );
+
+      const updated = (await findByIdLean(Eligibility, record._id)) || { ...record, participations: rows };
+      const maps = await eligibilityMapsFor([updated]);
+      return res.status(200).json({ success: true, data: await serializeEligibilityWithMeta(updated, maps), changes: changes.length });
+    } catch (err) {
+      return next(err);
+    }
+  };
   const listApplications = async (req, res, next) => {
     try {
       const range = parseDateRange(res, req.query);
@@ -1316,21 +1641,27 @@ const createExceptionsController = (deps = {}) => {
         });
         applicantIds = new Set((matched || []).map((u) => String(u._id)));
       }
-      const collected = [];
-      for (const entry of registry) {
-        const rows = await findLean(entry.Application, {});
-        for (const application of rows || []) collected.push(application);
-      }
-      for (const Model of scientificApplicationModels) {
-        const rows = await findLean(Model, {});
-        for (const application of rows || []) collected.push(application);
-      }
+      // فلتر الحالة يُدفع لقاعدة البيانات لكل موديل بدل جلبه كله ثم تصفيته
+      const statusValuesPre = splitComma(statusFilter);
+      const appFilter = statusValuesPre.length
+        ? { status: statusValuesPre.length > 1 ? { $in: statusValuesPre } : statusValuesPre[0] }
+        : {};
+      const groups = await Promise.all(
+        [...registry.map((entry) => entry.Application), ...scientificApplicationModels]
+          .filter(Boolean)
+          .map(async (Model) => (await findLean(Model, appFilter)) || []),
+      );
+      const collected = groups.flat();
       const awardMap = await fetchAwardsByIds(collected.map((a) => a.awardId));
-      const prizeMap = await fetchTitles(Prize, [...awardMap.values()].map((a) => a.type));
-      const sectorMap = await fetchTitles(Category, [...awardMap.values()].map((a) => a.category));
-      const users = await fetchUsersByIds(collected.map((a) => a.applicantId));
+      const [prizeMap, sectorMap, users] = await Promise.all([
+        fetchTitles(Prize, [...awardMap.values()].map((a) => a.type)),
+        fetchTitles(Category, [...awardMap.values()].map((a) => a.category)),
+        fetchUsersByIds(collected.map((a) => a.applicantId)),
+      ]);
 
       const applicantParamIds = applicantFilterIds(req.query);
+      const prizeValuesPre = splitComma(prizeFilter);
+      const sectorValuesPre = splitComma(sectorFilter);
       const items = [];
       for (const application of collected) {
         const applicantId = application.applicantId;
@@ -1342,14 +1673,12 @@ const createExceptionsController = (deps = {}) => {
         if (search && !matchesApplicant && !matchesCode) continue;
         // from/to يفلتران على createdAt فقط.
         if (!inDateRange(application.createdAt, range)) continue;
-        const statusValues = splitComma(statusFilter);
+        const statusValues = statusValuesPre;
         if (statusValues.length && !statusValues.includes(String(application.status || ""))) continue;
         const award = application.awardId ? awardMap.get(String(application.awardId)) : null;
         const scope = await resolveAwardScope(award, prizeMap, sectorMap);
-        const prizeValues = splitComma(prizeFilter);
-        if (prizeValues.length && !prizeValues.includes(scope.prizeId)) continue;
-        const sectorValues = splitComma(sectorFilter);
-        if (sectorValues.length && !sectorValues.includes(scope.sectorId)) continue;
+        if (prizeValuesPre.length && !prizeValuesPre.includes(scope.prizeId)) continue;
+        if (sectorValuesPre.length && !sectorValuesPre.includes(scope.sectorId)) continue;
         items.push({
           _id: String(application._id),
           applicationId: String(application._id),
@@ -1401,48 +1730,68 @@ const createExceptionsController = (deps = {}) => {
         matchedUserIds = new Set((matched || []).map((u) => String(u._id)));
       }
 
-      const collected = [];
-      for (const entry of registry) {
-        const rows = await findLean(entry.Evaluation, {});
-        for (const evaluation of rows || []) collected.push({ entry, evaluation });
+      // فلاتر المحكّم وحالة الحكم تُدفع لقاعدة البيانات لكل موديل تحكيم
+      const evalFilter = {};
+      if (judgeValues.length) {
+        evalFilter.judgeId = judgeValues.length > 1 ? { $in: judgeValues } : judgeValues[0];
       }
-      const awardMap = await fetchAwardsByIds(
-        collected.map((item) => item.evaluation.awardId),
+      const judgmentValuesPre = splitComma(judgmentFilter);
+      if (judgmentValuesPre.length) {
+        evalFilter.statusOfJudgment =
+          judgmentValuesPre.length > 1 ? { $in: judgmentValuesPre } : judgmentValuesPre[0];
+      }
+      const prizeValuesPre = splitComma(prizeFilter);
+      const sectorValuesPre = splitComma(sectorFilter);
+      const judgingValuesPre = splitComma(judgingFilter);
+
+      // التحكيمات وكل الطلبات مرة واحدة بالتوازي — كان الطلب يُجلب ثلاث مرات
+      // (خريطة بالمعرّفات + احتياطي متسلسل لكل ناقص + جلب كامل للصفوف التركيبية).
+      const [evalGroups, appGroups] = await Promise.all([
+        Promise.all(
+          registry.map(async (entry) => ({
+            entry,
+            rows: (await findLean(entry.Evaluation, evalFilter)) || [],
+          })),
+        ),
+        Promise.all(
+          registry.map(async (entry) => ({
+            entry,
+            rows: (await findLean(entry.Application, {}).catch(() => [])) || [],
+          })),
+        ),
+      ]);
+      const collected = evalGroups.flatMap(({ entry, rows }) =>
+        rows.map((evaluation) => ({ entry, evaluation })),
       );
-      // المجموعات عبر application.awardId عند غياب awardId على التحكيم
+      const allApplications = appGroups.flatMap(({ entry, rows }) =>
+        rows.map((application) => ({ entry, application })),
+      );
+      const applicationsMap = new Map(
+        allApplications.map(({ application }) => [String(application._id), application]),
+      );
+      // المجموعات عبر application.awardId عند غياب awardId على التحكيم؛
+      // احتياطي دفعة واحدة لأي طلب مش في الريجستري (كالموديل العلمي).
       const applicationIds = [
         ...new Set(collected.map((item) => String(item.evaluation.application || ""))),
       ].filter((id) => id && id !== "null" && id !== "undefined");
-      const applicationsMap = new Map();
-      for (const entry of registry) {
-        if (applicationIds.length === 0) break;
-        const rows = await findLean(entry.Application, { _id: { $in: applicationIds } }).catch(() => []);
-        for (const row of rows || []) applicationsMap.set(String(row._id), row);
-      }
-      for (const appId of applicationIds) {
-        if (!applicationsMap.has(appId)) {
-          const resolved = await resolveApplication(appId);
-          if (resolved) applicationsMap.set(appId, resolved.application);
-        }
+      const missingAppIds = applicationIds.filter((id) => !applicationsMap.has(id));
+      if (missingAppIds.length) {
+        const extraApps = await fetchApplicationsByIds(missingAppIds);
+        for (const [k, v] of extraApps) if (!applicationsMap.has(k)) applicationsMap.set(k, v);
       }
 
-      const awardIdsMissing = collected
-        .map((item) => {
+      const awardMap = await fetchAwardsByIds([
+        ...collected.map((item) => item.evaluation.awardId),
+        ...collected.map((item) => {
           const app = applicationsMap.get(String(item.evaluation.application || ""));
-          return item.evaluation.awardId || (app && app.awardId);
-        })
-        .filter(Boolean);
-      const extraAwards = await fetchAwardsByIds(awardIdsMissing);
-      for (const [k, v] of extraAwards) if (!awardMap.has(k)) awardMap.set(k, v);
-
-      const prizeMap = await fetchTitles(
-        Prize,
-        [...awardMap.values()].map((a) => a.type),
-      );
-      const sectorMap = await fetchTitles(
-        Category,
-        [...awardMap.values()].map((a) => a.category),
-      );
+          return app && app.awardId;
+        }),
+        ...allApplications.map((item) => item.application && item.application.awardId),
+      ]);
+      const [prizeMap, sectorMap] = await Promise.all([
+        fetchTitles(Prize, [...awardMap.values()].map((a) => a.type)),
+        fetchTitles(Category, [...awardMap.values()].map((a) => a.category)),
+      ]);
 
       const evaluationApplicantParamIds = applicantFilterIds(req.query);
       const items = [];
@@ -1468,17 +1817,14 @@ const createExceptionsController = (deps = {}) => {
         const awardId = evaluation.awardId || (application && application.awardId);
         const award = awardId ? awardMap.get(String(awardId)) : null;
         const scope = await resolveAwardScope(award, prizeMap, sectorMap);
-        const prizeValues = splitComma(prizeFilter);
-        if (prizeValues.length && !prizeValues.includes(scope.prizeId)) continue;
-        const sectorValues = splitComma(sectorFilter);
-        if (sectorValues.length && !sectorValues.includes(scope.sectorId)) continue;
+        if (prizeValuesPre.length && !prizeValuesPre.includes(scope.prizeId)) continue;
+        if (sectorValuesPre.length && !sectorValuesPre.includes(scope.sectorId)) continue;
         if (judgeValues.length && !judgeValues.includes(String(idOf(evaluation.judgeId)))) continue;
         const judgingStatus = judgingStatusOf(application, evaluation.judgeId);
-        const judgingValues = splitComma(judgingFilter);
-        if (judgingValues.length && !judgingValues.includes(judgingStatus)) continue;
+        if (judgingValuesPre.length && !judgingValuesPre.includes(judgingStatus)) continue;
         if (
-          judgmentFilter &&
-          !splitComma(judgmentFilter).includes(String(evaluation.statusOfJudgment || ""))
+          judgmentValuesPre.length &&
+          !judgmentValuesPre.includes(String(evaluation.statusOfJudgment || ""))
         ) {
           continue;
         }
@@ -1495,15 +1841,7 @@ const createExceptionsController = (deps = {}) => {
       }
 
       // تعيينات المحكّمين بلا مستند تقييم بعد تُعرض كصفوف تركيبية بكل بياناتها المعروفة
-      const allApplications = [];
-      for (const entry of registry) {
-        const rows = await findLean(entry.Application, {}).catch(() => []);
-        for (const application of rows || []) allApplications.push({ entry, application });
-      }
-      const syntheticAwards = await fetchAwardsByIds(
-        allApplications.map((item) => item.application && item.application.awardId).filter(Boolean),
-      );
-      for (const [k, v] of syntheticAwards) if (!awardMap.has(k)) awardMap.set(k, v);
+      // (allApplications وawardMap جُلبا أعلاه مرة واحدة — لا إعادة جلب هنا)
       const evaluatedKeys = new Set(
         collected.map(
           ({ entry, evaluation }) =>
@@ -1532,14 +1870,11 @@ const createExceptionsController = (deps = {}) => {
           }
           const award = application.awardId ? awardMap.get(String(application.awardId)) : null;
           const scope = await resolveAwardScope(award, prizeMap, sectorMap);
-          const prizeValues = splitComma(prizeFilter);
-          if (prizeValues.length && !prizeValues.includes(scope.prizeId)) continue;
-          const sectorValues = splitComma(sectorFilter);
-          if (sectorValues.length && !sectorValues.includes(scope.sectorId)) continue;
+          if (prizeValuesPre.length && !prizeValuesPre.includes(scope.prizeId)) continue;
+          if (sectorValuesPre.length && !sectorValuesPre.includes(scope.sectorId)) continue;
           if (judgeValues.length && !judgeValues.includes(String(judgeId))) continue;
           const judgingStatus = progress.status || "not_started";
-          const judgingValues = splitComma(judgingFilter);
-          if (judgingValues.length && !judgingValues.includes(judgingStatus)) continue;
+          if (judgingValuesPre.length && !judgingValuesPre.includes(judgingStatus)) continue;
           if (judgmentFilter) continue;
           const createdAt = progress.startedAt || application.createdAt || null;
           if (!inDateRange(createdAt, range)) continue;
@@ -1581,7 +1916,16 @@ const createExceptionsController = (deps = {}) => {
 
       const notesCountByEvaluation = new Map();
       if (paged.length > 0) {
-        const evaluationNotes = await findLean(ApplicationNote, { targetType: "evaluation" });
+        // ملاحظات الصفوف المعروضة فقط (بمعرّفات حقيقية) بدل كل ملاحظات التحكيمات
+        const pagedRealIds = [
+          ...new Set(paged.map((item) => String(item.evaluation._id)).filter((id) => isId(id))),
+        ];
+        const evaluationNotes = pagedRealIds.length
+          ? await findLean(ApplicationNote, {
+              targetType: "evaluation",
+              targetId: { $in: pagedRealIds },
+            }).catch(() => [])
+          : [];
         for (const note of evaluationNotes || []) {
           const key = String(idOf(note.targetId));
           notesCountByEvaluation.set(key, (notesCountByEvaluation.get(key) || 0) + 1);
@@ -1628,8 +1972,11 @@ const createExceptionsController = (deps = {}) => {
       if (!isEvaluationRouteId(req.params.id)) return fail(res, 400, "INVALID_ID", "معرّف التحكيم غير صالح", "id");
       const resolved = await resolveEvaluation(req.params.id);
       if (!resolved) return fail(res, 404, "EVALUATION_NOT_FOUND", "التحكيم غير موجود", "id");
-      const detail = await buildEvaluationDetail(resolved);
-      detail.history = await historyFor("evaluation", resolved.evaluation._id);
+      const [detail, history] = await Promise.all([
+        buildEvaluationDetail(resolved),
+        historyFor("evaluation", resolved.evaluation._id),
+      ]);
+      detail.history = history;
       return res.status(200).json({ success: true, data: detail });
     } catch (err) {
       return next(err);
@@ -1798,6 +2145,13 @@ const createExceptionsController = (deps = {}) => {
         computed.changes.push({ field: "evaluation.finalScore", before: finalBefore, after: finalAfter });
       }
 
+      // اسم المعيار من إعداد الجائزة يُحفظ مع الصف؛ وما كان عربياً يُترك لخريطة الأسماء.
+      const labelOfChange = (field) => {
+        if (!String(field || "").startsWith("evaluation.")) return null;
+        const label = labelFor(entry.scoring, String(field).slice("evaluation.".length));
+        return /[؀-ۿ]/.test(String(label || "")) ? label : null;
+      };
+
       const allChanges = [...computed.changes, ...judgingChanges, ...verdictChanges];
       await writeAudit(
         req,
@@ -1805,6 +2159,7 @@ const createExceptionsController = (deps = {}) => {
           entityType: "evaluation",
           entityId: persistedEvaluationId,
           field: change.field,
+          label: labelOfChange(change.field),
           before: change.before,
           after: change.after,
           reason,
@@ -2432,8 +2787,11 @@ const createExceptionsController = (deps = {}) => {
       const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
       const paged = notes.slice((page - 1) * limit, page * limit);
       const creatorMap = await fetchUsersByIds(paged.map((n) => n.createdBy));
-      const labels = new Map();
-      for (const note of paged) labels.set(String(note._id), await noteTargetLabel(note));
+      // ليبل هدف كل ملاحظة بالتوازي (كانت متسلسلة: بحثان لكل ملاحظة)
+      const labelEntries = await Promise.all(
+        paged.map(async (note) => [String(note._id), await noteTargetLabel(note)]),
+      );
+      const labels = new Map(labelEntries);
       return res.status(200).json({
         success: true,
         data: paged.map((note) => serializeNote(note, creatorMap, labels.get(String(note._id)))),
@@ -2447,37 +2805,69 @@ const createExceptionsController = (deps = {}) => {
   };
 
   // ملاحظات المحكم: ما استهدف حسابه كمحكم وما استهدف تحكيماتِه هو.
+  // تُرجّع البيانات فقط — تُستخدم في /api/judge-notes وأيضًا مع ملاحظات
+  // طلبات المحكم نفسه في /api/application-notes.
+  const collectJudgeNotes = async (userId, range) => {
+    const ownEvaluationIds = new Set();
+    const ownApplicationIds = new Set();
+      // كل موديلات الريجستري بالتوازي (تحكيمات المحكّم + طلباته المسندة)
+      const perEntry = await Promise.all(
+        registry.map(async (entry) => {
+          let rows = [];
+          try {
+            rows = await findLean(entry.Evaluation, { judgeId: userId });
+          } catch {
+            rows = [];
+          }
+          let assigned = [];
+          // التعيين على الطلب نفسه (judgmentIds) — قد لا يوجد مستند تقييم بعد،
+          // فملاحظة المحكّم على الطلب يجب أن تصل حتى قبل بدء التحكيم.
+          if (entry.Application) {
+            try {
+              assigned = await findLean(entry.Application, { judgmentIds: userId });
+            } catch {
+              assigned = [];
+            }
+          }
+          return { rows: rows || [], assigned: assigned || [] };
+        }),
+      );
+      for (const { rows, assigned } of perEntry) {
+        for (const row of rows) {
+          ownEvaluationIds.add(String(row._id));
+          if (row.application) ownApplicationIds.add(String(idOf(row.application)));
+        }
+        for (const row of assigned) ownApplicationIds.add(String(idOf(row._id)));
+      }
+      const allNotes = await findLean(ApplicationNote, {});
+      const targeted = (allNotes || []).filter(
+        (n) =>
+          (n.targetType === "judge" && sameId(n.targetId, userId)) ||
+          (n.targetType === "evaluation" && ownEvaluationIds.has(String(idOf(n.targetId)))) ||
+          // ملاحظة على طلبٍ بعينه بجمهور المحكّم — تصل للمحكّم المعيَّن على الطلب
+          // نفسه (من تحكيماته) حتى تظهر على كارت الطلب في «المسندة إليّ».
+          (n.targetType === "application" &&
+            n.application &&
+            ownApplicationIds.has(String(idOf(n.application)))),
+      );
+      const creatorMap = await fetchUsersByIds(targeted.map((n) => n.createdBy));
+      // جمهور المحكم فقط: لا ملاحظات المتقدم ولا الداخلية تصل له.
+      let notes = targeted.filter((n) => visibilityOf(n, creatorMap) === "judge");
+      if (range) notes = notes.filter((n) => inDateRange(n.createdAt, range));
+      notes = [...notes].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+      const labels = await Promise.all(
+        notes.map(async (note) => [note, await noteTargetLabel(note)]),
+      );
+      return labels.map(([note, label]) => serializeNote(note, creatorMap, label));
+  };
+
   const listJudgeNotes = async (req, res, next) => {
     try {
       const userId = req.user && (req.user._id || req.user.id);
       if (!userId) return fail(res, 401, "UNAUTHENTICATED", "يجب تسجيل الدخول أولًا");
       const range = parseDateRange(res, req.query);
       if (!range) return undefined;
-      const ownEvaluationIds = new Set();
-      for (const entry of registry) {
-        let rows = [];
-        try {
-          rows = await findLean(entry.Evaluation, { judgeId: userId });
-        } catch {
-          rows = [];
-        }
-        for (const row of rows || []) ownEvaluationIds.add(String(row._id));
-      }
-      const allNotes = await findLean(ApplicationNote, {});
-      const targeted = (allNotes || []).filter(
-        (n) =>
-          (n.targetType === "judge" && sameId(n.targetId, userId)) ||
-          (n.targetType === "evaluation" && ownEvaluationIds.has(String(idOf(n.targetId)))),
-      );
-      const creatorMap = await fetchUsersByIds(targeted.map((n) => n.createdBy));
-      // جمهور المحكم فقط: لا ملاحظات المتقدم ولا الداخلية تصل له.
-      let notes = targeted.filter((n) => visibilityOf(n, creatorMap) === "judge");
-      notes = notes.filter((n) => inDateRange(n.createdAt, range));
-      notes = [...notes].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-      const data = [];
-      for (const note of notes) {
-        data.push(serializeNote(note, creatorMap, await noteTargetLabel(note)));
-      }
+      const data = await collectJudgeNotes(userId, range);
       return res.status(200).json({
         success: true,
         data,
@@ -2489,8 +2879,8 @@ const createExceptionsController = (deps = {}) => {
   };
 
   const listApplicantNotes = async (req, res, next) => {
-    // نفس المسار يخدم المحكم بملاحظاته الخاصة عند دخوله بتوكن محكم.
-    if (req.user && req.user.role === "judge") return listJudgeNotes(req, res, next);
+    // نفس المسار يخدم ملاحظات المتقدم. المحكم قد يكون متقدمًا أيضًا
+    // (جائزة النشر العلمي)، فبنرجّع له ملاحظات طلباته مع ملاحظات المحكم.
     try {
       const userId = req.user && (req.user._id || req.user.id);
       if (!userId) return fail(res, 401, "UNAUTHENTICATED", "يجب تسجيل الدخول أولًا");
@@ -2498,11 +2888,21 @@ const createExceptionsController = (deps = {}) => {
       const creatorMap = await fetchUsersByIds((notes || []).map((n) => n.createdBy));
       // جمهور المتقدم فقط — visibility هو المصدر، وvisibleToApplicant مشتق منه.
       notes = (notes || []).filter((n) => visibilityOf(n, creatorMap) === "applicant");
-      notes = [...notes].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+      const data = notes.map((note) => serializeNote(note, creatorMap));
+
+      if (req.user.role === "judge") {
+        const judgeNotes = await collectJudgeNotes(userId, null);
+        const seen = new Set(data.map((note) => String(note._id)));
+        for (const note of judgeNotes) {
+          if (!seen.has(String(note._id))) data.push(note);
+        }
+      }
+
+      data.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
       return res.status(200).json({
         success: true,
-        data: notes.map((note) => serializeNote(note, creatorMap)),
-        total: notes.length,
+        data,
+        total: data.length,
       });
     } catch (err) {
       return next(err);
@@ -2889,11 +3289,181 @@ const createExceptionsController = (deps = {}) => {
     }
   };
 
+  // عدد الكيانات المتميزة عليها تعديل فعلي في السجل (لكروت «معدّلة»).
+  const distinctEditedIds = async (entityType) => {
+    try {
+      if (typeof AuditLog.distinct === "function") {
+        const ids = await AuditLog.distinct("entityId", { entityType });
+        if (Array.isArray(ids)) return ids;
+      }
+    } catch {
+      // احتياطي: derive من صفوف السجل (نفس النتيجة، IDs متميزة).
+    }
+    const rows = await findLean(AuditLog, { entityType });
+    return [...new Set((rows || []).map((row) => String(idOf(row.entityId))))].filter(Boolean);
+  };
+
+  // مسار سريع للأعداد بلا فلاتر (حالة الفرونت: getCounts() عارٍ): جلب واحد لكل
+  // كولكشن بالتوازي ثم تقسيم في الذاكرة — بدل استدعاء كل قائمة حتى 18 مرة
+  // (كل مرة تجلب كل السجلات وتُجمّعها بالكامل). النتيجة بنفس شكل المسار العام
+  // تمامًا، مع إضافات توافقية: eligibility.expired وسنوات الأهلية المتميزة
+  // (تُغني الفرونت عن جلب قائمة الأهلية كاملة limit=1000 لحساب الكروت والسنين).
+  const computeCountsFast = async () => {
+    const [eligibilityDocs, noteDocs, registryAppGroups, scientificAppGroups, evalGroups] =
+      await Promise.all([
+        findLean(Eligibility, {}),
+        findLean(ApplicationNote, {}),
+        Promise.all(
+          registry.map(async (entry) => ({
+            entry,
+            rows: (await findLean(entry.Application, {}).catch(() => [])) || [],
+          })),
+        ),
+        Promise.all(
+          (scientificApplicationModels || []).map(
+            async (Model) => (await findLean(Model, {}).catch(() => [])) || [],
+          ),
+        ),
+        Promise.all(
+          registry.map(async (entry) => ({
+            entry,
+            rows: (await findLean(entry.Evaluation, {}).catch(() => [])) || [],
+          })),
+        ),
+      ]);
+
+    const currentYear = yearOfDate(new Date()) || new Date().getFullYear();
+    let eligibilityActive = 0;
+    let eligibilityInactive = 0;
+    let eligibilityExpired = 0;
+    const nextYears = new Set();
+    const lastYears = new Set();
+    for (const doc of eligibilityDocs || []) {
+      if (doc.active !== false) {
+        eligibilityActive++;
+        if (Number(doc.nextEligibleYear) <= currentYear) eligibilityExpired++;
+      } else {
+        eligibilityInactive++;
+      }
+      if (Number.isFinite(Number(doc.nextEligibleYear)) && doc.nextEligibleYear != null) {
+        nextYears.add(Number(doc.nextEligibleYear));
+      }
+      if (Number.isFinite(Number(doc.lastParticipationYear)) && doc.lastParticipationYear != null) {
+        lastYears.add(Number(doc.lastParticipationYear));
+      }
+    }
+    const eligibilityTotal = eligibilityActive + eligibilityInactive;
+
+    const activeNotes = (noteDocs || []).filter((n) => n.status !== "archived");
+    const creatorMap = await fetchUsersByIds(activeNotes.map((n) => n.createdBy));
+    let notesVisible = 0;
+    let notesJudge = 0;
+    for (const note of activeNotes) {
+      const visibility = visibilityOf(note, creatorMap);
+      if (visibility === "applicant") notesVisible++;
+      if (visibility === "judge") notesJudge++;
+    }
+
+    const registryApps = registryAppGroups.flatMap((g) => g.rows);
+    const allApps = [...registryApps, ...scientificAppGroups.flat()];
+    const applicationStatuses = [
+      "draft", "pending", "under_review", "evaluated", "grievance", "grievance_editing", "finished",
+    ];
+    const applicationStateCounts = {};
+    for (const status of applicationStatuses) applicationStateCounts[status] = 0;
+    for (const app of allApps) {
+      if (app.status in applicationStateCounts) applicationStateCounts[app.status]++;
+    }
+
+    const applicationsMap = new Map(
+      registryApps.map((app) => [String(app._id), app]),
+    );
+    const evaluatedKeys = new Set();
+    const evalByStatus = { not_started: 0, started: 0, finished: 0 };
+    let evaluationsTotal = 0;
+    for (const { entry, rows } of evalGroups) {
+      for (const evaluation of rows) {
+        evaluationsTotal++;
+        evaluatedKeys.add(
+          `${entry.key}|${evaluation.application}|${idOf(evaluation.judgeId)}`,
+        );
+        const status = judgingStatusOf(
+          applicationsMap.get(String(evaluation.application || "")) || null,
+          evaluation.judgeId,
+        );
+        if (status in evalByStatus) evalByStatus[status]++;
+      }
+    }
+    for (const { entry, rows } of registryAppGroups) {
+      for (const application of rows) {
+        for (const progress of application.judgeProgress || []) {
+          const judgeId = idOf(progress.judgeId);
+          if (!judgeId) continue;
+          if (evaluatedKeys.has(`${entry.key}|${application._id}|${judgeId}`)) continue;
+          evaluationsTotal++;
+          const status = progress.status || "not_started";
+          if (status in evalByStatus) evalByStatus[status]++;
+        }
+      }
+    }
+
+    const [evaluationEditedIds, applicationEditedIds] = await Promise.all([
+      distinctEditedIds("evaluation"),
+      distinctEditedIds("application"),
+    ]);
+
+    return {
+      eligibility: eligibilityTotal,
+      evaluations: evaluationsTotal,
+      notes: activeNotes.length,
+      applications: allApps.length,
+      evaluationsEdited: evaluationEditedIds.length,
+      applicationsEdited: applicationEditedIds.length,
+      byState: {
+        eligibility: {
+          total: eligibilityTotal,
+          active: eligibilityActive,
+          inactive: eligibilityInactive,
+          expired: eligibilityExpired,
+        },
+        evaluations: {
+          total: evaluationsTotal,
+          not_started: evalByStatus.not_started,
+          started: evalByStatus.started,
+          finished: evalByStatus.finished,
+          pending: evalByStatus.started + evalByStatus.not_started,
+          edited: evaluationEditedIds.length,
+        },
+        notes: {
+          total: activeNotes.length,
+          visible: notesVisible,
+          hidden: activeNotes.length - notesVisible,
+          judge: notesJudge,
+        },
+        applications: {
+          total: allApps.length,
+          ...applicationStateCounts,
+          edited: applicationEditedIds.length,
+        },
+      },
+      eligibilityYears: {
+        nextEligibleYears: [...nextYears].sort((a, b) => a - b),
+        lastParticipationYears: [...lastYears].sort((a, b) => a - b),
+      },
+    };
+  };
+
   // الأعداد من نفس مسارات القوائم وبنفس فلاترها (from/to وغيرها) حتى لا تخالف
   // أرقام الهيرو الجداول المفلترة؛ وعدد الطلبات من الريجستري الفعلي لا من سجل التدقيق.
   const getCounts = async (req, res, next) => {
     try {
       const query = req.query || {};
+      const hasAnyFilter = Object.values(query).some(
+        (v) => v !== undefined && v !== null && String(v).trim() !== "",
+      );
+      if (!hasAnyFilter) {
+        return res.status(200).json({ success: true, data: await computeCountsFast() });
+      }
       const pick = (keys) => {
         const out = {};
         for (const key of keys) {
@@ -2959,22 +3529,25 @@ const createExceptionsController = (deps = {}) => {
       let evaluationsEdited = 0;
       let applicationsEdited = 0;
       try {
-        eligibilityTotal = await countViaList(listEligibility, { ...eligibilityQuery, active: pick(["active"]).active ?? "all" });
-        evaluations = await countViaList(listEvaluations, {
-          ...evaluationsQuery,
-          judgingStatus: pick(["judgingStatus"]).judgingStatus,
-          statusOfJudgment: pick(["statusOfJudgment", "verdict"]).statusOfJudgment ?? pick(["verdict"]).verdict,
-        });
-        notes = await countViaList(listNotes, {
-          ...notesQuery,
-          visibility: pick(["visibility"]).visibility,
-          visibleToApplicant: pick(["visibleToApplicant"]).visibleToApplicant,
-          notifyApplicant: pick(["notifyApplicant"]).notifyApplicant,
-        });
-        applications = await countViaList(listApplications, {
-          ...applicationsQuery,
-          status: pick(["status"]).status,
-        });
+        // الأعداد الأساسية الأربعة مستقلة — بالتوازي بدل أربعة جلبات كاملة متسلسلة
+        [eligibilityTotal, evaluations, notes, applications] = await Promise.all([
+          countViaList(listEligibility, { ...eligibilityQuery, active: pick(["active"]).active ?? "all" }),
+          countViaList(listEvaluations, {
+            ...evaluationsQuery,
+            judgingStatus: pick(["judgingStatus"]).judgingStatus,
+            statusOfJudgment: pick(["statusOfJudgment", "verdict"]).statusOfJudgment ?? pick(["verdict"]).verdict,
+          }),
+          countViaList(listNotes, {
+            ...notesQuery,
+            visibility: pick(["visibility"]).visibility,
+            visibleToApplicant: pick(["visibleToApplicant"]).visibleToApplicant,
+            notifyApplicant: pick(["notifyApplicant"]).notifyApplicant,
+          }),
+          countViaList(listApplications, {
+            ...applicationsQuery,
+            status: pick(["status"]).status,
+          }),
+        ]);
 
         // أعداد لكل حالة لكل نوع في نفس الرد — تُستخدم في كروت الأرقام،
         // وبنفس فلاتر القوائم أعلاه حتى لا تخالف أرقام الكروت الجداول.
@@ -2999,12 +3572,14 @@ const createExceptionsController = (deps = {}) => {
           "draft", "pending", "under_review", "evaluated", "grievance", "grievance_editing", "finished",
         ];
         const applicationStateCounts = {};
-        for (const status of applicationStatuses) {
-          applicationStateCounts[status] = await countViaList(listApplications, {
-            ...applicationsQuery,
-            status,
-          });
-        }
+        await Promise.all(
+          applicationStatuses.map(async (status) => {
+            applicationStateCounts[status] = await countViaList(listApplications, {
+              ...applicationsQuery,
+              status,
+            });
+          }),
+        );
         byState = {
           eligibility: { total: eligibilityTotal, active: eligibilityActive, inactive: eligibilityInactive },
           evaluations: {
@@ -3032,8 +3607,10 @@ const createExceptionsController = (deps = {}) => {
             Boolean,
           );
         };
-        const evaluationEditedIds = await distinctEditedIds("evaluation");
-        const applicationEditedIds = await distinctEditedIds("application");
+        const [evaluationEditedIds, applicationEditedIds] = await Promise.all([
+          distinctEditedIds("evaluation"),
+          distinctEditedIds("application"),
+        ]);
         byState.evaluations.edited = evaluationEditedIds.length;
         byState.applications.edited = applicationEditedIds.length;
         evaluationsEdited = evaluationEditedIds.length;
@@ -3068,6 +3645,7 @@ const createExceptionsController = (deps = {}) => {
     getEligibility,
     createEligibility,
     updateEligibility,
+    updateEligibilityParticipation,
     listApplications,
     listEvaluations,
     getEvaluation,

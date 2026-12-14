@@ -99,7 +99,7 @@ router.post(
 router.put(
   "/:id",
   auth,
-  allowRoles("applicant", "judge", "supervisor"),
+  allowRoles("applicant", "judge", "admin", "supervisor"),
   writeLimiter,
   loadApplicationForUpdate,
   allFiles,

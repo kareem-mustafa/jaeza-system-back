@@ -374,34 +374,25 @@ const main = async () => {
   };
 
   try {
-    const snapshot = async () => ({
-      eligibilityDocs: await readCollection(db, "applicanteligibilities"),
-      participationDocs: await readCollection(db, "applicationparticipations"),
-      exceptionLockDocs: await readCollection(db, "exceptionlocks"),
-    });
+    const snapshot = async () => {
+      const eligibilityDocs = await readCollection(db, "applicanteligibilities");
+      // المشاركات بقت مخزّنة داخل participations في مستند الأهلية نفسه.
+      const participationDocs = eligibilityDocs.flatMap((doc) =>
+        Array.isArray(doc.participations)
+          ? doc.participations.map((p, index) => ({ ...p, _id: p._id || `${doc._id}-${index}` }))
+          : [],
+      );
+      return {
+        eligibilityDocs,
+        participationDocs,
+        exceptionLockDocs: await readCollection(db, "exceptionlocks"),
+      };
+    };
 
     let { eligibilityDocs, participationDocs, exceptionLockDocs } = await snapshot();
     let plan = buildPlan({ eligibilityDocs, participationDocs, exceptionLockDocs });
 
     if (apply) {
-      const backupStamp = new Date().toISOString().replace(/[:.]/g, "-");
-      const backupBase = path.join("reports", `eligibility-backup-${backupStamp}`);
-      fs.mkdirSync(path.dirname(backupBase), { recursive: true });
-      fs.writeFileSync(
-        `${backupBase}-applicanteligibilities.json`,
-        JSON.stringify(eligibilityDocs, null, 2),
-        "utf8",
-      );
-      fs.writeFileSync(
-        `${backupBase}-exceptionlocks.json`,
-        JSON.stringify(exceptionLockDocs, null, 2),
-        "utf8",
-      );
-      report.backup = {
-        applicanteligibilities: `${backupBase}-applicanteligibilities.json`,
-        exceptionlocks: `${backupBase}-exceptionlocks.json`,
-      };
-
       // فهرس userId الفريد القديم يمنع أكثر من مستند لنفس المستخدم — يُحذف قبل الكتابة.
       try {
         const indexes = await eligibilityCollection.indexes();

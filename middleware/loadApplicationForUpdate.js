@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 const ScientificPublishingApplication = require("../models/scientificPublishing/Application");
 const Award = require("../models/global/Award");
-const { resolveAwardUploadMeta } = require("../utils/multer");
+const { awardUploadMetaFromAward } = require("../utils/multer");
 const { canApplicantEdit } = require("../utils/applicationStatus");
 const { GLOBAL_ERRORS } = require("../config/formRules");
 
@@ -60,10 +60,18 @@ const makeLoadApplicationForUpdate = (Application) => async (req, res, next) => 
 
     const needsUploadMeta = req.is("multipart/form-data");
 
-    const [award, uploadMeta] = await Promise.all([
-      needsAwardStatus ? Award.findById(application.awardId).select("status").lean() : null,
-      needsUploadMeta ? resolveAwardUploadMeta(application.awardId) : null,
-    ]);
+    // جلب واحد للجائزة يخدم فحص الحالة وميتا الرفع معًا (كانا جلبين لنفس المستند)
+    let award = null;
+    let uploadMeta = null;
+    if (needsAwardStatus || needsUploadMeta) {
+      award = await Award.findById(application.awardId)
+        .select("status type category")
+        .populate("type", "title")
+        .populate("category", "title")
+        .lean();
+      if (needsUploadMeta) uploadMeta = awardUploadMetaFromAward(award);
+      if (!needsAwardStatus) award = null;
+    }
 
     if (needsAwardStatus && !canApplicantEdit(application.status, award?.status)) {
       return res

@@ -3,10 +3,23 @@ const { getFormRules } = require("../../config/formRules");
 
 const router = express.Router();
 
+let cachedFull;
+const getCachedFull = () => {
+  if (!cachedFull) cachedFull = getFormRules();
+  return cachedFull;
+};
+
+const setCacheHeaders = (res) => {
+  res.set(
+    "Cache-Control",
+    "public, max-age=300, stale-while-revalidate=3600",
+  );
+};
+
 router.get("/form-rules", (req, res) => {
   const key = req.query.key;
   if (key !== undefined && key !== "") {
-    const data = getFormRules();
+    const data = getCachedFull();
     const value = data.forms?.[key] ?? data[key];
     if (value === undefined) {
       return res.status(400).json({
@@ -16,9 +29,11 @@ router.get("/form-rules", (req, res) => {
         hint: "يُرجى اختيار أحد مفاتيح القواعد المتاحة في الاستجابة الكاملة.",
       });
     }
+    setCacheHeaders(res);
     return res.status(200).json({ success: true, data: value });
   }
-  return res.status(200).json({ success: true, data: getFormRules() });
+  setCacheHeaders(res);
+  return res.status(200).json({ success: true, data: getCachedFull() });
 });
 
 module.exports = router;

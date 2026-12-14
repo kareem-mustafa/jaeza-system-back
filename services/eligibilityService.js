@@ -1,5 +1,4 @@
 const mongoose = require("mongoose");
-const ApplicationParticipation = require("../models/global/ApplicationParticipation");
 const ApplicantEligibility = require("../models/global/ApplicantEligibility");
 const Award = require("../models/global/Award");
 const Prize = require("../models/global/Prize");
@@ -71,10 +70,55 @@ const updateEligibilityById = async (Model, id, set) => {
   return findEligibilityById(Model, id);
 };
 
-// حجز بلا مشاركة فعلية بعد: مستند submission له bookedAt وبلا lastParticipationId.
+// ── المشاركات بقت جوه مستند الأهلية (participations[]) بدل كولكشن منفصل ──
+const participationsOf = (doc) =>
+  Array.isArray(doc?.participations) ? doc.participations : [];
+
+const participationIdOf = (value) => (value ? String(value?._id ?? value) : null);
+
+// أحدث مشاركة مسجَّلة: تُشتق منها سنة آخر مشاركة ومرجعها.
+const latestParticipationOf = (doc) => {
+  const rows = participationsOf(doc);
+  if (!rows.length) return null;
+  return [...rows].sort((a, b) => {
+    const yearDiff = Number(b.submissionYear ?? 0) - Number(a.submissionYear ?? 0);
+    if (yearDiff) return yearDiff;
+    return new Date(b.submittedAt ?? 0).getTime() - new Date(a.submittedAt ?? 0).getTime();
+  })[0];
+};
+
+// شكل موحّد للرد: نفس أسماء حقول الـschema بالضبط (يقرأه الفرونت مباشرة).
+const serializeParticipation = (p) => {
+  if (!p) return null;
+  return {
+    _id: participationIdOf(p._id),
+    applicationId: p.applicationId ? String(p.applicationId) : null,
+    userId: p.userId ? String(p.userId) : null,
+    awardId: p.awardId ? String(p.awardId) : null,
+    prizeId: p.prizeId ? String(p.prizeId) : null,
+    sectorId: p.sectorId ? String(p.sectorId) : null,
+    submissionYear: p.submissionYear ?? null,
+    submittedAt: p.submittedAt ? new Date(p.submittedAt).toISOString() : null,
+    applicationStatus: p.applicationStatus ?? null,
+    source: p.source ?? "submission",
+    note: p.note ?? null,
+    manuallyEditedAt: p.manuallyEditedAt ? new Date(p.manuallyEditedAt).toISOString() : null,
+    manuallyEditedBy: p.manuallyEditedBy ? String(p.manuallyEditedBy) : null,
+    createdAt: p.createdAt ? new Date(p.createdAt).toISOString() : null,
+    updatedAt: p.updatedAt ? new Date(p.updatedAt).toISOString() : null,
+  };
+};
+
+// حجز بلا مشاركة فعلية بعد: مستند submission له bookedAt وبلا مشاركات.
 // لا يغلق الخمس سنوات وحده (توافق سلوك الحجز القديم) — المنع يبدأ عند ربط المشاركة.
 const isBookingOnlyDoc = (doc) =>
-  Boolean(doc && !doc.lastParticipationId && doc.origin === "submission" && doc.bookedAt);
+  Boolean(
+    doc &&
+      !participationsOf(doc).length &&
+      !doc.lastParticipationId &&
+      doc.origin === "submission" &&
+      doc.bookedAt,
+  );
 
 const isStaleBooking = (lock, participation = null, at = new Date()) => {
   if (!lock?.bookingExpiresAt) return false;
@@ -85,7 +129,7 @@ const isStaleBooking = (lock, participation = null, at = new Date()) => {
     const recordedYear = participation?.submissionYear ?? 0;
     return lockedYear > recordedYear;
   }
-  return !lock.lastParticipationId;
+  return !participationsOf(lock).length && !lock.lastParticipationId;
 };
 
 const cancelStaleBooking = async (Model, doc) => {
@@ -145,32 +189,35 @@ const resolveSubAwardScope = async ({
   }
 
   const connected = mongoose.connection.readyState === 1;
-  if (
-    connected &&
-    resolvedPrizeId &&
-    !resolvedPrizeTitle &&
-    mongoose.isValidObjectId(String(resolvedPrizeId))
-  ) {
-    try {
-      const prize = await Prize.findById(resolvedPrizeId).select("title").lean();
-      resolvedPrizeTitle = prize?.title ?? null;
-    } catch {
-      resolvedPrizeTitle = null;
-    }
-  }
-  if (
-    connected &&
-    resolvedSectorId &&
-    !resolvedSectorTitle &&
-    mongoose.isValidObjectId(String(resolvedSectorId))
-  ) {
-    try {
-      const sector = await Category.findById(resolvedSectorId).select("title").lean();
-      resolvedSectorTitle = sector?.title ?? null;
-    } catch {
-      resolvedSectorTitle = null;
-    }
-  }
+  // عنوانا الجائزة والقطاع مستقلان — بالتوازي بدل بحثين متسلسلين
+  const [prizeTitleLookup, sectorTitleLookup] = await Promise.all([
+    (
+      connected &&
+      resolvedPrizeId &&
+      !resolvedPrizeTitle &&
+      mongoose.isValidObjectId(String(resolvedPrizeId))
+    )
+      ? Prize.findById(resolvedPrizeId)
+          .select("title")
+          .lean()
+          .then((prize) => prize?.title ?? null)
+          .catch(() => null)
+      : null,
+    (
+      connected &&
+      resolvedSectorId &&
+      !resolvedSectorTitle &&
+      mongoose.isValidObjectId(String(resolvedSectorId))
+    )
+      ? Category.findById(resolvedSectorId)
+          .select("title")
+          .lean()
+          .then((sector) => sector?.title ?? null)
+          .catch(() => null)
+      : null,
+  ]);
+  if (prizeTitleLookup !== null) resolvedPrizeTitle = prizeTitleLookup;
+  if (sectorTitleLookup !== null) resolvedSectorTitle = sectorTitleLookup;
 
   return {
     awardId: awardId ?? null,
@@ -210,6 +257,7 @@ const decisionFromEligibilityDoc = (doc, at = new Date(), scope = {}) => {
       eligibilityId: null,
       exceptionLockId: null,
       lastParticipation: null,
+      participations: [],
       origin: null,
       bookedAt: null,
       bookingExpiresAt: null,
@@ -218,7 +266,8 @@ const decisionFromEligibilityDoc = (doc, at = new Date(), scope = {}) => {
   }
 
   const nextEligibleYear = doc.nextEligibleYear ?? null;
-  const lastParticipationYear = doc.lastParticipationYear ?? null;
+  const latest = latestParticipationOf(doc);
+  const lastParticipationYear = doc.lastParticipationYear ?? latest?.submissionYear ?? null;
   const fields = {
     currentYear,
     lastParticipationYear,
@@ -226,9 +275,19 @@ const decisionFromEligibilityDoc = (doc, at = new Date(), scope = {}) => {
     sameYearRepeat: currentYear === lastParticipationYear,
     eligibilityId: doc._id ?? null,
     exceptionLockId: doc.origin === "exception" ? doc._id ?? null : null,
-    lastParticipation: doc.lastParticipationId
-      ? { _id: doc.lastParticipationId, submissionYear: lastParticipationYear ?? null }
-      : null,
+    lastParticipationId: participationIdOf(latest?._id ?? doc.lastParticipationId),
+    lastParticipation: latest
+      ? {
+          _id: participationIdOf(latest._id),
+          applicationId: latest.applicationId ? String(latest.applicationId) : null,
+          submissionYear: latest.submissionYear ?? null,
+          submittedAt: latest.submittedAt ? new Date(latest.submittedAt).toISOString() : null,
+          applicationStatus: latest.applicationStatus ?? null,
+        }
+      : doc.lastParticipationId
+        ? { _id: participationIdOf(doc.lastParticipationId), submissionYear: lastParticipationYear ?? null }
+        : null,
+    participations: participationsOf(doc).map(serializeParticipation),
     origin: doc.origin ?? null,
     bookedAt: doc.bookedAt ?? null,
     bookingExpiresAt: doc.bookingExpiresAt ?? null,
@@ -297,12 +356,23 @@ const reactivateSameNextEligibleYear = async (Model, trio, nextEligibleYear, set
 
 const upsertActiveEligibility = async (Model, { userId, prizeId, sectorId, nextEligibleYear, set, setOnInsert }) => {
   const filter = { userId, prizeId, sectorId, active: true };
+  // عند upsert يدمج Mongo شروط المساواة من الـfilter في المستند الجديد، فأي حقل
+  // موجود في الـfilter ويظهر كمان في $set/$setOnInsert يسبب conflict.
+  // كمان لا يجوز تكرار نفس الحقل بين $set و $setOnInsert — نفضّل $set عشان
+  // التحديث يصل للمستند الموجود، و $setOnInsert للإدراج فقط.
+  const filterKeys = new Set(Object.keys(filter));
+  const setFields = Object.entries(set || {}).filter(([key]) => !filterKeys.has(key));
+  const setKeys = new Set(setFields.map(([key]) => key));
+  const cleanSet = Object.fromEntries(setFields);
+  const cleanSetOnInsert = Object.fromEntries(
+    Object.entries(setOnInsert || {}).filter(([key]) => !filterKeys.has(key) && !setKeys.has(key)),
+  );
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       if (typeof Model.findOneAndUpdate === "function") {
         const doc = await Model.findOneAndUpdate(
           filter,
-          { $set: set, $setOnInsert: setOnInsert },
+          { $set: cleanSet, $setOnInsert: cleanSetOnInsert },
           { upsert: true, new: true, setDefaultsOnInsert: true },
         );
         if (doc) return doc;
@@ -571,7 +641,9 @@ const releaseEligibilitySlot = async (
   if (!doc) return { lastParticipationYear: null, nextEligibleYear: null };
 
   const keepLock =
-    Boolean(doc.lastParticipationId) || doc.origin === "exception";
+    participationsOf(doc).length > 0 ||
+    Boolean(doc.lastParticipationId) ||
+    doc.origin === "exception";
   await updateEligibilityById(
     Model,
     doc._id,
@@ -586,148 +658,224 @@ const releaseEligibilitySlot = async (
   };
 };
 
-// يُستدعى بعد recordParticipation عند التقديم: يكتب/يحدّث مستند الثلاثية نفسها.
-// مستند origin:'exception' النشط لا يُلمس؛ وتكرار نفس المشاركة لا يمدد السنوات.
-const upsertEligibilityFromSubmission = async ({
+// كتابة/تحديث مشاركة داخل مستند الأهلية. مفتاح عدم التكرار = applicationId:
+// تسجيل جديد يُضاف، وتغيير حالة لطلب موجود يُحدِّث نفس العنصر (بلا صف مكرر).
+// مستند origin:'exception' النشط لا تُمسّ سنواته، لكن مشاركته تُسجَّل.
+const recordParticipation = async ({
+  applicationId,
   userId,
   awardId = null,
   prizeId = null,
   sectorId = null,
-  prizeTitle = null,
-  sectorTitle = null,
-  submittedAt = null,
-  lastParticipationId = null,
-  participationId = null,
+  status,
+  submittedAt,
+  source = "submission",
+  note = null,
   participation = null,
-  AwardModel = Award,
   EligibilityModel,
   LockModel,
   ExceptionLockModel,
   ApplicantEligibilityModel,
 } = {}) => {
-  if (!userId) return null;
+  const resolvedApplicationId = applicationId ?? participation?.applicationId;
+  const resolvedUserId = userId ?? participation?.userId;
+  const resolvedStatus = status ?? participation?.applicationStatus;
+  if (!resolvedApplicationId || !resolvedUserId) return null;
+  if (!isCountedStatus(resolvedStatus)) return null;
+
   const Model = eligibilityModelOf({ EligibilityModel, LockModel, ExceptionLockModel, ApplicantEligibilityModel });
-  const participationDoc = participation || null;
-  const resolvedParticipationId =
-    lastParticipationId ?? participationId ?? participationDoc?._id ?? null;
-  const submitted = participationDoc?.submittedAt
-    ? new Date(participationDoc.submittedAt)
+  const submitted = participation?.submittedAt
+    ? new Date(participation.submittedAt)
     : submittedAt
       ? new Date(submittedAt)
       : new Date();
-  const participationYear =
-    participationDoc?.submissionYear ?? yearInTimeZone(submitted, ELIGIBILITY_TIME_ZONE);
-  const nextEligibleYear = participationYear + RESTRICTION_YEARS;
+  const submissionYear =
+    participation?.submissionYear ?? yearInTimeZone(submitted, ELIGIBILITY_TIME_ZONE);
 
-  const scope = await resolveSubAwardScope({
-    awardId,
-    prizeId: prizeId ?? participationDoc?.prizeId ?? null,
-    sectorId: sectorId ?? participationDoc?.sectorId ?? null,
-    prizeTitle,
-    sectorTitle,
-    AwardModel,
-  });
-  if (!scope.scoped || isScientificScope(scope)) return null;
+  let resolvedPrizeId = prizeId ?? participation?.prizeId ?? null;
+  let resolvedSectorId = sectorId ?? participation?.sectorId ?? null;
+  let resolvedAwardId = awardId ?? participation?.awardId ?? null;
+  if ((!resolvedPrizeId || !resolvedSectorId) && resolvedAwardId) {
+    try {
+      const award = await Award.findById(resolvedAwardId).select("type category").lean();
+      resolvedPrizeId = resolvedPrizeId ?? award?.type ?? null;
+      resolvedSectorId = resolvedSectorId ?? award?.category ?? null;
+    } catch {
+      // بدون نطاق فرعي لا يُسجَّل.
+    }
+  }
+  if (!resolvedPrizeId || !resolvedSectorId) return null;
 
-  const trio = { userId, prizeId: scope.prizeId, sectorId: scope.sectorId };
-  const set = {
-    userId,
-    prizeId: scope.prizeId,
-    sectorId: scope.sectorId,
-    lastParticipationYear: participationYear,
-    nextEligibleYear,
-    lastParticipationId: resolvedParticipationId,
-    bookedAt: null,
-    bookingExpiresAt: null,
-    origin: "submission",
-    active: true,
-    updatedBy: userId,
+  const trio = {
+    userId: resolvedUserId,
+    prizeId: resolvedPrizeId,
+    sectorId: resolvedSectorId,
+  };
+  const entry = {
+    _id: participation?._id ?? new mongoose.Types.ObjectId(),
+    applicationId: resolvedApplicationId,
+    userId: resolvedUserId,
+    awardId: resolvedAwardId,
+    prizeId: resolvedPrizeId,
+    sectorId: resolvedSectorId,
+    submissionYear,
+    submittedAt: submitted,
+    applicationStatus: resolvedStatus,
+    source: participation?.source ?? source,
+    note: participation?.note ?? note ?? null,
   };
 
-  const existing = await findEligibilityOne(Model, { ...trio, active: true });
-  if (existing) {
-    if (existing.origin === "exception") return existing;
-    if (
-      resolvedParticipationId &&
-      existing.lastParticipationId &&
-      String(existing.lastParticipationId) === String(resolvedParticipationId)
-    ) {
-      return existing;
+  const mergePreservingManual = (existing, incoming) => {
+    const merged = { ...(existing || {}), ...(incoming || {}), _id: (existing && existing._id) || incoming._id };
+    if (existing && existing.manuallyEditedAt) {
+      // تعديل يدوي: لا تمسحه إعادة حفظ الطلب.
+      for (const f of ["prizeId", "submissionYear", "submittedAt", "applicationStatus", "source", "note", "manuallyEditedAt", "manuallyEditedBy"]) {
+        if (existing[f] !== undefined) merged[f] = existing[f];
+      }
     }
-    return (
-      (await updateEligibilityById(Model, existing._id, set)) || { ...existing, ...set }
-    );
-  }
+    return merged;
+  };
 
-  return upsertActiveEligibility(Model, {
-    ...trio,
-    nextEligibleYear,
-    set,
-    setOnInsert: { ...trio, origin: "submission", active: true, createdBy: userId },
-  });
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      let doc = await findEligibilityOne(Model, trio, { active: -1, updatedAt: -1 });
+      if (!doc) {
+        const nextEligibleYear = submissionYear + RESTRICTION_YEARS;
+        const created = await Model.create({
+          ...trio,
+          participations: [entry],
+          lastParticipationYear: submissionYear,
+          nextEligibleYear,
+          origin: "submission",
+          active: true,
+          createdBy: resolvedUserId,
+          updatedBy: resolvedUserId,
+        });
+        return serializeParticipation(created.participations[0]);
+      }
+
+      const rows = participationsOf(doc);
+      const index = rows.findIndex(
+        (row) => String(row.applicationId) === String(resolvedApplicationId),
+      );
+
+      // مستند أهلية موقوف (active:false): مشاركاته تاريخ فقط.
+      // إعادة حفظ طلب قديم لا تعيد active:true ولا تغيّر السنوات/القفل.
+      // أما طلب جديد فيُحسب طبيعيًا في مستند نشط مستقل.
+      if (doc.active === false) {
+        if (index >= 0) {
+          rows[index] = mergePreservingManual(rows[index] || {}, entry);
+          const set = { participations: rows, updatedBy: resolvedUserId };
+          const updated = (await updateEligibilityById(Model, doc._id, set)) || { ...doc, ...set };
+          const saved = participationsOf(updated).find(
+            (row) => String(row.applicationId) === String(resolvedApplicationId),
+          );
+          return serializeParticipation(saved || rows[index]);
+        }
+        const nextEligibleYear = submissionYear + RESTRICTION_YEARS;
+        const created = await Model.create({
+          ...trio,
+          participations: [entry],
+          lastParticipationYear: submissionYear,
+          nextEligibleYear,
+          origin: "submission",
+          active: true,
+          createdBy: resolvedUserId,
+          updatedBy: resolvedUserId,
+        });
+        return serializeParticipation(created.participations[0]);
+      }
+
+      if (index >= 0) rows[index] = mergePreservingManual(rows[index] || {}, entry);
+      else rows.push(entry);
+
+      const latest = latestParticipationOf({ participations: rows });
+      const set = {
+        participations: rows,
+        updatedBy: resolvedUserId,
+      };
+      // الاستثناء الإداري سنواته محمية: لا نمدّد قفله تلقائيًا بالمشاركات.
+      if (doc.origin !== "exception") {
+        set.lastParticipationYear = latest?.submissionYear ?? submissionYear;
+        set.nextEligibleYear = (latest?.submissionYear ?? submissionYear) + RESTRICTION_YEARS;
+        set.bookedAt = null;
+        set.bookingExpiresAt = null;
+      }
+      const updated = (await updateEligibilityById(Model, doc._id, set)) || { ...doc, ...set };
+      const saved = participationsOf(updated).find(
+        (row) => String(row.applicationId) === String(resolvedApplicationId),
+      );
+      return serializeParticipation(saved || entry);
+    } catch (err) {
+      if (err?.code !== 11000) throw err;
+      // سباق على نفس الثلاثية: أعد المحاولة على المسند الذي أُنشئ للتو.
+    }
+  }
+  return null;
 };
 
-const recordParticipation = async ({
-  applicationId,
+// توافق مع المستدعين القدامى: يُسجّل مشاركة واحدة ويُحافظ على حساب الأهلية.
+const upsertEligibilityFromSubmission = async ({
   userId,
-  awardId,
-  status,
-  submittedAt,
-  source = "submission",
-  note = null,
+  awardId = null,
+  prizeId = null,
+  sectorId = null,
+  submittedAt = null,
+  lastParticipationId = null,
+  participationId = null,
+  participation = null,
+  EligibilityModel,
+  LockModel,
+  ExceptionLockModel,
+  ApplicantEligibilityModel,
 } = {}) => {
-  if (!applicationId || !userId) return null;
-  if (!isCountedStatus(status)) return null;
-
-  const submitted = submittedAt ? new Date(submittedAt) : new Date();
-  const submissionYear = yearInTimeZone(submitted, ELIGIBILITY_TIME_ZONE);
-  let sectorId = null;
-  let prizeId = null;
-  if (awardId) {
-    const award = await Award.findById(awardId).select("type category").lean();
-    sectorId = award?.category ?? null;
-    prizeId = award?.type ?? null;
-  }
-
-  try {
-    return await ApplicationParticipation.findOneAndUpdate(
-      { applicationId },
-      {
-        $setOnInsert: {
-          applicationId,
-          userId,
-          awardId: awardId ?? null,
-          prizeId,
-          sectorId,
-          submissionYear,
-          submittedAt: submitted,
-          applicationStatus: status,
-          source,
-          note,
-        },
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
-    );
-  } catch (err) {
-    if (err?.code === 11000) return null;
-    throw err;
-  }
+  const p = participation || null;
+  if (!p && !userId) return null;
+  return recordParticipation({
+    applicationId: p?.applicationId ?? participationId ?? lastParticipationId,
+    userId: userId ?? p?.userId,
+    awardId: awardId ?? p?.awardId,
+    prizeId: prizeId ?? p?.prizeId,
+    sectorId: sectorId ?? p?.sectorId,
+    status: p?.applicationStatus ?? "pending",
+    submittedAt: submittedAt ?? p?.submittedAt,
+    source: p?.source,
+    note: p?.note,
+    participation: p,
+    EligibilityModel,
+    LockModel,
+    ExceptionLockModel,
+    ApplicantEligibilityModel,
+  });
 };
 
 // النسخة نفسها فقط مغلقة للأبد: نفس awardId الذي سبق التقديم عليه.
-// نسخة لاحقة من الجائزة الفرعية نفسها لا تُمنع بهذا الفحص (يحكمها قيد الخمس سنوات من applicanteligibilities).
+// نسخة لاحقة من الجائزة الفرعية نفسها لا تُمنع بهذا الفحص (يحكمها قيد الخمس سنوات).
 const findSubAwardApplication = async (
   userId,
-  { awardId, excludeApplicationId = null, ParticipationModel = ApplicationParticipation } = {},
+  { awardId, excludeApplicationId = null, EligibilityModel, LockModel, ExceptionLockModel, ApplicantEligibilityModel } = {},
 ) => {
   if (!userId || !awardId || !mongoose.isValidObjectId(String(awardId))) return null;
+  const Model = eligibilityModelOf({ EligibilityModel, LockModel, ExceptionLockModel, ApplicantEligibilityModel });
 
-  const filter = {
-    userId,
-    awardId,
-  };
-  if (excludeApplicationId) filter.applicationId = { $ne: excludeApplicationId };
-  return ParticipationModel.findOne(filter).lean();
+  let rows = [];
+  if (typeof Model.find === "function") {
+    // مستند أهلية غير نشط = مشاركاته تاريخ فقط ولا تمنع تكرار نفس النسخة.
+    let query = Model.find({ userId, "participations.awardId": awardId, active: true });
+    // المشاركات فقط هي المستخدمة بعد الجلب — حقول المستند الباقية عبء بلا فائدة
+    if (query && typeof query.select === "function") query = query.select("participations");
+    if (typeof query.limit === "function") query = query.limit(20);
+    rows = (await runQuery(query, null)) || [];
+  }
+  for (const doc of rows) {
+    const match = participationsOf(doc).find(
+      (p) =>
+        String(p.awardId) === String(awardId) &&
+        (!excludeApplicationId || String(p.applicationId) !== String(excludeApplicationId)),
+    );
+    if (match) return serializeParticipation(match);
+  }
+  return null;
 };
 
 module.exports = {
@@ -738,6 +886,9 @@ module.exports = {
   SCIENTIFIC_PUBLISHING_TITLE,
   isStaleBooking,
   isBookingOnlyDoc,
+  participationsOf,
+  latestParticipationOf,
+  serializeParticipation,
   decisionFromEligibilityDoc,
   eligibilityDecisionFromDoc: decisionFromEligibilityDoc,
   findActiveEligibility,

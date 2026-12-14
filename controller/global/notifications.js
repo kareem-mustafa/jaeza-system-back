@@ -92,7 +92,8 @@ const pushMulticast = async ({
   fids,
 }) => {
 
-  if (process.env.DISABLE_FCM === "true") return { sent: 0, failed: 0 };
+  // Firebase مُعطّل: messaging بيكون null من config/firebase-admin (الكود الأصلي هناك كتعليقات)
+  if (!messaging || process.env.DISABLE_FCM === "true") return { sent: 0, failed: 0 };
 
   const payload = {
     notification: {
@@ -219,21 +220,30 @@ const pushByUser = async ({
   let sent = 0;
   let failed = 0;
 
-  for (const [userId, fids] of fidsByUser) {
-    const notificationId = notificationIdByUser.get(userId);
-    if (!notificationId) continue;
-
-    const result = await pushMulticast({
-      title,
-      message,
-      link,
-      notificationId,
-      notificationType,
-      fids,
-    });
-
-    sent += result.sent;
-    failed += result.failed;
+  // لكل مستخدم إشعار مختلف فلا يمكن دمج multicast واحد — لكن عبر المستخدمين
+  // مستقلة تمامًا: دفعات متوازية محدودة العدد (10) بدل مستخدمًا مستخدمًا.
+  const entries = [...fidsByUser.entries()].filter(([userId]) =>
+    notificationIdByUser.get(userId),
+  );
+  const PUSH_CONCURRENCY = 10;
+  for (let i = 0; i < entries.length; i += PUSH_CONCURRENCY) {
+    const batch = entries.slice(i, i + PUSH_CONCURRENCY);
+    const results = await Promise.all(
+      batch.map(([userId, fids]) =>
+        pushMulticast({
+          title,
+          message,
+          link,
+          notificationId: notificationIdByUser.get(userId),
+          notificationType,
+          fids,
+        }).catch(() => ({ sent: 0, failed: 0 })),
+      ),
+    );
+    for (const result of results) {
+      sent += result.sent;
+      failed += result.failed;
+    }
   }
 
   return { sent, failed };

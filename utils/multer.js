@@ -80,6 +80,16 @@ const decodeOriginalName = (name = "") => {
   return (decoded.includes("\uFFFD") ? name : decoded).normalize("NFC");
 };
 
+// اشتقاق ميتا الرفع من مستند جائزة مُعبّأ أصلًا (type/category بعناوينهما)
+// — يمنع جلب الجائزة مرتين في نفس الطلب (حالة + ميتا رفع).
+const awardUploadMetaFromAward = (award) => {
+  if (!award?.type) return null;
+  return {
+    awardType: PRIZE_TITLE_TO_AWARD_TYPE[normalizeArabic(award.type.title)] || null,
+    sector: award.category ? SECTOR_BY_CATEGORY[normalizeArabic(award.category.title)] || null : null,
+  };
+};
+
 const resolveAwardUploadMeta = async (awardId) => {
   if (!awardId || !mongoose.isValidObjectId(awardId)) return null;
 
@@ -88,12 +98,7 @@ const resolveAwardUploadMeta = async (awardId) => {
     .populate("type", "title")
     .populate("category", "title")
     .lean();
-  if (!award?.type) return null;
-
-  return {
-    awardType: PRIZE_TITLE_TO_AWARD_TYPE[normalizeArabic(award.type.title)] || null,
-    sector: award.category ? SECTOR_BY_CATEGORY[normalizeArabic(award.category.title)] || null : null,
-  };
+  return awardUploadMetaFromAward(award);
 };
 
 const resolveAwardTypeFromAwardId = async (awardId) => (await resolveAwardUploadMeta(awardId))?.awardType ?? null;
@@ -235,6 +240,7 @@ module.exports = {
   verifyUploadedFiles,
   resolveAwardTypeFromAwardId,
   resolveAwardUploadMeta,
+  awardUploadMetaFromAward,
   sectorDirFor,
   decodeOriginalName,
   UploadError,

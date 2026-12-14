@@ -1,13 +1,9 @@
-const { initializeApp, applicationDefault } = require('firebase-admin/app');
-const { getMessaging } = require('firebase-admin/messaging');
+// Firebase مُعطّل: لتفعيله استرجع initializeApp/getMessaging من تاريخ Git بهذا الملف.
 
-const firebaseApp = initializeApp({
-  credential: applicationDefault()
-});
-
-const messaging = getMessaging(firebaseApp);
+const firebaseApp = null;
+const messaging = null;
 
 module.exports = {
   firebaseApp,
-  messaging
+  messaging,
 };

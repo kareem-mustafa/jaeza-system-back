@@ -18,6 +18,7 @@ const {
   listEvaluations,
   getEvaluation,
   updateEvaluation,
+  updateEligibilityParticipation,
   listNotes,
   createNote,
   updateNote,
@@ -60,6 +61,14 @@ router.put(
   allowRoles("admin", "supervisor"),
   writeLimiter,
   updateEligibility,
+);
+
+router.put(
+  "/eligibility/:id/participations/:participationId",
+  auth,
+  allowRoles("admin", "supervisor"),
+  writeLimiter,
+  updateEligibilityParticipation,
 );
 
 router.get("/applications", auth, allowRoles("admin", "supervisor"), listApplications);

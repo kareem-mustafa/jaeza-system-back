@@ -35,6 +35,7 @@ const userSchema = new Schema(
     },
     fullName: {
       type: String,
+      trim: true,
     },
     scientificDegree: {
       type: String,
@@ -43,6 +44,7 @@ const userSchema = new Schema(
     },
     phoneNumber: {
       type: String,
+      trim: true,
       match: [/^01[0125][0-9]{8}$/, "رقم الهاتف غير صالح"],
     },
     role: {
@@ -55,6 +57,7 @@ const userSchema = new Schema(
     },
     NID: {
       type: String,
+      trim: true,
       unique: true,
       sparse: true,
       match: [/^\d{14}$/, "الرقم القومي يجب أن يتكوّن من 14 رقماً"],

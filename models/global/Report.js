@@ -31,6 +31,7 @@ reportSchema.index({ applicantId: 1 });
 reportSchema.index({ awardId: 1 });
 
 reportSchema.index({ applicationId: 1, fileType: 1 });
+reportSchema.index({ filename: 1 });
 
 const normalizeReportPath = (filename) => String(filename).replace(/\\/g, "/");
 

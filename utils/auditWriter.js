@@ -1,4 +1,5 @@
 const AuditLogModel = require("../models/global/AuditLog");
+const { auditFieldLabel } = require("./auditFieldLabels");
 
 const sanitizeReason = (value) =>
   typeof value === "string" && value.trim() ? value.trim().slice(0, 2000) : null;
@@ -15,6 +16,14 @@ const actorOf = (req) => ({
   actorRole: req.user && req.user.role,
 });
 
+// الاسم يُخزَّن مع الداتا: اسم صريح من الكاتب، ثم اسم من السياق، ثم خريطة الحقول،
+// وأخيراً اسم الحقل الخام — ما فيش صف بدون اسم.
+const fieldLabelOf = (row) => {
+  if (typeof row.fieldLabel === "string" && row.fieldLabel.trim()) return row.fieldLabel.trim();
+  if (typeof row.label === "string" && row.label.trim()) return row.label.trim();
+  return auditFieldLabel(row.field);
+};
+
 const createAuditWriter = ({ now = () => new Date(), AuditLog = AuditLogModel } = {}) => {
   const writeAudit = async (req, rows) => {
     if (!rows || rows.length === 0) return [];
@@ -24,6 +33,7 @@ const createAuditWriter = ({ now = () => new Date(), AuditLog = AuditLogModel } 
       entityType: row.entityType,
       entityId: row.entityId,
       field: row.field,
+      fieldLabel: fieldLabelOf(row),
       before: valueForAudit(row.before),
       after: valueForAudit(row.after),
       reason: sanitizeReason(row.reason),
@@ -37,4 +47,4 @@ const createAuditWriter = ({ now = () => new Date(), AuditLog = AuditLogModel } 
   return writeAudit;
 };
 
-module.exports = { createAuditWriter, sanitizeReason, valueForAudit, actorOf };
+module.exports = { createAuditWriter, sanitizeReason, valueForAudit, actorOf, fieldLabelOf };

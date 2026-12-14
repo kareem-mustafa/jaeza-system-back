@@ -45,6 +45,11 @@ const { isInvalidPageRange } = require(
 );
 const { withFieldErrors } = require("../../utils/fieldErrors");
 const {
+  parsePagination,
+  applyPagination,
+  paginationMeta,
+} = require("../../utils/pagination");
+const {
   SCIENTIFIC_REQUIRED_TEXT_FIELDS,
   HINTS: FORM_HINTS,
   VALIDATION_MODES,
@@ -394,16 +399,40 @@ const toApiApplications = async (applications) => {
 
 const AWARD_LIST_FIELDS = "title name type category status startDate endDate";
 
+// حقول ثقيلة لا تحتاجها قوائم الطلبات (statusReason باقية: تُعرض في كروت «طلباتي»)
+const LIST_EXCLUDED_FIELDS = "-statusHistory -replacedJudges";
+
 const listApplications = (
   filter,
-  { withJudges = false, sort } = {},
+  { withJudges = false, sort, slim = false, pagination = null } = {},
 ) => {
   const query = Application.find(filter)
     .populate("awardId", AWARD_LIST_FIELDS)
     .populate(applicantPopulate(APPLICANT_PROFILE_FIELDS));
   if (withJudges) query.populate(judgePopulate(JUDGE_PROFILE_FIELDS));
   query.sort(sort || { createdAt: -1 });
+  if (slim) query.select(LIST_EXCLUDED_FIELDS);
+  if (pagination) applyPagination(query, pagination);
   return query.lean();
+};
+
+// نفس نمط listWithMeta في مصانع الجوائز: pagination اختياري (عند إرسال
+// page/limit) مع عدّ إجمالي بالتوازي — والرد يبقى {success,data} كما هو.
+const listWithMeta = async (req, res, filter, options) => {
+  const pagination = parsePagination(req.query);
+  const [applications, total] = await Promise.all([
+    listApplications(filter, {
+      ...options,
+      pagination: pagination.active ? pagination : null,
+    }),
+    pagination.active ? Application.countDocuments(filter) : Promise.resolve(undefined),
+  ]);
+  const list = await toApiApplications(applications);
+  return res.status(200).json({
+    success: true,
+    data: list,
+    ...(pagination.active ? { pagination: paginationMeta(pagination, total) } : {}),
+  });
 };
 
 const unlinkFilesLater = (urls) => {
@@ -424,6 +453,8 @@ const discardUnusedUploads = (uploadedFiles, attachmentMaps) => {
 };
 
 const renameUploads = async (files, options = {}) => {
+  // متسلسلة قصدًا: renameUploadedFile يستخدم overwrite على اسم هدف مشتق من
+  // (label + applicationId) قد يتشاركه أكثر من ملف — التوازي هنا race على نفس المسار.
   for (const file of files) {
     await renameUploadedFile(file, { label: labelForField(file?.fieldname), ...options });
   }
@@ -1102,14 +1133,12 @@ const getApplication = async (req, res, next) => {
 
 const getAllApplications = async (req, res, next) => {
   try {
-    const applications = await listApplications(
+    return await listWithMeta(
+      req,
+      res,
       { status: { $ne: STATUS.DRAFT } },
-      { withJudges: true },
+      { withJudges: true, slim: true },
     );
-    return res.status(200).json({
-      success: true,
-      data: await toApiApplications(applications),
-    });
   } catch (error) {
     logError("getAllApplications", error);
     return next(error);
@@ -1118,17 +1147,15 @@ const getAllApplications = async (req, res, next) => {
 
 const getJudgeApplications = async (req, res, next) => {
   try {
-    const applications = await listApplications(
+    return await listWithMeta(
+      req,
+      res,
       {
         judgmentIds: getRequesterId(req),
         status: { $ne: STATUS.DRAFT },
       },
-      {},
+      { slim: true },
     );
-    return res.status(200).json({
-      success: true,
-      data: await toApiApplications(applications),
-    });
   } catch (error) {
     logError("getJudgeApplications", error);
     return next(error);
@@ -1150,11 +1177,7 @@ const getApplicationByUserId = async (req, res, next) => {
     const filter = { applicantId: targetUserId };
     if (!isOwner) filter.status = { $ne: STATUS.DRAFT };
 
-    const applications = await listApplications(filter, {});
-    return res.status(200).json({
-      success: true,
-      data: await toApiApplications(applications),
-    });
+    return await listWithMeta(req, res, filter, { slim: true });
   } catch (error) {
     logError("getApplicationByUserId", error);
     return next(error);

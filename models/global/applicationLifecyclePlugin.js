@@ -2,7 +2,7 @@ const {
   DRAFT_STATUS,
   SUBMITTING_STATUSES,
 } = require("../../config/eligibility");
-const { recordParticipation, upsertEligibilityFromSubmission } = require("../../services/eligibilityService");
+const { recordParticipation } = require("../../services/eligibilityService");
 
 const submissionDateOf = (doc) => {
   const history = Array.isArray(doc.statusHistory) ? doc.statusHistory : [];
@@ -25,7 +25,7 @@ const applicationLifecyclePlugin = (schema) => {
 
     if (doc.status && doc.status !== DRAFT_STATUS) {
       const submittedAt = submissionDateOf(doc) || doc.updatedAt || new Date();
-      // المشاركة سجل تاريخي؛ وقفل الخمس سنوات يُكتب على applicanteligibilities نفسها.
+      // المشاركة وقفل الخمس سنوات يُكتبان معًا داخل مستند applicanteligibilities.
       recordParticipation({
         applicationId: doc._id,
         userId: doc.applicantId,
@@ -33,15 +33,6 @@ const applicationLifecyclePlugin = (schema) => {
         status: doc.status,
         submittedAt,
       })
-        .then(async (participation) => {
-          if (!participation) return;
-          await upsertEligibilityFromSubmission({
-            userId: doc.applicantId,
-            awardId: doc.awardId,
-            submittedAt,
-            participation,
-          });
-        })
         .catch((err) => {
           try {
             require("../../utils/logger")

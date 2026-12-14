@@ -96,7 +96,7 @@ router.post(
 router.put(
   "/:id",
   auth,
-  allowRoles("applicant", "judge", "supervisor"),
+  allowRoles("applicant", "judge", "admin", "supervisor"),
   writeLimiter,
   loadApplicationForUpdate,
   allFiles,
@@ -167,7 +167,7 @@ router.patch(
 router.get(
   "/:id/evaluations/summary",
   auth,
-  allowRoles("admin", "supervisor", "judge", "applicant"),
+  allowRoles("admin", "supervisor", "judge"),
   getEvaluationSummary,
 );
 router.get(
