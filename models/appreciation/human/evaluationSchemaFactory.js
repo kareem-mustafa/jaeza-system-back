@@ -51,12 +51,15 @@ const buildEvaluationSchema = (config) => {
     };
   }
 
+  const researchScoreMax = L.researchScoreMax ?? 5;
+  const researcherRoleScoreMax = L.researcherRoleScoreMax ?? 2;
+
   fields.councilApproved = [
     {
       _id: false,
       researchId: { type: Schema.Types.ObjectId },
-      researchScore: { type: Number, min: 0, max: 5 },
-      researcherRoleScore: { type: Number, min: 0, max: 2 },
+      researchScore: { type: Number, min: 0, max: researchScoreMax },
+      researcherRoleScore: { type: Number, min: 0, max: researcherRoleScoreMax },
       note: { type: String, trim: true, maxlength: 2000 },
     },
   ];
@@ -65,8 +68,8 @@ const buildEvaluationSchema = (config) => {
     {
       _id: false,
       researchId: { type: Schema.Types.ObjectId },
-      researchScore: { type: Number, min: 0, max: 5 },
-      researcherRoleScore: { type: Number, min: 0, max: 2 },
+      researchScore: { type: Number, min: 0, max: researchScoreMax },
+      researcherRoleScore: { type: Number, min: 0, max: researcherRoleScoreMax },
       note: { type: String, trim: true, maxlength: 2000 },
     },
   ];

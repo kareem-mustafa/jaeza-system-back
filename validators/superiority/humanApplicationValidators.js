@@ -1,5 +1,8 @@
 const { buildStatusAwareValidators } = require("./human/applicationValidators");
 const { STATUS } = require("../../utils/superiority/human/status");
+const {
+  limits: SUPERIORITY_HUMAN_LIMITS,
+} = require("../../utils/superiority/human/scoring");
 
 const PROOF_PATH_BASE = "scientificActivity.academicActivities.bookTranslations";
 const requireTranslationsOnSubmit = (uploadedProofPaths) => (data, ctx) => {
@@ -27,6 +30,8 @@ const buildForRole = (role) =>
   buildStatusAwareValidators({
     role,
     maxListItems: null,
+    councilMaxEntries: SUPERIORITY_HUMAN_LIMITS.councilMaxResearches,
+    internationalMaxEntries: SUPERIORITY_HUMAN_LIMITS.internationalMaxResearches,
   });
 
 const buildCreateHumanApplicationSchema = (role, uploadedProofPaths) =>

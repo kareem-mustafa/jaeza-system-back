@@ -2069,19 +2069,24 @@ const createExceptionsController = (deps = {}) => {
         return fail(res, 400, "INVALID_JUDGING_STATUS", "حالة التحكيم غير صالحة", "judgingStatus");
       }
 
+      const reason = sanitizeReason(body.reason);
+      const application =
+        (entry.Application && (await findByIdLean(entry.Application, evaluation.application))) || null;
+
       let computed;
       try {
-        computed = validateAndRecompute(evaluation.evaluation || {}, payloadEvaluation, entry);
+        computed = validateAndRecompute(
+          evaluation.evaluation || {},
+          payloadEvaluation,
+          entry,
+          application,
+        );
       } catch (err) {
         if (err && err.status === 400) {
           return fail(res, 400, err.code || "SCORE_INVALID", err.message, err.field || "evaluation", "يُرجى مراجعة درجة المعيار المذكور قبل الحفظ.");
         }
         throw err;
       }
-
-      const reason = sanitizeReason(body.reason);
-      const application =
-        (entry.Application && (await findByIdLean(entry.Application, evaluation.application))) || null;
 
       // السبب اختياري: يُحفَظ في سجل الحركات إن كُتب، والحفظ يتم بدونه.
       const verdictChanged =
@@ -3174,9 +3179,13 @@ const createExceptionsController = (deps = {}) => {
           : { [parts[0]]: { [parts[1]]: audit.before } };
     }
 
+    const evaluationApplication =
+      (entry.Application &&
+        (await findByIdLean(entry.Application, evaluation.application))) ||
+      null;
     let computed;
     try {
-      computed = validateAndRecompute(current, payload, entry);
+      computed = validateAndRecompute(current, payload, entry, evaluationApplication);
     } catch (err) {
       if (err && err.status === 400) return restoreUnsafe(res, err.message);
       throw err;

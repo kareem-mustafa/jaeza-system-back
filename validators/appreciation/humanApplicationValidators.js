@@ -1,5 +1,11 @@
 const { buildStatusAwareValidators } = require("./human/applicationValidators");
 const { STATUS } = require("../../utils/appreciation/human/status");
+const { limits } = require("../../utils/appreciation/human/scoring");
+
+// القسم (أ) في استمارة التقديرية الإنسانية: 7 أبحاث كحد أقصى إجمالًا
+// (أبحاث المجلس + الأبحاث الدولية معًا)، وليس 7 لكل نوع.
+const RESEARCH_MAX_PAPERS = limits.researchMaxPapers;
+const RESEARCH_LIMIT_MESSAGE = `يُرجى ألا يزيد إجمالي أبحاث القسم (أ) عن ${RESEARCH_MAX_PAPERS} أبحاث.`;
 
 const PROOF_PATH_BASE = "scientificActivity.academicActivities.bookTranslations";
 const requireTranslationsOnSubmit = (uploadedProofPaths) => (data, ctx) => {
@@ -23,19 +29,43 @@ const requireTranslationsOnSubmit = (uploadedProofPaths) => (data, ctx) => {
   });
 };
 
+const enforceResearchLimit = (data, ctx) => {
+  if (!data || typeof data !== "object") return;
+  const total =
+    (Array.isArray(data.councilApprovedResearch) ? data.councilApprovedResearch.length : 0) +
+    (Array.isArray(data.internationalResearchEvaluation)
+      ? data.internationalResearchEvaluation.length
+      : 0);
+  if (total > RESEARCH_MAX_PAPERS) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["councilApprovedResearch"],
+      message: RESEARCH_LIMIT_MESSAGE,
+    });
+  }
+};
+
 const buildForRole = (role) =>
   buildStatusAwareValidators({
     role,
     maxListItems: null,
+    maxEntries: RESEARCH_MAX_PAPERS,
   });
 
+const withHumanRules = (schema, uploadedProofPaths) =>
+  schema
+    .superRefine(requireTranslationsOnSubmit(uploadedProofPaths))
+    .superRefine(enforceResearchLimit);
+
 const buildCreateHumanApplicationSchema = (role, uploadedProofPaths) =>
-  buildForRole(role).createHumanApplicationSchema.superRefine(
-    requireTranslationsOnSubmit(uploadedProofPaths),
+  withHumanRules(
+    buildForRole(role).createHumanApplicationSchema,
+    uploadedProofPaths,
   );
 const buildUpdateHumanApplicationSchema = (role, uploadedProofPaths) =>
-  buildForRole(role).updateHumanApplicationSchema.superRefine(
-    requireTranslationsOnSubmit(uploadedProofPaths),
+  withHumanRules(
+    buildForRole(role).updateHumanApplicationSchema,
+    uploadedProofPaths,
   );
 
 const applicantBase = buildForRole("applicant");
@@ -48,4 +78,5 @@ module.exports = {
   updateHumanApplicationSchema: buildUpdateHumanApplicationSchema("applicant"),
   assignHumanJudgersSchema: applicantBase.assignHumanJudgersSchema,
   updateHumanApplicationStatusSchema: applicantBase.updateHumanApplicationStatusSchema,
+  RESEARCH_MAX_PAPERS,
 };

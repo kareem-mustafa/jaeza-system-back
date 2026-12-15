@@ -44,13 +44,22 @@ const RESEARCHER_ROLES = ["وحيد", "مراسل", "مشارك"];
 
 const buildApplicationValidators = ({
   maxEntries = null,
+  councilMaxEntries = null,
+  internationalMaxEntries = null,
   strictResearch = false,
   allowLegacyRoles = true,
   statusSchema = applicationStatusEnum(APPLICANT_STATUSES),
   normalizeFrontendInputs = false,
   maxListItems = 100,
 } = {}) => {
-  const hasMaxEntries = Number.isFinite(maxEntries) && maxEntries > 0;
+  const effectiveCouncilMaxEntries =
+    councilMaxEntries === undefined || councilMaxEntries === null
+      ? maxEntries
+      : councilMaxEntries;
+  const effectiveInternationalMaxEntries =
+    internationalMaxEntries === undefined || internationalMaxEntries === null
+      ? maxEntries
+      : internationalMaxEntries;
   const listOpts = (maxItems) =>
     Number.isFinite(maxItems) && maxItems > 0 ? { max: maxItems } : undefined;
 
@@ -199,18 +208,23 @@ const buildApplicationValidators = ({
     ),
   );
 
-  const entriesArray = (entrySchema, label) =>
-    arrayField(
+  const entriesArray = (entrySchema, label, maxEntriesForSection) => {
+    const max =
+      Number.isFinite(maxEntriesForSection) && maxEntriesForSection > 0
+        ? maxEntriesForSection
+        : null;
+    return arrayField(
       label,
       undefined,
       entrySchema,
-      hasMaxEntries
+      max
         ? {
-            max: maxEntries,
-            maxMsg: `يُرجى ألا يزيد عدد الأبحاث في الطلب عن ${maxEntries}.`,
+            max,
+            maxMsg: `يُرجى ألا يزيد عدد الأبحاث في الطلب عن ${max}.`,
           }
         : undefined,
     );
+  };
 
   const itemFlag = (maxCount) =>
     z
@@ -378,12 +392,14 @@ const buildApplicationValidators = ({
     councilApprovedResearch: entriesArray(
       councilEntryCreateSchema,
       "أبحاث المجلس الأعلى",
+      effectiveCouncilMaxEntries,
     )
       .optional()
       .default([]),
     internationalResearchEvaluation: entriesArray(
       internationalEntryCreateSchema,
       "الأبحاث الدولية",
+      effectiveInternationalMaxEntries,
     )
       .optional()
       .default([]),
@@ -395,10 +411,12 @@ const buildApplicationValidators = ({
     councilApprovedResearch: entriesArray(
       councilEntryUpdateSchema,
       "أبحاث المجلس الأعلى",
+      effectiveCouncilMaxEntries,
     ).optional(),
     internationalResearchEvaluation: entriesArray(
       internationalEntryUpdateSchema,
       "الأبحاث الدولية",
+      effectiveInternationalMaxEntries,
     ).optional(),
   });
 
@@ -443,6 +461,8 @@ const buildApplicationValidators = ({
 
 const buildStatusAwareValidators = ({
   maxEntries = null,
+  councilMaxEntries = null,
+  internationalMaxEntries = null,
   role = "applicant",
   maxListItems = 100,
 } = {}) => {
@@ -453,6 +473,8 @@ const buildStatusAwareValidators = ({
 
   const strict = buildApplicationValidators({
     maxEntries,
+    councilMaxEntries,
+    internationalMaxEntries,
     strictResearch: true,
     allowLegacyRoles: false,
     statusSchema: roleStatusSchema,
@@ -461,6 +483,8 @@ const buildStatusAwareValidators = ({
   });
   const lenient = buildApplicationValidators({
     maxEntries,
+    councilMaxEntries,
+    internationalMaxEntries,
     strictResearch: false,
     allowLegacyRoles: false,
     statusSchema: roleStatusSchema,

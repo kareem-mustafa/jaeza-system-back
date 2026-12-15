@@ -40,9 +40,9 @@ const QUARTILES = config.enums.quartiles;
 const APPLICANT_ROLES = config.enums.applicantRoles;
 
 const RESEARCHER_ROLE_LABELS = {
-  first_author: "باحث أول",
+  first_author: "باحث وحيد",
   corresponding_author: "باحث مراسل",
-  other: "مشارك",
+  other: "باحث مشارك",
 };
 const PUBLICATION_SCOPES = config.enums.publicationScopes;
 

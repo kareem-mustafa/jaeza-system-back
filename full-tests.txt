@@ -1,0 +1,503 @@
+﻿Γ£ö ┘é╪º╪ª┘à╪⌐ ╪º┘ä╪¬┘é╪»┘è╪▒┘è╪⌐-╪╣╪º┘à ╪º┘ä┘à╪╣┘è╪º╪▒┘è╪⌐ ┘à╪╖╪º╪¿┘é╪⌐ ┘ä┘à╪º ╪¬╪╣╪▒╪╢┘ç ╪º┘ä┘ê╪º╪¼┘ç╪⌐ (formRules) (4.0506ms)
+Γ£ö ╪º┘ä┘à╪┤╪▒┘ê╪╣╪º╪¬ ╪º┘ä╪¿╪¡╪½┘è╪⌐ ╪º┘ä┘à┘à┘ê┘ä╪⌐ (╪¿┘å╪» ┘º) ╪¬┘Å┘é╪¿┘ä ╪¿┘à┘ä┘ü╪º╪¬┘ç╪º ┘â┘à╪º ┘è╪▒╪│┘ä┘ç╪º ╪º┘ä┘ü╪▒┘ê┘å╪¬ (20.9823ms)
+Γ£ö ╪º┘ä╪º╪│┘à ╪º┘ä┘à╪╣┘è╪º╪▒┘è ┬½╪º┘ä┘à╪┤╪º╪▒┘è╪╣ ╪º┘ä┘é┘ê┘à┘è╪⌐┬╗ ┘è┘Å┘é╪¿┘ä (┘â╪º┘å ┘à╪▒┘ü┘ê╪╢┘ï╪º ┘à┘å enum ╪º┘ä╪¿╪º┘â) (1.9154ms)
+Γ£ö ╪º┘ä╪ú╪│┘à╪º╪í ╪º┘ä┘é╪»┘è┘à╪⌐ ╪¬╪¬╪¡┘ê┘ä ┘ä┘ä┘à╪╣┘è╪º╪▒┘è ╪╣┘å╪» ╪º┘ä╪¡┘ü╪╕ (1.8152ms)
+Γ£ö ╪╡┘ü ┬½┘à┘å╪º╪╡╪¿ ╪Ñ╪»╪º╪▒┘è╪⌐┬╗ ╪º┘ä┘é╪»┘è┘à ╪»╪º╪«┘ä ╪º┘ä╪ú┘å╪┤╪╖╪⌐ ┘è╪¬╪▒╪¡┘ä ┘ä┘ä┘à┘å╪º╪╡╪¿ ╪¿┘å┘ü╪│ ╪º┘ä┘à┘ä┘ü (1.6286ms)
+Γ£ö ╪¬╪¼┘à┘è╪╣ ┘à╪▒╪º╪¼╪╣ ╪º┘ä┘à┘ä┘ü╪º╪¬ ┘à┘å ╪ú╪╣┘ä╪º┘à itemFlag ╪º┘ä┘à╪¬╪»╪º╪«┘ä╪⌐ (4.53ms)
+Γ£ö ╪»┘à╪¼ ┘à┘ä┘ü╪º╪¬ itemFlag ╪º┘ä┘é╪»┘è┘à╪⌐ ╪╣┘å╪» ╪║┘è╪º╪¿ ┘à┘ä┘ü ╪¼╪»┘è╪» (1.2131ms)
+Γ£ö ┘à╪│╪º╪▒╪º╪¬ ┘à╪▒╪ó╪⌐ academicActivities <-> ╪º┘ä╪¿┘å┘ê╪» ╪º┘ä╪╣┘ä┘ê┘è╪⌐ (1.5195ms)
+Γ£ö ┘à╪▒╪ó╪⌐ ┘à┘ä┘ü╪º╪¬ academicActivities: ┘à┘ä┘ü ╪º┘ä╪╣┘ä┘ê┘è╪⌐ ┘è╪¬╪¡┘ü╪╕ ┘ü┘è ╪º┘ä┘å╪│╪«╪¬┘è┘å ┘ê╪º┘ä╪╣┘â╪│ (2.2162ms)
+Γ£ö ┘à╪▒╪ó╪⌐ academicActivities ╪¿┘ä╪º ╪¿┘å┘ê╪» ╪ú╪╡┘ä┘ï╪º: ╪¬┘Å┘å╪┤╪ª ╪º┘ä╪╣┘å╪╡╪▒ ╪º┘ä┘à┘é╪º╪¿┘ä ╪¿╪º┘ä┘à┘ä┘ü ┘ü┘é╪╖ (0.8846ms)
+Γ£ö appreciation-general new form: 40 + 40 + 20 = 100 (4.5927ms)
+Γ£ö appreciation-general new form: H-index score = min(HIndex, 25) (0.7905ms)
+Γ£ö appreciation-general new form: citations score = min(floor(citations / 100), 15) (0.6895ms)
+Γ£ö appreciation-general new form: supervision = min(floor(theses / 3), 5) (0.7727ms)
+Γ£ö appreciation-general new form: project/lab/center points and 10-point cap (1.1851ms)
+Γ£ö appreciation-general new form: awards, membership, conferences, books and review (2.8653ms)
+Γ£ö appreciation-general new form: one point per distinct activity, cap 15 (1.9979ms)
+Γ£ö appreciation-general new form: administrative positions 5/4/3 and 5-point cap (7.159ms)
+Γ£ö appreciation-general new form: normalizeEvaluation derives every section from the application (2.0783ms)
+Γ£ö appreciation-general new form: submitted values are capped and never negative (4.8518ms)
+Γ£ö appreciation-general validation: decimal scores accepted and caps enforced (21.13ms)
+Γ£ö appreciation-human draft save accepts an incomplete application without validation (80.8721ms)
+Γ£ö appreciation-human recall returns every saved field as the frontend sent it (27.1738ms)
+Γ£ö appreciation-human submit of the same incomplete draft is refused by validation (32.9732ms)
+[2026-12-15T10:15:37.461Z] [info] [test] evaluation.submit {"actorId":"judge-a","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+[2026-12-15T10:15:37.468Z] [info] [test] evaluation.submit {"actorId":"judge-b","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+[2026-12-15T10:15:37.469Z] [info] [test] evaluation.edit {"actorId":"judge-b"}
+[2026-12-15T10:15:37.470Z] [info] [test] evaluation.submit {"actorId":"judge-c","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+[2026-12-15T10:15:37.472Z] [warn] [test] evaluation.submit {"code":"CANNOT_EVALUATE_DRAFT","actorId":"judge-a"}
+[2026-12-15T10:15:37.481Z] [info] [test] application.delete {"actorId":"507f191e810c19729de860ea","status":"draft","attachments":0}
+[2026-12-15T10:15:37.488Z] [info] [test] evaluation.submit {"actorId":"judge-a","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+[2026-12-15T10:15:37.490Z] [info] [test] evaluation.submit {"actorId":"judge-b","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+[2026-12-15T10:15:37.491Z] [info] [test] evaluation.submit {"actorId":"judge-c","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+Γ£ö appreciation-human caps: item cap, section cap, total capped at 100 (4.6975ms)
+Γ£ö appreciation-human: final average lives on the application only while each judge's score stays on the evaluation (19.2376ms)
+Γ£ö appreciation-human: judges cannot evaluate a draft (2.021ms)
+Γ£ö appreciation-human: cascade delete removes the evaluation, no grades collection is touched (10.7504ms)
+Γ£ö appreciation-human: getApplication reads the final average from the evaluations (2.1495ms)
+Γ£ö appreciation-human: concurrent saves still store the correct average on the application (4.4007ms)
+(node:6416) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:6416) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+(node:6416) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+(node:6416) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+Γ£ö appreciation-human Zod: every research field is required per type (74.6529ms)
+Γ£ö appreciation-human Zod: wrong types and cross-type fields fail; council rating not forced internationally (5.3082ms)
+Γ£ö appreciation-human single researcherRole: 3 valid roles, scoring reads only that field (32.0168ms)
+Γ£ö appreciation-human submit completeness: every field required per type, branch-specific only (7.4028ms)
+Γ£ö appreciation-human Mongoose subschema: required on writes, harmless on reads (86.7028ms)
+Γ£ö appreciation-human drafts are fully lenient; strictness is submit-only (28.1649ms)
+Γ£ö appreciation-human status values and transitions follow the authenticated role (758.4098ms)
+Γ£ö appreciation-human translated-book files: defined in form rules, free on draft, required on submit (591.3778ms)
+Γ£ö require-graph smoke test (1549.7084ms)
+Γû╢ controller/superiority/*/application.js: ┘â┘ä ╪º╪│┘à ┘à┘å utils ┘à╪╣╪▒┘æ┘ü ┘ü╪╣┘ä┘ï╪º
+  Γ£ö ╪¬┘à ╪º┘ä╪╣╪½┘ê╪▒ ╪╣┘ä┘ë ╪º┘ä┘â┘ê┘å╪¬╪▒┘ê┘ä╪▒╪º╪¬ (2.2755ms)
+  Γ£ö general\application.js (28.5721ms)
+  Γ£ö human\application.js (17.7964ms)
+Γ£ö controller/superiority/*/application.js: ┘â┘ä ╪º╪│┘à ┘à┘å utils ┘à╪╣╪▒┘æ┘ü ┘ü╪╣┘ä┘ï╪º (51.7356ms)
+Γ£ö eligibility endpoint: no prior participation -> canApply OK (3.8453ms)
+Γ£ö eligibility endpoint: already applied to the sub-award -> duplicate wording (1.2162ms)
+Γ£ö eligibility endpoint: five-year restriction -> blocked wording with years (4.2233ms)
+Γ£ö eligibility endpoint: duplicate takes precedence over the five-year restriction (0.894ms)
+Γ£ö eligibility endpoint: without awardId the duplicate check is skipped (1.5265ms)
+Γ£ö eligibility endpoint: invalid awardId skips the duplicate check instead of throwing (3.4821ms)
+Γ£ö five-year restriction: 2025 blocks 2026, 2027 and 2029 and allows 2030 (85.5172ms)
+Γ£ö five-year restriction: the allowed year starts at 1 January 00:00 Africa/Cairo (5.624ms)
+Γ£ö five-year restriction: a user with no eligibility doc is eligible (1.4821ms)
+Γ£ö five-year restriction: a nextEligibleYear already reached allows despite an active doc (1.5718ms)
+Γ£ö five-year restriction: drafts are not counted, submitted statuses are (0.8091ms)
+Γ£ö five-year restriction: a rejection after arbitration does not undo the restriction (7.1841ms)
+Γ£ö five-year restriction: a second application on the same sub-award in the same year is blocked (9.1236ms)
+Γ£ö five-year restriction: stale booking detection requires a missing participation (0.7891ms)
+Γ£ö five-year restriction: the eligibility doc on the same sub-award decides the block (7.5249ms)
+Γ£ö five-year restriction: without a sub-award scope there is no restriction (2.7091ms)
+Γ£ö eligibility gate: creating a new application (even a draft) is refused when blocked (2.8397ms)
+Γ£ö eligibility gate: draft ΓåÆ pending submits and books the year atomically (0.8663ms)
+Γ£ö eligibility gate: editing an already-submitted application is not a new submission (0.9473ms)
+Γ£ö eligibility gate: admins are not subject to the applicant restriction (0.6602ms)
+Γ£ö eligibility gate: a lost booking (concurrent submit) is refused with the allow year (1ms)
+Γ£ö eligibility gate: the reservation is released when the request fails afterwards (22.8637ms)
+Γ£ö eligibility gate: the check follows the application owner, not the actor (1.3812ms)
+Γ£ö eligibility gate: the booking is retried once after a stale lock was released (0.7848ms)
+Γ£ö eligibility gate: a successful submit keeps the booking (4.1515ms)
+Γ£ö collection-only decision: no doc allows, active doc blocks, early-open and released allow (72.9979ms)
+Γ£û submission upsert: creates the doc (+5 years), replays are idempotent, later submission reuses _id (14.591ms)
+Γ£û submission upsert never touches an active exception doc (1.3692ms)
+Γ£ö booking: holds the trio inside its TTL, expires on read, and release without participation frees it (7.8867ms)
+Γ£û booking then a real submission: release clears only the booking, the lock stays (3.4618ms)
+Γ£ö admin eligibility CRUD: exception blocks, editing the same _id releases early, deactivation frees (177.3417ms)
+Γùç injected env (6) from .env // tip: Γîü auth for agents [www.vestauth.com]
+Γ£ö migration plan: migrates by participation, deletes meaningless, flags booked-only, converts active exception locks (15.9193ms)
+Γ£ö migration plan: dry-run does not mutate its inputs (6.9834ms)
+Γ£ö migration plan: newer exception lock wins over existing trio doc; older one is skipped (2.5505ms)
+Γ£ö migration plan: competing active docs for one trio keep the newest updatedAt only (1.8396ms)
+Γ£ö migration apply: running the plan twice yields no further operations (idempotent) (2.6215ms)
+[2026-12-15T10:15:38.224Z] [info] [encouraging/general/application] application.draft-save {"actorId":"507f191e810c19729de860ea","status":"draft","previousStatus":"draft","addedResearches":0,"files":0}
+[2026-12-15T10:15:38.239Z] [info] [encouraging/general/application] application.draft-save {"actorId":"507f191e810c19729de860ea","status":"draft","previousStatus":"draft","addedResearches":1,"files":0}
+[2026-12-15T10:15:38.243Z] [warn] [encouraging/general/application] application.update {"code":"INCOMPLETE_PENDING","statusCode":400,"actorId":"507f191e810c19729de860ea","files":0}
+[2026-12-15T10:15:38.248Z] [info] [encouraging/general/application] application.submit {"actorId":"507f191e810c19729de860ea","status":"pending","previousStatus":"draft","addedResearches":1,"files":0}
+[2026-12-15T10:15:38.252Z] [info] [encouraging/general/application] application.draft-save {"actorId":"507f191e810c19729de860ea","status":"draft","previousStatus":"draft","addedResearches":0,"files":0}
+[2026-12-15T10:15:38.257Z] [info] [encouraging/general/application] application.draft-save {"actorId":"507f191e810c19729de860ea","status":"draft","previousStatus":"draft","addedResearches":0,"files":0}
+[2026-12-15T10:15:38.266Z] [info] [encouraging/general/application] application.draft-save {"actorId":"507f191e810c19729de860ea","status":"draft","previousStatus":"draft","addedResearches":0,"files":0}
+[2026-12-15T10:15:38.362Z] [info] [encouraging/general/application] application.draft-save {"actorId":"507f191e810c19729de860ea","status":"draft","previousStatus":"draft","addedResearches":0,"files":0}
+[2026-12-15T10:15:38.364Z] [info] [encouraging/general/application] application.draft-save {"actorId":"507f191e810c19729de860ea","status":"draft","previousStatus":"draft","addedResearches":0,"files":0}
+[2026-12-15T10:15:38.366Z] [info] [encouraging/general/application] application.draft-save {"actorId":"507f191e810c19729de860ea","status":"draft","previousStatus":"draft","addedResearches":0,"files":0}
+Γ£ö ╪¡┘ü╪╕ ┘à╪│┘ê╪»╪⌐ ┘ü╪º╪▒╪║╪⌐ (╪¿┘ä╪º researches) ┘è┘å╪¼╪¡ ┘ê┘è╪¡╪º┘ü╪╕ ╪╣┘ä┘ë draft (15.2459ms)
+Γ£ö ╪¡┘ü╪╕ ┘à╪│┘ê╪»╪⌐ ┘å╪º┘é╪╡╪⌐ ┘è┘é╪¿┘ä ╪º┘ä╪¡┘é┘ê┘ä ╪º┘ä┘å╪º┘é╪╡╪⌐ ┘ê┘è╪│╪¬╪▒╪¼╪╣┘ç╪º ┘â┘à╪º ╪ú┘Å╪▒╪│┘ä╪¬ (6.9621ms)
+Γ£ö ╪º┘ä╪¬┘é╪»┘è┘à ╪º┘ä┘å┘ç╪º╪ª┘è ╪¿┘ä╪º ╪ú╪¿╪¡╪º╪½ ┘è┘Å╪▒┘ü╪╢ ╪¿╪ú╪«╪╖╪º╪í ╪¡┘é┘ê┘ä ┘à┘ü╪╡┘æ┘ä╪⌐ (3.8542ms)
+Γ£ö ╪º┘ä╪¬┘é╪»┘è┘à ╪º┘ä┘å┘ç╪º╪ª┘è ╪¿╪¿╪¡╪½ ┘à┘â╪¬┘à┘ä ┘è┘å╪¼╪¡ ┘ê┘è╪╡╪¿╪¡ pending (5.2728ms)
+Γ£ö ╪¬╪¡╪»┘è╪½ ┘à╪│┘ê╪»╪⌐ ┘è╪¡╪º┘ü╪╕ ╪╣┘ä┘ë _id ╪º┘ä╪¿╪¡╪½ ┘ê┘è╪¡┘ü╪╕ ╪¡┘é┘ê┘ä Z1 ┘â┘à╪º ╪ú┘Å╪▒╪│┘ä╪¬ (3.0745ms)
+Γ£ö ╪¡╪░┘ü ┘à╪▒┘ü┘é ╪¿╪¡╪½ ┘à╪¡┘ü┘ê╪╕ ┘è┘Å╪▒╪│┘ä ┘â┘Ç remove ┘ü┘è┘Å╪▓╪º┘ä ┘ê┘è╪¿┘é┘ë ╪º┘ä╪¿╪º┘é┘è (6.3342ms)
+Γ£ö isOrganizing ┘è┘Å╪¡┘ü╪╕ ╪¿┘è┘å┘à╪º isParticipatingConference ┘ê isUni ╪¬┘Å╪│╪¬╪¿╪╣╪» (6.8987ms)
+Γ£ö ┘à╪«╪╖╪╖ ╪º┘ä╪¬╪¡╪»┘è╪½ ┘è╪│╪¬╪¿╪╣╪» ╪º┘ä╪¡┘é┘ê┘ä ╪║┘è╪▒ ╪º┘ä┘à╪╣╪▒┘ê┘ü╪⌐ isParticipatingConference ┘ê isUni (91.8948ms)
+Γ£ö ╪¬╪¡╪»┘è╪½ ┘à╪│┘ê╪»╪⌐ ┘è╪¡╪º┘ü╪╕ ╪╣┘ä┘ë _id ┘ê┘à┘ä┘ü ╪╣┘å╪╡╪▒ ╪º┘ä┘å╪┤╪º╪╖ ╪º┘ä╪╣┘ä┘à┘è (5.1582ms)
+Γ£ö ╪¿┘è╪º┘å╪º╪¬ ┘à╪▒┘ü┘é ╪º┘ä╪¿╪¡╪½ ╪¬╪│╪¬╪«╪»┘à ╪╣┘å┘ê╪º┘å ╪º┘ä╪¿╪¡╪½ ┘à┘å researchTitle (2.1351ms)
+Γ£ö encouraging-human draft save accepts an incomplete application without validation (94.5774ms)
+Γ£ö encouraging-human recall returns every saved field as the frontend sent it (19.8471ms)
+Γ£ö encouraging-human submit of the same incomplete draft is refused by validation (31.9468ms)
+[2026-12-15T10:15:38.933Z] [info] [test] evaluation.submit {"actorId":"judge-a","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+[2026-12-15T10:15:38.941Z] [info] [test] evaluation.submit {"actorId":"judge-b","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+[2026-12-15T10:15:38.942Z] [info] [test] evaluation.edit {"actorId":"judge-b"}
+[2026-12-15T10:15:38.944Z] [info] [test] evaluation.submit {"actorId":"judge-c","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+[2026-12-15T10:15:38.945Z] [warn] [test] evaluation.submit {"code":"CANNOT_EVALUATE_DRAFT","actorId":"judge-a"}
+[2026-12-15T10:15:38.958Z] [info] [test] application.delete {"actorId":"507f191e810c19729de860ea","status":"draft","attachments":0}
+[2026-12-15T10:15:38.977Z] [info] [test] evaluation.submit {"actorId":"judge-a","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+[2026-12-15T10:15:38.979Z] [info] [test] evaluation.submit {"actorId":"judge-b","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+[2026-12-15T10:15:38.979Z] [info] [test] evaluation.submit {"actorId":"judge-c","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+[2026-12-15T10:15:39.063Z] [warn] [test] evaluation.submit {"code":"EVALUATION_RESEARCH_NOT_FOUND","actorId":"judge-a"}
+[2026-12-15T10:15:39.065Z] [info] [test] evaluation.submit {"actorId":"judge-a","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+[2026-12-15T10:15:39.066Z] [warn] [test] evaluation.edit {"code":"EVALUATION_RESEARCH_NOT_FOUND","actorId":"judge-a"}
+Γ£ö encouraging-human caps: item cap, section cap, total capped at 100 (6.7087ms)
+Γ£ö encouraging-human: final average lives on the application only while each judge's score stays on the evaluation (21.0019ms)
+Γ£ö encouraging-human: judges cannot evaluate a draft (1.6841ms)
+Γ£ö encouraging-human: cascade delete removes the evaluation, no grades collection is touched (20.7919ms)
+Γ£ö encouraging-human: getApplication reads the final average from the evaluations (6.0282ms)
+Γ£ö encouraging-human: concurrent saves still store the correct average on the application (5.4524ms)
+Γ£ö encouraging-human: note-only research rows survive normalizeEvaluation (1.7027ms)
+Γ£ö encouraging-human: normalizeEvaluation drops unknown notes keys, keeps valid ones (0.9139ms)
+Γ£ö encouraging-human: evaluation schema whitelists notes keys and requires a real score (78.8687ms)
+Γ£ö encouraging-human: foreign researchId rejected on create and update (4.1808ms)
+(node:28096) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:28096) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+(node:28096) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+Γ£ö encouraging-human Mongoose subschema: required on writes, harmless on reads (74.7536ms)
+Γ£ö encouraging-human drafts are fully lenient; strictness is submit-only (27.6069ms)
+Γ£ö encouraging-human form rules snapshot exists (0.4427ms)
+Γ£ö encouraging-human require-graph smoke test (2501.5342ms)
+Γ£ö ╪º┘ä┘à╪┤╪¬╪▒┘â: ╪▒┘ü╪╣ ╪╡┘ê╪▒ ╪¿┘å┘ü╪│ ╪º┘ä╪º╪│┘à ┘ü┘è ╪╖┘ä╪¿ ┘ê╪º╪¡╪» ┘è╪¡┘ü╪╕ ┘â┘ä ╪╡┘ê╪▒╪⌐ ┘ü┘è ┘à╪│╪º╪▒ ┘à╪│╪¬┘é┘ä (4270.2216ms)
+Γ£ö ╪º┘ä╪¬╪┤╪¼┘è╪╣┘è╪⌐ - ╪Ñ┘å╪│╪º┘å┘è: ╪▒┘ü╪╣ ╪╡┘ê╪▒ ╪¿┘å┘ü╪│ ╪º┘ä╪º╪│┘à ┘ü┘è ╪╖┘ä╪¿ ┘ê╪º╪¡╪» ┘è╪¡┘ü╪╕ ┘â┘ä ╪╡┘ê╪▒╪⌐ ┘ü┘è ┘à╪│╪º╪▒ ┘à╪│╪¬┘é┘ä (124.4377ms)
+Γ£ö ╪º┘ä╪¬╪┤╪¼┘è╪╣┘è╪⌐ - ╪╣┘ä┘à┘è: ╪▒┘ü╪╣ ╪╡┘ê╪▒ ╪¿┘å┘ü╪│ ╪º┘ä╪º╪│┘à ┘ü┘è ╪╖┘ä╪¿ ┘ê╪º╪¡╪» ┘è╪¡┘ü╪╕ ┘â┘ä ╪╡┘ê╪▒╪⌐ ┘ü┘è ┘à╪│╪º╪▒ ┘à╪│╪¬┘é┘ä (175.9937ms)
+Γ£ö ╪º┘ä╪¬┘ü┘ê┘é - ╪Ñ┘å╪│╪º┘å┘è: ╪▒┘ü╪╣ ╪╡┘ê╪▒ ╪¿┘å┘ü╪│ ╪º┘ä╪º╪│┘à ┘ü┘è ╪╖┘ä╪¿ ┘ê╪º╪¡╪» ┘è╪¡┘ü╪╕ ┘â┘ä ╪╡┘ê╪▒╪⌐ ┘ü┘è ┘à╪│╪º╪▒ ┘à╪│╪¬┘é┘ä (99.8975ms)
+Γ£ö ╪º┘ä╪¬┘ü┘ê┘é - ╪╣┘ä┘à┘è: ╪▒┘ü╪╣ ╪╡┘ê╪▒ ╪¿┘å┘ü╪│ ╪º┘ä╪º╪│┘à ┘ü┘è ╪╖┘ä╪¿ ┘ê╪º╪¡╪» ┘è╪¡┘ü╪╕ ┘â┘ä ╪╡┘ê╪▒╪⌐ ┘ü┘è ┘à╪│╪º╪▒ ┘à╪│╪¬┘é┘ä (181.8394ms)
+Γ£ö ╪º┘ä╪¬┘é╪»┘è╪▒┘è╪⌐ - ╪Ñ┘å╪│╪º┘å┘è: ╪▒┘ü╪╣ ╪╡┘ê╪▒ ╪¿┘å┘ü╪│ ╪º┘ä╪º╪│┘à ┘ü┘è ╪╖┘ä╪¿ ┘ê╪º╪¡╪» ┘è╪¡┘ü╪╕ ┘â┘ä ╪╡┘ê╪▒╪⌐ ┘ü┘è ┘à╪│╪º╪▒ ┘à╪│╪¬┘é┘ä (143.2671ms)
+Γ£ö ╪º┘ä╪¬┘é╪»┘è╪▒┘è╪⌐ - ╪╣┘ä┘à┘è: ╪▒┘ü╪╣ ╪╡┘ê╪▒ ╪¿┘å┘ü╪│ ╪º┘ä╪º╪│┘à ┘ü┘è ╪╖┘ä╪¿ ┘ê╪º╪¡╪» ┘è╪¡┘ü╪╕ ┘â┘ä ╪╡┘ê╪▒╪⌐ ┘ü┘è ┘à╪│╪º╪▒ ┘à╪│╪¬┘é┘ä (147.2365ms)
+Γ£ö exceptions: an active lock blocks its own sub-award until nextEligibleYear only (164.4337ms)
+Γ£ö exceptions: a nextEligibleYear already reached allows while the row still exists (1.8611ms)
+Γ£ö exceptions: deleting the lock frees the sub-award on the next eligibility call (1.7226ms)
+Γ£ö exceptions: scientific publishing is never blocked by an exception lock (1.6725ms)
+Γ£ö exceptions: a second active lock on the same (applicant, prize, sector) returns 409 (179.3513ms)
+Γ£ö exceptions: creating a lock on scientific publishing is refused (400) (1.7138ms)
+Γ£ö exceptions: saving an evaluation recomputes group totals and grand total, ignoring sent totals (10035.9588ms)
+Γ£ö exceptions: a score above its criterion max returns 400 naming the criterion (1.8706ms)
+Γ£ö exceptions: judging status back to started reopens the evaluation and is logged (10007.472ms)
+Γ£ö exceptions: restore re-applies the old value and writes its own AuditLog row (20030.6989ms)
+Γ£ö exceptions: restore on a deleted lock is refused with 400 (4.5853ms)
+Γ£ö exceptions: a hidden note is absent from applicant endpoints; a visible one is present (4.0755ms)
+Γ£ö exceptions: notifyApplicant sends exactly one notification and one email to the applicant (1.1746ms)
+Γ£ö exceptions: allowRoles('admin','supervisor') refuses judge and applicant with 403 (400.3393ms)
+Γ£ö exceptions: router refuses judge/applicant tokens with 403 and anonymous with 401 (817.5673ms)
+Γ£ö application audit: editing two fields writes two rows with before and after (4.02ms)
+Γ£ö audit writer: every row keeps a field name, including research fields (0.8969ms)
+Γ£ö application audit: history endpoint accepts entityType=application, restore is refused, counts include applications (2.6892ms)
+Γ£ö exceptions: lock candidates returns last participation per trio, searchable, excluding locked and scientific (4.3827ms)
+Γ£ö exceptions: from/to filter locks, evaluations, notes and applications and totals follow (4.5666ms)
+Γ£ö exceptions: judge-targeted notes notify the judge and listJudgeNotes returns only his notes (1.83ms)
+Γùç injected env (6) from .env // tip: Γîÿ override existing { override: true }
+Γ£ö exceptions: updateEvaluation accepts verdict/statusOfJudgment, audits and restores it (30040.0821ms)
+Γ£ö exceptions: legacy year fields are ignored; nextEligibleYear is stored and serialized (3.3196ms)
+Γ£ö exceptions: one active eligibility per (user, prize, sector) regardless of period (2.8139ms)
+Γ£ö exceptions: listApplications supports prize/sector/status and paging; listLocks supports nextEligibleYear/lastParticipationYear (6.078ms)
+Γ£ö exceptions: listNotes searches body, judge name and reference code, and filters by visibility and notify (7.6947ms)
+Γ£ö exceptions: listEvaluations filters by statusOfJudgment and getCounts follows list filters with registry applications (15.8466ms)
+Γ£ö exceptions: note visibility gates applicant and judge audiences, filters, legacy derivation and restore (18.3218ms)
+Γ£ö exceptions: lock rows carry lastChangeReason and lastChangedAt from the latest audit row (2.0333ms)
+Γ£ö exceptions: listEvaluations filters by judge, getCounts returns byState, history groups movements (10018.739ms)
+Γ£ö exceptions: updateNote audits field changes and deleteNote archives the note (5.8157ms)
+Γ£ö exceptions: finished evaluation saves without a reason, and with one (20019.259ms)
+Γ£ö exceptions: status/verdict change saves without a reason while started, scores alone do not (30050.8563ms)
+Γ£ö exceptions: judge assignment without evaluation is listed, opens empty, and first save creates the document (20033.02ms)
+Γ£ö exceptions: starting a not-started assignment (composite id) creates the doc, audits it, and stays out of the average (30045.7882ms)
+Γ£ö exceptions: getCounts returns notes.judge and distinct edited evaluation/application counts (13.5689ms)
+Γ£ö exceptions: evaluation.notes round-trips through groups, audits, and restores without changing finalScore (40049.6353ms)
+Γ£ö exceptions: buildGroups exposes derivedFrom for research-derived scalar groups (17.8223ms)
+Γ£ö exceptions: councilApproved rows carry researcherRoleScore max in human entries (5.3931ms)
+Γ£ö exceptions: general superiority synthesizes research rows and maps sums to section leaves (2.9331ms)
+Γ£ö exceptions: researchSubtotals sums rows or falls back to aggregate leaves (1.5085ms)
+Γû╢ buildReadableBaseName
+  Γ£ö ╪º┘ä┘à╪│┘ê╪»╪⌐: ╪▒┘é┘à ╪¿╪│┘è╪╖ ┘à┘å ┘à╪╣╪▒┘æ┘ü ╪º┘ä╪╖┘ä╪¿ (╪¿╪»┘ê┘å ┘â┘ä╪º┘à ╪▓┘è╪º╪»╪⌐) (14.7252ms)
+  Γ£ö ╪º┘ä┘à╪│┘ê╪»╪⌐ ┘à┘å ╪║┘è╪▒ ┘à╪╣╪▒┘æ┘ü: ╪▒┘é┘à ╪º┘ü╪¬╪▒╪º╪╢┘è (0.8148ms)
+  Γ£ö ╪¿╪╣╪» ╪º┘ä╪¬┘é╪»┘è┘à: ┘è╪¿╪»╪ú ╪¿╪º┘ä╪▒┘é┘à ╪º┘ä┘à╪▒╪¼╪╣┘è ┘ä┘ä╪╖┘ä╪¿ (0.5224ms)
+  Γ£ö ┘è╪╕┘ä ╪╣╪▒╪¿┘è┘ï┘æ╪º (╪¿┘ä╪º ╪¬╪¡┘ê┘è┘ä ╪Ñ┘ä┘ë ╪º┘ä┘ä╪º╪¬┘è┘å┘è╪⌐) (0.621ms)
+  Γ£ö ┘è╪▓┘è┘ä ╪º┘ä╪¡╪▒┘ê┘ü ╪º┘ä┘à┘à┘å┘ê╪╣╪⌐ ┘ü┘è ╪ú╪│┘à╪º╪í ╪º┘ä┘à┘ä┘ü╪º╪¬ (0.607ms)
+Γ£ö buildReadableBaseName (20.2262ms)
+Γû╢ labelFromStoredName
+  Γ£ö ┘è╪│╪¬╪«╪▒╪¼ ╪º┘ä╪¬╪│┘à┘è╪⌐ ┘à┘å ╪º╪│┘à ┘à╪│┘ê╪»╪⌐ ┘é╪»┘è┘à ╪ú┘ê ╪º╪│┘à ╪¿╪╣╪» ╪º┘ä╪¬┘é╪»┘è┘à (10.8552ms)
+Γ£ö labelFromStoredName (11.2398ms)
+Γû╢ labelForField
+  Γ£ö ┘à╪▒┘ü┘é ╪¿╪¡╪½ ╪¿╪º┘ä┘à┘ü╪¬╪º╪¡ ╪º┘ä┘à╪│╪╖┘æ╪¡ (1.3637ms)
+  Γ£ö ╪¿┘å╪» ┘å╪┤╪º╪╖ ╪╣┘ä┘à┘è (┘à╪ñ┘ä┘ü ╪╣┘ä┘à┘è) (1.0561ms)
+  Γ£ö ╪▒┘é┘à ╪º┘ä╪╣┘å╪╡╪▒ ╪¼╪▓╪í ┘à┘å ╪º┘ä╪¬╪│┘à┘è╪⌐ (0.6988ms)
+  Γ£ö ╪¬╪▒╪¼┘à╪⌐ ┘â╪¬╪º╪¿ ┘ü┘è ╪º┘ä╪¬┘é╪»┘è╪▒┘è╪⌐ ╪º┘ä╪Ñ┘å╪│╪º┘å┘è╪⌐ (0.5288ms)
+  Γ£ö ╪╡┘è╪║╪⌐ proof ┘à┘å ╪º┘ä┘ê╪º╪¼┘ç╪⌐ (0.4821ms)
+  Γ£ö ┘à╪▒┘ü┘é ╪¬┘é┘è┘è┘à ╪¿╪¡╪½ ╪»┘ê┘ä┘è (┘è╪¿╪»╪ú ╪º┘ä┘ü┘ç╪▒╪│ ┘à┘å 0 ┘ê╪º┘ä╪▒┘é┘à ╪º┘ä┘à╪╣╪▒┘ê╪╢ ┘à┘å 1) (0.4046ms)
+Γ£ö labelForField (5.4867ms)
+Γû╢ resolveUniquePath
+  Γ£ö ┘è╪▒╪¼╪╣ ╪º┘ä┘à╪│╪º╪▒ ┘å┘ü╪│┘ç ╪Ñ╪░╪º ┘â╪º┘å ┘à╪¬╪º╪¡┘ï╪º (51.6463ms)
+  Γ£ö ┘è╪╢┘è┘ü ┘ä╪º╪¡┘é╪⌐ ┘é╪╡┘è╪▒╪⌐ ╪Ñ╪░╪º ┘â╪º┘å ╪º┘ä╪º╪│┘à ┘à╪ú╪«┘ê╪░┘ï╪º (10.5824ms)
+  Γ£ö ┘è┘â┘à┘ä ╪º┘ä╪╣╪»┘æ ╪Ñ╪░╪º ┘â╪º┘å ╪º┘ä╪º╪│┘à ┘ê -2 ┘à╪ú╪«┘ê╪░┘è┘å (13.3356ms)
+Γ£ö resolveUniquePath (78.2673ms)
+Γû╢ renameStoredFile
+  Γ£ö ╪¬┘å┘ü┘æ╪░ rename ╪╣┘ä┘ë ╪º┘ä┘é╪▒╪╡ ┘ê╪¬╪▒╪¼╪╣ ╪º┘ä╪º╪│┘à ╪º┘ä┘à╪▒╪¬╪¿╪╖ ╪¿╪º┘ä╪╖┘ä╪¿ (16.0622ms)
+  Γ£ö ╪Ñ╪╣╪º╪»╪⌐ ╪º┘ä╪¬╪│┘à┘è╪⌐ ┘à╪▒╪⌐ ╪¬╪º┘å┘è╪⌐ ┘ä┘å┘ü╪│ ╪º┘ä┘à┘ä┘ü ┘à╪º ╪¬╪╢┘è┘ü╪┤ ┘ä╪º╪¡┘é╪⌐ (10.058ms)
+  Γ£ö ┘è╪╕┘ä ╪º┘ä┘à┘ä┘ü ┘ü┘è ╪º┘ä┘à╪¼┘ä╪» ┘å┘ü╪│┘ç (rename ┘ê┘ä┘è╪│ ┘å┘é┘ä┘ï╪º) (7.5248ms)
+  Γ£ö ╪º┘ä╪▒╪º╪¿╪╖ ┘à╪╣┘à┘ê┘ä ┘ä┘ç encoding ┘à╪▒╪⌐ ┘ê╪º╪¡╪»╪⌐ ╪¿╪│ ┘ê┘è┘ü╪¬╪¡ ╪º┘ä╪º╪│┘à ╪º┘ä╪╣╪▒╪¿┘è (6.4975ms)
+  Γ£ö ╪╣┘å╪» ┘ê╪¼┘ê╪» ╪¬╪╣╪º╪▒╪╢ ╪¬┘Å╪╢╪º┘ü ┘ä╪º╪¡┘é╪⌐ ┘é╪╡┘è╪▒╪⌐ ┘ü┘é╪╖ (11.1396ms)
+  Γ£ö ╪º┘ä┘à╪│┘ê╪»╪⌐ ╪¬╪º╪«╪» ╪▒┘é┘à ╪¿╪│┘è╪╖ ┘à┘å ┘à╪╣╪▒┘æ┘ü ╪º┘ä╪╖┘ä╪¿ (12.8755ms)
+Γ£ö renameStoredFile (66.8972ms)
+Γû╢ renameUploadedFiles
+  Γ£ö ┘è╪▒╪¿╪╖ ┘â┘ä ┘à┘ä┘ü ╪¿╪º┘ä╪╖┘ä╪¿: ╪▒┘é┘à ┘à╪ñ┘é╪¬ ┘ü┘è ╪º┘ä┘à╪│┘ê╪»╪⌐ ┘ê╪▒┘é┘à ┘à╪▒╪¼╪╣┘è ╪¿╪╣╪» ╪º┘ä╪¬┘é╪»┘è┘à (21.6156ms)
+Γ£ö renameUploadedFiles (22.1645ms)
+Γû╢ renameApplicationFiles
+  Γ£ö ┘è╪╣┘è╪» ╪¬╪│┘à┘è╪⌐ ╪º┘ä╪▒┘ê╪º╪¿╪╖ ╪º┘ä┘à╪»┘à╪¼╪⌐ ┘ü┘è ╪º┘ä┘à╪│╪¬┘å╪» ╪¡╪¬┘ë ┘ä┘ê ┘à╪º ┘â╪º┘å╪┤ Attachment (12.233ms)
+Γ£ö renameApplicationFiles (12.7168ms)
+Γ£ö replace: the new file takes the clean name and the old one is gone (38.9452ms)
+Γ£ö replace: the same name is reused without a suffix (5.949ms)
+Γ£ö replaceUrlsInApplication rewrites nested URLs (0.9242ms)
+Γ£ö ╪╣╪»╪» ╪º┘ä┘à╪¡┘â┘æ┘à┘è┘å: ╪º┘ä┘å╪┤╪▒ ╪º┘ä╪╣┘ä┘à┘è 1╪î ┘ê╪º┘ä╪¬┘ü┘ê┘é ╪º┘ä╪╣╪º┘à 3 (3.0275ms)
+Γ£ö ┘é╪º╪╣╪»╪⌐ ╪¬╪╣┘è┘è┘å ╪º┘ä┘à╪¡┘â┘æ┘à┘è┘å: ╪º┘ä┘å╪┤╪▒ ╪º┘ä╪╣┘ä┘à┘è ┘à╪¡┘â┘æ┘à ┘ê╪º╪¡╪» ╪½╪º╪¿╪¬ (┘à┘å ╪║┘è╪▒ ╪º╪│╪¬╪¿╪»╪º┘ä) (0.7407ms)
+Γ£ö ┘é╪º╪╣╪»╪⌐ ╪¬╪╣┘è┘è┘å ╪º┘ä┘à╪¡┘â┘æ┘à┘è┘å: ╪º┘ä╪¬┘ü┘ê┘é ╪º┘ä╪╣╪º┘à ┘à┘å 1 ╪Ñ┘ä┘ë 3 ┘å╪┤╪╖┘è┘å + ╪º╪│╪¬╪¿╪»╪º┘ä ┘à╪│┘à┘ê╪¡ (0.4501ms)
+Γ£ö ╪│╪¿╪¿ ╪º╪│╪¬╪¿╪»╪º┘ä ╪º┘ä┘à╪¡┘â┘æ┘à: ┘ä╪º ┘è┘ê╪¼╪» ╪¡┘é┘ä ┘ä┘ç ┘ü┘è ┘é╪º╪╣╪»╪⌐ ╪¬╪╣┘è┘è┘å ╪º┘ä┘à╪¡┘â┘æ┘à┘è┘å (5.4766ms)
+Γ£ö ╪ú┘ê╪╢╪º╪╣ ╪º┘ä┘ü╪¡╪╡: ┘à╪│┘ê╪»╪⌐ (╪╡┘è╪║ ╪¿╪│) ┘ê╪¬┘é╪»┘è┘à (┘â┘ä ╪º┘ä┘é┘ê╪º╪╣╪») (0.9691ms)
+Γ£ö ╪¡╪º┘ä╪º╪¬ ╪º┘ä┘à╪¡┘â┘æ┘à: ╪¬╪│┘à┘è╪º╪¬ + ╪ú┘ä┘ê╪º┘å + ╪º┘å╪¬┘é╪º┘ä╪º╪¬ ┘à┘å ╪º┘ä╪¿╪º┘â (0.6534ms)
+Γ£ö ╪¡╪º┘ä╪º╪¬ ╪º┘ä┘à╪¡┘â┘æ┘à: ┘ä┘â┘ä ╪¡╪º┘ä╪⌐ ╪¬╪│┘à┘è╪⌐ ┘ê┘ä┘ê┘å (0.4839ms)
+Γ£ö ╪º┘ä┘à┘å╪º╪╡╪¿ ╪º┘ä╪Ñ╪»╪º╪▒┘è╪⌐: ┘é╪º╪ª┘à╪⌐ ┘à╪│╪¬┘é┘ä╪⌐ ╪¿┘ä╪º ┘å╪┤╪º╪╖ ╪ú╪¿ (1.3614ms)
+Γ£ö superiority ┘ê scientificPublishing ┘ä╪º ╪¬╪¡╪¬┘ê┘è╪º┘å ╪¡┘é┘ê┘ä ╪º┘ä╪Ñ┘å╪│╪º┘å┘è╪⌐ ╪º┘ä╪«╪º╪╡╪⌐ (0.6135ms)
+Γ£ö superiorityHuman ╪¬╪¡╪¬┘ê┘è ╪¡┘é┘ê┘ä Human V2 ╪º┘ä╪ú╪▒╪¿╪╣╪⌐ ┘ê┘â┘ä┘ç╪º requiredOnSubmit (0.7096ms)
+Γ£ö ╪¬┘é╪»┘è╪▒┘è╪⌐ ╪º┘ä╪╣┘ä┘ê┘à ╪º┘ä╪Ñ┘å╪│╪º┘å┘è╪⌐: ╪¡┘é┘ä ╪¬╪▒╪¼┘à╪⌐ ╪º┘ä┘â╪¬╪¿ ┘à┘ê╪¼┘ê╪» ╪¿╪Ñ╪½╪¿╪º╪¬┘ç (1.364ms)
+Γ£ö ╪¬┘ä┘à┘è╪¡ ╪¡┘é┘ä ╪»╪º╪«┘ä ┘à╪╡┘ü┘ê┘ü╪⌐ ┘è╪│╪¬╪«╪»┘à ╪º┘ä┘à╪│╪º╪▒ ╪¿╪»┘ê┘å ╪▒┘é┘à ╪º┘ä╪╣┘å╪╡╪▒ (1.1234ms)
+Γ£ö superiorityHuman: ┘ä╪º ┘å╪┤╪▒ ╪»┘ê┘ä┘è╪î ┘ê┘ä┘ç╪º ┘ü╪▒┘ê┘é┘ç╪º ╪º┘ä╪«╪º╪╡╪⌐ ╪╣┘å superiority (1.4285ms)
+Γ£ö fourth judge: the boolean flag replaces the old sub-document (26.7225ms)
+Γ£ö fourth judge: is added to judgmentIds and labelled as the fourth (2.6789ms)
+Γ£ö fourth judge: the fourth evaluation counts in the average (0.798ms)
+Γ£ö fourth judge: merge keeps existing progress and gives the extra judge the fourth slot (1.3098ms)
+Γ£ö fourth judge: a replaced judge keeps his evaluation and stops being primary (1.5999ms)
+Γùç injected env (6) from .env // tip: Γùê encrypted .env [www.dotenvx.com]
+Γ£ö migration drops fourthArbitrator and fills the record from a saved evaluation (4.7891ms)
+Γ£ö migration does not guess when no evaluation is saved (0.6855ms)
+Γ£ö migration is a no-op after it ran (1.1655ms)
+Γ£ö migration overrides a null evaluation only with real data (0.6961ms)
+Γùç injected env (6) from .env // tip: Γùê secrets for agents [www.dotenvx.com]
+Γ£ö migration plan: dry-run describes every case and writes nothing (10.0195ms)
+Γ£ö migration apply: migrates in place, merges locks, drops exceptionlocks, second run is a no-op (4.777ms)
+Γ£ö pagination is inactive when no page/limit params are sent (3.67ms)
+Γ£ö pagination parses page/limit and computes skip (2.1902ms)
+Γ£ö pagination falls back to defaults for invalid values (0.5459ms)
+Γ£ö pagination caps limit at MAX_LIMIT (0.5568ms)
+Γ£ö paginationMeta computes pages and navigation flags (0.6003ms)
+Γùç injected env (6) from .env // tip: Γîü auth for agents [www.vestauth.com]
+Γ£ö migration moves the position and keeps the other activity (6.0964ms)
+Γ£ö migration is a no-op after it ran (0.8594ms)
+Γ£ö migration keeps positions that are already in place (0.6448ms)
+Γ£ö migration normalizes the old pdf field on a position (0.6311ms)
+Γ£ö migration leaves a document with no positions untouched (0.4755ms)
+Γ£ö scores: finalAvgScore lives only on the application document (3.4922ms)
+Γ£ö scores: each evaluation carries its own score and a populatable judge reference (0.6597ms)
+Γ£ö scores: the appreciation evaluation no longer stores a reviewer footer (0.5818ms)
+Γ£ö scores: council-approved research has no isScopusIndexed field (3.3059ms)
+Γ£ö scores: council research scores are stored inside councilApproved (6.9707ms)
+Γ£û acceptance 1: 2026 Superiority/General again -> blocked, nextEligibleYear 2031 (65.8343ms)
+Γ£ö acceptance 2: 2026 Superiority/Human -> allowed (3.9271ms)
+Γ£ö acceptance 3: 2026 Encouraging/General -> allowed (3.1641ms)
+Γ£ö acceptance 4: 2026 Appreciation/Human -> allowed (3.8701ms)
+Γ£ö acceptance 5: 2026 Scientific Publishing any number -> allowed, no gate on its routes (14.349ms)
+Γ£û acceptance 6: 2030 Superiority/General -> blocked, nextEligibleYear 2031, scoped wording (8.3473ms)
+Γ£ö acceptance 7: 2031 Superiority/General 2031 edition -> allowed (2.6573ms)
+Γ£û acceptance 8: 2031 Superiority/General 2026 edition -> blocked, that edition is closed (2.6118ms)
+Γ£û acceptance 9: a draft on Superiority/General blocks nothing until submitted (10.6954ms)
+Γ£ö booking: another sub-award in the same year books, the same sub-award does not (5.53ms)
+Γ£û endpoint: scoped check through the read handler (allowed other sub-award, blocked same) (4.22ms)
+Γ£ö sub-award rule: a second application on the same edition is refused (3.6256ms)
+Γ£ö sub-award rule: a first application on the sub-award passes (1.1822ms)
+Γ£ö sub-award rule: the current application is excluded while editing (1.0749ms)
+Γ£ö sub-award rule: only the same edition counts as already applied, not the whole sub-award (1.9719ms)
+Γ£ö sub-award rule: participations are keyed by prize and sector (1.9353ms)
+Γ£ö ┘é╪º╪ª┘à╪⌐ ╪º┘ä╪¬┘ü┘ê┘é-╪╣╪º┘à ╪º┘ä┘à╪╣┘è╪º╪▒┘è╪⌐ ┘à╪╖╪º╪¿┘é╪⌐ ┘ä┘à╪º ╪¬╪╣╪▒╪╢┘ç ╪º┘ä┘ê╪º╪¼┘ç╪⌐ (formRules) ┘ê┘ä╪º╪│╪¬┘à╪º╪▒╪º╪¬ ╪º┘ä╪╡┘ê╪▒ (3.7883ms)
+Γ£ö ┘â┘ä ╪º┘ä╪ú┘å╪┤╪╖╪⌐ ╪º┘ä┘à╪╣┘è╪º╪▒┘è╪⌐ ╪¬┘Å┘é╪¿┘ä ╪╣┘å╪» ╪º┘ä╪Ñ╪▒╪│╪º┘ä (16.3749ms)
+Γ£ö ┘â┘ä ╪º┘ä┘à┘å╪º╪╡╪¿ ╪º┘ä╪Ñ╪»╪º╪▒┘è╪⌐ ╪¬┘Å┘é╪¿┘ä ┘ü┘è ┘é╪│┘à ╪º┘ä┘à┘å╪º╪╡╪¿ ╪º┘ä┘à╪│╪¬┘é┘ä (6.7787ms)
+Γ£ö ╪º┘ä╪ú╪│┘à╪º╪í ╪º┘ä┘é╪»┘è┘à╪⌐ ╪¬╪¬╪¡┘ê┘ä ┘ä┘ä┘à╪╣┘è╪º╪▒┘è ╪╣┘å╪» ╪º┘ä╪¡┘ü╪╕ (1.2318ms)
+Γ£ö ╪╡┘ü ┬½┘à┘å╪º╪╡╪¿ ╪Ñ╪»╪º╪▒┘è╪⌐┬╗ ╪º┘ä┘é╪»┘è┘à ╪»╪º╪«┘ä ╪º┘ä╪ú┘å╪┤╪╖╪⌐ ┘è╪¬╪▒╪¡┘ä ┘ä┘ä┘à┘å╪º╪╡╪¿ ╪¿┘å┘ü╪│ ╪º┘ä┘à┘ä┘ü (1.4381ms)
+Γ£ö superiority-general new form: 35 + 30 + 35 = 100 (8.2703ms)
+Γ£ö superiority-general new form: H-index score = min(HIndex, 20) (0.9254ms)
+Γ£ö superiority-general new form: citations score = min(floor(citations / 50), 15) (0.7961ms)
+Γ£ö superiority-general new form: quartile points Q1=4, Q2=3, Q3=2, Q4=1 (0.6517ms)
+Γ£ö superiority-general new form: researcher role single=2, corresponding=1, co-author=0.5 (0.8515ms)
+Γ£ö superiority-general new form: supervision score = min(floor(theses / 3), 4) (0.6786ms)
+Γ£ö superiority-general new form: only the first 5 researches are counted (3.4226ms)
+Γ£ö superiority-general new form: H-index, citations, research rows and supervision derive from the application (1.1949ms)
+Γ£ö superiority-general new form: submitted aggregates are capped and never negative (0.8731ms)
+Γ£ö superiority-general new form: judge research rows are accepted and scored (3.029ms)
+Γ£ö superiority-general validation: research rows accepted, section caps enforced (18.0786ms)
+Γ£ö superiority-human draft save accepts an incomplete application without validation (61.3267ms)
+Γ£ö superiority-human recall returns every saved field as the frontend sent it (13.8886ms)
+Γ£ö superiority-human submit of the same incomplete draft is refused by validation (13.7615ms)
+[2026-12-15T10:15:44.872Z] [info] [test] evaluation.submit {"actorId":"judge-a","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+[2026-12-15T10:15:44.881Z] [info] [test] evaluation.submit {"actorId":"judge-b","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+[2026-12-15T10:15:44.882Z] [info] [test] evaluation.edit {"actorId":"judge-b"}
+[2026-12-15T10:15:44.883Z] [info] [test] evaluation.submit {"actorId":"judge-c","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+[2026-12-15T10:15:44.884Z] [warn] [test] evaluation.submit {"code":"CANNOT_EVALUATE_DRAFT","actorId":"judge-a"}
+[2026-12-15T10:15:44.893Z] [info] [test] application.delete {"actorId":"507f191e810c19729de860ea","status":"draft","attachments":0}
+[2026-12-15T10:15:44.897Z] [info] [test] evaluation.submit {"actorId":"judge-a","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+[2026-12-15T10:15:44.897Z] [info] [test] evaluation.submit {"actorId":"judge-b","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+[2026-12-15T10:15:44.898Z] [info] [test] evaluation.submit {"actorId":"judge-c","statusOfJudgment":"┘é┘è╪» ╪º┘ä┘à╪▒╪º╪¼╪╣╪⌐"}
+Γ£ö superiority-human caps: item cap, section cap, total capped at 100 (2.6939ms)
+Γ£ö superiority-human: final average lives on the application only while each judge's score stays on the evaluation (18.765ms)
+Γ£ö superiority-human: judges cannot evaluate a draft (0.9515ms)
+Γ£ö superiority-human: cascade delete removes the evaluation, no grades collection is touched (11.0724ms)
+Γ£ö superiority-human: getApplication reads the final average from the evaluations (0.893ms)
+Γ£ö superiority-human: concurrent saves still store the correct average on the application (1.4157ms)
+Γ£ö superiority-human new form: limits are 55 (20+35) + 45 = 100 (2.1474ms)
+Γ£ö superiority-human new form: council and international tables match the form (0.4859ms)
+Γ£ö superiority-human new form: Q1-Q4 role mapping (single/corresponding/co-author) and decimals (7.6259ms)
+Γ£ö superiority-human new form: decimals and section/item/final caps (2.9415ms)
+Γ£ö superiority-human new form: rows derive scores, max 4 council and 5 international (2.3871ms)
+Γ£ö superiority-human new form: rows older than 5 years are excluded from scoring (0.6011ms)
+Γ£ö superiority-human new form: validateAndRecompute enforces top-N and 5-year window (50.866ms)
+Γ£ö superiority-human new form: application validators cap council at 4 and international at 5 (46.311ms)
+Γ£ö superiority-human new form: evaluation payload accepts decimals and rejects section overflow (35.7098ms)
+Γ£ö superiority-human new form: form rules expose new section caps and item maxes (0.6879ms)
+(node:7728) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:7728) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+(node:7728) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+(node:7728) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+Γ£ö superiority-human Zod: every research field is required per type (27.4848ms)
+Γ£ö superiority-human Zod: wrong types and cross-type fields fail; council rating not forced internationally (1.9493ms)
+Γ£ö superiority-human single researcherRole: 3 valid roles, scoring reads only that field (13.0021ms)
+Γ£ö superiority-human submit completeness: every field required per type, branch-specific only (2.5802ms)
+Γ£ö superiority-human Mongoose subschema: required on writes, harmless on reads (30.8829ms)
+Γ£ö superiority-human drafts are fully lenient; strictness is submit-only (23.2995ms)
+Γ£ö superiority-human status values and transitions follow the authenticated role (287.1956ms)
+Γ£ö superiority-human translated-book files: defined in form rules, free on draft, required on submit (165.2356ms)
+Γ£ö require-graph smoke test (544.7047ms)
+Γä╣ tests 278
+Γä╣ suites 8
+Γä╣ pass 270
+Γä╣ fail 8
+Γä╣ cancelled 0
+Γä╣ skipped 0
+Γä╣ todo 0
+Γä╣ duration_ms 230042.0077
+
+Γ£û failing tests:
+
+test at tests\eligibilityFromCollection.test.js:190:1
+Γ£û submission upsert: creates the doc (+5 years), replays are idempotent, later submission reuses _id (14.591ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(created)
+  
+      at TestContext.<anonymous> (D:\jaeza-system\jaeza-system-back\tests\eligibilityFromCollection.test.js:206:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\eligibilityFromCollection.test.js:253:1
+Γ£û submission upsert never touches an active exception doc (1.3692ms)
+  TypeError: Cannot read properties of null (reading '_id')
+      at TestContext.<anonymous> (D:\jaeza-system\jaeza-system-back\tests\eligibilityFromCollection.test.js:274:30)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+
+test at tests\eligibilityFromCollection.test.js:345:1
+Γ£û booking then a real submission: release clears only the booking, the lock stays (3.4618ms)
+  AssertionError [ERR_ASSERTION]: real lock kept
+  
+  false !== true
+  
+      at TestContext.<anonymous> (D:\jaeza-system\jaeza-system-back\tests\eligibilityFromCollection.test.js:367:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\subAwardEligibility.test.js:224:1
+Γ£û acceptance 1: 2026 Superiority/General again -> blocked, nextEligibleYear 2031 (65.8343ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  true !== false
+  
+      at TestContext.<anonymous> (D:\jaeza-system\jaeza-system-back\tests\subAwardEligibility.test.js:235:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\subAwardEligibility.test.js:293:1
+Γ£û acceptance 6: 2030 Superiority/General -> blocked, nextEligibleYear 2031, scoped wording (8.3473ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  true !== false
+  
+      at TestContext.<anonymous> (D:\jaeza-system\jaeza-system-back\tests\subAwardEligibility.test.js:304:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\subAwardEligibility.test.js:331:1
+Γ£û acceptance 8: 2031 Superiority/General 2026 edition -> blocked, that edition is closed (2.6118ms)
+  Error [CastError]: Cast to ObjectId failed for value "user-1" (type string) at path "userId" for model "ApplicantEligibility"
+      at SchemaObjectId.cast (D:\jaeza-system\jaeza-system-back\node_modules\mongoose\lib\schema\objectId.js:252:11)
+      at SchemaType.applySetters (D:\jaeza-system\jaeza-system-back\node_modules\mongoose\lib\schemaType.js:1399:12)
+      at SchemaType.castForQuery (D:\jaeza-system\jaeza-system-back\node_modules\mongoose\lib\schemaType.js:1819:17)
+      at cast (D:\jaeza-system\jaeza-system-back\node_modules\mongoose\lib\cast.js:386:32)
+      at Query.cast (D:\jaeza-system\jaeza-system-back\node_modules\mongoose\lib\query.js:5227:12)
+      at Query._castConditions (D:\jaeza-system\jaeza-system-back\node_modules\mongoose\lib\query.js:2427:10)
+      at model.Query._find (D:\jaeza-system\jaeza-system-back\node_modules\mongoose\lib\query.js:2454:8)
+      at maybeTracedQueryExec (D:\jaeza-system\jaeza-system-back\node_modules\mongoose\lib\query.js:4797:83)
+      at async findSubAwardApplication (D:\jaeza-system\jaeza-system-back\services\eligibilityService.js:868:13)
+      at async TestContext.<anonymous> (D:\jaeza-system\jaeza-system-back\tests\subAwardEligibility.test.js:338:21) {
+    stringValue: '"user-1"',
+    messageFormat: undefined,
+    kind: 'ObjectId',
+    value: 'user-1',
+    path: 'userId',
+    reason: BSONError: input must be a 24 character hex string, 12 byte Uint8Array, or an integer
+        at new ObjectId (D:\jaeza-system\jaeza-system-back\node_modules\bson\lib\bson.cjs:2718:23)
+        at castObjectId (D:\jaeza-system\jaeza-system-back\node_modules\mongoose\lib\cast\objectid.js:25:12)
+        at SchemaObjectId.cast (D:\jaeza-system\jaeza-system-back\node_modules\mongoose\lib\schema\objectId.js:250:12)
+        at SchemaType.applySetters (D:\jaeza-system\jaeza-system-back\node_modules\mongoose\lib\schemaType.js:1399:12)
+        at SchemaType.castForQuery (D:\jaeza-system\jaeza-system-back\node_modules\mongoose\lib\schemaType.js:1819:17)
+        at cast (D:\jaeza-system\jaeza-system-back\node_modules\mongoose\lib\cast.js:386:32)
+        at Query.cast (D:\jaeza-system\jaeza-system-back\node_modules\mongoose\lib\query.js:5227:12)
+        at Query._castConditions (D:\jaeza-system\jaeza-system-back\node_modules\mongoose\lib\query.js:2427:10)
+        at model.Query._find (D:\jaeza-system\jaeza-system-back\node_modules\mongoose\lib\query.js:2454:8)
+        at maybeTracedQueryExec (D:\jaeza-system\jaeza-system-back\node_modules\mongoose\lib\query.js:4797:83),
+    valueType: 'string'
+  }
+
+test at tests\subAwardEligibility.test.js:351:1
+Γ£û acceptance 9: a draft on Superiority/General blocks nothing until submitted (10.6954ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  true !== false
+  
+      at TestContext.<anonymous> (D:\jaeza-system\jaeza-system-back\tests\subAwardEligibility.test.js:390:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\subAwardEligibility.test.js:416:1
+Γ£û endpoint: scoped check through the read handler (allowed other sub-award, blocked same) (4.22ms)
+  AssertionError [ERR_ASSERTION]: next must not be called
+      at D:\jaeza-system\jaeza-system-back\tests\subAwardEligibility.test.js:429:18
+      at D:\jaeza-system\jaeza-system-back\middleware\eligibilityGate.js:262:14
+      at async TestContext.<anonymous> (D:\jaeza-system\jaeza-system-back\tests\subAwardEligibility.test.js:426:3)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }

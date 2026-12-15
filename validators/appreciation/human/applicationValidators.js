@@ -278,7 +278,7 @@ const buildApplicationValidators = ({
     .optional();
 
   const thesisSupervisionSchema = z
-    .object({ isSupervised: itemFlag(10) })
+    .object({ isSupervised: itemFlag(15) })
     .optional();
 
   const reviewActivitiesSchema = z

@@ -771,7 +771,7 @@ const buildAppreciationHumanRows = ({ evaluation, app }) => {
   const rows = [
     {
       isSection: true,
-      label: "أ- النشر العلمي (40)",
+      label: "أ- النشر العلمي (35)",
       score:
         typeof ev.councilApprovedResearchScore === "number"
           ? ev.councilApprovedResearchScore
@@ -794,7 +794,7 @@ const buildAppreciationHumanRows = ({ evaluation, app }) => {
     },
     {
       isSection: true,
-      label: "ب- الأنشطة العلمية والمجتمعية (35)",
+      label: "ب- الأنشطة العلمية والمجتمعية (40)",
       score: typeof sa.total === "number" ? sa.total : null,
       max: cfg.limits.activity.total,
       notes: [],

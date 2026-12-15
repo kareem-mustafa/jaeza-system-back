@@ -361,7 +361,12 @@ const sumResearchRows = (rows) =>
 
 // يطبّق مجموعة الدرجات الكاملة المرسلة على الكائن الحالي، يعيد حساب كل الإجماليات،
 // ويرجع التغييرات الفعلية (حقلًا بحقل) لكتابة سجل التدقيق. لا يُوثق بأي إجمالي مرسل.
-const validateAndRecompute = (currentEvaluation = {}, payloadEvaluation = {}, entry) => {
+const validateAndRecompute = (
+  currentEvaluation = {},
+  payloadEvaluation = {},
+  entry,
+  application = null,
+) => {
   if (!entry || !entry.Evaluation) throw new Error("exception evaluation entry is required");
   const scoring = entry.scoring;
   const { leaves, rows } = buildMaxMap(entry.Evaluation);
@@ -512,26 +517,75 @@ const validateAndRecompute = (currentEvaluation = {}, payloadEvaluation = {}, en
   }
 
   // 3) إعادة حساب القيم المفردة المنشورة من صفوفها عند إرسال الصفوف.
-  if (recomputeScalars.has("councilApprovedResearchScore")) {
-    const fromCouncil = sumResearchRows(next.councilApproved);
-    const fromResearch = sumResearchRows(next.researchScores);
-    const cap = leaves.councilApprovedResearchScore;
-    const councilValue = round2(
-      Math.min(
-        recomputeScalars.has("internationalResearchScore") ? fromCouncil : fromCouncil + fromResearch,
-        cap ?? Number.POSITIVE_INFINITY,
-      ),
-    );
+  // التقديرية الإنسانية: قسم (أ) واحد (35) يُشتق من أفضل 7 أبحاث إجمالًا.
+  const combinedHumanResearchRules =
+    typeof scoring?.deriveResearchSectionScores === "function" &&
+    scoring?.limits?.researchMaxPapers != null &&
+    leaves.internationalResearchScore === undefined;
+  const superiorityHumanResearchRules =
+    (entry.key === "superiority-human" ||
+      (scoring?.limits?.councilMaxResearches != null &&
+        scoring?.limits?.internationalMaxResearches != null)) &&
+    typeof scoring?.deriveResearchSectionScores === "function";
+  if (
+    combinedHumanResearchRules &&
+    recomputeScalars.has("councilApprovedResearchScore")
+  ) {
+    const derived = scoring.deriveResearchSectionScores({
+      councilRows: next.councilApproved,
+      internationalRows: next.researchScores,
+      application,
+      config: scoring,
+    });
     const before = next.councilApprovedResearchScore ?? null;
-    next.councilApprovedResearchScore = councilValue;
-    recordChange("evaluation.councilApprovedResearchScore", before, councilValue);
-  }
-  if (recomputeScalars.has("internationalResearchScore")) {
-    const cap = leaves.internationalResearchScore;
-    const value = round2(Math.min(sumResearchRows(next.researchScores), cap ?? Number.POSITIVE_INFINITY));
-    const before = next.internationalResearchScore ?? null;
-    next.internationalResearchScore = value;
-    recordChange("evaluation.internationalResearchScore", before, value);
+    const value = round2(derived.total);
+    next.councilApprovedResearchScore = value;
+    recordChange("evaluation.councilApprovedResearchScore", before, value);
+  } else if (
+    superiorityHumanResearchRules &&
+    (recomputeScalars.has("councilApprovedResearchScore") ||
+      recomputeScalars.has("internationalResearchScore"))
+  ) {
+    const derived = scoring.deriveResearchSectionScores({
+      councilRows: next.councilApproved,
+      internationalRows: next.researchScores,
+      application,
+      config: scoring,
+    });
+    if (recomputeScalars.has("councilApprovedResearchScore")) {
+      const before = next.councilApprovedResearchScore ?? null;
+      const councilValue = round2(derived.councilScore);
+      next.councilApprovedResearchScore = councilValue;
+      recordChange("evaluation.councilApprovedResearchScore", before, councilValue);
+    }
+    if (recomputeScalars.has("internationalResearchScore")) {
+      const before = next.internationalResearchScore ?? null;
+      const value = round2(derived.internationalScore);
+      next.internationalResearchScore = value;
+      recordChange("evaluation.internationalResearchScore", before, value);
+    }
+  } else {
+    if (recomputeScalars.has("councilApprovedResearchScore")) {
+      const fromCouncil = sumResearchRows(next.councilApproved);
+      const fromResearch = sumResearchRows(next.researchScores);
+      const cap = leaves.councilApprovedResearchScore;
+      const councilValue = round2(
+        Math.min(
+          recomputeScalars.has("internationalResearchScore") ? fromCouncil : fromCouncil + fromResearch,
+          cap ?? Number.POSITIVE_INFINITY,
+        ),
+      );
+      const before = next.councilApprovedResearchScore ?? null;
+      next.councilApprovedResearchScore = councilValue;
+      recordChange("evaluation.councilApprovedResearchScore", before, councilValue);
+    }
+    if (recomputeScalars.has("internationalResearchScore")) {
+      const cap = leaves.internationalResearchScore;
+      const value = round2(Math.min(sumResearchRows(next.researchScores), cap ?? Number.POSITIVE_INFINITY));
+      const before = next.internationalResearchScore ?? null;
+      next.internationalResearchScore = value;
+      recordChange("evaluation.internationalResearchScore", before, value);
+    }
   }
 
   // 3ب) القطاع العام: مجموعا درجتيّ كل بحث يُغذّيان بندَي قسم الأبحاث المجمّعَين بسقفيهما.

@@ -17,8 +17,15 @@ const ROLE_ALIASES = new Map(
   [
     ["first_author", "first_author"],
     ["first author", "first_author"],
+    // الاستمارة الجديدة تسمّي المؤلف الأول «باحث وحيد».
+    ["single", "first_author"],
+    ["single author", "first_author"],
+    ["sole", "first_author"],
+    ["sole author", "first_author"],
     ["باحث اول", "first_author"],
     ["الباحث الاول", "first_author"],
+    ["باحث وحيد", "first_author"],
+    ["وحيد", "first_author"],
     ["author", "first_author"],
     ["corresponding_author", "corresponding_author"],
     ["corresponding author", "corresponding_author"],
@@ -27,6 +34,9 @@ const ROLE_ALIASES = new Map(
     ["other", "other"],
     ["غير ذلك", "other"],
     ["مشارك", "other"],
+    ["باحث مشارك", "other"],
+    ["coauthor", "other"],
+    ["co author", "other"],
   ].map(([alias, canonical]) => [keyOf(alias), canonical]),
 );
 

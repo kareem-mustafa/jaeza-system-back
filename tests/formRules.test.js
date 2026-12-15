@@ -203,7 +203,15 @@ test('superiorityHuman: لا نشر دولي، ولها فروقها الخاص�
 
   assert.equal(human.key, 'superiorityHuman');
   assert.equal(human.title, base.title);
-  assert.equal(human.maxEntries, base.maxEntries);
+  // الاستمارة الجديدة للتفوق الإنساني: 5 أبحاث دولية كحد أقصى،
+  // و4 أبحاث مجلس أعلى كحد أقصى.
+  assert.equal(human.maxEntries, 5);
+  assert.equal(human.fields.internationalResearchEvaluation.maxItems, 5);
+  assert.equal(human.fields.councilApprovedResearch.maxItems, 4);
+
+  // الاستمارة الجديدة للتفوق العلمي: 5 أبحاث دولية كحد أقصى.
+  assert.equal(base.maxEntries, 5);
+  assert.equal(base.fields.internationalResearchEvaluation.maxItems, 5);
   assert.equal(human.fields.internationalPublishing, undefined);
 
   const basePub = base.fields.internationalPublishing.fields;

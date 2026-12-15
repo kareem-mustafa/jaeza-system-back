@@ -63,13 +63,13 @@ const schemaCapOf = (award, fieldPath) => {
 
 const PAPER_ROWS = {
   appreciation: [
-    { section: "أ- النشر العلمي الدولي", item: "أبحاث المجلس الأعلى + الأبحاث الدولية (سقف واحد)", paper: 40, field: "councilApprovedResearchScore" },
+    { section: "أ- النشر العلمي الدولي", item: "أبحاث المجلس الأعلى + الأبحاث الدولية (سقف واحد: 7 أبحاث)", paper: 35, field: "councilApprovedResearchScore" },
     { section: "ب- الأنشطة العلمية والمجتمعية", item: "1- الجوائز والمنح وبراءات الاختراع", paper: 5, field: "scientificActivity.awardsGrantsPatents" },
     { section: "ب- الأنشطة العلمية والمجتمعية", item: "2- الانضمام لهيئات النشر أو عضوية الجمعيات العلمية المتخصصة", paper: 5, field: "scientificActivity.scientificBodyMembership" },
     { section: "ب- الأنشطة العلمية والمجتمعية", item: "3- المشاركة في المؤتمرات الدولية وورش العمل والمعارض الفنية", paper: 5, field: "scientificActivity.conferenceParticipation" },
-    { section: "ب- الأنشطة العلمية والمجتمعية", item: "4- الإشراف على الرسائل العلمية", paper: 10, field: "scientificActivity.thesisSupervision" },
+    { section: "ب- الأنشطة العلمية والمجتمعية", item: "4- الإشراف على الرسائل العلمية", paper: 15, field: "scientificActivity.thesisSupervision" },
     { section: "ب- الأنشطة العلمية والمجتمعية", item: "5- مؤلفات علمية منشورة في دور نشر ودوريات - التحكيم الخارجي للرسائل والكتب - المشاركة في المشروعات البحثية الممولة وتحقيق وترجمة الكتب", paper: 10, field: "scientificActivity.publishedWorks_reviewActivities_fundedResearch_bookTranslation" },
-    { section: "ب- الأنشطة العلمية والمجتمعية", item: "مجموع القسم ب", paper: 35, field: "scientificActivity.total" },
+    { section: "ب- الأنشطة العلمية والمجتمعية", item: "مجموع القسم ب", paper: 40, field: "scientificActivity.total" },
     { section: "ج- الأنشطة الإدارية والمجتمعية", item: "1- الأنشطة المجتمعية", paper: 20, field: "communityActivities.communityActivitiesSub" },
     { section: "ج- الأنشطة الإدارية والمجتمعية", item: "2- المناصب الإدارية", paper: 5, field: "communityActivities.administrativePositions" },
     { section: "ج- الأنشطة الإدارية والمجتمعية", item: "مجموع القسم ج", paper: 25, field: "communityActivities.total" },

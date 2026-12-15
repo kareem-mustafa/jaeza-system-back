@@ -1,0 +1,192 @@
+✔ قائمة التقديرية-عام المعيارية مطابقة لما تعرضه الواجهة (formRules) (3.8566ms)
+✔ المشروعات البحثية الممولة (بند ٧) تُقبل بملفاتها كما يرسلها الفرونت (17.9005ms)
+✔ الاسم المعياري «المشاريع القومية» يُقبل (كان مرفوضًا من enum الباك) (1.4454ms)
+✔ الأسماء القديمة تتحول للمعياري عند الحفظ (2.344ms)
+✔ صف «مناصب إدارية» القديم داخل الأنشطة يترحل للمناصب بنفس الملف (2.3633ms)
+✔ تجميع مراجع الملفات من أعلام itemFlag المتداخلة (5.9826ms)
+✔ دمج ملفات itemFlag القديمة عند غياب ملف جديد (1.2891ms)
+✔ مسارات مرآة academicActivities <-> البنود العلوية (1.1576ms)
+✔ مرآة ملفات academicActivities: ملف العلوية يتحفظ في النسختين والعكس (1.3211ms)
+✔ مرآة academicActivities بلا بنود أصلًا: تُنشئ العنصر المقابل بالملف فقط (0.6589ms)
+✔ appreciation-general new form: 40 + 40 + 20 = 100 (4.7305ms)
+✔ appreciation-general new form: H-index score = min(HIndex, 25) (0.8439ms)
+✔ appreciation-general new form: citations score = min(floor(citations / 100), 15) (0.6805ms)
+✔ appreciation-general new form: supervision = min(floor(theses / 3), 5) (0.7496ms)
+✔ appreciation-general new form: project/lab/center points and 10-point cap (0.8501ms)
+✔ appreciation-general new form: awards, membership, conferences, books and review (1.3669ms)
+✔ appreciation-general new form: one point per distinct activity, cap 15 (1.4076ms)
+✔ appreciation-general new form: administrative positions 5/4/3 and 5-point cap (0.864ms)
+✔ appreciation-general new form: normalizeEvaluation derives every section from the application (1.8001ms)
+✔ appreciation-general new form: submitted values are capped and never negative (0.9302ms)
+✔ appreciation-general validation: decimal scores accepted and caps enforced (12.9754ms)
+✔ appreciation-human draft save accepts an incomplete application without validation (82.3989ms)
+✔ appreciation-human recall returns every saved field as the frontend sent it (18.1848ms)
+✔ appreciation-human submit of the same incomplete draft is refused by validation (24.7569ms)
+[2026-12-15T10:11:43.712Z] [info] [test] evaluation.submit {"actorId":"judge-a","statusOfJudgment":"قيد المراجعة"}
+[2026-12-15T10:11:43.718Z] [info] [test] evaluation.submit {"actorId":"judge-b","statusOfJudgment":"قيد المراجعة"}
+[2026-12-15T10:11:43.719Z] [info] [test] evaluation.edit {"actorId":"judge-b"}
+[2026-12-15T10:11:43.720Z] [info] [test] evaluation.submit {"actorId":"judge-c","statusOfJudgment":"قيد المراجعة"}
+[2026-12-15T10:11:43.721Z] [warn] [test] evaluation.submit {"code":"CANNOT_EVALUATE_DRAFT","actorId":"judge-a"}
+[2026-12-15T10:11:43.732Z] [info] [test] application.delete {"actorId":"507f191e810c19729de860ea","status":"draft","attachments":0}
+[2026-12-15T10:11:43.743Z] [info] [test] evaluation.submit {"actorId":"judge-a","statusOfJudgment":"قيد المراجعة"}
+[2026-12-15T10:11:43.744Z] [info] [test] evaluation.submit {"actorId":"judge-b","statusOfJudgment":"قيد المراجعة"}
+[2026-12-15T10:11:43.744Z] [info] [test] evaluation.submit {"actorId":"judge-c","statusOfJudgment":"قيد المراجعة"}
+✔ appreciation-human caps: item cap, section cap, total capped at 100 (4.1004ms)
+✔ appreciation-human: final average lives on the application only while each judge's score stays on the evaluation (17.5475ms)
+✔ appreciation-human: judges cannot evaluate a draft (1.4381ms)
+✔ appreciation-human: cascade delete removes the evaluation, no grades collection is touched (12.895ms)
+✔ appreciation-human: getApplication reads the final average from the evaluations (2.2261ms)
+✔ appreciation-human: concurrent saves still store the correct average on the application (5.7397ms)
+(node:22664) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:22664) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+(node:22664) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+(node:22664) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+✔ appreciation-human Zod: every research field is required per type (56.8385ms)
+✔ appreciation-human Zod: wrong types and cross-type fields fail; council rating not forced internationally (3.9632ms)
+✔ appreciation-human single researcherRole: 3 valid roles, scoring reads only that field (23.8559ms)
+✔ appreciation-human submit completeness: every field required per type, branch-specific only (5.7387ms)
+✔ appreciation-human Mongoose subschema: required on writes, harmless on reads (48.1204ms)
+✔ appreciation-human drafts are fully lenient; strictness is submit-only (30.7727ms)
+✔ appreciation-human status values and transitions follow the authenticated role (665.9475ms)
+✔ appreciation-human translated-book files: defined in form rules, free on draft, required on submit (457.9074ms)
+✔ require-graph smoke test (1590.5292ms)
+▶ controller/superiority/*/application.js: كل اسم من utils معرّف فعلًا
+  ✔ تم العثور على الكونترولرات (2.0301ms)
+  ✔ general\application.js (38.6733ms)
+  ✔ human\application.js (7.3958ms)
+✔ controller/superiority/*/application.js: كل اسم من utils معرّف فعلًا (50.5392ms)
+✔ eligibility endpoint: no prior participation -> canApply OK (4.0398ms)
+✔ eligibility endpoint: already applied to the sub-award -> duplicate wording (1.1947ms)
+✔ eligibility endpoint: five-year restriction -> blocked wording with years (2.1978ms)
+✔ eligibility endpoint: duplicate takes precedence over the five-year restriction (0.7913ms)
+✔ eligibility endpoint: without awardId the duplicate check is skipped (0.6285ms)
+✔ eligibility endpoint: invalid awardId skips the duplicate check instead of throwing (0.891ms)
+✔ five-year restriction: 2025 blocks 2026, 2027 and 2029 and allows 2030 (44.0395ms)
+✔ five-year restriction: the allowed year starts at 1 January 00:00 Africa/Cairo (4.7318ms)
+✔ five-year restriction: a user with no eligibility doc is eligible (1.859ms)
+✔ five-year restriction: a nextEligibleYear already reached allows despite an active doc (1.6282ms)
+✔ five-year restriction: drafts are not counted, submitted statuses are (0.9421ms)
+✔ five-year restriction: a rejection after arbitration does not undo the restriction (2.1801ms)
+✔ five-year restriction: a second application on the same sub-award in the same year is blocked (5.2812ms)
+✔ five-year restriction: stale booking detection requires a missing participation (0.6247ms)
+✔ five-year restriction: the eligibility doc on the same sub-award decides the block (6.1139ms)
+✔ five-year restriction: without a sub-award scope there is no restriction (1.9785ms)
+✔ eligibility gate: creating a new application (even a draft) is refused when blocked (3.5574ms)
+✔ eligibility gate: draft → pending submits and books the year atomically (0.7727ms)
+✔ eligibility gate: editing an already-submitted application is not a new submission (0.5558ms)
+✔ eligibility gate: admins are not subject to the applicant restriction (0.4214ms)
+✔ eligibility gate: a lost booking (concurrent submit) is refused with the allow year (0.7482ms)
+✔ eligibility gate: the reservation is released when the request fails afterwards (19.7798ms)
+✔ eligibility gate: the check follows the application owner, not the actor (1.5044ms)
+✔ eligibility gate: the booking is retried once after a stale lock was released (0.8321ms)
+✔ eligibility gate: a successful submit keeps the booking (3.3231ms)
+✔ collection-only decision: no doc allows, active doc blocks, early-open and released allow (57.3895ms)
+✖ submission upsert: creates the doc (+5 years), replays are idempotent, later submission reuses _id (9.9052ms)
+✖ submission upsert never touches an active exception doc (1.3598ms)
+✔ booking: holds the trio inside its TTL, expires on read, and release without participation frees it (10.9429ms)
+✖ booking then a real submission: release clears only the booking, the lock stays (4.2802ms)
+✔ admin eligibility CRUD: exception blocks, editing the same _id releases early, deactivation frees (163.6235ms)
+◇ injected env (6) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
+✔ migration plan: migrates by participation, deletes meaningless, flags booked-only, converts active exception locks (7.7626ms)
+✔ migration plan: dry-run does not mutate its inputs (4.9122ms)
+✔ migration plan: newer exception lock wins over existing trio doc; older one is skipped (0.9948ms)
+✔ migration plan: competing active docs for one trio keep the newest updatedAt only (0.9409ms)
+✔ migration apply: running the plan twice yields no further operations (idempotent) (1.8362ms)
+[2026-12-15T10:11:44.058Z] [info] [encouraging/general/application] application.draft-save {"actorId":"507f191e810c19729de860ea","status":"draft","previousStatus":"draft","addedResearches":0,"files":0}
+[2026-12-15T10:11:44.070Z] [info] [encouraging/general/application] application.draft-save {"actorId":"507f191e810c19729de860ea","status":"draft","previousStatus":"draft","addedResearches":1,"files":0}
+[2026-12-15T10:11:44.073Z] [warn] [encouraging/general/application] application.update {"code":"INCOMPLETE_PENDING","statusCode":400,"actorId":"507f191e810c19729de860ea","files":0}
+[2026-12-15T10:11:44.078Z] [info] [encouraging/general/application] application.submit {"actorId":"507f191e810c19729de860ea","status":"pending","previousStatus":"draft","addedResearches":1,"files":0}
+[2026-12-15T10:11:44.081Z] [info] [encouraging/general/application] application.draft-save {"actorId":"507f191e810c19729de860ea","status":"draft","previousStatus":"draft","addedResearches":0,"files":0}
+[2026-12-15T10:11:44.084Z] [info] [encouraging/general/application] application.draft-save {"actorId":"507f191e810c19729de860ea","status":"draft","previousStatus":"draft","addedResearches":0,"files":0}
+[2026-12-15T10:11:44.094Z] [info] [encouraging/general/application] application.draft-save {"actorId":"507f191e810c19729de860ea","status":"draft","previousStatus":"draft","addedResearches":0,"files":0}
+[2026-12-15T10:11:44.178Z] [info] [encouraging/general/application] application.draft-save {"actorId":"507f191e810c19729de860ea","status":"draft","previousStatus":"draft","addedResearches":0,"files":0}
+[2026-12-15T10:11:44.180Z] [info] [encouraging/general/application] application.draft-save {"actorId":"507f191e810c19729de860ea","status":"draft","previousStatus":"draft","addedResearches":0,"files":0}
+[2026-12-15T10:11:44.182Z] [info] [encouraging/general/application] application.draft-save {"actorId":"507f191e810c19729de860ea","status":"draft","previousStatus":"draft","addedResearches":0,"files":0}
+✔ حفظ مسودة فارغة (بلا researches) ينجح ويحافظ على draft (13.7062ms)
+✔ حفظ مسودة ناقصة يقبل الحقول الناقصة ويسترجعها كما أُرسلت (4.3171ms)
+✔ التقديم النهائي بلا أبحاث يُرفض بأخطاء حقول مفصّلة (4.2993ms)
+✔ التقديم النهائي ببحث مكتمل ينجح ويصبح pending (3.7174ms)
+✔ تحديث مسودة يحافظ على _id البحث ويحفظ حقول Z1 كما أُرسلت (1.9669ms)
+✔ حذف مرفق بحث محفوظ يُرسل كـ remove فيُزال ويبقى الباقي (5.2124ms)
+✔ isOrganizing يُحفظ بينما isParticipatingConference و isUni تُستبعد (7.5303ms)
+✔ مخطط التحديث يستبعد الحقول غير المعروفة isParticipatingConference و isUni (75.4046ms)
+✔ تحديث مسودة يحافظ على _id وملف عنصر النشاط العلمي (10.3386ms)
+✔ بيانات مرفق البحث تستخدم عنوان البحث من researchTitle (2.118ms)
+✔ encouraging-human draft save accepts an incomplete application without validation (84.3166ms)
+✔ encouraging-human recall returns every saved field as the frontend sent it (32.4369ms)
+✔ encouraging-human submit of the same incomplete draft is refused by validation (20.018ms)
+[2026-12-15T10:11:44.715Z] [info] [test] evaluation.submit {"actorId":"judge-a","statusOfJudgment":"قيد المراجعة"}
+[2026-12-15T10:11:44.721Z] [info] [test] evaluation.submit {"actorId":"judge-b","statusOfJudgment":"قيد المراجعة"}
+[2026-12-15T10:11:44.722Z] [info] [test] evaluation.edit {"actorId":"judge-b"}
+[2026-12-15T10:11:44.724Z] [info] [test] evaluation.submit {"actorId":"judge-c","statusOfJudgment":"قيد المراجعة"}
+[2026-12-15T10:11:44.727Z] [warn] [test] evaluation.submit {"code":"CANNOT_EVALUATE_DRAFT","actorId":"judge-a"}
+[2026-12-15T10:11:44.738Z] [info] [test] application.delete {"actorId":"507f191e810c19729de860ea","status":"draft","attachments":0}
+[2026-12-15T10:11:44.747Z] [info] [test] evaluation.submit {"actorId":"judge-a","statusOfJudgment":"قيد المراجعة"}
+[2026-12-15T10:11:44.749Z] [info] [test] evaluation.submit {"actorId":"judge-b","statusOfJudgment":"قيد المراجعة"}
+[2026-12-15T10:11:44.749Z] [info] [test] evaluation.submit {"actorId":"judge-c","statusOfJudgment":"قيد المراجعة"}
+[2026-12-15T10:11:44.826Z] [warn] [test] evaluation.submit {"code":"EVALUATION_RESEARCH_NOT_FOUND","actorId":"judge-a"}
+[2026-12-15T10:11:44.827Z] [info] [test] evaluation.submit {"actorId":"judge-a","statusOfJudgment":"قيد المراجعة"}
+[2026-12-15T10:11:44.828Z] [warn] [test] evaluation.edit {"code":"EVALUATION_RESEARCH_NOT_FOUND","actorId":"judge-a"}
+✔ encouraging-human caps: item cap, section cap, total capped at 100 (3.6017ms)
+✔ encouraging-human: final average lives on the application only while each judge's score stays on the evaluation (20.5075ms)
+✔ encouraging-human: judges cannot evaluate a draft (2.8987ms)
+✔ encouraging-human: cascade delete removes the evaluation, no grades collection is touched (13.6197ms)
+✔ encouraging-human: getApplication reads the final average from the evaluations (2.6263ms)
+✔ encouraging-human: concurrent saves still store the correct average on the application (4.5114ms)
+✔ encouraging-human: note-only research rows survive normalizeEvaluation (2.3576ms)
+✔ encouraging-human: normalizeEvaluation drops unknown notes keys, keeps valid ones (0.6192ms)
+✔ encouraging-human: evaluation schema whitelists notes keys and requires a real score (70.3072ms)
+✔ encouraging-human: foreign researchId rejected on create and update (4.3739ms)
+(node:12392) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:12392) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+(node:12392) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+✔ encouraging-human Mongoose subschema: required on writes, harmless on reads (58.302ms)
+✔ encouraging-human drafts are fully lenient; strictness is submit-only (27.1158ms)
+✔ encouraging-human form rules snapshot exists (4.429ms)
+✔ encouraging-human require-graph smoke test (2085.9017ms)
+✔ المشترك: رفع صور بنفس الاسم في طلب واحد يحفظ كل صورة في مسار مستقل (3840.3286ms)
+✔ التشجيعية - إنساني: رفع صور بنفس الاسم في طلب واحد يحفظ كل صورة في مسار مستقل (109.8694ms)
+✔ التشجيعية - علمي: رفع صور بنفس الاسم في طلب واحد يحفظ كل صورة في مسار مستقل (103.4448ms)
+✔ التفوق - إنساني: رفع صور بنفس الاسم في طلب واحد يحفظ كل صورة في مسار مستقل (99.2581ms)
+✔ التفوق - علمي: رفع صور بنفس الاسم في طلب واحد يحفظ كل صورة في مسار مستقل (83.2887ms)
+✔ التقديرية - إنساني: رفع صور بنفس الاسم في طلب واحد يحفظ كل صورة في مسار مستقل (99.9186ms)
+✔ التقديرية - علمي: رفع صور بنفس الاسم في طلب واحد يحفظ كل صورة في مسار مستقل (132.7359ms)
+✔ exceptions: an active lock blocks its own sub-award until nextEligibleYear only (143.8815ms)
+✔ exceptions: a nextEligibleYear already reached allows while the row still exists (1.883ms)
+✔ exceptions: deleting the lock frees the sub-award on the next eligibility call (1.6502ms)
+✔ exceptions: scientific publishing is never blocked by an exception lock (1.5987ms)
+✔ exceptions: a second active lock on the same (applicant, prize, sector) returns 409 (227.5314ms)
+✔ exceptions: creating a lock on scientific publishing is refused (400) (1.5082ms)
+✔ exceptions: saving an evaluation recomputes group totals and grand total, ignoring sent totals (10024.0799ms)
+✔ exceptions: a score above its criterion max returns 400 naming the criterion (2.4248ms)
+✔ exceptions: judging status back to started reopens the evaluation and is logged (10016.0686ms)
+✔ exceptions: restore re-applies the old value and writes its own AuditLog row (20034.0218ms)
+✔ exceptions: restore on a deleted lock is refused with 400 (6.5168ms)
+✔ exceptions: a hidden note is absent from applicant endpoints; a visible one is present (3.5036ms)
+✔ exceptions: notifyApplicant sends exactly one notification and one email to the applicant (1.8428ms)
+✔ exceptions: allowRoles('admin','supervisor') refuses judge and applicant with 403 (203.0303ms)
+✔ exceptions: router refuses judge/applicant tokens with 403 and anonymous with 401 (562.5293ms)
+✔ application audit: editing two fields writes two rows with before and after (5.2239ms)
+✔ audit writer: every row keeps a field name, including research fields (0.4184ms)
+✔ application audit: history endpoint accepts entityType=application, restore is refused, counts include applications (2.195ms)
+✔ exceptions: lock candidates returns last participation per trio, searchable, excluding locked and scientific (4.428ms)
+✔ exceptions: from/to filter locks, evaluations, notes and applications and totals follow (4.2999ms)
+✔ exceptions: judge-targeted notes notify the judge and listJudgeNotes returns only his notes (4.4164ms)
+◇ injected env (6) from .env // tip: ⌘ suppress logs { quiet: true }
+✔ exceptions: updateEvaluation accepts verdict/statusOfJudgment, audits and restores it (30019.0219ms)
+✔ exceptions: legacy year fields are ignored; nextEligibleYear is stored and serialized (1.4775ms)
+✔ exceptions: one active eligibility per (user, prize, sector) regardless of period (1.497ms)
+✔ exceptions: listApplications supports prize/sector/status and paging; listLocks supports nextEligibleYear/lastParticipationYear (2.2116ms)
+✔ exceptions: listNotes searches body, judge name and reference code, and filters by visibility and notify (1.7053ms)
+✔ exceptions: listEvaluations filters by statusOfJudgment and getCounts follows list filters with registry applications (8.9945ms)
+✔ exceptions: note visibility gates applicant and judge audiences, filters, legacy derivation and restore (19.1499ms)
+✔ exceptions: lock rows carry lastChangeReason and lastChangedAt from the latest audit row (1.2955ms)
+✔ exceptions: listEvaluations filters by judge, getCounts returns byState, history groups movements (10004.9965ms)
+✔ exceptions: updateNote audits field changes and deleteNote archives the note (4.8311ms)
+✔ exceptions: finished evaluation saves without a reason, and with one (20016.2278ms)
+✔ exceptions: status/verdict change saves without a reason while started, scores alone do not (30043.5652ms)
+✔ exceptions: judge assignment without evaluation is listed, opens empty, and first save creates the document (20024.9872ms)
+✔ exceptions: starting a not-started assignment (composite id) creates the doc, audits it, and stays out of the average (30016.4487ms)
+✔ exceptions: getCounts returns notes.judge and distinct edited evaluation/application counts (4.9672ms)

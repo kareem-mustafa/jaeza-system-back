@@ -50,6 +50,26 @@ const buildEvaluationSchema = (config) => {
             (config.researchItems || []).find((item) => item.key === "researchRoleScore")?.max ??
             L.researchRole,
         },
+        quartile: { type: String },
+        role: { type: String },
+        publishYear: { type: Number },
+        note: { type: String, trim: true, maxlength: 2000 },
+      },
+    ],
+
+    // نسخة توافقية بصيغة الواجهة (role / quartile / score / note) — تُقرأ عند
+    // إعادة فتح التقييم، وتُعاد دائمًا من حساب الخادم.
+    researchEvaluations: [
+      {
+        _id: false,
+        researchId: { type: Schema.Types.ObjectId },
+        role: { type: String },
+        quartile: { type: String },
+        score: {
+          type: Number,
+          min: 0,
+          max: (L.researchScoreMax ?? 4) + (L.researcherRoleScoreMax ?? 2),
+        },
         note: { type: String, trim: true, maxlength: 2000 },
       },
     ],

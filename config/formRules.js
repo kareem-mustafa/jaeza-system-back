@@ -12,9 +12,12 @@ const { SCIENTIFIC_DEGREES } = require("../utils/academicDegrees");
 const { PASSWORD_MIN, PASSWORD_MAX_BYTES } = require("../utils/passwordPolicy");
 const { PRIZE_TITLES, CATEGORY_TITLES } = require("../validators/catalogValidators");
 const { AWARD_STATUS_VALUES } = require("../utils/awardStatus");
-const { EVALUATION_LIMITS } = require("../utils/superiority/general/scoring");
+const GENERAL_SCIENCE_SCORING = require("../utils/superiority/general/scoring");
+const { EVALUATION_LIMITS } = GENERAL_SCIENCE_SCORING;
+const SUPERIORITY_MAX_RESEARCH_ENTRIES = GENERAL_SCIENCE_SCORING.maxResearches;
 const { EVALUATION_LIMITS: ENCOURAGING_EVALUATION_LIMITS } = require("../utils/encouraging/general/scoring");
 const HUMAN_APPRECIATION_SCORING = require("../utils/appreciation/human/scoring");
+const SUPERIORITY_HUMAN_SCORING = require("../utils/superiority/human/scoring");
 const RESEARCH_SCORE_MAX = HUMAN_APPRECIATION_SCORING.limits.researchScoreMax ?? 5;
 const RESEARCHER_ROLE_SCORE_MAX = HUMAN_APPRECIATION_SCORING.limits.researcherRoleScoreMax ?? 2;
 const {
@@ -347,10 +350,7 @@ const HINTS = {
 
   hindexScore: scoreRangeHint(EVALUATION_LIMITS.scipScore.hindexScore, 5),
   citationsScore: scoreRangeHint(EVALUATION_LIMITS.scipScore.citationsScore, 3),
-  researchRoleScore: scoreRangeHint(
-    EVALUATION_LIMITS.internationalResearchEvaluationScore.researchRoleScore,
-    1,
-  ),
+  researchRoleScore: `يُرجى إدخال درجة من 0 إلى ${EVALUATION_LIMITS.internationalResearchEvaluationScore.researchRoleScore} (مثال: 1.5).`,
   quartileScore: scoreRangeHint(
     EVALUATION_LIMITS.internationalResearchEvaluationScore.quartileScore,
     4,
@@ -632,11 +632,11 @@ const scientificPublishing = {
 const superiority = {
   key: "superiority",
   title: SUPERIORITY_TITLE,
-  maxEntries: MAX_GENERAL_RESEARCH_ENTRIES,
+  maxEntries: SUPERIORITY_MAX_RESEARCH_ENTRIES,
   fields: {
     awardId: awardIdField(),
     status: statusField(),
-    internationalResearchEvaluation: researchListField(MAX_GENERAL_RESEARCH_ENTRIES),
+    internationalResearchEvaluation: researchListField(SUPERIORITY_MAX_RESEARCH_ENTRIES),
     [researchPath("journalTitle")]: { ...textField(LABELS.journalTitle, LIMITS.longTitle), requiredOnSubmit: true },
     [researchPath("journalUrl")]: { ...urlField(LABELS.journalUrl), requiredOnSubmit: true },
     [researchPath("researchTitle")]: { ...textField(LABELS.researchTitle, LIMITS.longTitle), requiredOnSubmit: true },
@@ -649,7 +649,7 @@ const superiority = {
     [researchPath("impactFactor")]: { ...numberField(LABELS.impactFactor, { min: 0, hint: HINTS.impactFactor }), requiredOnSubmit: true },
     [researchPath("quartile")]: { ...enumField(LABELS.quartile, ["q1", "q2", "q3", "q4"], HINTS.quartile), requiredOnSubmit: true },
     [researchPath("researcherRole")]: {
-      ...enumField(LABELS.researcherRole, ["first_author", "corresponding_author", "other"], "يُرجى اختيار دورك في البحث: باحث أول، باحث مراسل، أو غير ذلك."),
+      ...enumField(LABELS.researcherRole, ["first_author", "corresponding_author", "other"], "يُرجى اختيار دورك في البحث: باحث وحيد (2)، باحث مراسل (1)، أو باحث مشارك (0.5)."),
       requiredOnSubmit: true,
     },
     [researchPath("isWosIndexed")]: {
@@ -792,10 +792,33 @@ const superiority = {
   },
 };
 
+const SUPERIORITY_HUMAN_COUNCIL_MAX_ENTRIES =
+  SUPERIORITY_HUMAN_SCORING.limits.councilMaxResearches ?? 4;
+const SUPERIORITY_HUMAN_INTERNATIONAL_MAX_ENTRIES =
+  SUPERIORITY_HUMAN_SCORING.limits.internationalMaxResearches ?? 5;
+const superiorityHumanCouncilEntryRules = Object.fromEntries(
+  Object.entries(
+    researchEntryFields({ impactFactorRequired: true, withHumanV2Fields: true }),
+  )
+    .filter(
+      ([key]) =>
+        !["quartile", "researcherRole", "wosClassification", "journalRole"].some(
+          (field) => key.endsWith(`.${field}`),
+        ),
+    )
+    .map(([key, value]) => [
+      key.replace(
+        /^internationalResearchEvaluation\./,
+        "councilApprovedResearch.",
+      ),
+      value,
+    ]),
+);
+
 const superiorityHuman = {
   key: "superiorityHuman",
   title: SUPERIORITY_TITLE,
-  maxEntries: MAX_GENERAL_RESEARCH_ENTRIES,
+  maxEntries: SUPERIORITY_HUMAN_INTERNATIONAL_MAX_ENTRIES,
   fields: {
     ...Object.fromEntries(
       Object.entries(superiority.fields).filter(
@@ -850,8 +873,17 @@ const superiorityHuman = {
         },
       },
     },
-    internationalResearchEvaluation: researchListField(MAX_GENERAL_RESEARCH_ENTRIES),
+    internationalResearchEvaluation: researchListField(
+      SUPERIORITY_HUMAN_INTERNATIONAL_MAX_ENTRIES,
+    ),
+    councilApprovedResearch: {
+      type: "array",
+      label: "أبحاث المجلس الأعلى للجامعات",
+      maxItems: SUPERIORITY_HUMAN_COUNCIL_MAX_ENTRIES,
+      hint: `يُرجى إضافة أبحاث المجلس الأعلى للجامعات (بحد أقصى ${SUPERIORITY_HUMAN_COUNCIL_MAX_ENTRIES} أبحاث).`,
+    },
     ...researchEntryFields({ impactFactorRequired: true, withHumanV2Fields: true }),
+    ...superiorityHumanCouncilEntryRules,
   },
 };
 
@@ -1280,15 +1312,19 @@ const applicationReview = {
   },
 };
 
-const scoreField = (key, max, hint) => ({
+const scoreField = (key, max, hint, { integer = true } = {}) => ({
   type: "number",
   required: true,
   min: 0,
   max,
-  integer: true,
+  ...(integer ? { integer: true } : {}),
   label: LABELS[key],
   hint,
 });
+
+// درجات التقييم العلمي تشمل كسورًا (0.5 لدور الباحث المشارك وبعض بنود النشاط).
+const scienceScoreField = (key, max, hint) =>
+  scoreField(key, max, hint, { integer: false });
 
 const { scipScore, internationalResearchEvaluationScore, scientificActivity: activityLimits } =
   EVALUATION_LIMITS;
@@ -1298,71 +1334,71 @@ const superiorityEvaluation = {
   title: "تقييم طلب التفوق",
   maxTotal: EVALUATION_LIMITS.finalScore,
   groups: [
-    { key: "scipScore", title: "النشر العلمي", maxTotal: scipScore.total },
+    { key: "scipScore", title: "أ- النشر العلمي الدولي (H-index والاقتباسات)", maxTotal: scipScore.total },
     {
       key: "internationalResearchEvaluationScore",
-      title: "الأبحاث الدولية",
+      title: "ب- التقييم العلمي للبحوث الدولية (Quartile ودور الباحث)",
       maxTotal: internationalResearchEvaluationScore.total,
     },
-    { key: "scientificActivity", title: "النشاط العلمي", maxTotal: activityLimits.total },
+    { key: "scientificActivity", title: "ج- النشاط العلمي", maxTotal: activityLimits.total },
   ],
   fields: {
-    hindexScore: scoreField(
+    hindexScore: scienceScoreField(
       "hindexScore",
       scipScore.hindexScore,
       `نقطة واحدة لكل درجة h-index (بحد أقصى ${scipScore.hindexScore}).`,
     ),
-    citationsScore: scoreField(
+    citationsScore: scienceScoreField(
       "citationsScore",
       scipScore.citationsScore,
       `نقطة واحدة لكل 50 اقتباسًا كاملًا (بحد أقصى ${scipScore.citationsScore}).`,
     ),
-    researchRoleScore: scoreField(
+    researchRoleScore: scienceScoreField(
       "researchRoleScore",
       internationalResearchEvaluationScore.researchRoleScore,
-      "0.5 لكل بحث يكون فيه الباحث الأول أو المراسِل (corresponding)، للأبحاث المعتمدة فقط.",
+      "الباحث الوحيد = 2، الباحث المراسل = 1، الباحث المشارك = 0.5، بحد أقصى 10 درجات.",
     ),
-    quartileScore: scoreField(
+    quartileScore: scienceScoreField(
       "quartileScore",
       internationalResearchEvaluationScore.quartileScore,
-      "WOS فقط: q1 = 4، q2 = 3، q3 = 2، q4 = 1، other = 0 (للأبحاث المعتمدة فقط).",
+      "Q1 = 4، Q2 = 3، Q3 = 2، Q4 = 1 (لأفضل 5 أبحاث كحد أقصى)، بحد أقصى 20 درجة.",
     ),
-    awardsGrantsPatents: scoreField(
+    awardsGrantsPatents: scienceScoreField(
       "awardsGrantsPatents",
       activityLimits.awardsGrantsPatents,
       "عالمي = 2، إقليمي = 1، محلي = 0.5.",
     ),
-    scientificBodyMembership: scoreField(
+    scientificBodyMembership: scienceScoreField(
       "scientificBodyMembership",
       activityLimits.scientificBodyMembership,
       "مجلس تحرير دولي = 1، جمعية متخصصة = 1، مجلس تحرير محلي = 0.5.",
     ),
-    conferenceParticipation: scoreField(
+    conferenceParticipation: scienceScoreField(
       "conferenceParticipation",
       activityLimits.conferenceParticipation,
       "مؤتمر دولي = 1، محلي = 0.5، تنظيم أو رئاسة = 0.5.",
     ),
-    thesisSupervision: scoreField(
+    thesisSupervision: scienceScoreField(
       "thesisSupervision",
       activityLimits.thesisSupervision,
       "نقطة واحدة لكل 3 رسائل (نقاط كاملة فقط).",
     ),
-    publishedWorks: scoreField(
+    publishedWorks: scienceScoreField(
       "publishedWorks",
       activityLimits.publishedWorks,
       "دولي = 2، محلي = 1، فصل كتاب = 0.5، مراجعة = 0.5.",
     ),
-    reviewActivities: scoreField(
+    reviewActivities: scienceScoreField(
       "reviewActivities",
       activityLimits.reviewActivities,
       "0.5 لكل مراجعة (دورية أو رسالة أو كتاب).",
     ),
-    fundedResearch: scoreField(
+    fundedResearch: scienceScoreField(
       "fundedResearch",
       activityLimits.fundedResearch,
       "باحث رئيسي = 1، مشارك = 0.5، مركز أو معمل = 2.",
     ),
-    communityActivities: scoreField(
+    communityActivities: scienceScoreField(
       "communityActivities",
       activityLimits.communityActivities,
       "نقطة واحدة لكل نشاط.",
@@ -1545,7 +1581,7 @@ const appreciationHuman = {
         conferenceParticipation: {
           type: "object",
           label: "المشاركة في المؤتمرات الدولية وورش العمل - المشاركة في المعارض الفنية",
-          hint: "حضور مؤتمر دولي بإلقاء بحث=1، حضور مؤتمر محلي بإلقاء=0.5، تنظيم مؤتمر أو ورشة عمل علمية أو رئاسة جلسات=0.5، معرض فني دولي=2، معرض فني محلي=1 — بحد أقصى 5 درجات.",
+          hint: "حضور مؤتمر دولي بإلقاء بحث=1، حضور مؤتمر محلي بإلقاء=0.5، تنظيم مؤتمر أو ورشة عمل علمية أو رئاسة جلسات=0.5، معرض فني=0.5 — بحد أقصى 5 درجات.",
           fields: {
             isInternationalConference: flagField("حضور مؤتمر دولي بإلقاء بحث", 5),
             isLocalConference: flagField("حضور مؤتمر محلي بإلقاء بحث", 10),
@@ -1677,6 +1713,19 @@ const encouragingHuman = {
   },
 };
 
+// حدود القسم (أ) في استمارة التقديرية الإنسانية فقط (7 أبحاث إجمالًا).
+// تُطبَّق بعد بناء «التشجيعية الإنسانية» حتى لا تتأثر أي جائزة أخرى.
+appreciationHuman.maxEntries =
+  HUMAN_APPRECIATION_SCORING.limits.researchMaxPapers;
+appreciationHuman.fields.internationalResearchEvaluation = {
+  ...appreciationHuman.fields.internationalResearchEvaluation,
+  maxItems: HUMAN_APPRECIATION_SCORING.limits.researchMaxPapers,
+};
+appreciationHuman.fields.councilApprovedResearch = {
+  ...appreciationHuman.fields.councilApprovedResearch,
+  maxItems: HUMAN_APPRECIATION_SCORING.limits.researchMaxPapers,
+};
+
 const humanScoreField = (path, max) => ({
   type: "number",
   required: true,
@@ -1740,6 +1789,69 @@ const appreciationHumanEvaluation = {
   },
 };
 
+const superiorityHumanEvaluation = {
+  key: "superiorityHumanEvaluation",
+  title: "تقييم جائزة الجامعة للتفوق (العلوم الإنسانية)",
+  maxTotal: SUPERIORITY_HUMAN_SCORING.limits.finalScore,
+  groups: [
+    {
+      key: "councilApprovedResearchScore",
+      title: "أ- النشر العلمي",
+      maxTotal: SUPERIORITY_HUMAN_SCORING.limits.publishing,
+    },
+    {
+      key: "scientificActivity",
+      title: "ب- الأنشطة العلمية والإدارية والمجتمعية",
+      maxTotal: SUPERIORITY_HUMAN_SCORING.limits.activity.total,
+    },
+  ],
+  fields: {
+    councilApprovedResearchScore: {
+      type: "number",
+      required: true,
+      min: 0,
+      max: SUPERIORITY_HUMAN_SCORING.limits.councilCap,
+      label: "أ-1 أبحاث منشورة في مجالات مخصصة من المجلس الأعلى للجامعات",
+      hint:
+        "أبحاث المجلس الأعلى للجامعات (آخر 5 سنوات): بحد أقصى 4 أبحاث وبحد أقصى 20 درجة. " +
+        "تقييم 7 = 5 متخصصة / 4 غير متخصصة، 5-6 = 4 / 3، 3-4 = 3 / 2، 2-1 = 2 / 1.",
+    },
+    internationalResearchScore: {
+      type: "number",
+      required: true,
+      min: 0,
+      max: SUPERIORITY_HUMAN_SCORING.limits.internationalCap,
+      label: "أ-2 أبحاث منشورة في مجلات دولية",
+      hint:
+        "أبحاث المجلات الدولية (آخر 5 سنوات): بحد أقصى 5 أبحاث وبحد أقصى 35 درجة. " +
+        "درجة البحث بحسب Q1-Q4 والتخصص + درجة دور الباحث: وحيد=2، مراسل=1، مشارك=0.5.",
+    },
+    scientificActivity: {
+      type: "object",
+      label: "إجمالي الأنشطة العلمية والمجتمعية",
+      fields: Object.fromEntries(
+        SUPERIORITY_HUMAN_SCORING.activityItems.map((item) => {
+          const info =
+            SUPERIORITY_HUMAN_SCORING.scoreInfo[
+              `scientificActivity.${item.key}`
+            ];
+          return [
+            item.key,
+            {
+              type: "number",
+              required: true,
+              min: 0,
+              max: item.max,
+              label: info?.label || item.key,
+              hint: info?.hint || "",
+            },
+          ];
+        }),
+      ),
+    },
+  },
+};
+
 const FORMS = {
   scientificPublishing,
 
@@ -1765,7 +1877,7 @@ const FORMS = {
   appreciationHumanEvaluation,
   appreciation: {"key":"appreciation","title":"جائزة الجامعة التقديرية (علوم)","maxEntries":null,"fields":{"awardId":{"type":"objectId","label":"الجائزة","required":true,"requiredOnSubmit":true,"hint":"يُرجى اختيار الجائزة المتاحة للتقديم من القائمة.","messages":{"required":"الجائزة مطلوبة","pattern":"الجائزة غير صالحة، معرّف من 24 خانة (أرقام وحروف a-f) (مثال: 66a1b2c3d4e5f60718293a4b)"}},"status":{"type":"text","label":"حالة الطلب","messages":{"required":"حالة الطلب مطلوبة","type":"حالة الطلب يجب أن تكون نصًا"}},"internationalPublishing":{"type":"object","label":"النشر العلمي الدولي","hint":"درجة واحدة لكل H-index (بحد أقصى 25)، ودرجة واحدة لكل 100 استشهاد Citations (بحد أقصى 15)، مع مستند إثباته.","fields":{"hIndex":{"type":"number","label":"عدد H-index","min":0,"integer":true,"hint":"درجة واحدة لكل H-index، بحد أقصى 25 درجة.","requiredOnSubmit":true,"messages":{"required":"عدد H-index مطلوب","min":"عدد H-index أقل من الحد الأدنى المسموح (0)","type":"عدد H-index يجب أن يكون رقمًا","integer":"عدد H-index يجب أن يكون رقمًا صحيحًا دون كسور"}},"citations":{"type":"number","label":"عدد الاستشهادات Citations","min":0,"integer":true,"hint":"درجة واحدة لكل 100 استشهاد Citations، بحد أقصى 15 درجة.","requiredOnSubmit":true,"messages":{"required":"عدد الاستشهادات Citations مطلوب","min":"عدد الاستشهادات Citations أقل من الحد الأدنى المسموح (0)","type":"عدد الاستشهادات Citations يجب أن يكون رقمًا","integer":"عدد الاستشهادات Citations يجب أن يكون رقمًا صحيحًا دون كسور"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"النشر العلمي الدولي مطلوب"}},"scientificActivity":{"type":"object","label":"النشاط العلمي","hint":"الأنشطة العلمية (ب) بمجموع 40 درجة، والأنشطة الإدارية والمجتمعية (ج) بمجموع 20 درجة.","fields":{"awardsGrantsPatents":{"type":"object","label":"الجوائز والمنح وبراءات الاختراع","fields":{"isGlobal":{"type":"object","label":"جوائز عالمية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"award":{"type":"object","label":"جوائز","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"جوائز مطلوب"}},"grants":{"type":"object","label":"منح","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"منح مطلوب"}},"patents":{"type":"object","label":"براءات اختراع","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"براءات اختراع مطلوب"}}},"messages":{"required":"جوائز عالمية مطلوب"}},"isRegional":{"type":"object","label":"جوائز إقليمية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"award":{"type":"object","label":"جوائز","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"جوائز مطلوب"}},"grants":{"type":"object","label":"منح","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"منح مطلوب"}}},"messages":{"required":"جوائز إقليمية مطلوب"}},"isLocal":{"type":"object","label":"جوائز محلية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"award":{"type":"object","label":"جوائز","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"جوائز مطلوب"}}},"messages":{"required":"جوائز محلية مطلوب"}}},"messages":{"required":"الجوائز والمنح وبراءات الاختراع مطلوبة"},"hint":"عالمي=2، إقليمي=1، محلي=0.5؛ جوائز النشر الجامعية لا تُحتسب. بحد أقصى 5 درجات."},"scientificBodyMembership":{"type":"object","label":"الانضمام لهيئات النشر الدولية أو عضوية الجمعيات العلمية المتخصصة","fields":{"isInternational":{"type":"object","label":"عضوية هيئة علمية دولية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"عضوية هيئة علمية دولية مطلوبة"}},"isSpecial":{"type":"object","label":"عضوية جمعية علمية متخصصة","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"عضوية جمعية علمية متخصصة مطلوبة"}},"isLocal":{"type":"object","label":"عضوية محلية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"عضوية محلية مطلوبة"}}},"messages":{"required":"عضوية الهيئات العلمية مطلوبة"},"hint":"هيئة تحرير مجلة دولية في Scopus/WoS=1، عضوية جمعية علمية متخصصة=1، هيئة تحرير مجلة محلية=0.5. بحد أقصى 5 درجات."},"conferenceParticipation":{"type":"object","label":"المشاركة في المؤتمرات الدولية وورش العمل","hint":"حضور مؤتمر دولي=1، حضور مؤتمر محلي=0.5، تنظيم مؤتمر أو ورشة عمل أو رئاسة جلسات=0.5. بحد أقصى 5 درجات.","fields":{"isInternationalConference":{"type":"object","label":"مؤتمر دولي","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"مؤتمر دولي مطلوب"}},"isLocalConference":{"type":"object","label":"مؤتمر محلي","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"مؤتمر محلي مطلوب"}},"isOrganizing":{"type":"object","label":"تنظيم مؤتمر أو ورشة عمل","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"تنظيم مؤتمر أو ورشة عمل مطلوب"}}},"messages":{"required":"المشاركات في المؤتمرات مطلوبة"}},"academicActivities":{"type":"object","label":"الأنشطة الأكاديمية","hint":"يُرجى إضافة الإشراف على الرسائل والمؤلفات العلمية والتحكيم الخارجي في مكان واحد، مع رفع إثبات لكل بند.","fields":{"thesisSupervision":{"type":"object","label":"الإشراف على الرسائل العلمية","fields":{"isSupervised":{"type":"object","label":"الإشراف على رسائل علمية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"الإشراف على رسائل علمية مطلوب"}}},"messages":{"required":"الإشراف على الرسائل العلمية مطلوب"}},"publishedWorks":{"type":"array","label":"المؤلفات العلمية","fields":{"scope":{"type":"enum","label":"نوع النشر","options":["international","local","chapter","review"],"hint":"يُرجى الاختيار من: international، local، chapter، review.","required":false,"messages":{"required":"نوع النشر مطلوب","allowedValues":"نوع النشر غير صالح، القيم المسموحة: international، local، chapter، review"}},"publishingHousesName":{"type":"text","label":"اسم دار النشر","maxLength":255,"hint":"يُرجى كتابة اسم دار النشر (حتى 255 حرفًا).","messages":{"required":"اسم دار النشر مطلوب","maxLength":"اسم دار النشر طويل جدًا، الحد الأقصى 255 حرف","type":"اسم دار النشر يجب أن يكون نصًا"}},"publisherName":{"type":"text","label":"اسم الناشر","maxLength":255,"hint":"يُرجى كتابة اسم الناشر (حتى 255 حرفًا).","messages":{"required":"اسم الناشر مطلوب","maxLength":"اسم الناشر طويل جدًا، الحد الأقصى 255 حرف","type":"اسم الناشر يجب أن يكون نصًا"}},"publishYear":{"type":"number","label":"سنة النشر","min":1900,"max":2100,"integer":true,"hint":"يُرجى إدخال سنة النشر بين 1900 و2100.","messages":{"required":"سنة النشر مطلوبة","min":"سنة النشر أقل من الحد الأدنى المسموح (1900)","max":"سنة النشر أكبر من الحد الأقصى المسموح (2100)","type":"سنة النشر يجب أن تكون رقمًا","integer":"سنة النشر يجب أن تكون رقمًا صحيحًا دون كسور"}},"link":{"type":"text","label":"الرابط","maxLength":2048,"hint":"يُرجى إدخال رابط كامل يبدأ بـ http:// أو https://.","required":false,"messages":{"required":"الرابط مطلوب","maxLength":"الرابط طويل جدًا، الحد الأقصى 2048 حرف","type":"الرابط يجب أن يكون نصًا"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"المؤلفات العلمية مطلوبة"}},"reviewActivities":{"type":"object","label":"أنشطة التحكيم","fields":{"isInternational":{"type":"object","label":"تحكيم مجلات دولية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"تحكيم مجلات دولية مطلوب"}},"isThesis":{"type":"object","label":"تحكيم رسائل علمية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"تحكيم رسائل علمية مطلوب"}},"isBook":{"type":"object","label":"تحكيم كتب","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"تحكيم كتب مطلوب"}},"isPromotionCommittee":{"type":"object","label":"تحكيم لجان ترقيات","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"تحكيم لجان ترقيات مطلوب"}}},"messages":{"required":"أنشطة التحكيم مطلوبة"}}},"messages":{"required":"الأنشطة الأكاديمية مطلوبة"}},"thesisSupervision":{"type":"object","label":"الإشراف على الرسائل العلمية","fields":{"isSupervised":{"type":"object","label":"الإشراف على رسائل علمية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"الإشراف على رسائل علمية مطلوب"}}},"messages":{"required":"الإشراف على الرسائل العلمية مطلوب"},"hint":"درجة واحدة لكل 3 رسائل ماجستير أو دكتوراه. بحد أقصى 5 درجات."},"publishedWorks":{"type":"array","label":"مؤلفات علمية نشرتها دور نشر دولية","hint":"كتاب دولي=2، كتاب محلي=1، فصل من كتاب=0.5، ورقة مراجعة=0.5. بحد أقصى 5 درجات. يُرفق ملف PDF مع الرابط لكل مؤلف.","fields":{"scope":{"type":"enum","label":"نوع النشر","options":["international","local","chapter","review"],"hint":"يُرجى الاختيار من: international، local، chapter، review.","required":false,"messages":{"required":"نوع النشر مطلوب","allowedValues":"نوع النشر غير صالح، القيم المسموحة: international، local، chapter، review"}},"publishingHousesName":{"type":"text","label":"اسم دار النشر","maxLength":255,"hint":"يُرجى كتابة اسم دار النشر (حتى 255 حرفًا).","messages":{"required":"اسم دار النشر مطلوب","maxLength":"اسم دار النشر طويل جدًا، الحد الأقصى 255 حرف","type":"اسم دار النشر يجب أن يكون نصًا"}},"publisherName":{"type":"text","label":"اسم الناشر","maxLength":255,"hint":"يُرجى كتابة اسم الناشر (حتى 255 حرفًا).","messages":{"required":"اسم الناشر مطلوب","maxLength":"اسم الناشر طويل جدًا، الحد الأقصى 255 حرف","type":"اسم الناشر يجب أن يكون نصًا"}},"publishYear":{"type":"number","label":"سنة النشر","min":1900,"max":2100,"integer":true,"hint":"يُرجى إدخال سنة النشر بين 1900 و2100.","messages":{"required":"سنة النشر مطلوبة","min":"سنة النشر أقل من الحد الأدنى المسموح (1900)","max":"سنة النشر أكبر من الحد الأقصى المسموح (2100)","type":"سنة النشر يجب أن تكون رقمًا","integer":"سنة النشر يجب أن تكون رقمًا صحيحًا دون كسور"}},"link":{"type":"text","label":"الرابط","maxLength":2048,"hint":"يُرجى إدخال رابط كامل يبدأ بـ http:// أو https://.","required":false,"messages":{"required":"الرابط مطلوب","maxLength":"الرابط طويل جدًا، الحد الأقصى 2048 حرف","type":"الرابط يجب أن يكون نصًا"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"المؤلفات العلمية مطلوبة"}},"reviewActivities":{"type":"object","label":"التحكيم العلمي للمجلات المتخصصة والتحكيم الخارجي للرسائل والكتب ولجان الترقيات","fields":{"isInternational":{"type":"object","label":"تحكيم مجلات دولية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"تحكيم مجلات دولية مطلوب"}},"isThesis":{"type":"object","label":"تحكيم رسائل علمية","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"تحكيم رسائل علمية مطلوب"}},"isBook":{"type":"object","label":"تحكيم كتب","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"تحكيم كتب مطلوب"}},"isPromotionCommittee":{"type":"object","label":"تحكيم لجان ترقيات","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"تحكيم لجان ترقيات مطلوب"}}},"messages":{"required":"أنشطة التحكيم مطلوبة"},"hint":"0.5 لكل مجلة مفهرسة في Scopus/WoS، و0.5 لكل رسالة أو كتاب أو لجنة علمية. بحد أقصى 5 درجات."},"fundedResearch":{"type":"object","label":"الحصول على منح المشروعات البحثية الممولة أو إنشاء المعامل والمراكز البحثية","fields":{"isMain":{"type":"object","label":"باحث رئيسي في بحث ممول","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"باحث رئيسي في بحث ممول مطلوب"}},"isParticipant":{"type":"object","label":"مشارك في بحث ممول","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"مشارك في بحث ممول مطلوب"}},"isCenterOrLab":{"type":"object","label":"عمل في مركز أو معمل بحثي","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"عمل في مركز أو معمل بحثي مطلوب"}},"isUni":{"type":"object","label":"بحث ممول من الجامعة","fields":{"active":{"type":"boolean","label":"مفعّل","hint":"يُرجى تفعيل الخيار إن كان ينطبق عليك.","messages":{"required":"مفعّل مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG/WEBP، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"بحث ممول من الجامعة مطلوب"}}},"messages":{"required":"البحث الممول مطلوب"},"hint":"باحث رئيسي (أكاديمية أو دولي)=1.5، باحث مشارك=1، مشروع ممول من الجامعة=0.5، إنشاء معمل تخصصي أو مركز بحثي=2. بحد أقصى 10 درجات."},"communityActivities":{"type":"array","label":"الأنشطة الإدارية والمجتمعية","hint":"درجة واحدة عن كل نشاط مختلف. بحد أقصى 15 درجة.","fields":{"title":{"type":"array","label":"نوع النشاط","hint":"يُرجى اختيار نوع النشاط من القائمة.","items":{"type":"enum","label":"نوع النشاط","options":["المشاركة في إعداد وتنفيذ البرامج الدراسية","المشروعات القومية","برامج ذات مردود مجتمعي","القوافل","عضوية لجان علمية بالجامعة أو خارجها","استشارات وخدمات مجتمعية وثقافية","الاشتراك في جمعيات خيرية ومنظمات المجتمع المدني","المشاركة في الأعمال الإنشائية","المشاركة في أعمال الجودة","مدير وحدة الجودة بالكلية","رئيس معيار","عضو بأحد المعايير","الأنشطة الجامعية","أنشطة طلابية ومجتمعية","عضوية لجان ترقيات","مشاركة في أعمال إنشائية"]},"messages":{"required":"نوع النشاط مطلوب"}},"count":{"type":"number","label":"العدد","min":0,"hint":"يُرجى إدخال عدد صحيح غير سالب.","messages":{"required":"العدد مطلوب","min":"العدد أقل من الحد الأدنى المسموح (0)","type":"العدد يجب أن يكون رقمًا"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"الأنشطة الإدارية والمجتمعية مطلوبة"}},"administrativePositions":{"type":"array","label":"المناصب الإدارية","hint":"رئيس جامعة/نائب رئيس جامعة/مناصب مرموقة خارج الجامعة=5، عميد كلية/وكيل كلية=4، رئيس قسم/مدير برنامج أكاديمي=3. بحد أقصى 5 درجات.","fields":{"title":{"type":"array","label":"المنصب الإداري","hint":"يُرجى اختيار المنصب الإداري من القائمة (درجة كل منصب معروضة في وصف البند).","items":{"type":"enum","label":"المنصب الإداري","options":["رئيس جامعة","نائب رئيس جامعة","مناصب مرموقة خارج الجامعة","عميد كلية","وكيل كلية","رئيس قسم","مدير برنامج أكاديمي"]},"messages":{"required":"المنصب الإداري مطلوب"}},"file":{"type":"file","label":"ملف الإثبات","hint":"يُرجى رفع الملفات بصيغة PDF أو صورة JPG/PNG، بحد أقصى 100 ميجابايت.","messages":{"required":"ملف الإثبات مطلوب","fileType":"ملف الإثبات غير صالح، الصيغ المسموحة: PDF أو JPG أو PNG","fileSize":"حجم ملف الإثبات أكبر من المسموح (100 ميجابايت كحد أقصى)"}}},"messages":{"required":"المناصب الإدارية مطلوبة"}}},"messages":{"required":"النشاط العلمي مطلوب"}}}},
   appreciationEvaluation: {"key": "appreciationEvaluation", "title": "تقييم جائزة التقديرية", "maxTotal": 100, "minimumPercentHint": "يجب حصول المتقدم أو المرشح على 75% من جملة التقييم.", "groups": [{"key": "scipScore", "title": "النشر العلمي الدولي", "maxTotal": 40}, {"key": "scientificActivity", "title": "الأنشطة العلمية", "maxTotal": 40}, {"key": "communityActivity", "title": "الأنشطة الإدارية والمجتمعية", "maxTotal": 20}], "fields": {"scipScore": {"type": "object", "label": "إجمالي النشر العلمي الدولي", "fields": {"hindexScore": {"type": "number", "required": true, "min": 0, "max": 25, "label": "عدد H-index", "hint": "درجة واحدة لكل H-index، بحد أقصى 25 درجة", "messages": {"required": "عدد H-index مطلوب", "min": "عدد H-index أقل من الحد الأدنى المسموح (0)", "max": "عدد H-index أكبر من الحد الأقصى المسموح (25)", "type": "عدد H-index يجب أن يكون رقمًا"}}, "citationsScore": {"type": "number", "required": true, "min": 0, "max": 15, "label": "معدل عدد الاستشهادات Citations", "hint": "درجة واحدة لكل 100 استشهاد Citations، بحد أقصى 15 درجة", "messages": {"required": "معدل عدد الاستشهادات Citations مطلوب", "min": "معدل عدد الاستشهادات Citations أقل من الحد الأدنى المسموح (0)", "max": "معدل عدد الاستشهادات Citations أكبر من الحد الأقصى المسموح (15)", "type": "معدل عدد الاستشهادات Citations يجب أن يكون رقمًا"}}}, "messages": {"required": "إجمالي النشر العلمي الدولي مطلوب"}}, "scientificActivity": {"type": "object", "label": "إجمالي الأنشطة العلمية", "fields": {"awardsGrantsPatents": {"type": "number", "required": true, "min": 0, "max": 5, "label": "الجوائز والمنح وبراءات الاختراع", "hint": "عالمي=2، إقليمي=1، محلي=0.5؛ جوائز النشر الجامعية لا تُحتسب، وبراءات الاختراع بغير جهة إصدار مستبعدة، بحد أقصى 5", "messages": {"required": "الجوائز والمنح وبراءات الاختراع مطلوب", "min": "الجوائز والمنح وبراءات الاختراع أقل من الحد الأدنى المسموح (0)", "max": "الجوائز والمنح وبراءات الاختراع أكبر من الحد الأقصى المسموح (5)", "type": "الجوائز والمنح وبراءات الاختراع يجب أن يكون رقمًا"}}, "scientificBodyMembership": {"type": "number", "required": true, "min": 0, "max": 5, "label": "الانضمام لهيئات النشر الدولية أو عضوية الجمعيات العلمية المتخصصة", "hint": "هيئة تحرير مجلة دولية مفهرسة في Scopus/WoS=1، عضوية جمعية علمية متخصصة=1، هيئة تحرير مجلة محلية=0.5، بحد أقصى 5", "messages": {"required": "الانضمام لهيئات النشر الدولية أو عضوية الجمعيات العلمية المتخصصة مطلوب", "min": "الانضمام لهيئات النشر الدولية أو عضوية الجمعيات العلمية المتخصصة أقل من الحد الأدنى المسموح (0)", "max": "الانضمام لهيئات النشر الدولية أو عضوية الجمعيات العلمية المتخصصة أكبر من الحد الأقصى المسموح (5)", "type": "الانضمام لهيئات النشر الدولية أو عضوية الجمعيات العلمية المتخصصة يجب أن يكون رقمًا"}}, "conferenceParticipation": {"type": "number", "required": true, "min": 0, "max": 5, "label": "المشاركة في المؤتمرات الدولية وورش العمل", "hint": "حضور مؤتمر دولي=1، حضور مؤتمر محلي=0.5، تنظيم مؤتمر أو ورشة عمل أو رئاسة جلسات=0.5، بحد أقصى 5", "messages": {"required": "المشاركة في المؤتمرات الدولية وورش العمل مطلوب", "min": "المشاركة في المؤتمرات الدولية وورش العمل أقل من الحد الأدنى المسموح (0)", "max": "المشاركة في المؤتمرات الدولية وورش العمل أكبر من الحد الأقصى المسموح (5)", "type": "المشاركة في المؤتمرات الدولية وورش العمل يجب أن يكون رقمًا"}}, "thesisSupervision": {"type": "number", "required": true, "min": 0, "max": 5, "label": "الإشراف على الرسائل العلمية", "hint": "درجة واحدة لكل 3 رسائل ماجستير أو دكتوراه، بحد أقصى 5", "messages": {"required": "الإشراف على الرسائل العلمية مطلوب", "min": "الإشراف على الرسائل العلمية أقل من الحد الأدنى المسموح (0)", "max": "الإشراف على الرسائل العلمية أكبر من الحد الأقصى المسموح (5)", "type": "الإشراف على الرسائل العلمية يجب أن يكون رقمًا"}}, "publishedWorks": {"type": "number", "required": true, "min": 0, "max": 5, "label": "مؤلفات علمية نشرتها دور نشر دولية", "hint": "كتاب دولي=2، كتاب محلي=1، فصل من كتاب=0.5، ورقة مراجعة=0.5، بحد أقصى 5", "messages": {"required": "مؤلفات علمية نشرتها دور نشر دولية مطلوب", "min": "مؤلفات علمية نشرتها دور نشر دولية أقل من الحد الأدنى المسموح (0)", "max": "مؤلفات علمية نشرتها دور نشر دولية أكبر من الحد الأقصى المسموح (5)", "type": "مؤلفات علمية نشرتها دور نشر دولية يجب أن يكون رقمًا"}}, "reviewActivities": {"type": "number", "required": true, "min": 0, "max": 5, "label": "التحكيم العلمي للمجلات المتخصصة والتحكيم الخارجي للرسائل والكتب ولجان الترقيات", "hint": "0.5 لكل مجلة مفهرسة في Scopus/WoS، و0.5 لكل رسالة أو كتاب أو لجنة علمية، بحد أقصى 5", "messages": {"required": "التحكيم العلمي للمجلات المتخصصة والتحكيم الخارجي للرسائل والكتب ولجان الترقيات مطلوب", "min": "التحكيم العلمي للمجلات المتخصصة والتحكيم الخارجي للرسائل والكتب ولجان الترقيات أقل من الحد الأدنى المسموح (0)", "max": "التحكيم العلمي للمجلات المتخصصة والتحكيم الخارجي للرسائل والكتب ولجان الترقيات أكبر من الحد الأقصى المسموح (5)", "type": "التحكيم العلمي للمجلات المتخصصة والتحكيم الخارجي للرسائل والكتب ولجان الترقيات يجب أن يكون رقمًا"}}, "fundedResearch": {"type": "number", "required": true, "min": 0, "max": 10, "label": "الحصول على منح المشروعات البحثية الممولة أو إنشاء المعامل والمراكز البحثية", "hint": "باحث رئيسي لمشروع ممول من أكاديمية البحث العلمي أو جهة دولية=1.5، باحث مشارك=1، مشروع ممول من الجامعة=0.5، إنشاء معمل تخصصي أو مركز بحثي=2، بحد أقصى 10", "messages": {"required": "الحصول على منح المشروعات البحثية الممولة أو إنشاء المعامل والمراكز البحثية مطلوب", "min": "الحصول على منح المشروعات البحثية الممولة أو إنشاء المعامل والمراكز البحثية أقل من الحد الأدنى المسموح (0)", "max": "الحصول على منح المشروعات البحثية الممولة أو إنشاء المعامل والمراكز البحثية أكبر من الحد الأقصى المسموح (10)", "type": "الحصول على منح المشروعات البحثية الممولة أو إنشاء المعامل والمراكز البحثية يجب أن يكون رقمًا"}}}, "messages": {"required": "إجمالي الأنشطة العلمية مطلوب"}}, "communityActivity": {"type": "object", "label": "إجمالي الأنشطة الإدارية والمجتمعية", "fields": {"communityActivitySub": {"type": "number", "required": true, "min": 0, "max": 15, "label": "الأنشطة الإدارية والمجتمعية", "hint": "درجة واحدة عن كل نشاط مختلف، بحد أقصى 15", "messages": {"required": "الأنشطة الإدارية والمجتمعية مطلوب", "min": "الأنشطة الإدارية والمجتمعية أقل من الحد الأدنى المسموح (0)", "max": "الأنشطة الإدارية والمجتمعية أكبر من الحد الأقصى المسموح (15)", "type": "الأنشطة الإدارية والمجتمعية يجب أن يكون رقمًا"}}, "administrativePositions": {"type": "number", "required": true, "min": 0, "max": 5, "label": "المناصب الإدارية", "hint": "رئيس جامعة/نائب رئيس جامعة/مناصب مرموقة خارج الجامعة=5، عميد كلية/وكيل كلية=4، رئيس قسم/مدير برنامج أكاديمي=3، بحد أقصى 5", "messages": {"required": "المناصب الإدارية مطلوب", "min": "المناصب الإدارية أقل من الحد الأدنى المسموح (0)", "max": "المناصب الإدارية أكبر من الحد الأقصى المسموح (5)", "type": "المناصب الإدارية يجب أن يكون رقمًا"}}}, "messages": {"required": "إجمالي الأنشطة الإدارية والمجتمعية مطلوب"}}}},
-  superiorityHumanEvaluation: {"key": "superiorityHumanEvaluation", "title": "تقييم جائزة الجامعة للتفوق (العلوم الإنسانية)", "maxTotal": 100, "groups": [{"key": "councilApprovedResearchScore", "title": "النشر العلمي", "maxTotal": 55}, {"key": "scientificActivity", "title": "الأنشطة العلمية والمجتمعية", "maxTotal": 45}], "fields": {"councilApprovedResearchScore": {"type": "number", "required": true, "min": 0, "max": 55, "label": "النشر العلمي (أبحاث المجلس + الأبحاث الدولية)", "hint": "جدول أبحاث المجلس الأعلى (أ-1 بحد أقصى 20) + جدول الأبحاث الدولية (أ-2 بحد أقصى 35)، لآخر 5 سنوات، بحد أقصى 55", "messages": {"required": "النشر العلمي (أبحاث المجلس + الأبحاث الدولية) مطلوب", "min": "النشر العلمي (أبحاث المجلس + الأبحاث الدولية) أقل من الحد الأدنى المسموح (0)", "max": "النشر العلمي (أبحاث المجلس + الأبحاث الدولية) أكبر من الحد الأقصى المسموح (55)", "type": "النشر العلمي (أبحاث المجلس + الأبحاث الدولية) يجب أن يكون رقمًا"}}, "scientificActivity": {"type": "object", "label": "إجمالي الأنشطة العلمية والمجتمعية", "fields": {"awardsGrantsPatents": {"type": "number", "required": true, "min": 0, "max": 7, "label": "الجوائز والمنح وبراءات الاختراع", "hint": "عالمي=2، إقليمي=1، محلي=0.5، بحد أقصى 7", "messages": {"required": "الجوائز والمنح وبراءات الاختراع مطلوب", "min": "الجوائز والمنح وبراءات الاختراع أقل من الحد الأدنى المسموح (0)", "max": "الجوائز والمنح وبراءات الاختراع أكبر من الحد الأقصى المسموح (7)", "type": "الجوائز والمنح وبراءات الاختراع يجب أن يكون رقمًا"}}, "scientificBodyMembership": {"type": "number", "required": true, "min": 0, "max": 7, "label": "الانضمام لهيئات النشر أو عضوية الجمعيات العلمية المتخصصة", "hint": "هيئة تحرير مجلة دولية في Scopus/WOS=1، جمعية علمية متخصصة=0.5، بحد أقصى 7", "messages": {"required": "الانضمام لهيئات النشر أو عضوية الجمعيات العلمية المتخصصة مطلوب", "min": "الانضمام لهيئات النشر أو عضوية الجمعيات العلمية المتخصصة أقل من الحد الأدنى المسموح (0)", "max": "الانضمام لهيئات النشر أو عضوية الجمعيات العلمية المتخصصة أكبر من الحد الأقصى المسموح (7)", "type": "الانضمام لهيئات النشر أو عضوية الجمعيات العلمية المتخصصة يجب أن يكون رقمًا"}}, "conferenceParticipation": {"type": "number", "required": true, "min": 0, "max": 7, "label": "المشاركة في المؤتمرات الدولية وورش العمل والمعارض الفنية", "hint": "مؤتمر دولي بإلقاء بحث=1، محلي=0.5، تنظيم/رئاسة جلسات=0.5، المعارض الفنية=0.5، بحد أقصى 7", "messages": {"required": "المشاركة في المؤتمرات الدولية وورش العمل والمعارض الفنية مطلوب", "min": "المشاركة في المؤتمرات الدولية وورش العمل والمعارض الفنية أقل من الحد الأدنى المسموح (0)", "max": "المشاركة في المؤتمرات الدولية وورش العمل والمعارض الفنية أكبر من الحد الأقصى المسموح (7)", "type": "المشاركة في المؤتمرات الدولية وورش العمل والمعارض الفنية يجب أن يكون رقمًا"}}, "thesisSupervision": {"type": "number", "required": true, "min": 0, "max": 7, "label": "الإشراف على الرسائل العلمية", "hint": "درجة لكل رسالة ماجستير أو دكتوراه، بحد أقصى 7", "messages": {"required": "الإشراف على الرسائل العلمية مطلوب", "min": "الإشراف على الرسائل العلمية أقل من الحد الأدنى المسموح (0)", "max": "الإشراف على الرسائل العلمية أكبر من الحد الأقصى المسموح (7)", "type": "الإشراف على الرسائل العلمية يجب أن يكون رقمًا"}}, "combinedGroupScore": {"type": "number", "required": true, "min": 0, "max": 7, "label": "المؤلفات العلمية والتحكيم والمشروعات البحثية الممولة وتحقيق وترجمة الكتب", "hint": "كتاب دولي=2، محلي=1، فصل=1؛ تحكيم دولي أو لجان ترقيات=1، تحكيم محلي أو رسائل أو كتب=0.5؛ تحقيق وترجمة=3/كتاب؛ مشروع ممول=2/1/0.5؛ بحد أقصى 7", "messages": {"required": "المؤلفات العلمية والتحكيم والمشروعات البحثية الممولة وتحقيق وترجمة الكتب مطلوب", "min": "المؤلفات العلمية والتحكيم والمشروعات البحثية الممولة وتحقيق وترجمة الكتب أقل من الحد الأدنى المسموح (0)", "max": "المؤلفات العلمية والتحكيم والمشروعات البحثية الممولة وتحقيق وترجمة الكتب أكبر من الحد الأقصى المسموح (7)", "type": "المؤلفات العلمية والتحكيم والمشروعات البحثية الممولة وتحقيق وترجمة الكتب يجب أن يكون رقمًا"}}, "block6": {"type": "number", "required": true, "min": 0, "max": 10, "label": "الأنشطة المجتمعية والمناصب الإدارية", "hint": "برامج دراسية=2، مشاريع قومية=3، استشارات=2، برامج ذات مردود=2، جمعيات خيرية=2، أعمال إنشائية=2، مدير وحدة جودة=3، رئيس معيار=2، عضو معيار=1، أنشطة طلابية ومجتمعية=2، رئيس/نائب/مرموق=5، عميد/وكيل=4، رئيس قسم/مدير برنامج=3، بحد أقصى 10", "messages": {"required": "الأنشطة المجتمعية والمناصب الإدارية مطلوب", "min": "الأنشطة المجتمعية والمناصب الإدارية أقل من الحد الأدنى المسموح (0)", "max": "الأنشطة المجتمعية والمناصب الإدارية أكبر من الحد الأقصى المسموح (10)", "type": "الأنشطة المجتمعية والمناصب الإدارية يجب أن يكون رقمًا"}}}, "messages": {"required": "إجمالي الأنشطة العلمية والمجتمعية مطلوب"}}}},
+  superiorityHumanEvaluation,
 };
 
 const FEMININE_HEADS = new Set([
@@ -2645,7 +2757,7 @@ const getFormRules = () => ({
   minJudgesCount: 1,
   scientificPublishingJudgesCount: SCIENTIFIC_PUBLISHING_JUDGES_COUNT,
   maxScientificEntries: MAX_ENTRIES,
-  maxSuperiorityEntries: MAX_GENERAL_RESEARCH_ENTRIES,
+  maxSuperiorityEntries: SUPERIORITY_MAX_RESEARCH_ENTRIES,
   maxEncouragingEntries: MAX_ENCOURAGING_RESEARCH_ENTRIES,
   passwordMinLength: PASSWORD_MIN,
   passwordMaxBytes: PASSWORD_MAX_BYTES,
