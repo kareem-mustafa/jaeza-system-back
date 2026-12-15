@@ -11,8 +11,8 @@ const config = {
     citations: 15,
     scipScore: 35,
 
-    quartile: 30,
-    researchRole: 5,
+    quartile: 25,
+    researchRole: 10,
     researchEvaluation: 35,
 
     activity: {
@@ -45,17 +45,32 @@ const config = {
   researchItems: [
     {
       key: "quartileScore",
-      max: 30,
+      max: 25,
       label: "تصنيف المجلة حسب سنة النشر وفق الربع في Quartile للبحث (WOS)",
-      hint: "Q1=6، Q2=5، Q3=4، Q4=3، بحد أقصى 30 درجة",
+      hint: "Q1=5، Q2=4، Q3=3، Q4=2، بحد أقصى 5 أبحاث وبحد أقصى 25 درجة",
     },
     {
       key: "researchRoleScore",
-      max: 5,
-      label: "نصف درجة إذا كان اسم الباحث الأول ونصف درجة إذا كان باحثًا مراسلًا ولا يعطي أي درجة إذا كان خلاف ذلك",
-      hint: "نصف درجة للباحث الأول، ونصف درجة للباحث المراسل، ولا درجة فيما عدا ذلك، بحد أقصى 5 درجات",
+      max: 10,
+      label: "درجة دور الباحث",
+      hint: "باحث وحيد=2، باحث مراسل=1، باحث مشارك=0.5، بحد أقصى 5 أبحاث وبحد أقصى 10 درجات",
     },
   ],
+
+  // سقوف البحث الواحد والجدول المدمج الرسمي (درجة الربع + درجة دور الباحث).
+  paperLimits: {
+    quartilePoints: { q1: 5, q2: 4, q3: 3, q4: 2 },
+    rolePoints: { sole_author: 2, corresponding_author: 1, co_author: 0.5 },
+    maxPapers: 5,
+    maxPaperScore: 5,
+    maxRoleScore: 2,
+  },
+  combinedPaperTable: {
+    q1: [7, 6, 5.5],
+    q2: [6, 5, 4.5],
+    q3: [5, 4, 3.5],
+    q4: [4, 3, 2.5],
+  },
 
   activityItems: [
     {
@@ -97,7 +112,7 @@ const config = {
       max: 5,
       label: "الحصول على المشروعات البحثية الممولة أو إنشاء مراكز ومعامل بحثية بالجامعة",
       hint:
-        "درجة واحدة كباحث رئيسي لمشروع ممول من الأكاديمية أو تمويل دولي، ونصف درجة كمشارك في مشروع ممول، ودرجة لكل معمل أو مركز بحثي متخصص، بحد أقصى 5 درجات",
+        "درجة ونصف لباحث رئيسي لمشروع ممول من الأكاديمية أو تمويل دولي، ودرجة لباحث مشارك، ودرجة لكل معمل أو مركز بحثي متخصص، بحد أقصى 5 درجات",
     },
     {
       key: "communityActivities",
@@ -120,11 +135,35 @@ const config = {
     },
     "internationalResearchEvaluationScore.quartileScore": {
       label: "تصنيف المجلة حسب سنة النشر وفق الربع في Quartile للبحث (WOS)",
-      hint: "Q1=6، Q2=5، Q3=4، Q4=3، بحد أقصى 30 درجة",
+      hint: "Q1=5، Q2=4، Q3=3، Q4=2، بحد أقصى 5 أبحاث وبحد أقصى 25 درجة",
     },
     "internationalResearchEvaluationScore.researchRoleScore": {
-      label: "دور الباحث (الباحث الأول / الباحث المراسل)",
-      hint: "نصف درجة للباحث الأول، ونصف درجة للباحث المراسل، ولا درجة فيما عدا ذلك، بحد أقصى 5 درجات",
+      label: "درجة دور الباحث",
+      hint: "باحث وحيد=2، باحث مراسل=1، باحث مشارك=0.5، بحد أقصى 5 أبحاث وبحد أقصى 10 درجات",
+    },
+    "scientificActivity.awardsGrantsPatents": {
+      label: "الجوائز والمنح وبراءات الاختراع",
+      hint: "درجتان للعالمية، ودرجة للإقليمية، ونصف درجة للمحلية، بحد أقصى 5 درجات",
+    },
+    "scientificActivity.scientificBodyMembership": {
+      label: "الانضمام لهيئات النشر الدولية وعضوية الجمعيات العلمية المتخصصة",
+      hint: "درجة لهيئة تحرير مجلة دولية في Scopus أو WOS، ونصف درجة لهيئة تحرير مجلة محلية، ونصف درجة لعضوية الجمعيات العلمية المتخصصة، بحد أقصى 5 درجات",
+    },
+    "scientificActivity.conferenceParticipation": {
+      label: "المشاركة في المؤتمرات الدولية وورش العمل",
+      hint: "درجة لحضور مؤتمر دولي، ونصف درجة لحضور مؤتمر محلي، ونصف درجة لتنظيم مؤتمر أو ورشة أو رئاسة جلسات، بحد أقصى 5 درجات",
+    },
+    "scientificActivity.academicActivities": {
+      label: "الإشراف على الرسائل ومؤلفات الكتب والتحكيم",
+      hint: "درجة لكل رسالتين ماجستير أو دكتوراه، ودرجتان لكل كتاب دولي، ودرجة لكل كتاب محلي، ونصف درجة لكل فصل أو بحث مراجعة، ونصف درجة لكل تحكيم في مجلة دولية مفهرسة، بحد أقصى 5 درجات",
+    },
+    "scientificActivity.fundedResearch": {
+      label: "المشروعات البحثية الممولة وإنشاء المراكز والمعامل",
+      hint: "درجة ونصف لباحث رئيسي لمشروع ممول من الأكاديمية أو تمويل دولي، ودرجة لباحث مشارك، ودرجة لكل معمل أو مركز بحثي متخصص، بحد أقصى 5 درجات",
+    },
+    "scientificActivity.communityActivities": {
+      label: "المشاركة المجتمعية والبرامج القومية والأنشطة الجامعية والمناصب الإدارية",
+      hint: "درجة لكل نشاط مختلف، بحد أقصى 5 درجات",
     },
     "scientificActivity.total": {
       label: "إجمالي النشاط العلمي والمجتمعي",
@@ -139,11 +178,22 @@ const config = {
   enums: {
     quartiles: ["q1", "q2", "q3", "q4"],
     quartileLabels: { q1: "Q1", q2: "Q2", q3: "Q3", q4: "Q4" },
-    applicantRoles: ["first_author", "corresponding_author", "other"],
+    // القيم الجديدة (طلبات جديدة) + القيم القديمة legacy للقراءة/التوافق فقط.
+    applicantRoles: [
+      "sole_author",
+      "corresponding_author",
+      "co_author",
+      "first_author",
+      "other",
+    ],
+    newApplicantRoles: ["sole_author", "corresponding_author", "co_author"],
+    legacyApplicantRoles: ["first_author", "other"],
     applicantRoleLabels: {
-      first_author: "باحث أول",
+      sole_author: "باحث وحيد",
       corresponding_author: "باحث مراسل",
-      other: "غير ذلك",
+      co_author: "باحث مشارك",
+      first_author: "باحث أول (نموذج قديم)",
+      other: "غير ذلك (نموذج قديم)",
     },
     publicationScopes: ["international", "local", "chapter", "review"],
     publicationScopeLabels: {
@@ -182,6 +232,26 @@ const assertTotals = () => {
   const total = L.scipScore + L.researchEvaluation + L.activity.total;
   if (total !== L.finalScore) {
     throw new Error(`[scoringConfig.general] مجموع الأقسام ${total} لا يساوي ${L.finalScore}`);
+  }
+  // الجدول المدمج الرسمي: كل خلية = درجة الربع + درجة الدور.
+  const roleOrder = ["sole_author", "corresponding_author", "co_author"];
+  for (const q of Object.keys(config.paperLimits.quartilePoints)) {
+    roleOrder.forEach((role, idx) => {
+      const expected =
+        config.paperLimits.quartilePoints[q] + config.paperLimits.rolePoints[role];
+      const actual = config.combinedPaperTable?.[q]?.[idx];
+      if (actual !== expected) {
+        throw new Error(
+          `[scoringConfig.general] خلية الجدول المدمج ${q}/${role}: ${actual} لا تساوي ${expected}`,
+        );
+      }
+    });
+  }
+  if (L.quartile !== config.researchItems.find((i) => i.key === "quartileScore")?.max) {
+    throw new Error("[scoringConfig.general] limits.quartile لا يطابق quartileScore.max");
+  }
+  if (L.researchRole !== config.researchItems.find((i) => i.key === "researchRoleScore")?.max) {
+    throw new Error("[scoringConfig.general] limits.researchRole لا يطابق researchRoleScore.max");
   }
 };
 
@@ -232,6 +302,54 @@ const normalizeEvaluation = (input = {}, application, config = defaultScoringCon
     research[item.key] = value;
     researchSum += value;
   }
+  // صفوف الأبحاث لكل بحث: عند وجودها تُشتق درجتا القسم ب من الصفوف
+  // (بسقفي 25 و10) بدل القيم المجمعة المرسلة، وتُحفظ الصفوف بسقوف البحث الواحد.
+  let researchScores;
+  if (Array.isArray(input.researchScores)) {
+    const paper = config.paperLimits || { maxPaperScore: 5, maxRoleScore: 2, maxPapers: 5 };
+    const seen = new Set();
+    researchScores = [];
+    for (const raw of input.researchScores.slice(0, paper.maxPapers)) {
+      if (!raw || typeof raw !== "object") continue;
+      const researchId = raw.researchId ? String(raw.researchId) : "";
+      if (researchId && seen.has(researchId)) continue;
+      if (researchId) seen.add(researchId);
+      const row = {};
+      if (researchId) row.researchId = researchId;
+      if (raw.researchScore !== undefined && raw.researchScore !== null && raw.researchScore !== "") {
+        row.researchScore = clamp(raw.researchScore, paper.maxPaperScore);
+      }
+      if (
+        raw.researcherRoleScore !== undefined &&
+        raw.researcherRoleScore !== null &&
+        raw.researcherRoleScore !== ""
+      ) {
+        row.researcherRoleScore = clamp(raw.researcherRoleScore, paper.maxRoleScore);
+      }
+      const note = typeof raw.note === "string" ? raw.note.trim().slice(0, 2000) : "";
+      if (note) row.note = note;
+      if (
+        row.researchScore !== undefined ||
+        row.researcherRoleScore !== undefined ||
+        row.note
+      ) {
+        researchScores.push(row);
+      }
+    }
+    const qItem = config.researchItems.find((i) => i.key === "quartileScore");
+    const rItem = config.researchItems.find((i) => i.key === "researchRoleScore");
+    if (researchScores.length > 0) {
+      research.quartileScore = clamp(
+        researchScores.reduce((s, r) => s + (Number(r.researchScore) || 0), 0),
+        qItem ? qItem.max : 25,
+      );
+      research.researchRoleScore = clamp(
+        researchScores.reduce((s, r) => s + (Number(r.researcherRoleScore) || 0), 0),
+        rItem ? rItem.max : 10,
+      );
+      researchSum = research.quartileScore + research.researchRoleScore;
+    }
+  }
   research.total = clamp(researchSum, L.researchEvaluation);
 
   const activity = { total: 0 };
@@ -249,6 +367,7 @@ const normalizeEvaluation = (input = {}, application, config = defaultScoringCon
     scientificActivity: activity,
     finalScore: clamp(publication.total + research.total + activity.total, L.finalScore),
   };
+  if (researchScores) evaluation.researchScores = researchScores;
 
   if (input.notes && typeof input.notes === "object" && !Array.isArray(input.notes)) {
     const notes = {};

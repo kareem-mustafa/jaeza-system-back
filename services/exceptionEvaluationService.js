@@ -7,8 +7,8 @@ const GROUP_LABELS = {
   scientificActivity: "النشاط العلمي والمجتمعي",
   communityActivity: "النشاط المجتمعي والإداري",
   communityActivities: "النشاط المجتمعي والإداري",
-  councilApprovedResearchScore: "النشر العلمي الدولي (أبحاث المجلس والأبحاث الدولية)",
-  internationalResearchScore: "الأبحاث الدولية",
+  councilApprovedResearchScore: "أبحاث المجلس الأعلى للجامعات",
+  internationalResearchScore: "أبحاث منشورة في مجلات دولية",
   researchScores: "درجات الأبحاث",
   councilApproved: "درجات أبحاث المجلس المعتمدة",
 };

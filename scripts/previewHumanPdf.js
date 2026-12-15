@@ -38,12 +38,8 @@ function buildEncouragingSample() {
   const cfg = require("../utils/encouraging/human/scoring");
   return {
     evaluation: {
-      councilApprovedResearchScore: cfg.limits.publishing,
-      internationalResearchEvaluationScore: {
-        researchTypeScore: 12,
-        researchRoleScore: 3,
-        total: 15,
-      },
+      councilApprovedResearchScore: cfg.limits.publishing.council,
+      internationalResearchScore: cfg.limits.publishing.international,
       scientificActivity: {
         awardsGrantsPatents: 5,
         scientificBodyMembership: 5,

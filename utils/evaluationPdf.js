@@ -643,21 +643,22 @@ const buildEncouragingHumanRows = ({ evaluation, app }) => {
     prizeKey: "Encouraging",
   });
 
-  const researchEval = ev.internationalResearchEvaluationScore;
-  const typeScore =
-    typeof researchEval?.researchTypeScore === "number"
-      ? researchEval.researchTypeScore
+  const publishing =
+    cfg.limits.publishing && typeof cfg.limits.publishing === "object"
+      ? cfg.limits.publishing
+      : { total: 60, council: 25, international: 35 };
+  const councilScore =
+    typeof ev.councilApprovedResearchScore === "number"
+      ? ev.councilApprovedResearchScore
       : null;
-  const roleScore =
-    typeof researchEval?.researchRoleScore === "number"
-      ? researchEval.researchRoleScore
+  const internationalScore =
+    typeof ev.internationalResearchScore === "number"
+      ? ev.internationalResearchScore
       : null;
-  const researchEvalTotal =
-    typeof researchEval?.total === "number"
-      ? researchEval.total
-      : typeScore !== null || roleScore !== null
-        ? round2((typeScore || 0) + (roleScore || 0))
-        : null;
+  const publishingTotal =
+    councilScore !== null || internationalScore !== null
+      ? round2((councilScore || 0) + (internationalScore || 0))
+      : null;
 
   const itemRows = cfg.activityItems.map((item, index) => ({
     label: `${index + 1}. ${
@@ -671,61 +672,27 @@ const buildEncouragingHumanRows = ({ evaluation, app }) => {
   const rows = [
     {
       isSection: true,
-      label: "أ- النشر العلمي (45)",
-      score:
-        typeof ev.councilApprovedResearchScore === "number"
-          ? ev.councilApprovedResearchScore
-          : null,
-      max: cfg.limits.publishing,
+      label: "أ- النشر العلمي الدولي (60)",
+      score: publishingTotal,
+      max: publishing.total,
       notes: [],
     },
     {
       label:
-        "1. أبحاث منشورة في مجلات مقيمة من المجلس الأعلى للجامعات (آخر 5 سنوات)",
-      score: split.council,
-      max: null,
+        "أ-1 أبحاث منشورة في مجلات مقيمة من المجلس الأعلى للجامعات (آخر 5 سنوات)",
+      score: councilScore,
+      max: publishing.council,
       notes: orDash(judgeNotesFor(ev, app.councilApprovedResearch)),
     },
     {
-      label: "2. أبحاث منشورة في مجلات دولية (آخر 5 سنوات)",
-      score: split.intl,
-      max: null,
+      label: "أ-2 أبحاث منشورة في مجلات دولية (آخر 5 سنوات)",
+      score: internationalScore,
+      max: publishing.international,
       notes: orDash(judgeNotesFor(ev, app.internationalResearchEvaluation)),
     },
     {
       isSection: true,
-      label: "ب- التقييم العلمي للأبحاث الدولية (15)",
-      score: researchEvalTotal,
-      max: cfg.limits.researchEvaluation.total,
-      notes: [],
-    },
-    {
-      label:
-        cfg.researchDetail?.kind === "table"
-          ? "1. درجة جدول الربع لكل بحث (Q1/وحيد/متخصص = 7 — الدور داخل الجدول)"
-          : "1. درجة نوع البحث (Scopus = 3، مجلس 4-7 = 2، مجلس 1-3 = 1)",
-      score: typeScore,
-      max: cfg.limits.researchEvaluation.researchTypeScore,
-      notes: orDash([
-        ...judgeNotesFor(ev, app.councilApprovedResearch),
-        ...judgeNotesFor(ev, app.internationalResearchEvaluation),
-      ]),
-    },
-    ...(cfg.limits.researchEvaluation.researchRoleScore > 0
-      ? [
-          {
-            label: "2. دور الباحث (أول ومراسل في نفس البحث = 0.5)",
-            score: roleScore,
-            max: cfg.limits.researchEvaluation.researchRoleScore,
-            notes: orDash([
-              itemNoteOf(ev, "internationalResearchEvaluationScore.researchRoleScore"),
-            ]),
-          },
-        ]
-      : []),
-    {
-      isSection: true,
-      label: "ج- النشاط العلمي والمجتمعي (40)",
+      label: "ب- النشاط العلمي والمجتمعي (40)",
       score: typeof sa.total === "number" ? sa.total : null,
       max: cfg.limits.activity.total,
       notes: [],

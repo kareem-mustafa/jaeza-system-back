@@ -39,10 +39,18 @@ const QUARTILES = config.enums.quartiles;
 const APPLICANT_ROLES = config.enums.applicantRoles;
 
 const APPLICANT_ROLE_LABELS = {
-  first_author: "باحث أول",
+  sole_author: "باحث وحيد",
   corresponding_author: "باحث مراسل",
+  co_author: "باحث مشارك",
+  first_author: "باحث أول",
   other: "مشارك",
 };
+const NEW_APPLICANT_ROLES = config.enums.newApplicantRoles || [
+  "sole_author",
+  "corresponding_author",
+  "co_author",
+];
+const LEGACY_APPLICANT_ROLES = config.enums.legacyApplicantRoles || ["first_author", "other"];
 const PUBLICATION_SCOPES = config.enums.publicationScopes;
 
 const buildApplicationValidators = ({
@@ -133,22 +141,24 @@ const buildApplicationValidators = ({
     researcherRole: z.preprocess(
       normalizeResearcherRole,
       strictResearch
-        ? z.enum(APPLICANT_ROLES, {
-            error: (issue) =>
-              issue?.input === undefined || String(issue?.input).trim() === ""
-                ? "يُرجى اختيار دور الباحث."
-                : "يُرجى اختيار دور الباحث من القيم المتاحة: " +
-                  APPLICANT_ROLES.map((value) => APPLICANT_ROLE_LABELS[value] || value).join("، ") +
-                  ".",
-          })
-        : z.enum(APPLICANT_ROLES, {
-            error: (issue) =>
-              issue?.input === undefined || String(issue?.input).trim() === ""
-                ? "يُرجى اختيار دور الباحث."
-                : "يُرجى اختيار دور الباحث من القيم المتاحة: " +
-                  APPLICANT_ROLES.map((value) => APPLICANT_ROLE_LABELS[value] || value).join("، ") +
-                  ".",
-          }).optional(),
+        ? z
+            .enum(APPLICANT_ROLES, {
+              error: (issue) =>
+                issue?.input === undefined || String(issue?.input).trim() === ""
+                  ? "يُرجى اختيار دور الباحث."
+                  : "يُرجى اختيار دور الباحث من: باحث وحيد، باحث مراسل، باحث مشارك.",
+            })
+            .refine((value) => !LEGACY_APPLICANT_ROLES.includes(value), {
+              error: "يُرجى اختيار دور الباحث من: باحث وحيد، باحث مراسل، باحث مشارك",
+            })
+        : z
+            .enum(APPLICANT_ROLES, {
+              error: (issue) =>
+                issue?.input === undefined || String(issue?.input).trim() === ""
+                  ? "يُرجى اختيار دور الباحث."
+                  : "يُرجى اختيار دور الباحث من: باحث وحيد، باحث مراسل، باحث مشارك.",
+            })
+            .optional(),
     ),
     isWosIndexed: z.preprocess(
       normalizeIsWosIndexed,
@@ -353,6 +363,8 @@ const buildApplicationValidators = ({
     REVIEW_STATUSES,
     QUARTILES,
     APPLICANT_ROLES,
+    NEW_APPLICANT_ROLES,
+    LEGACY_APPLICANT_ROLES,
     PUBLICATION_SCOPES,
   };
 };

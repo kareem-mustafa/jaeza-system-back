@@ -18,6 +18,7 @@ const SUPERIORITY_MAX_RESEARCH_ENTRIES = GENERAL_SCIENCE_SCORING.maxResearches;
 const { EVALUATION_LIMITS: ENCOURAGING_EVALUATION_LIMITS } = require("../utils/encouraging/general/scoring");
 const HUMAN_APPRECIATION_SCORING = require("../utils/appreciation/human/scoring");
 const SUPERIORITY_HUMAN_SCORING = require("../utils/superiority/human/scoring");
+const ENCOURAGING_HUMAN_SCORING = require("../utils/encouraging/human/scoring");
 const RESEARCH_SCORE_MAX = HUMAN_APPRECIATION_SCORING.limits.researchScoreMax ?? 5;
 const RESEARCHER_ROLE_SCORE_MAX = HUMAN_APPRECIATION_SCORING.limits.researcherRoleScoreMax ?? 2;
 const {
@@ -907,7 +908,7 @@ const encouraging = {
     ["researches.*.impactFactor"]: { ...numberField(LABELS.impactFactor, { min: 0, hint: HINTS.impactFactor }), requiredOnSubmit: true },
     ["researches.*.quartile"]: { ...enumField(LABELS.quartile, ["q1", "q2", "q3", "q4"], HINTS.quartile), requiredOnSubmit: true },
     ["researches.*.researcherRole"]: {
-      ...enumField(LABELS.researcherRole, ["first_author", "corresponding_author", "other"], "يُرجى اختيار دورك في البحث: باحث أول، باحث مراسل، أو غير ذلك."),
+      ...enumField(LABELS.researcherRole, ["sole_author", "corresponding_author", "co_author"], "يُرجى اختيار دورك في البحث: باحث وحيد، باحث مراسل، أو باحث مشارك."),
       requiredOnSubmit: true,
     },
     ["researches.*.isWosIndexed"]: {
@@ -1413,17 +1414,17 @@ const encouragingEvaluation = {
   groups: [
     {
       key: "scipScore",
-      title: "النشر العلمي",
+      title: "أ- النشر العلمي الدولي",
       maxTotal: ENCOURAGING_EVALUATION_LIMITS.scipScore.total,
     },
     {
       key: "internationalResearchEvaluationScore",
-      title: "الأبحاث الدولية",
+      title: "ب- التقييم العلمي للبحوث الدولية (آخر 5 سنوات)",
       maxTotal: ENCOURAGING_EVALUATION_LIMITS.internationalResearchEvaluationScore.total,
     },
     {
       key: "scientificActivity",
-      title: "النشاط العلمي والمجتمعي",
+      title: "ج- النشاط العلمي والمجتمعي",
       maxTotal: ENCOURAGING_EVALUATION_LIMITS.scientificActivity.total,
     },
   ],
@@ -1441,12 +1442,12 @@ const encouragingEvaluation = {
     researchRoleScore: scoreField(
       "researchRoleScore",
       ENCOURAGING_EVALUATION_LIMITS.internationalResearchEvaluationScore.researchRoleScore,
-      "0.5 للباحث الأول + 0.5 للباحث المراسل لنفس البحث (بحد أقصى درجة واحدة لكل بحث)، للأبحاث المعتمدة خلال آخر 5 سنوات فقط.",
+      "باحث وحيد=2، باحث مراسل=1، باحث مشارك=0.5، بحد أقصى 5 أبحاث وبحد أقصى 10 درجات.",
     ),
     quartileScore: scoreField(
       "quartileScore",
       ENCOURAGING_EVALUATION_LIMITS.internationalResearchEvaluationScore.quartileScore,
-      "WOS فقط: q1 = 6، q2 = 5، q3 = 4، q4 = 3، other = 0 (للأبحاث المعتمدة خلال آخر 5 سنوات فقط).",
+      "Q1=5، Q2=4، Q3=3، Q4=2، بحد أقصى 5 أبحاث وبحد أقصى 25 درجة.",
     ),
     awardsGrantsPatents: scoreField(
       "awardsGrantsPatents",
@@ -1471,7 +1472,7 @@ const encouragingEvaluation = {
     fundedResearch: scoreField(
       "fundedResearch",
       ENCOURAGING_EVALUATION_LIMITS.scientificActivity.fundedResearch,
-      "باحث رئيسي = 1، مشارك = 0.5، معمل أو مركز = 1.",
+      "درجة ونصف لباحث رئيسي لمشروع ممول من الأكاديمية أو تمويل دولي، ودرجة لباحث مشارك، ودرجة لكل معمل أو مركز بحثي متخصص، بحد أقصى 5 درجات.",
     ),
     communityActivities: scoreField(
       "communityActivities",
@@ -2753,6 +2754,10 @@ const VALIDATION_MODES = {
 const getFormRules = () => ({
   researchScoreMax: RESEARCH_SCORE_MAX,
   researcherRoleScoreMax: RESEARCHER_ROLE_SCORE_MAX,
+  councilResearchScoreMax:
+    ENCOURAGING_HUMAN_SCORING.limits.councilResearchScoreMax ?? 5,
+  internationalResearchScoreMax:
+    ENCOURAGING_HUMAN_SCORING.limits.internationalResearchScoreMax ?? 7,
   judgesCount: JUDGES_COUNT,
   minJudgesCount: 1,
   scientificPublishingJudgesCount: SCIENTIFIC_PUBLISHING_JUDGES_COUNT,
@@ -2800,6 +2805,10 @@ module.exports = {
   HUMAN_REQUIRED_ITEM_FILES,
   RESEARCH_SCORE_MAX,
   RESEARCHER_ROLE_SCORE_MAX,
+  COUNCIL_RESEARCH_SCORE_MAX:
+    ENCOURAGING_HUMAN_SCORING.limits.councilResearchScoreMax ?? 5,
+  INTERNATIONAL_RESEARCH_SCORE_MAX:
+    ENCOURAGING_HUMAN_SCORING.limits.internationalResearchScoreMax ?? 7,
   GENERAL_REQUIRED_ITEM_FILES,
   FORMS,
   fieldRule,

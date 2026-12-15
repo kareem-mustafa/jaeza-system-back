@@ -21,25 +21,20 @@ const buildEvaluationValidators = (config) => {
       maxMsg: `يُرجى ألا تزيد ${label} عن ${max}.`,
     }).optional();
 
+  const publishing =
+    L.publishing && typeof L.publishing === "object"
+      ? L.publishing
+      : { total: 60, council: 25, international: 35 };
+
   const councilScoreSchema = scoreField(
-    "درجة النشر العلمي الدولي",
-    L.publishing,
+    "درجة أبحاث المجلس الأعلى للجامعات",
+    publishing.council,
   );
 
-  const internationalSchema = L.researchEvaluation
-    ? z
-        .object({
-          researchTypeScore: scoreField(
-            "درجة نوع البحث",
-            L.researchEvaluation.researchTypeScore,
-          ),
-          researchRoleScore: scoreField(
-            "درجة دور الباحث",
-            L.researchEvaluation.researchRoleScore,
-          ),
-        })
-        .optional()
-    : undefined;
+  const internationalScoreSchema = scoreField(
+    "درجة الأبحاث الدولية",
+    publishing.international,
+  );
 
   const activityShape = {};
   for (const item of config.activityItems) {
@@ -69,12 +64,6 @@ const buildEvaluationValidators = (config) => {
   // مفاتيح ملاحظات البنود: قائمة مغلقة من الـconfig (نفس مفاتيح الـnotes
   // اللي بيقراها الـPDF بالحرف) — أي مفتاح تاني يُرفض بدل ما يتخزن صامتًا.
   const allowedNoteKeys = [];
-  if (L.researchEvaluation) {
-    allowedNoteKeys.push(
-      "internationalResearchEvaluationScore.researchTypeScore",
-      "internationalResearchEvaluationScore.researchRoleScore",
-    );
-  }
   for (const item of config.activityItems) {
     allowedNoteKeys.push(`scientificActivity.${item.key}`);
   }
@@ -94,17 +83,16 @@ const buildEvaluationValidators = (config) => {
 
   const evaluationPayloadSchema = z.object({
     councilApprovedResearchScore: councilScoreSchema,
+    internationalResearchScore: internationalScoreSchema,
     councilApproved: councilApprovedScoresSchema,
     researchScores: researchScoresSchema,
-    ...(internationalSchema
-      ? { internationalResearchEvaluationScore: internationalSchema }
-      : {}),
     scientificActivity: scientificActivitySchema,
     ...(communitySchema ? { communityActivities: communitySchema } : {}),
     notes: evaluationNotesSchema,
   }).refine(
     (payload) => {
       if (payload?.councilApprovedResearchScore !== undefined) return true;
+      if (payload?.internationalResearchScore !== undefined) return true;
       if (Array.isArray(payload?.researchScores) && payload.researchScores.some(rowHasScore)) {
         return true;
       }
@@ -124,6 +112,23 @@ const buildEvaluationValidators = (config) => {
     },
     {
       message: "يُرجى إدخال درجة واحدة على الأقل قبل حفظ التقييم.",
+      path: ["evaluation"],
+    },
+  ).refine(
+    (payload) => {
+      const activityTotal = Object.values(payload?.scientificActivity || {}).reduce(
+        (sum, value) => sum + (Number(value) || 0),
+        0,
+      );
+      const total =
+        (Number(payload?.councilApprovedResearchScore) || 0) +
+        (Number(payload?.internationalResearchScore) || 0) +
+        activityTotal;
+      return total <= (L.finalScore ?? 100);
+    },
+    {
+      message:
+        "درجة النشر العلمي الدولي لا تتجاوز 60 — راجع جدولي أبحاث المجلس والأبحاث الدولية، والمجموع الكلي لا يتجاوز 100.",
       path: ["evaluation"],
     },
   );

@@ -3,29 +3,26 @@ const { Schema } = require("mongoose");
 const buildEvaluationSchema = (config) => {
   const L = config.limits;
 
+  const publishing =
+    L.publishing && typeof L.publishing === "object"
+      ? L.publishing
+      : { council: L.publishing, international: L.publishing };
+
   const fields = {
     councilApprovedResearchScore: {
       type: Number,
       min: 0,
-      max: L.publishing,
+      max: publishing.council,
     },
+    internationalResearchScore: {
+      type: Number,
+      min: 0,
+      max: publishing.international,
+    },
+    // للتوافق الخلفي فقط: القيمة القديمة المجمعة قبل الترحيل (سكرِبت
+    // migrate-encouraging-human-evaluation) — لا تُكتب من أي مسار عادي.
+    legacyCouncilApprovedResearchScore: { type: Number, default: null },
   };
-
-  if (L.researchEvaluation) {
-    fields.internationalResearchEvaluationScore = {
-      total: { type: Number, min: 0, max: L.researchEvaluation.total },
-      researchTypeScore: {
-        type: Number,
-        min: 0,
-        max: L.researchEvaluation.researchTypeScore,
-      },
-      researchRoleScore: {
-        type: Number,
-        min: 0,
-        max: L.researchEvaluation.researchRoleScore,
-      },
-    };
-  }
 
   const activity = {
     total: { type: Number, min: 0, max: L.activity.total },
@@ -55,7 +52,8 @@ const buildEvaluationSchema = (config) => {
     {
       _id: false,
       researchId: { type: Schema.Types.ObjectId },
-      researchScore: { type: Number, min: 0, max: 5 },
+      researchScore: { type: Number, min: 0, max: L.councilResearchScoreMax ?? 5 },
+      // يُبقى للتوافق مع التقارير القديمة؛ صفوف المجلس الجديدة بلا دور باحث.
       researcherRoleScore: { type: Number, min: 0, max: 2 },
       note: { type: String, trim: true, maxlength: 2000 },
     },
@@ -65,8 +63,8 @@ const buildEvaluationSchema = (config) => {
     {
       _id: false,
       researchId: { type: Schema.Types.ObjectId },
-      researchScore: { type: Number, min: 0, max: 5 },
-      researcherRoleScore: { type: Number, min: 0, max: 2 },
+      researchScore: { type: Number, min: 0, max: L.internationalResearchScoreMax ?? 7 },
+      researcherRoleScore: { type: Number, min: 0, max: L.researcherRoleScoreMax ?? 2 },
       note: { type: String, trim: true, maxlength: 2000 },
     },
   ];

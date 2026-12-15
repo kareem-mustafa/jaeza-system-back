@@ -15,6 +15,17 @@ const keyOf = (value) =>
 
 const ROLE_ALIASES = new Map(
   [
+    ["sole_author", "sole_author"],
+    ["sole author", "sole_author"],
+    ["single", "sole_author"],
+    ["single author", "sole_author"],
+    ["باحث وحيد", "sole_author"],
+    ["الباحث الوحيد", "sole_author"],
+    ["وحيد", "sole_author"],
+    ["co_author", "co_author"],
+    ["co author", "co_author"],
+    ["باحث مشارك", "co_author"],
+    ["الباحث المشارك", "co_author"],
     ["first_author", "first_author"],
     ["first author", "first_author"],
     ["باحث اول", "first_author"],

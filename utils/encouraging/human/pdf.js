@@ -421,9 +421,10 @@ const researchScoreIndex = (evaluation) => {
   return index;
 };
 
-const buildSectionAResearchRows = ({ app, evaluation, maxOf }) => {
+const buildSectionAResearchRows = ({ app, evaluation, maxOf, section }) => {
   const index = researchScoreIndex(evaluation);
-  const researchMax = maxOf?.("councilApproved.researchScore") ?? 5;
+  const councilMax = maxOf?.("councilApproved.researchScore") ?? 5;
+  const internationalMax = maxOf?.("researchScores.researchScore") ?? 7;
   const roleMax = maxOf?.("researchScores.researcherRoleScore") ?? 2;
   const council = Array.isArray(app?.councilApprovedResearch) ? app.councilApprovedResearch : [];
   const international = Array.isArray(app?.internationalResearchEvaluation)
@@ -445,7 +446,7 @@ const buildSectionAResearchRows = ({ app, evaluation, maxOf }) => {
     out.push({
       label: title,
       score: typeof saved.researchScore === "number" ? saved.researchScore : null,
-      max: researchMax,
+      max: withRole ? internationalMax : councilMax,
       notes: noteLines.length ? noteLines : orDash([]),
       notesRowspan: role ? 2 : 1,
       rowClass: role ? "research-first" : "",
@@ -462,8 +463,8 @@ const buildSectionAResearchRows = ({ app, evaluation, maxOf }) => {
     }
   };
 
-  council.forEach((entry) => add(entry, false));
-  international.forEach((entry) => add(entry, true));
+  if (section !== "international") council.forEach((entry) => add(entry, false));
+  if (section !== "council") international.forEach((entry) => add(entry, true));
   return out;
 };
 
@@ -471,21 +472,22 @@ const buildEncouragingHumanRows = ({ evaluation, app, maxOf }) => {
   const cfg = require("./scoring");
   const ev = evaluation || {};
   const sa = ev.scientificActivity || {};
-  const researchEval = ev.internationalResearchEvaluationScore;
-  const typeScore =
-    typeof researchEval?.researchTypeScore === "number"
-      ? researchEval.researchTypeScore
+  const publishing =
+    cfg.limits.publishing && typeof cfg.limits.publishing === "object"
+      ? cfg.limits.publishing
+      : { total: 60, council: 25, international: 35 };
+  const councilScore =
+    typeof ev.councilApprovedResearchScore === "number"
+      ? ev.councilApprovedResearchScore
       : null;
-  const roleScore =
-    typeof researchEval?.researchRoleScore === "number"
-      ? researchEval.researchRoleScore
+  const internationalScore =
+    typeof ev.internationalResearchScore === "number"
+      ? ev.internationalResearchScore
       : null;
-  const researchEvalTotal =
-    typeof researchEval?.total === "number"
-      ? researchEval.total
-      : typeScore !== null || roleScore !== null
-        ? round2((typeScore || 0) + (roleScore || 0))
-        : null;
+  const publishingTotal =
+    councilScore !== null || internationalScore !== null
+      ? round2((councilScore || 0) + (internationalScore || 0))
+      : null;
 
   const itemRows = cfg.activityItems.map((item, index) => ({
     label: `${index + 1}. ${
@@ -500,45 +502,27 @@ const buildEncouragingHumanRows = ({ evaluation, app, maxOf }) => {
     {
       isSection: true,
       label: "أ- النشر العلمي الدولي",
-      score:
-        typeof ev.councilApprovedResearchScore === "number"
-          ? ev.councilApprovedResearchScore
-          : null,
-      max: cfg.limits.publishing,
-      notes: [],
-    },
-    ...buildSectionAResearchRows({ app, evaluation: ev, maxOf }),
-    {
-      isSection: true,
-      label: "ب- التقييم العلمي للبحوث الدولية",
-      score: researchEvalTotal,
-      max: cfg.limits.researchEvaluation.total,
+      score: publishingTotal,
+      max: publishing.total,
       notes: [],
     },
     {
-      label:
-        cfg.researchDetail?.kind === "table"
-          ? "1. درجة جدول الربع لكل بحث (Q1/وحيد/متخصص = 7 — الدور داخل الجدول)"
-          : "1. أبحاث منشورة في مجلات دولية أو أقسام متخصصة (Scopus/WOS = 3، مجلس 4-7 = 2، مجلس 1-3 = 1)",
-      score: typeScore,
-      max: cfg.limits.researchEvaluation.researchTypeScore,
-      notes: orDash(noteLinesOf(ev, "internationalResearchEvaluationScore.researchTypeScore")),
+      label: "أ-1 أبحاث منشورة في مجلات مقيمة من المجلس الأعلى للجامعات",
+      score: councilScore,
+      max: publishing.council,
+      notes: [],
     },
-    ...(cfg.limits.researchEvaluation.researchRoleScore > 0
-      ? [
-          {
-            label: "2. نصف درجة للباحث الوحيد أو الباحث المراسل (0.5 لكل بحث، بحد أقصى 3)",
-            score: roleScore,
-            max: cfg.limits.researchEvaluation.researchRoleScore,
-            notes: orDash(
-              noteLinesOf(ev, "internationalResearchEvaluationScore.researchRoleScore"),
-            ),
-          },
-        ]
-      : []),
+    ...buildSectionAResearchRows({ app, evaluation: ev, maxOf, section: "council" }),
+    {
+      label: "أ-2 أبحاث منشورة في مجلات دولية",
+      score: internationalScore,
+      max: publishing.international,
+      notes: [],
+    },
+    ...buildSectionAResearchRows({ app, evaluation: ev, maxOf, section: "international" }),
     {
       isSection: true,
-      label: "ج- النشاط العلمي والمجتمعي",
+      label: "ب- النشاط العلمي والمجتمعي",
       score: typeof sa.total === "number" ? sa.total : null,
       max: cfg.limits.activity.total,
       notes: [],

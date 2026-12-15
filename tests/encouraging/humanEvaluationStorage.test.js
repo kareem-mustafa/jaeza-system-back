@@ -35,6 +35,7 @@ test("encouraging-human caps: item cap, section cap, total capped at 100", () =>
       ? { communityActivities: { communityActivitiesSub: 999, administrativePositions: 999 } }
       : {}),
   };
+  input.internationalResearchScore = 999;
   const ev = normalizeEvaluation(input, {}, config);
   for (const item of config.activityItems) {
     assert.equal(ev.scientificActivity[item.key], item.max, `item cap ${item.key}`);
@@ -45,24 +46,8 @@ test("encouraging-human caps: item cap, section cap, total capped at 100", () =>
     assert.equal(ev.communityActivities.administrativePositions, config.limits.community.administrativePositions);
     assert.equal(ev.communityActivities.total, config.limits.community.total, "section cap");
   }
-  if (config.limits.researchEvaluation) {
-    assert.equal(
-      ev.internationalResearchEvaluationScore.researchTypeScore,
-      config.limits.researchEvaluation.researchTypeScore,
-      "item cap",
-    );
-    assert.equal(
-      ev.internationalResearchEvaluationScore.researchRoleScore,
-      config.limits.researchEvaluation.researchRoleScore,
-      "item cap",
-    );
-    assert.equal(
-      ev.internationalResearchEvaluationScore.total,
-      config.limits.researchEvaluation.total,
-      "section cap",
-    );
-  }
-  assert.equal(ev.councilApprovedResearchScore, config.limits.publishing, "section cap");
+  assert.equal(ev.councilApprovedResearchScore, config.limits.publishing.council, "council cap 25");
+  assert.equal(ev.internationalResearchScore, config.limits.publishing.international, "international cap 35");
   assert.equal(ev.finalScore, 100, "total capped at 100");
 });
 
@@ -188,7 +173,8 @@ test("encouraging-human: final average lives on the application only while each 
   }));
   await ctrl.createEvaluation(req, res);
   assert.equal(res.statusCode, 201, "second judge saved");
-  assert.equal(response().data.summary.finalAvgScore, 20, "average of two judges");
+  // 30 تُكبَس بسقف المجلس الجديد 25 في normalizeEvaluation
+  assert.equal(response().data.summary.finalAvgScore, 17.5, "average of two judges");
   const stored = response().data.summary.finalAvgScore;
   assert.equal(
     application.updates.at(-1).update.$set.finalAvgScore,
@@ -220,8 +206,8 @@ test("encouraging-human: final average lives on the application only while each 
     evaluation: { councilApprovedResearchScore: 30 },
   }));
   await ctrl.createEvaluation(req, res);
-  assert.equal(response().data.summary.finalAvgScore, 21.67, "average of three judges");
-  assert.equal(application.updates.at(-1).update.$set.finalAvgScore, 21.67);
+  assert.equal(response().data.summary.finalAvgScore, 20, "average of three judges");
+  assert.equal(application.updates.at(-1).update.$set.finalAvgScore, 20);
 });
 
 // ── 4) المسودة ممنوع يقيّمها المحكّم ──
@@ -407,7 +393,6 @@ test("encouraging-human: normalizeEvaluation drops unknown notes keys, keeps val
       notes: {
         "scientificActivity.publishedWorks": "مفتاح غلط",
         "scientificActivity.fundedResearch": "مفتاح صح",
-        "internationalResearchEvaluationScore.researchTypeScore": "صح تاني",
         leafOnlyKey: "ورقة بس",
       },
     },
@@ -415,7 +400,6 @@ test("encouraging-human: normalizeEvaluation drops unknown notes keys, keeps val
     config,
   );
   assert.deepEqual(Object.keys(ev.notes).sort(), [
-    "internationalResearchEvaluationScore.researchTypeScore",
     "scientificActivity.fundedResearch",
   ]);
 });

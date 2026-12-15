@@ -3,20 +3,19 @@ const config = {
   prizeTitle: "جائزة الجامعة التشجيعية",
   limits: {
 
-    publishing: 45,
-
-    researchEvaluation: {
-      total: 15,
-      researchTypeScore: 12,
-      researchRoleScore: 3,
-      rolePoints: 0.5,
-    },
+    publishing: { total: 60, council: 25, international: 35 },
 
     activity: { total: 40 },
     community: null,
     finalScore: 100,
-    researchScoreMax: 5,
+    // جدول المجلس في الملف الرسمي: أقصى درجة للبحث 5 (متخصصة × تقييم 7)،
+    // وجدول الأبحاث الدولية: أقصى درجة للبحث 7 (Q1 × وحيد × متخصصة).
+    councilResearchScoreMax: 5,
+    internationalResearchScoreMax: 7,
     researcherRoleScoreMax: 2,
+    rolePoints: { sole: 2, corresponding: 1, coAuthor: 0.5 },
+    councilPapersMax: 5,
+    internationalPapersMax: 5,
   },
 
   activityItems: [
@@ -54,20 +53,12 @@ const config = {
 
   scoreInfo: {
     councilApprovedResearchScore: {
-      label: "النشر العلمي الدولي (أبحاث المجلس + الأبحاث الدولية)",
-      hint: "جدول أبحاث المجلس الأعلى + جدول الأبحاث الدولية (درجة البحث + درجة دور الباحث: وحيد=2، مراسل=1، مشارك=0)، لآخر 5 سنوات، بحد أقصى 45",
+      label: "أبحاث منشورة في مجلات مقيمة من المجلس الأعلى للجامعات",
+      hint: "جدول تقييم المجلس × نوع المجلة (متخصصة/غير متخصصة): 7←5/4، 5-6←4/3، 3-4←3/2، 1-2←2/1، لآخر 5 سنوات، بحد أقصى 25 (5 أبحاث كحد أقصى)",
     },
-    "internationalResearchEvaluationScore.researchTypeScore": {
-      label: "أبحاث منشورة في مجلات دولية أو أقسام متخصصة",
-      hint: "مفهرسة في Scopus/WOS=3، فئة المجلس 4-7=2، فئة المجلس 1-3=1، لآخر 5 سنوات، بحد أقصى 12",
-    },
-    "internationalResearchEvaluationScore.researchRoleScore": {
-      label: "نصف درجة للباحث الوحيد أو الباحث المراسل",
-      hint: "نصف درجة لكل بحث يكون دور المتقدم فيه «وحيد» أو «مراسل»، وصفر لـ«مشارك»، بحد أقصى 3",
-    },
-    "internationalResearchEvaluationScore.total": {
-      label: "إجمالي التقييم العلمي للبحوث الدولية",
-      hint: "نوع البحث + أول ومراسل، بحد أقصى 15",
+    internationalResearchScore: {
+      label: "أبحاث منشورة في مجلات دولية",
+      hint: "جدول الربع × نوع المجلة × دور الباحث (Q1–Q4 × متخصصة/غير متخصصة × وحيد/مراسل/مشارك)، درجة البحث + درجة دور الباحث: وحيد=2، مراسل=1، مشارك=0.5، لآخر 5 سنوات، بحد أقصى 35 (5 أبحاث كحد أقصى)",
     },
     "scientificActivity.awardsGrantsPatents": {
       label: "الجوائز والمنح وبراءات الاختراع",
@@ -119,26 +110,21 @@ const normalizeEvaluation = (
   config = require("./scoring"),
 ) => {
 
-  const publishingCap = config.limits.publishing;
-  const publishing = clamp(input.councilApprovedResearchScore, publishingCap);
-  const evaluation = { councilApprovedResearchScore: publishing };
-
-  if (config.limits.researchEvaluation) {
-    const limits = config.limits.researchEvaluation;
-    const type = clamp(
-      input.internationalResearchEvaluationScore?.researchTypeScore,
-      limits.researchTypeScore,
-    );
-    const role = clamp(
-      input.internationalResearchEvaluationScore?.researchRoleScore,
-      limits.researchRoleScore,
-    );
-    evaluation.internationalResearchEvaluationScore = {
-      researchTypeScore: type,
-      researchRoleScore: role,
-      total: clamp(type + role, limits.total),
-    };
-  }
+  const publishingCap =
+    typeof config.limits.publishing === "object"
+      ? config.limits.publishing.council
+      : config.limits.publishing;
+  const internationalCap =
+    typeof config.limits.publishing === "object"
+      ? config.limits.publishing.international
+      : publishingCap;
+  const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
+  let publishing = clamp(input.councilApprovedResearchScore, publishingCap);
+  let international = clamp(input.internationalResearchScore, internationalCap);
+  const evaluation = {
+    councilApprovedResearchScore: publishing,
+    internationalResearchScore: international,
+  };
 
   const activity = { total: 0 };
   let activitySum = 0;
@@ -167,7 +153,7 @@ const normalizeEvaluation = (
     };
   }
 
-  const cleanResearchRows = (rows) => {
+  const cleanResearchRows = (rows, { maxScore, withRole }) => {
     const byId = new Map();
     for (const item of Array.isArray(rows) ? rows : []) {
       if (!item || typeof item !== "object") continue;
@@ -175,11 +161,14 @@ const normalizeEvaluation = (
       if (!/^[0-9a-fA-F]{24}$/.test(researchId)) continue;
       const row = { researchId };
       if (item.researchScore !== null && item.researchScore !== undefined && item.researchScore !== "") {
-        row.researchScore = clamp(item.researchScore, config.limits.researchScoreMax ?? 5);
+        row.researchScore = round2(clamp(item.researchScore, maxScore));
       }
-      const roleScore = item.researcherRoleScore;
-      if (roleScore !== null && roleScore !== undefined && roleScore !== "") {
-        row.researcherRoleScore = clamp(roleScore, config.limits.researcherRoleScoreMax ?? 2);
+      // درجة دور الباحث للأبحاث الدولية فقط (صفوف المجلس بلا دور).
+      if (withRole) {
+        const roleScore = item.researcherRoleScore;
+        if (roleScore !== null && roleScore !== undefined && roleScore !== "") {
+          row.researcherRoleScore = round2(clamp(roleScore, config.limits.researcherRoleScoreMax ?? 2));
+        }
       }
       const note = typeof item.note === "string" ? item.note.trim().slice(0, 2000) : "";
       if (note) row.note = note;
@@ -195,33 +184,84 @@ const normalizeEvaluation = (
     }
     return [...byId.values()];
   };
-  const mergedResearchRows = cleanResearchRows([
-    ...(Array.isArray(input.councilApproved) ? input.councilApproved : []),
-    ...(Array.isArray(input.researchScores) ? input.researchScores : []),
-  ]);
   if (Array.isArray(input.councilApproved) || Array.isArray(input.researchScores)) {
-    evaluation.researchScores = mergedResearchRows;
-  }
-
-  const councilIds = new Set(
-    (Array.isArray(application?.councilApprovedResearch)
-      ? application.councilApprovedResearch
-      : []
-    )
-      .map((entry) => String(entry?._id || ""))
-      .filter(Boolean),
-  );
-  if (Array.isArray(evaluation.researchScores)) {
-    evaluation.councilApproved = evaluation.researchScores.filter((row) =>
-      councilIds.has(String(row.researchId)),
+    const councilRows = cleanResearchRows(input.councilApproved, {
+      maxScore: config.limits.councilResearchScoreMax ?? 5,
+      withRole: false,
+    });
+    const internationalRows = cleanResearchRows(input.researchScores, {
+      maxScore: config.limits.internationalResearchScoreMax ?? 7,
+      withRole: true,
+    });
+    // تقسيم الصفوف حسب ملكية البحث في الطلب عند توفر بيانات الطلب،
+    // وإلا يبقى التقسيم كما أرسله العميل (مجلس منفصل عن دولي).
+    const councilIds = new Set(
+      (Array.isArray(application?.councilApprovedResearch)
+        ? application.councilApprovedResearch
+        : []
+      )
+        .map((entry) => String(entry?._id || ""))
+        .filter(Boolean),
     );
-    evaluation.researchScores = evaluation.researchScores.filter(
-      (row) => !councilIds.has(String(row.researchId)),
+    const internationalIds = new Set(
+      (Array.isArray(application?.internationalResearchEvaluation)
+        ? application.internationalResearchEvaluation
+        : []
+      )
+        .map((entry) => String(entry?._id || ""))
+        .filter(Boolean),
     );
+    let splitCouncil = councilRows;
+    let splitInternational = internationalRows;
+    if (councilIds.size > 0 || internationalIds.size > 0) {
+      const merged = [...councilRows, ...internationalRows].filter(
+        (row, index, all) =>
+          all.findIndex((r) => r.researchId === row.researchId) === index,
+      );
+      splitCouncil = merged.filter((row) =>
+        councilIds.size > 0
+          ? councilIds.has(String(row.researchId))
+          : !internationalIds.has(String(row.researchId)),
+      );
+      splitInternational = merged.filter((row) => !splitCouncil.includes(row));
+    }
+    evaluation.councilApproved = splitCouncil.slice(
+      0,
+      config.limits.councilPapersMax ?? 5,
+    );
+    evaluation.researchScores = splitInternational.slice(
+      0,
+      config.limits.internationalPapersMax ?? 5,
+    );
+    // القيمتان المفردتان تُشتقان دائمًا من الصفوف (نفس نمط التفوق الإنساني)،
+    // حتى لا تنفصل درجة القسم عن تفاصيل الأبحاث.
+    publishing = round2(
+      clamp(
+        evaluation.councilApproved.reduce(
+          (sum, row) => sum + (Number(row.researchScore) || 0),
+          0,
+        ),
+        publishingCap,
+      ),
+    );
+    international = round2(
+      clamp(
+        evaluation.researchScores.reduce(
+          (sum, row) =>
+            sum +
+            (Number(row.researchScore) || 0) +
+            (Number(row.researcherRoleScore) || 0),
+          0,
+        ),
+        internationalCap,
+      ),
+    );
+    evaluation.councilApprovedResearchScore = publishing;
+    evaluation.internationalResearchScore = international;
   }
   evaluation.finalScore = clamp(
     publishing +
-      (evaluation.internationalResearchEvaluationScore?.total || 0) +
+      international +
       activity.total +
       (evaluation.communityActivities?.total || 0),
     config.limits.finalScore,
@@ -231,10 +271,6 @@ const normalizeEvaluation = (
     // مفاتيح ملاحظات البنود المسموحة فقط (نفس قائمة الـzod) — أي مفتاح
     // غلط/مطبعي يُصفّى هنا بدل ما يتخزن ويختفي من تقرير الـPDF.
     const allowedNoteKeys = new Set();
-    if (config.limits.researchEvaluation) {
-      allowedNoteKeys.add("internationalResearchEvaluationScore.researchTypeScore");
-      allowedNoteKeys.add("internationalResearchEvaluationScore.researchRoleScore");
-    }
     for (const item of config.activityItems) {
       allowedNoteKeys.add(`scientificActivity.${item.key}`);
     }
