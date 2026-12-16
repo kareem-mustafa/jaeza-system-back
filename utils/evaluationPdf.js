@@ -352,18 +352,18 @@ const REPORT_STYLES = `
 const renderRow = (row) => `
   <tr class="${row.isSection ? "section" : ""}">
     <td>${escapeHtml(row.label)}</td>
-    <td class="score">${formatNumber(row.max)}</td>
     <td class="score">${formatNumber(row.score)}</td>
+    <td class="score">${formatNumber(row.max)}</td>
     <td class="notes">${(row.notes || []).map(escapeHtml).join("<br>")}</td>
   </tr>`;
 
 const COLGROUP = `<colgroup><col class="c1" /><col class="c2" /><col class="c3" /><col class="c4" /></colgroup>`;
-const HEAD_ROW = `<tr><th>عناصر التحكيم</th><th>الدرجة النهائية</th><th>الدرجة</th><th>ملاحظات</th></tr>`;
+const HEAD_ROW = `<tr><th>عناصر التحكيم</th><th>الدرجة</th><th>الدرجة النهائية</th><th>ملاحظات</th></tr>`;
 
 const renderTotal = (total) => `<tr class="total">
           <td>الإجمالي</td>
-          <td class="score">${formatNumber(total.max)}</td>
           <td class="score">${formatNumber(total.score)}</td>
+          <td class="score">${formatNumber(total.max)}</td>
           <td></td>
         </tr>`;
 

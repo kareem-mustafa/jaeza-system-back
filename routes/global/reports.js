@@ -37,6 +37,8 @@ const reportsQuerySchema = z.object({
   awardId: z.string().trim().optional(),
   uploaderName: z.string().trim().optional(),
   refNumber: z.string().trim().optional(),
+  // assigned = افتراضي (طلبات المحكّم المسندة) — mine = «تقاريري» (طلباته كمقدّم)
+  scope: z.enum(["assigned", "mine"]).optional(),
 });
 
 const validateReportsQuery = validate(reportsQuerySchema, "query");

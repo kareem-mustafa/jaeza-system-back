@@ -215,19 +215,19 @@ const renderRow = (row) => {
   return `
   <tr class="${row.isSection ? "section" : row.rowClass || ""}">
     <td>${escapeHtml(row.label)}</td>
-    <td class="score">${maxCell}</td>
     <td class="score">${formatNumber(row.score)}</td>
+    <td class="score">${maxCell}</td>
     ${notesCell}
   </tr>`;
 };
 
 const COLGROUP = `<colgroup><col class="c1" /><col class="c2" /><col class="c3" /><col class="c4" /></colgroup>`;
-const HEAD_ROW = `<tr><th>عناصر التحكيم</th><th>الدرجة النهائية</th><th>الدرجة</th><th>ملاحظات</th></tr>`;
+const HEAD_ROW = `<tr><th>عناصر التحكيم</th><th>الدرجة</th><th>الدرجة النهائية</th><th>ملاحظات</th></tr>`;
 
 const renderTotal = (total) => `<tr class="total">
           <td>الإجمالي</td>
-          <td class="score">${formatNumber(total.max)}</td>
           <td class="score">${formatNumber(total.score)}</td>
+          <td class="score">${formatNumber(total.max)}</td>
           <td></td>
         </tr>`;
 
@@ -413,19 +413,11 @@ const buildResearchRows = ({ app, evaluation, cfg }) => {
     const saved = index.get(String(entry?._id || "")) || {};
     const rawRole = String(entry?.researcherRole || saved.role || "").trim();
     const roleLabel = roleLabels[rawRole] || "";
-    const quartilePoints = cfg.quartilePoints || cfg.paperLimits?.quartilePoints || {};
-    const rolePoints = cfg.researcherRolePoints || cfg.paperLimits?.rolePoints || {};
-    const derivedResearchScore =
-      quartilePoints[String(entry?.quartile || saved.quartile || "").trim().toLowerCase()];
-    const roleCandidates = [
-      rawRole,
-      ...({ "باحث وحيد": ["first_author", "sole_author"], "باحث مراسل": ["corresponding_author"], "باحث مشارك": ["other", "co_author"] }[rawRole] || []),
-    ];
-    const derivedRoleScore = roleCandidates.map((k) => rolePoints[k]).find((v) => v !== undefined);
+    // الدرجة المعروضة هي المحفوظة من إدخال المحكّم فقط؛ لا تُشتق من الطلب.
     const researchScore =
-      typeof saved.researchScore === "number" ? saved.researchScore : derivedResearchScore ?? null;
+      typeof saved.researchScore === "number" ? saved.researchScore : null;
     const roleScore =
-      typeof saved.researcherRoleScore === "number" ? saved.researcherRoleScore : derivedRoleScore ?? null;
+      typeof saved.researcherRoleScore === "number" ? saved.researcherRoleScore : null;
     const hasRole = Boolean(roleLabel) || roleScore !== null;
     const judgeNotes =
       Array.isArray(saved.notes) && saved.notes.length ? saved.notes : [saved.note];

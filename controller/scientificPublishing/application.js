@@ -515,7 +515,7 @@ const notifyAdminsOfAddedEntries = async (application, award, count) => {
 };
 
 const notifyApplicantOfStatusChange = async (application, award, newStatus) => {
-  const reasonSuffix = application.statusReason ? ` — السبب: ${application.statusReason}` : "";
+  const reasonSuffix = "";
   const awardTitle = award?.title || "";
   const isGrievanceEditing = newStatus === STATUS.GRIEVANCE_EDITING;
 
@@ -1345,7 +1345,7 @@ const updateApplicationStatus = async (req, res, next) => {
       return res.status(403).json({ success: false, code: "NOT_ASSIGNED_JUDGE", ...GLOBAL_ERRORS.NOT_ASSIGNED_JUDGE });
     }
 
-    const { status: newStatus, reason } = req.body;
+    const { status: newStatus } = req.body;
     const previousStatus = application.status;
 
     if (newStatus === STATUS.EVALUATED && req.user.role === "judge") {
@@ -1382,10 +1382,10 @@ const updateApplicationStatus = async (req, res, next) => {
       }
     }
 
-    const cleanReason = hasText(reason) ? String(reason).trim() : null;
+    const cleanReason = null;
 
     application.status = newStatus;
-    application.statusReason = cleanReason;
+    application.statusReason = null;
     application.statusHistory.push({
       from: previousStatus,
       to: newStatus,

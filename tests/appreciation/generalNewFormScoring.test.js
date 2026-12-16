@@ -234,7 +234,7 @@ test("appreciation-general new form: administrative positions 5/4/3 and 5-point 
   );
 });
 
-test("appreciation-general new form: normalizeEvaluation derives every section from the application", () => {
+test("appreciation-general new form: normalizeEvaluation stores only judge-submitted scores, nothing derived from the application", () => {
   const application = {
     internationalPublishing: { hIndex: 30, citations: 2000 },
     scientificActivity: {
@@ -281,11 +281,31 @@ test("appreciation-general new form: normalizeEvaluation derives every section f
     },
   };
 
-  const evaluation = normalizeEvaluation({}, application);
+  // بلا أي درجات مرسلة من المحكّم: كل شيء صفر رغم ثراء بيانات الطلب.
+  const empty = normalizeEvaluation({}, application);
+  assert.equal(empty.scipScore.total, 0);
+  assert.equal(empty.scientificActivity.total, 0);
+  assert.equal(empty.communityActivity.total, 0);
+  assert.equal(empty.finalScore, 0);
 
-  assert.equal(evaluation.scipScore.hindexScore, 25);
-  assert.equal(evaluation.scipScore.citationsScore, 15);
-  assert.equal(evaluation.scipScore.total, 40);
+  // الدرجات المرسلة تُحفظ كما هي (بعد السقوف) ولا تُستبدل بمشتقات الطلب.
+  const evaluation = normalizeEvaluation({
+    scipScore: { hindexScore: 10, citationsScore: 5 },
+    scientificActivity: {
+      awardsGrantsPatents: 5,
+      scientificBodyMembership: 3,
+      conferenceParticipation: 3,
+      thesisSupervision: 5,
+      publishedWorks: 4,
+      reviewActivities: 3,
+      fundedResearch: 6.5,
+    },
+    communityActivity: { communityActivitySub: 2, administrativePositions: 5 },
+  }, application);
+
+  assert.equal(evaluation.scipScore.hindexScore, 10);
+  assert.equal(evaluation.scipScore.citationsScore, 5);
+  assert.equal(evaluation.scipScore.total, 15);
 
   assert.equal(evaluation.scientificActivity.awardsGrantsPatents, 5);
   assert.equal(evaluation.scientificActivity.scientificBodyMembership, 3);
@@ -300,7 +320,7 @@ test("appreciation-general new form: normalizeEvaluation derives every section f
   assert.equal(evaluation.communityActivity.administrativePositions, 5);
   assert.equal(evaluation.communityActivity.total, 7);
 
-  assert.equal(evaluation.finalScore, 76.5);
+  assert.equal(evaluation.finalScore, 51.5);
 });
 
 test("appreciation-general new form: submitted values are capped and never negative", () => {

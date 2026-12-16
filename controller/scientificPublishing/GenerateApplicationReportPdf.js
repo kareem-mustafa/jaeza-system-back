@@ -597,11 +597,12 @@ const writePdfFile = async ({ buffer, refCode }) => {
   }
 };
 
-const upsertReportRecord = async ({ application, storedFileName }) => {
+const upsertReportRecord = async ({ application, storedFileName, actor }) => {
   const fields = {
     awardId: application.awardId?._id || application.awardId,
     applicantId: application.applicantId?._id || application.applicantId,
     applicationId: application._id,
+    createdBy: actor?._id || actor?.id || actor || null,
     type: application.awardId?.type?._id || application.awardId?.type,
     category: application.awardId?.category?._id || application.awardId?.category,
     fileType: "generated",

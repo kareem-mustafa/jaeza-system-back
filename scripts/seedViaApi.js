@@ -2,7 +2,7 @@ const BASE_URL = (process.env.BASE_URL || "http://www.svu.edu.eg:8095").replace(
   /\/$/,
   "",
 );
-const TOKEN = process.env.TOKEN || "";
+const TOKEN = process.env.TOKEN || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZhZDIwYjQ2ODE4YmM3ZDM2NjFlNTYxYSIsInJvbGUiOiJhZG1pbiIsImVtYWlsIjoiYWRtaW5Ac3Z1LmVkdS5lZyIsImZ1bGxOYW1lIjoi2YXYr9mK2LEg2KfZhNmG2LjYp9mFIiwicGhvbmVOdW1iZXIiOiIwMTAxMjM0NTY3OCIsImlzQWN0aXZlIjp0cnVlLCJpc1ZlcmlmaWVkIjp0cnVlLCJpYXQiOjE3OTc0MzgwMzgsImV4cCI6MTc5ODA0MjgzOH0.9sP3haneSM0UoyAPlLKGOiMbZV9Sf8kcayv9sXAIoGA";
 const DRY_RUN = process.argv.includes("--dry-run");
 const DELAY_MS = 400; // مسافة بين الريكوستات عشان الـ writeLimiter
 const MAX_RETRIES = 5;

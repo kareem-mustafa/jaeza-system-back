@@ -738,8 +738,8 @@ const normalizeEvaluation = (
   const limits = config.limits;
   const evaluation = {};
 
-  // 1) صفوف الأبحاث: نبدأ بالمشتق من بيانات الطلب (المصدر الموثوق)، ثم نكمل
-  // أي صف قديم غير قابل للاشتقاق بالدرجة المرسلة من المحكّم.
+  // 1) صفوف الأبحاث: الصفوف المرسلة من المحكّم فقط، موزعة حسب أصل البحث
+  // في الطلب. لا يُشتق أي صف أو درجة من بيانات الطلب.
   const submittedCouncil = new Map();
   const submittedInternational = new Map();
   const submittedRows = new Map();
@@ -757,46 +757,23 @@ const normalizeEvaluation = (
 
   const { council: councilEntries, international: internationalEntries } =
     applicationResearchEntries(application);
-  const derivedRows = deriveResearchRows(application, config);
-  const derivedCouncil = new Map(
-    derivedRows.councilRows.map((row) => [row.researchId, row]),
-  );
-  const derivedInternational = new Map(
-    derivedRows.internationalRows.map((row) => [row.researchId, row]),
-  );
 
   const councilRows = [];
   const internationalRows = [];
   const used = new Set();
-  const mergeRow = (entry, derived, submitted, target) => {
+  const mergeRow = (entry, submitted, target) => {
     const researchId = researchEntryId(entry);
-    if (!researchId) return;
-    if (derived) {
-      target.push({
-        researchId,
-        ...derived,
-        ...(submitted?.note ? { note: submitted.note } : {}),
-      });
-      used.add(researchId);
-      return;
-    }
-    if (submitted) {
-      target.push({ ...submitted, researchId });
-      used.add(researchId);
-    }
+    if (!researchId || !submitted) return;
+    target.push({ ...submitted, researchId });
+    used.add(researchId);
   };
   for (const entry of councilEntries) {
     const id = researchEntryId(entry);
-    mergeRow(entry, derivedCouncil.get(id), submittedRows.get(id), councilRows);
+    mergeRow(entry, submittedRows.get(id), councilRows);
   }
   for (const entry of internationalEntries) {
     const id = researchEntryId(entry);
-    mergeRow(
-      entry,
-      derivedInternational.get(id),
-      submittedRows.get(id),
-      internationalRows,
-    );
+    mergeRow(entry, submittedRows.get(id), internationalRows);
   }
   // صفوف مرسلة لا تقابلها أبحاث في الطلب (بيانات قديمة): تبقى كما هي.
   for (const [researchId, row] of submittedCouncil) {
@@ -813,73 +790,39 @@ const normalizeEvaluation = (
     evaluation.researchScores = internationalRows;
   }
 
-  // 2) القسم (أ): تُشتق درجته من صفوف الأبحاث عند وجودها، وإلا تُقبل الدرجة
-  // المرسلة بعد تطبيق السقف (توافق مع الطلبات القديمة).
-  let publishing = clamp(payload.councilApprovedResearchScore, limits.publishing);
-  if (councilRows.length + internationalRows.length > 0) {
-    publishing = deriveResearchSectionScores({
-      councilRows,
-      internationalRows,
-      application,
-      config,
-    }).total;
-  }
-  evaluation.councilApprovedResearchScore = publishing;
+  // 2) القسم (أ): درجة المحكّم المرسلة فقط بعد تطبيق السقف (بلا اشتقاق تلقائي).
+  evaluation.councilApprovedResearchScore = clamp(
+    payload.councilApprovedResearchScore,
+    limits.publishing,
+  );
 
-  // 3) القسم (ب): تُحسب بنوده من بيانات الطلب عند توفرها، وإلا تُقبل درجات
-  // المحكّم بعد تطبيق سقف كل بند.
-  const activity = { total: 0 };
-  const derivedActivity = deriveScientificActivityScores(application, config);
-  let activitySum = 0;
+  // 3) القسم (ب): درجات المحكّم المرسلة فقط بعد تطبيق سقف كل بند.
+  const activity = {};
   for (const item of config.activityItems) {
-    const derived = derivedActivity[item.key];
-    const value =
-      derived !== undefined
-        ? clamp(derived, item.max)
-        : clamp(payload.scientificActivity?.[item.key], item.max);
-    activity[item.key] = round2(value);
-    activitySum += value;
+    activity[item.key] = round2(clamp(payload.scientificActivity?.[item.key], item.max));
   }
-  activity.total = clamp(activitySum, limits.activity.total);
   evaluation.scientificActivity = activity;
 
-  // 4) القسم (ج).
+  // 4) القسم (ج): درجات المحكّم المرسلة فقط.
   if (limits.community) {
     const communityLimits = limits.community;
-    const derivedCommunity = deriveCommunityScores(application, config);
-    const community =
-      derivedCommunity.communityActivitiesSub !== undefined
-        ? clamp(
-            derivedCommunity.communityActivitiesSub,
-            communityLimits.communityActivitiesSub,
-          )
-        : clamp(
-            payload.communityActivities?.communityActivitiesSub,
-            communityLimits.communityActivitiesSub,
-          );
-    const admin =
-      derivedCommunity.administrativePositions !== undefined
-        ? clamp(
-            derivedCommunity.administrativePositions,
-            communityLimits.administrativePositions,
-          )
-        : clamp(
-            payload.communityActivities?.administrativePositions,
-            communityLimits.administrativePositions,
-          );
     evaluation.communityActivities = {
-      communityActivitiesSub: round2(community),
-      administrativePositions: round2(admin),
-      total: clamp(community + admin, communityLimits.total),
+      communityActivitiesSub: round2(
+        clamp(
+          payload.communityActivities?.communityActivitiesSub,
+          communityLimits.communityActivitiesSub,
+        ),
+      ),
+      administrativePositions: round2(
+        clamp(
+          payload.communityActivities?.administrativePositions,
+          communityLimits.administrativePositions,
+        ),
+      ),
     };
   }
 
-  evaluation.finalScore = clamp(
-    publishing +
-      activity.total +
-      (evaluation.communityActivities?.total || 0),
-    limits.finalScore,
-  );
+  // لا تُحسب أي درجات إجمالية أو نهائية تلقائيًا.
 
   if (payload.notes && typeof payload.notes === "object" && !Array.isArray(payload.notes)) {
     const notes = {};

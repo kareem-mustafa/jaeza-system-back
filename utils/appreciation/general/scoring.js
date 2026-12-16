@@ -447,63 +447,35 @@ const normalizeEvaluation = (input = {}, application, cfg = config) => {
   const L = cfg.limits;
   const scipLimits = L.scipScore;
 
-  // أ- النشر العلمي الدولي: تُحسب من بيانات الطلب (Scopus) إن وُجدت،
-  // وإلا تُقبل الدرجة المرسلة بعد تطبيق السقف.
-  const publication = { total: 0 };
-  const derivedPublication = derivePublicationScores(application, cfg);
-  const hindexScore =
-    derivedPublication.hindexScore !== null
-      ? clamp(derivedPublication.hindexScore, scipLimits.hindexScore)
-      : clamp(payload.scipScore?.hindexScore, scipLimits.hindexScore);
-  const citationsScore =
-    derivedPublication.citationsScore !== null
-      ? clamp(derivedPublication.citationsScore, scipLimits.citationsScore)
-      : clamp(payload.scipScore?.citationsScore, scipLimits.citationsScore);
-  publication.hindexScore = round2(hindexScore);
-  publication.citationsScore = round2(citationsScore);
-  publication.total = clamp(hindexScore + citationsScore, scipLimits.total);
-  const evaluation = { scipScore: publication };
-
-  // ب- الأنشطة العلمية: تُحسب البنود من بيانات الطلب عند توفرها، وإلا تُقبل
-  // الدرجات المرسلة بعد تطبيق السقف الخاص بكل بند.
-  const activity = { total: 0 };
-  const derivedActivity = deriveScientificActivityScores(application, cfg);
-  let activitySum = 0;
-  for (const item of cfg.activityItems) {
-    const derived = derivedActivity[item.key];
-    const value =
-      derived !== undefined
-        ? clamp(derived, item.max)
-        : clamp(payload.scientificActivity?.[item.key], item.max);
-    activity[item.key] = round2(value);
-    activitySum += value;
-  }
-  activity.total = clamp(activitySum, L.scientificActivity.total);
-  evaluation.scientificActivity = activity;
-
-  // ج- الأنشطة الإدارية والمجتمعية.
-  const communityLimits = L.communityActivity;
-  const derivedCommunity = deriveCommunityScores(application, cfg);
-  const communityActivitySub =
-    derivedCommunity.communityActivitySub !== undefined
-      ? clamp(derivedCommunity.communityActivitySub, communityLimits.communityActivitySub)
-      : clamp(payload.communityActivity?.communityActivitySub, communityLimits.communityActivitySub);
-  const administrativePositions =
-    derivedCommunity.administrativePositions !== undefined
-      ? clamp(derivedCommunity.administrativePositions, communityLimits.administrativePositions)
-      : clamp(payload.communityActivity?.administrativePositions, communityLimits.administrativePositions);
-  evaluation.communityActivity = {
-    communityActivitySub: round2(communityActivitySub),
-    administrativePositions: round2(administrativePositions),
-    total: clamp(communityActivitySub + administrativePositions, communityLimits.total),
+  // أ- النشر العلمي الدولي: درجات المحكّم المرسلة فقط بعد تطبيق السقف.
+  const hindexScore = clamp(payload.scipScore?.hindexScore, scipLimits.hindexScore);
+  const citationsScore = clamp(payload.scipScore?.citationsScore, scipLimits.citationsScore);
+  const evaluation = {
+    scipScore: {
+      hindexScore: round2(hindexScore),
+      citationsScore: round2(citationsScore),
+    },
   };
 
-  evaluation.finalScore = clamp(
-    evaluation.scipScore.total +
-      activity.total +
-      evaluation.communityActivity.total,
-    L.finalScore,
-  );
+  // ب- الأنشطة العلمية: درجات المحكّم المرسلة فقط بعد تطبيق سقف كل بند.
+  const activity = {};
+  for (const item of cfg.activityItems) {
+    activity[item.key] = round2(clamp(payload.scientificActivity?.[item.key], item.max));
+  }
+  evaluation.scientificActivity = activity;
+
+  // ج- الأنشطة الإدارية والمجتمعية: درجات المحكّم المرسلة فقط.
+  const communityLimits = L.communityActivity;
+  evaluation.communityActivity = {
+    communityActivitySub: round2(
+      clamp(payload.communityActivity?.communityActivitySub, communityLimits.communityActivitySub),
+    ),
+    administrativePositions: round2(
+      clamp(payload.communityActivity?.administrativePositions, communityLimits.administrativePositions),
+    ),
+  };
+
+  // لا تُحسب أي درجات إجمالية أو نهائية تلقائيًا.
 
   if (payload.notes && typeof payload.notes === 'object' && !Array.isArray(payload.notes)) {
     const notes = {};

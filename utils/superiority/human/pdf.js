@@ -217,19 +217,19 @@ const renderRow = (row) => {
   return `
   <tr class="${row.isSection ? "section" : row.rowClass || ""}">
     <td>${escapeHtml(row.label)}</td>
-    <td class="score">${maxCell}</td>
     <td class="score">${formatNumber(row.score)}</td>
+    <td class="score">${maxCell}</td>
     ${notesCell}
   </tr>`;
 };
 
 const COLGROUP = `<colgroup><col class="c1" /><col class="c2" /><col class="c3" /><col class="c4" /></colgroup>`;
-const HEAD_ROW = `<tr><th>عناصر التحكيم</th><th>الدرجة النهائية</th><th>الدرجة</th><th>ملاحظات</th></tr>`;
+const HEAD_ROW = `<tr><th>عناصر التحكيم</th><th>الدرجة</th><th>الدرجة النهائية</th><th>ملاحظات</th></tr>`;
 
 const renderTotal = (total) => `<tr class="total">
           <td>الإجمالي</td>
-          <td class="score">${formatNumber(total.max)}</td>
           <td class="score">${formatNumber(total.score)}</td>
+          <td class="score">${formatNumber(total.max)}</td>
           <td></td>
         </tr>`;
 
@@ -400,8 +400,6 @@ const researchScoreIndex = (evaluation) => {
 };
 
 const HUMAN_ROLE_LABELS = { "وحيد": "باحث وحيد", "مراسل": "باحث مراسل", "مشارك": "باحث مشارك" };
-const HUMAN_ROLE_POINTS = { "وحيد": 2, "مراسل": 1, "مشارك": 0.5 };
-const { COUNCIL_TABLE, INTERNATIONAL_TABLE } = require("./scoring");
 
 // صف لكل بحث: العنوان + درجته + ملاحظته كاملة، وتحته صف دور الباحث للأبحاث الدولية
 const buildResearchRows = ({ entries, index, withRole, researchMax, roleMax }) => {
@@ -412,29 +410,11 @@ const buildResearchRows = ({ entries, index, withRole, researchMax, roleMax }) =
     const saved = index.get(String(entry?._id || "")) || {};
     const rawRole = withRole ? String(entry?.researcherRole || "").trim() : "";
     const role = rawRole ? HUMAN_ROLE_LABELS[rawRole] || rawRole : "";
-    // اشتقاق احتياطي من بيانات البحث نفسه لو درجة محفوظة ناقصة (تقييمات قديمة)
-    const derived = (() => {
-      const specialized = entry?.isSpecialized;
-      if (specialized !== true && specialized !== false) return {};
-      if (!withRole) {
-        const band = COUNCIL_TABLE[String(entry?.councilRatingBand || "")];
-        return band ? { researchScore: band[specialized] } : {};
-      }
-      const q = String(entry?.quartile || "").trim().toLowerCase();
-      const total = INTERNATIONAL_TABLE[q]?.[rawRole]?.[specialized];
-      const roleScore = HUMAN_ROLE_POINTS[rawRole];
-      if (total === undefined || roleScore === undefined) return {};
-      return {
-        researchScore: Math.round((total - roleScore) * 100) / 100,
-        researcherRoleScore: roleScore,
-      };
-    })();
+    // الدرجة المعروضة هي المحفوظة من إدخال المحكّم فقط؛ لا تُشتق من الطلب.
     const researchScore =
-      typeof saved.researchScore === "number" ? saved.researchScore : derived.researchScore ?? null;
+      typeof saved.researchScore === "number" ? saved.researchScore : null;
     const roleScore =
-      typeof saved.researcherRoleScore === "number"
-        ? saved.researcherRoleScore
-        : derived.researcherRoleScore ?? null;
+      typeof saved.researcherRoleScore === "number" ? saved.researcherRoleScore : null;
     const judgeNotes =
       Array.isArray(saved.notes) && saved.notes.length ? saved.notes : [saved.note];
     const noteLines = [...judgeNotes, saved.researcherRoleNote]

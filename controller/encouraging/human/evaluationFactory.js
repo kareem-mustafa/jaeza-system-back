@@ -130,18 +130,10 @@ const createEvaluationController = (deps) => {
     return application;
   };
 
-  const averageOf = (evaluations, application) => {
-    const counted = evaluations.filter(
-      isCountedEvaluation,
-    );
-    const total = counted.reduce(
-      (sum, e) => sum + toNum(e.evaluation?.finalScore),
-      0,
-    );
-    return {
-      counted,
-      average: counted.length ? round2(total / counted.length) : null,
-    };
+  const averageOf = (evaluations) => {
+    // لا تُحسب أي درجة تلقائيًا (بما فيها متوسط درجات المحكّمين).
+    const counted = evaluations.filter(isCountedEvaluation);
+    return { counted, average: null };
   };
 
   const refreshApplicationScores = async (application) => {
@@ -158,7 +150,7 @@ const createEvaluationController = (deps) => {
       ),
       Evaluation.updateMany(
         { application: application._id },
-        [{ $set: { myFinalScore: "$evaluation.finalScore" } }],
+        [{ $set: { myFinalScore: null } }],
         { updatePipeline: true },
       ),
     ]);
@@ -168,38 +160,12 @@ const createEvaluationController = (deps) => {
 
   const buildSummary = (evaluations, application) => {
     const { counted, average } = averageOf(evaluations, application);
-    const collectScoreAverages = (objs) => {
-      const sums = {};
-      const counts = {};
-      const visit = (value, path) => {
-        if (value && typeof value === 'object' && !Array.isArray(value)) {
-          Object.entries(value).forEach(([k, v]) => visit(v, path ? `${path}.${k}` : k));
-        } else if (typeof value === 'number' && Number.isFinite(value)) {
-          sums[path] = (sums[path] || 0) + value;
-          counts[path] = (counts[path] || 0) + 1;
-        }
-      };
-      (objs || []).forEach((ev) => visit(ev?.evaluation || {}, ''));
-      const out = {};
-      Object.keys(sums).forEach((p) => {
-        const parts = p.split('.');
-        let node = out;
-        parts.forEach((part, idx) => {
-          if (idx === parts.length - 1) {
-            node[part] = Math.round((sums[p] / counts[p]) * 100) / 100;
-          } else {
-            node[part] = node[part] || {};
-            node = node[part];
-          }
-        });
-      });
-      return out;
-    };
-    const scoreAverages = collectScoreAverages(counted);
+    const scoreAverages = {};
+
 
 
     return {
-      finalAvgScore: average,
+      finalAvgScore: null,
       scoreAverages,
       evaluationsCount: counted.length,
       countedEvaluations: counted.length,
@@ -565,12 +531,35 @@ const createEvaluationController = (deps) => {
         .lean(),
     ]);
 
+    const judgingFinishedForJudge = ["evaluated", "finished"].includes(
+      String(application.status || ""),
+    );
+    const isJudgeViewer = req.user.role === "judge";
+    let judgeFinalScores = [];
+    if (isJudgeViewer && judgingFinishedForJudge) {
+      const allEvaluations = await Evaluation.find({ application: application._id })
+        .select(SUMMARY_FIELDS)
+        .populate({ path: "judgeId", select: "fullName email" })
+        .lean();
+      judgeFinalScores = allEvaluations.map((item) => ({
+        judgeId: String(item.judgeId?._id || item.judgeId || ""),
+        judgeName: item.judgeId?.fullName || item.judgeId?.email || "محكّم",
+        finalScore:
+          item.evaluation?.finalScore === null || item.evaluation?.finalScore === undefined
+            ? null
+            : item.evaluation.finalScore,
+        status: item.statusOfJudgment || "",
+      }));
+    }
+
     return res.status(200).json({
       success: true,
       data: {
         ...buildSummary(evaluations, application),
-        finalAvgScore: null,
+        finalAvgScore:
+          isJudgeViewer && judgingFinishedForJudge ? application.finalAvgScore ?? null : null,
         mine,
+        judgeFinalScores,
       },
     });
   });

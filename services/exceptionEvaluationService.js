@@ -139,34 +139,10 @@ const isGeneralResearchEntry = (entry, leaves) =>
 
 // مجموعتا درجتي الأبحاث من كائن تحكيم مخزّن (لعرضهما في القائمة): مجموع
 // درجتي كل صفوف الأبحاث إن وُجدت، وإلا بندا قسم الأبحاث المجمّعان.
-const researchSubtotals = (evaluation = {}) => {
-  const ev = evaluation && typeof evaluation === "object" && !Array.isArray(evaluation) ? evaluation : {};
-  const rows = [
-    ...(Array.isArray(ev.researchScores) ? ev.researchScores : []),
-    ...(Array.isArray(ev.councilApproved) ? ev.councilApproved : []),
-  ];
-  if (rows.length > 0) {
-    return {
-      researchScoreTotal: round2(rows.reduce((sum, row) => sum + (Number(row && row.researchScore) || 0), 0)),
-      researcherRoleScoreTotal: round2(
-        rows.reduce((sum, row) => sum + (Number(row && row.researcherRoleScore) || 0), 0),
-      ),
-    };
-  }
-  const research =
-    ev.internationalResearchEvaluationScore &&
-    typeof ev.internationalResearchEvaluationScore === "object"
-      ? ev.internationalResearchEvaluationScore
-      : {};
-  const researchLeaf = research.quartileScore ?? research.researchTypeScore ?? null;
-  return {
-    researchScoreTotal: researchLeaf !== null && researchLeaf !== undefined ? round2(researchLeaf) : null,
-    researcherRoleScoreTotal:
-      research.researcherRoleScore !== null && research.researcherRoleScore !== undefined
-        ? round2(research.researcherRoleScore)
-        : null,
-  };
-};
+const researchSubtotals = () => ({
+  researchScoreTotal: null,
+  researcherRoleScoreTotal: null,
+});
 
 // مجموعات قابلة للعرض/التحرير من كائن تحكيم مخزّن: مجموعات كائنات بإجمالي،
 // قيم مفردة، وصفوف أبحاث. كل مجموعة ترجع notes (ملاحظات البنود/القسم من
@@ -196,17 +172,7 @@ const buildGroups = (evaluation = {}, entry, application) => {
       const scalarNotes = {};
       const scalarNote = noteOf(groupKey);
       if (scalarNote) scalarNotes[groupKey] = scalarNote;
-      // القيم المفردة المنشورة تُشتق من صفوف الأبحاث في إعادة الحساب أدناه؛
-      // نعلن مصدرها حتى تحسب الواجهة المعاينة من الصفوف دون معرفة أسماء المسارات.
-      let derivedFrom = null;
-      if (groupKey === "internationalResearchScore") {
-        derivedFrom = "researchScores";
-      } else if (groupKey === "councilApprovedResearchScore") {
-        derivedFrom =
-          leaves.internationalResearchScore !== undefined
-            ? "councilApproved"
-            : "councilApproved+researchScores";
-      }
+      const derivedFrom = null;
       groups.push({
         key: groupKey,
         kind: "scalar",
@@ -236,9 +202,6 @@ const buildGroups = (evaluation = {}, entry, application) => {
       });
     }
     if (items.length === 0) continue;
-    if (total === null || total === undefined) {
-      total = round2(items.reduce((sum, item) => sum + (Number(item.value) || 0), 0));
-    }
     const groupNotes = {};
     const sectionNote = noteOf(groupKey);
     if (sectionNote) groupNotes[groupKey] = sectionNote;
@@ -299,7 +262,7 @@ const buildGroups = (evaluation = {}, entry, application) => {
             researchScore,
             researcherRoleScore,
             note: (row && row.note) || "",
-            rowTotal: round2((Number(researchScore) || 0) + (Number(researcherRoleScore) || 0)),
+            rowTotal: null,
           };
         }),
     });
@@ -382,22 +345,9 @@ const validateAndRecompute = (
     changes.push({ field, before: before === undefined ? null : before, after });
   };
 
-  // القيم المفردة التي ستُعاد حسابها من صفوف الأبحاث لا تُقرأ من الحمولة مباشرة.
   const recomputeScalars = new Set();
-  const payloadHasRows =
-    RESEARCH_ARRAY_KEYS.some((key) => Array.isArray(payload[key]));
-  if (payloadHasRows) {
-    if (SCALAR_KEYS.includes("internationalResearchScore") && leaves.internationalResearchScore !== undefined) {
-      recomputeScalars.add("councilApprovedResearchScore");
-      recomputeScalars.add("internationalResearchScore");
-    } else if (leaves.councilApprovedResearchScore !== undefined) {
-      recomputeScalars.add("councilApprovedResearchScore");
-    }
-  }
-  // القطاع العام (تفوق/تشجيعية): مجموعا درجتيّ صفوف الأبحاث يُعيدان حساب
-  // بندَي قسم «تقييم الأبحاث الدولية» المجمّعَين بدل قراءتهما من الحمولة.
   const generalResearch = isGeneralResearchEntry(entry, leaves);
-  const recomputeGeneralLeaves = generalResearch && Array.isArray(payload.researchScores);
+  const recomputeGeneralLeaves = false;
   // لا تُعاد حساب بنود القسم المجمّعة إلا إذا تغيّرت درجة صف فعلًا؛ إرسال
   // الصفوف كما هي (أو تعديل ملاحظة فقط) لا يمسّ البنود المخزّنة.
   let generalGradesChanged = false;
@@ -516,125 +466,7 @@ const validateAndRecompute = (
     }
   }
 
-  // 3) إعادة حساب القيم المفردة المنشورة من صفوفها عند إرسال الصفوف.
-  // التقديرية الإنسانية: قسم (أ) واحد (35) يُشتق من أفضل 7 أبحاث إجمالًا.
-  const combinedHumanResearchRules =
-    typeof scoring?.deriveResearchSectionScores === "function" &&
-    scoring?.limits?.researchMaxPapers != null &&
-    leaves.internationalResearchScore === undefined;
-  const superiorityHumanResearchRules =
-    (entry.key === "superiority-human" ||
-      (scoring?.limits?.councilMaxResearches != null &&
-        scoring?.limits?.internationalMaxResearches != null)) &&
-    typeof scoring?.deriveResearchSectionScores === "function";
-  if (
-    combinedHumanResearchRules &&
-    recomputeScalars.has("councilApprovedResearchScore")
-  ) {
-    const derived = scoring.deriveResearchSectionScores({
-      councilRows: next.councilApproved,
-      internationalRows: next.researchScores,
-      application,
-      config: scoring,
-    });
-    const before = next.councilApprovedResearchScore ?? null;
-    const value = round2(derived.total);
-    next.councilApprovedResearchScore = value;
-    recordChange("evaluation.councilApprovedResearchScore", before, value);
-  } else if (
-    superiorityHumanResearchRules &&
-    (recomputeScalars.has("councilApprovedResearchScore") ||
-      recomputeScalars.has("internationalResearchScore"))
-  ) {
-    const derived = scoring.deriveResearchSectionScores({
-      councilRows: next.councilApproved,
-      internationalRows: next.researchScores,
-      application,
-      config: scoring,
-    });
-    if (recomputeScalars.has("councilApprovedResearchScore")) {
-      const before = next.councilApprovedResearchScore ?? null;
-      const councilValue = round2(derived.councilScore);
-      next.councilApprovedResearchScore = councilValue;
-      recordChange("evaluation.councilApprovedResearchScore", before, councilValue);
-    }
-    if (recomputeScalars.has("internationalResearchScore")) {
-      const before = next.internationalResearchScore ?? null;
-      const value = round2(derived.internationalScore);
-      next.internationalResearchScore = value;
-      recordChange("evaluation.internationalResearchScore", before, value);
-    }
-  } else {
-    if (recomputeScalars.has("councilApprovedResearchScore")) {
-      const fromCouncil = sumResearchRows(next.councilApproved);
-      const fromResearch = sumResearchRows(next.researchScores);
-      const cap = leaves.councilApprovedResearchScore;
-      const councilValue = round2(
-        Math.min(
-          recomputeScalars.has("internationalResearchScore") ? fromCouncil : fromCouncil + fromResearch,
-          cap ?? Number.POSITIVE_INFINITY,
-        ),
-      );
-      const before = next.councilApprovedResearchScore ?? null;
-      next.councilApprovedResearchScore = councilValue;
-      recordChange("evaluation.councilApprovedResearchScore", before, councilValue);
-    }
-    if (recomputeScalars.has("internationalResearchScore")) {
-      const cap = leaves.internationalResearchScore;
-      const value = round2(Math.min(sumResearchRows(next.researchScores), cap ?? Number.POSITIVE_INFINITY));
-      const before = next.internationalResearchScore ?? null;
-      next.internationalResearchScore = value;
-      recordChange("evaluation.internationalResearchScore", before, value);
-    }
-  }
-
-  // 3ب) القطاع العام: مجموعا درجتيّ كل بحث يُغذّيان بندَي قسم الأبحاث المجمّعَين بسقفيهما.
-  if (recomputeGeneralLeaves && generalGradesChanged) {
-    for (const leaf of RESEARCH_ROW_LEAVES) {
-      const pathName = GENERAL_RESEARCH_MAP[leaf];
-      const cap = leaves[pathName];
-      const fieldSum = (Array.isArray(next.researchScores) ? next.researchScores : []).reduce(
-        (sum, row) => sum + (Number(row && row[leaf]) || 0),
-        0,
-      );
-      const value = round2(Math.min(fieldSum, cap ?? Number.POSITIVE_INFINITY));
-      const before = getPath(next, pathName) ?? null;
-      setPath(next, pathName, value);
-      recordChange(`evaluation.${pathName}`, before, value);
-    }
-  }
-
-  // 4) إجماليات المجموعات ثم الدرجة النهائية — من البنود حصرًا.
-  let grandTotal = 0;
-  const groupKeys = new Set();
-  for (const pathName of Object.keys(leaves)) {
-    if (!pathName.includes(".")) continue;
-    const groupKey = pathName.split(".")[0];
-    if (groupKey === "finalScore") continue;
-    groupKeys.add(groupKey);
-  }
-  for (const groupKey of groupKeys) {
-    const group = next[groupKey];
-    if (!group || typeof group !== "object") continue;
-    let sum = 0;
-    for (const pathName of Object.keys(leaves)) {
-      if (!pathName.startsWith(`${groupKey}.`) || pathName.endsWith(".total")) continue;
-      sum += Number(getPath(next, pathName)) || 0;
-    }
-    const cap = leaves[`${groupKey}.total`];
-    const total = round2(cap !== null && cap !== undefined ? Math.min(sum, cap) : sum);
-    group.total = total;
-    grandTotal += total;
-  }
-  for (const scalarKey of SCALAR_KEYS) {
-    if (leaves[scalarKey] !== undefined) grandTotal += Number(next[scalarKey]) || 0;
-  }
-  const finalCap = leaves.finalScore;
-  next.finalScore = round2(
-    finalCap !== null && finalCap !== undefined
-      ? Math.min(grandTotal, finalCap)
-      : grandTotal,
-  );
+  // لا تُحسب أي درجات أو إجماليات تلقائيًا (بلا اشتقاق وبلا درجة نهائية).
 
   return { next, changes, maxMap: { leaves, rows } };
 };

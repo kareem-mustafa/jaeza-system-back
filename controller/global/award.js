@@ -56,19 +56,40 @@ const validateAwardTypeAndCategory = async ({ type, category }) => {
 
 const notifyAwardOpen = async (award) => {
   try {
-    const userIds = await User.distinct("_id", { isActive: true });
-    if (userIds.length === 0) return;
+    const users = await User.find({ isActive: true }).select("_id role").lean();
+    if (users.length === 0) return;
 
-    await sendNotificationToUsers({
-      userIds,
-      title: "فتح باب التقديم",
-      message: `تم فتح باب التقديم على جائزة "${award.title}"`,
-      notificationType: "AWARD_OPEN",
-      category: award.category,
-      type: award.type,
-      awardId: award._id,
-      link: `applicant/select-award?category=${award.category ?? ""}`,
-    });
+    // عند اختيار الإشعار ينتقل المستخدم لصفحة تفاصيل الجائزة المفتوحة
+    // (`/<role>/award-details?awardId=<id>`) — رابط خاص بكل دور حتى لا
+    // يصطدم المحكم/الإدارة بـRoleGuard (كان رابط المتقدم يُرسل للكل).
+    const linkByRole = {
+      applicant: `applicant/award-details?awardId=${award._id}`,
+      judge: `judge/award-details?awardId=${award._id}`,
+      admin: `admin/award-details?awardId=${award._id}`,
+      supervisor: `supervisor/award-details?awardId=${award._id}`,
+    };
+
+    const userIdsByRole = new Map();
+    for (const user of users) {
+      if (!linkByRole[user.role]) continue;
+      if (!userIdsByRole.has(user.role)) userIdsByRole.set(user.role, []);
+      userIdsByRole.get(user.role).push(user._id);
+    }
+
+    await Promise.allSettled(
+      [...userIdsByRole.entries()].map(([role, userIds]) =>
+        sendNotificationToUsers({
+          userIds,
+          title: "فتح باب التقديم",
+          message: `تم فتح باب التقديم على جائزة "${award.title}"`,
+          notificationType: "AWARD_OPEN",
+          category: award.category,
+          type: award.type,
+          awardId: award._id,
+          link: linkByRole[role],
+        }),
+      ),
+    );
   } catch (error) {
     console.error("award notifyAwardOpen:", String(award?._id), error?.message);
   }

@@ -243,18 +243,14 @@ const normalizeEvaluation = (
     evaluation.internationalResearchEvaluationScore = {
       researchTypeScore: type,
       researchRoleScore: role,
-      total: clamp(type + role, limits.total),
     };
   }
 
-  const activity = { total: 0 };
-  let activitySum = 0;
+  const activity = {};
   for (const item of config.activityItems) {
     const value = clamp(input.scientificActivity?.[item.key], item.max);
     activity[item.key] = value;
-    activitySum += value;
   }
-  activity.total = clamp(activitySum, config.limits.activity.total);
   evaluation.scientificActivity = activity;
 
   if (config.limits.community) {
@@ -270,7 +266,6 @@ const normalizeEvaluation = (
     evaluation.communityActivities = {
       communityActivitiesSub: community,
       administrativePositions: admin,
-      total: clamp(community + admin, limits.total),
     };
   }
 
@@ -311,63 +306,9 @@ const normalizeEvaluation = (
     }
     const mergedResearchRows = [...mergedById.values()];
 
-    // استكمال درجات أي بحث ناقص من بيانات الطلب بنفس جداول الفرونت التلقائية
-    // (مجلس: التقييم × التخصص | دولي: الربع × الدور × التخصص = بحث + دور)،
-    // عشان درجتا البحث والدور تدخلا كاملتين حتى لو الصف مبعوت ناقص أو مش مبعوت.
-    const ROLE_POINTS = { "وحيد": 2, "مراسل": 1, "مشارك": 0.5 };
-    const deriveRow = (entry, fromCouncil) => {
-      if (!entry || typeof entry !== "object") return null;
-      const researchId = String(entry._id || entry.id || "").trim();
-      if (!isValidResearchId(researchId)) return null;
-      const specialized = entry.isSpecialized;
-      if (specialized !== true && specialized !== false) return null;
-      if (fromCouncil) {
-        const band = COUNCIL_TABLE[String(entry.councilRatingBand || "")];
-        if (!band) return null;
-        return { researchId, researchScore: round2(band[specialized]) };
-      }
-      const quartile = String(entry.quartile || "").trim().toLowerCase();
-      const role = String(entry.researcherRole || "").trim();
-      const total = INTERNATIONAL_TABLE[quartile]?.[role]?.[specialized];
-      const roleScore = ROLE_POINTS[role];
-      if (total === undefined || roleScore === undefined) return null;
-      return {
-        researchId,
-        researchScore: round2(total - roleScore),
-        researcherRoleScore: roleScore,
-      };
-    };
-    const completedResearchRows = mergedResearchRows.map((row) => {
-      const fromCouncil = originById.get(row.researchId) === "council";
-      const entries = fromCouncil
-        ? application?.councilApprovedResearch
-        : application?.internationalResearchEvaluation;
-      const entry = (Array.isArray(entries) ? entries : []).find(
-        (e) => String(e?._id || e?.id || "") === row.researchId,
-      );
-      const derived = deriveRow(entry, fromCouncil);
-      if (!derived) return row;
-      return {
-        ...row,
-        ...(row.researchScore === undefined && derived.researchScore !== undefined
-          ? { researchScore: derived.researchScore }
-          : {}),
-        ...(row.researcherRoleScore === undefined && derived.researcherRoleScore !== undefined
-          ? { researcherRoleScore: derived.researcherRoleScore }
-          : {}),
-      };
-    });
-    for (const [entries, fromCouncil] of [
-      [application?.councilApprovedResearch, true],
-      [application?.internationalResearchEvaluation, false],
-    ]) {
-      for (const entry of Array.isArray(entries) ? entries : []) {
-        const derived = deriveRow(entry, fromCouncil);
-        if (!derived || mergedById.has(derived.researchId)) continue;
-        completedResearchRows.push(derived);
-        mergedById.set(derived.researchId, derived);
-      }
-    }
+    // صفوف المحكّم المرسلة فقط. لا تُستكمل أي درجة أو صف من بيانات الطلب —
+    // ما لم يدخله المحكّم يبقى صفراً.
+    const completedResearchRows = mergedResearchRows;
 
     const councilIds = new Set(
       (Array.isArray(application?.councilApprovedResearch)
@@ -389,26 +330,10 @@ const normalizeEvaluation = (
     evaluation.councilApproved = splitCouncil;
     evaluation.researchScores = splitInternational;
 
-    const derived = deriveResearchSectionScores({
-      councilRows: splitCouncil,
-      internationalRows: splitInternational,
-      application,
-      config,
-    });
-    council = derived.councilScore;
-    international = derived.internationalScore;
-    evaluation.councilApprovedResearchScore = council;
-    evaluation.internationalResearchScore = international;
+    evaluation.councilApproved = splitCouncil;
+    evaluation.researchScores = splitInternational;
   }
-
-  evaluation.finalScore = clamp(
-    council +
-      international +
-      (evaluation.internationalResearchEvaluationScore?.total || 0) +
-      activity.total +
-      (evaluation.communityActivities?.total || 0),
-    config.limits.finalScore,
-  );
+  // لا تُحسب أي درجات إجمالية أو نهائية تلقائيًا.
 
   if (input.notes && typeof input.notes === 'object' && !Array.isArray(input.notes)) {
     const notes = {};

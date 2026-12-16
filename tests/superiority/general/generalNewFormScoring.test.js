@@ -106,14 +106,20 @@ test("superiority-general new form: supervision score = min(floor(theses / 3), 4
   }
 });
 
-test("superiority-general new form: only the first 5 researches are counted", () => {
+test("superiority-general new form: only the first 5 judge-submitted researches are counted", () => {
   const researches = Array.from({ length: 6 }, (_, index) => ({
     _id: oid(index + 1),
     quartile: "q1",
     researcherRole: "first_author",
   }));
 
-  const evaluation = normalizeEvaluation({}, {
+  const evaluation = normalizeEvaluation({
+    researchEvaluations: researches.map((row) => ({
+      researchId: row._id,
+      quartile: "Q1",
+      role: "باحث وحيد",
+    })),
+  }, {
     internationalResearchEvaluation: researches,
   });
 
@@ -125,7 +131,7 @@ test("superiority-general new form: only the first 5 researches are counted", ()
   assert.ok(evaluation.researchEvaluations.every((row) => row.score === 6));
 });
 
-test("superiority-general new form: H-index, citations, research rows and supervision derive from the application", () => {
+test("superiority-general new form: nothing derives from the application; only judge-submitted scores are stored", () => {
   const application = {
     internationalPublishing: { hIndex: 25, citations: 120 },
     internationalResearchEvaluation: [
@@ -140,19 +146,26 @@ test("superiority-general new form: H-index, citations, research rows and superv
     },
   };
 
-  const evaluation = normalizeEvaluation({}, application);
+  // بلا درجات مرسلة من المحكّم: أصفار رغم بيانات الطلب الكاملة.
+  const empty = normalizeEvaluation({}, application);
+  assert.equal(empty.scipScore.total, 0);
+  assert.equal(empty.internationalResearchEvaluationScore.total, 0);
+  assert.equal(empty.scientificActivity.thesisSupervision, 0);
+  assert.equal(empty.finalScore, 0);
+  assert.equal(empty.researchScores, undefined);
+
+  // الدرجات المرسلة تُحفظ كما دخلت (بعد السقوف)، ولا تحل محلها بيانات الطلب.
+  const evaluation = normalizeEvaluation({
+    scipScore: { hindexScore: 20, citationsScore: 2 },
+    scientificActivity: { thesisSupervision: 3 },
+  }, application);
 
   assert.equal(evaluation.scipScore.hindexScore, 20);
   assert.equal(evaluation.scipScore.citationsScore, 2);
   assert.equal(evaluation.scipScore.total, 22);
-
-  // Q1+Q2+Q3+Q4+Q1 = 4+3+2+1+4 = 14، والأدوار = 2+1+0.5+0.5+2 = 6.
-  assert.equal(evaluation.internationalResearchEvaluationScore.quartileScore, 14);
-  assert.equal(evaluation.internationalResearchEvaluationScore.researchRoleScore, 6);
-  assert.equal(evaluation.internationalResearchEvaluationScore.total, 20);
-
+  assert.equal(evaluation.internationalResearchEvaluationScore.total, 0);
   assert.equal(evaluation.scientificActivity.thesisSupervision, 3);
-  assert.equal(evaluation.finalScore, 45);
+  assert.equal(evaluation.finalScore, 25);
 });
 
 test("superiority-general new form: submitted aggregates are capped and never negative", () => {

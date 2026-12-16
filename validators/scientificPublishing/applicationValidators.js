@@ -154,7 +154,6 @@ const updateJournalEntryStatusSchema = withRejectionReason(
 
 const updateApplicationStatusSchema = z.object({
   status: applicationStatusEnum(REVIEW_STATUSES),
-  reason: reasonSchema,
 });
 
 const submitGrievanceSchema = z.object({

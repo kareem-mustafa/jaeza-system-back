@@ -1276,26 +1276,19 @@ const createExceptionsController = (deps = {}) => {
   const refreshApplicationScores = async (entry, applicationId) => {
     if (!entry || !applicationId) return;
     const evaluations = await findLean(entry.Evaluation, { application: applicationId });
-    // مستندات بلا درجة نهائية بعد (أُنشئت فارغة لتوثيق بدء التحكيم) لا تدخل في المتوسط ولا المحكّمين الحاسبين
     const counted = evaluations.filter(
-      (ev) =>
-        !EXCLUDED_JUDGMENT_STATUSES.includes(ev.statusOfJudgment) &&
-        ev.evaluation &&
-        ev.evaluation.finalScore !== null &&
-        ev.evaluation.finalScore !== undefined,
+      (ev) => !EXCLUDED_JUDGMENT_STATUSES.includes(ev.statusOfJudgment),
     );
-    const total = counted.reduce((sum, ev) => sum + (Number(ev.evaluation && ev.evaluation.finalScore) || 0), 0);
-    const average = counted.length ? round2(total / counted.length) : null;
     const judgmentsBy = [...new Set(counted.map((ev) => String(idOf(ev.judgeId))))];
     await entry.Application.updateOne(
       { _id: applicationId },
-      { $set: { judgmentsBy, finalAvgScore: average } },
+      { $set: { judgmentsBy, finalAvgScore: null } },
     );
     await Promise.all(
       evaluations.map((ev) =>
         entry.Evaluation.updateOne(
           { _id: ev._id },
-          { $set: { myFinalScore: (ev.evaluation && ev.evaluation.finalScore) ?? null } },
+          { $set: { myFinalScore: null } },
         ),
       ),
     );

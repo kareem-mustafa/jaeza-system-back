@@ -488,7 +488,6 @@ const buildApplicationValidators = ({
 
   const updateHumanApplicationStatusSchema = z.object({
     status: applicationStatusEnum(REVIEW_STATUSES),
-    reason: reasonSchema,
   });
 
   return {

@@ -630,7 +630,7 @@ const notifyAdminsOfAddedEntries = async (application, award, count) => {
 };
 
 const notifyApplicantOfStatusChange = async (application, award, newStatus) => {
-  const reasonSuffix = application.statusReason ? ` — السبب: ${application.statusReason}` : "";
+  const reasonSuffix = "";
   await sendNotificationToUser({
     userId: application.applicantId,
     title: "تحديث حالة طلبك",
@@ -1983,7 +1983,7 @@ const updateApplicationStatus = async (req, res, next) => {
     }
 
     application.status = newStatus;
-    application.statusReason = hasText(req.body.reason) ? String(req.body.reason).trim() : null;
+    application.statusReason = null;
     application.statusHistory.push({
       from: previousStatus,
       to: newStatus,
@@ -2002,7 +2002,7 @@ const updateApplicationStatus = async (req, res, next) => {
       actorId: getRequesterId(req),
       from: previousStatus,
       to: newStatus,
-      reason: application.statusReason ? "provided" : null,
+      reason: null,
     });
     return sendApplication(res, application, { viewer: req.user });
   } catch (err) {

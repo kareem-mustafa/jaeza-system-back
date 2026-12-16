@@ -275,24 +275,20 @@ const normalizeEvaluation = (input = {}, application, config = defaultScoringCon
 
   const L = config.limits;
 
-  const publication = { total: 0 };
-  let publicationSum = 0;
+  // أ- النشر العلمي: درجات المحكّم المرسلة فقط.
+  const publication = {};
   for (const item of config.publicationItems) {
-    const value = clamp(input.scipScore?.[item.key], item.max);
-    publication[item.key] = value;
-    publicationSum += value;
+    publication[item.key] = clamp(input.scipScore?.[item.key], item.max);
   }
-  publication.total = clamp(publicationSum, L.scipScore);
 
-  const research = { total: 0 };
-  let researchSum = 0;
+  // ب- الأبحاث الدولية: درجات المحكّم المرسلة فقط + صفوف الأبحاث كما أرسلها.
+  const research = {};
   for (const item of config.researchItems) {
-    const value = clamp(input.internationalResearchEvaluationScore?.[item.key], item.max);
-    research[item.key] = value;
-    researchSum += value;
+    research[item.key] = clamp(
+      input.internationalResearchEvaluationScore?.[item.key],
+      item.max,
+    );
   }
-  // صفوف الأبحاث لكل بحث: عند وجودها تُشتق درجتا القسم ب من الصفوف
-  // (بسقفي 25 و10) بدل القيم المجمعة المرسلة، وتُحفظ الصفوف بسقوف البحث الواحد.
   let researchScores;
   if (Array.isArray(input.researchScores)) {
     const paper = config.paperLimits || { maxPaperScore: 5, maxRoleScore: 2, maxPapers: 5 };
@@ -325,87 +321,18 @@ const normalizeEvaluation = (input = {}, application, config = defaultScoringCon
         researchScores.push(row);
       }
     }
-    const qItem = config.researchItems.find((i) => i.key === "quartileScore");
-    const rItem = config.researchItems.find((i) => i.key === "researchRoleScore");
-    if (researchScores.length > 0) {
-      research.quartileScore = clamp(
-        researchScores.reduce((s, r) => s + (Number(r.researchScore) || 0), 0),
-        qItem ? qItem.max : 25,
-      );
-      research.researchRoleScore = clamp(
-        researchScores.reduce((s, r) => s + (Number(r.researcherRoleScore) || 0), 0),
-        rItem ? rItem.max : 10,
-      );
-      researchSum = research.quartileScore + research.researchRoleScore;
-    }
   }
-  // استكمال صفوف الأبحاث الناقصة من بيانات الطلب: درجة الربع ودرجة دور الباحث
-  // تُشتقان من تصنيف البحث ودوره في الطلب (نفس قيم الفرونت الافتراضية)، عشان
-  // الدرجتان تدخلا كاملتين حتى لو الصف مبعوت ناقص أو مش مبعوت أصلًا.
-  {
-    const appEntries = Array.isArray(application?.internationalResearchEvaluation)
-      ? application.internationalResearchEvaluation
-      : [];
-    const paperLimits = config.paperLimits || { maxPaperScore: 5, maxRoleScore: 2, maxPapers: 5 };
-    if (appEntries.length) {
-      const current = Array.isArray(researchScores) ? researchScores : [];
-      const byId = new Map(current.map((r) => [String(r.researchId || ""), r]));
-      const completed = [];
-      appEntries.slice(0, paperLimits.maxPapers).forEach((entry, index) => {
-        const rid = String(entry?._id || entry?.id || "").trim();
-        let base = rid ? byId.get(rid) : undefined;
-        if (!base && current[index] && !current[index].researchId) base = current[index];
-        const row = { ...(base || {}) };
-        if (rid && !row.researchId) row.researchId = rid;
-        const q = String(entry?.quartile || "").trim().toLowerCase();
-        const derivedQ = paperLimits.quartilePoints?.[q];
-        const derivedR = paperLimits.rolePoints?.[String(entry?.researcherRole || "").trim()];
-        if (row.researchScore === undefined && derivedQ !== undefined) row.researchScore = derivedQ;
-        if (row.researcherRoleScore === undefined && derivedR !== undefined) row.researcherRoleScore = derivedR;
-        if (row.researchScore !== undefined || row.researcherRoleScore !== undefined || row.note) {
-          completed.push(row);
-        }
-      });
-      for (const r of current) {
-        if (
-          r.researchId &&
-          !appEntries.some((e) => String(e?._id || e?.id || "") === String(r.researchId))
-        ) {
-          completed.push(r);
-        }
-      }
-      if (completed.length) {
-        researchScores = completed;
-        const qItem = config.researchItems.find((i) => i.key === "quartileScore");
-        const rItem = config.researchItems.find((i) => i.key === "researchRoleScore");
-        research.quartileScore = clamp(
-          completed.reduce((s, r) => s + (Number(r.researchScore) || 0), 0),
-          qItem ? qItem.max : 25,
-        );
-        research.researchRoleScore = clamp(
-          completed.reduce((s, r) => s + (Number(r.researcherRoleScore) || 0), 0),
-          rItem ? rItem.max : 10,
-        );
-        researchSum = research.quartileScore + research.researchRoleScore;
-      }
-    }
-  }
-  research.total = clamp(researchSum, L.researchEvaluation);
 
-  const activity = { total: 0 };
-  let activitySum = 0;
+  // ج- النشاط العلمي: درجات المحكّم المرسلة فقط.
+  const activity = {};
   for (const item of config.activityItems) {
-    const value = clamp(input.scientificActivity?.[item.key], item.max);
-    activity[item.key] = value;
-    activitySum += value;
+    activity[item.key] = clamp(input.scientificActivity?.[item.key], item.max);
   }
-  activity.total = clamp(activitySum, L.activity.total);
 
   const evaluation = {
     scipScore: publication,
     internationalResearchEvaluationScore: research,
     scientificActivity: activity,
-    finalScore: clamp(publication.total + research.total + activity.total, L.finalScore),
   };
   if (researchScores) evaluation.researchScores = researchScores;
 

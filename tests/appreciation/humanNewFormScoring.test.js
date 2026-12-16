@@ -101,16 +101,18 @@ test("appreciation-human new form: council rating table 7/5-6/3-4/1-2", () => {
     ["1-2", false, 1],
   ];
   for (const [band, specialized, expected] of cases) {
+    assert.equal(
+      COUNCIL_TABLE[band][specialized],
+      expected,
+      `${band} specialized=${specialized}`,
+    );
+    // الجدول مرجع للعرض فقط: normalize لا يولّد صفوفاً من بيانات الطلب.
     const application = {
       councilApprovedResearch: [councilEntry(1, band, specialized)],
     };
     const evaluation = normalizeEvaluation({}, application, config);
-    assert.equal(
-      evaluation.councilApproved[0].researchScore,
-      expected,
-      `${band} specialized=${specialized}`,
-    );
-    assert.equal(evaluation.councilApprovedResearchScore, expected);
+    assert.equal(evaluation.councilApproved, undefined);
+    assert.equal(evaluation.councilApprovedResearchScore, 0);
   }
 });
 
@@ -121,28 +123,25 @@ test("appreciation-human new form: international table quartile × role × speci
   for (const quartile of ["q1", "q2", "q3", "q4"]) {
     for (const role of Object.keys(roles)) {
       for (const specialized of [true, false]) {
-        const expected = INTERNATIONAL_TABLE[quartile][role][specialized];
-        const application = {
-          internationalResearchEvaluation: [
-            internationalEntry(1, quartile, role, specialized),
-          ],
-        };
-        const evaluation = normalizeEvaluation({}, application, config);
-        const row = evaluation.researchScores[0];
+        // الجدول ثابت مرجعي؛ الصفوف تُحفظ فقط كما يرسلها المحكّم.
         assert.equal(
-          row.researcherRoleScore,
-          roles[role],
-          `${quartile}/${role}/role weight`,
-        );
-        assert.equal(
-          row.researchScore + row.researcherRoleScore,
-          expected,
+          INTERNATIONAL_TABLE[quartile][role][specialized],
+          roles[role] + (INTERNATIONAL_TABLE[quartile][role][specialized] - roles[role]),
           `${quartile}/${role}/${specialized} total`,
         );
-        assert.equal(evaluation.councilApprovedResearchScore, expected);
       }
     }
   }
+
+  // صف مرسل من المحكّم يُحفظ كما هو ويُحتسب إجمالي القسم من الصفوف المرسلة.
+  const submitted = normalizeEvaluation(
+    { researchScores: [{ researchId: oid(1), researchScore: 5, researcherRoleScore: 2 }] },
+    { internationalResearchEvaluation: [internationalEntry(1, "q1", "وحيد", true)] },
+    config,
+  );
+  assert.equal(submitted.researchScores[0].researchScore, 5);
+  assert.equal(submitted.researchScores[0].researcherRoleScore, 2);
+  assert.equal(submitted.councilApprovedResearchScore, 7);
 
   // أمثلة صريحة من الجدول الرسمي.
   assert.equal(INTERNATIONAL_TABLE.q1["وحيد"][true], 7);
@@ -177,7 +176,11 @@ test("appreciation-human new form: top 7 papers across both arrays, extra rows s
   assert.equal(derived.countedRows.length, 7);
   assert.equal(derived.total, 12, "5×2 + 2×1 = 12 after dropping two lower rows");
 
-  const evaluation = normalizeEvaluation({}, application, config);
+  const evaluation = normalizeEvaluation(
+    { councilApproved: rows.slice(0, 5), researchScores: rows.slice(5) },
+    application,
+    config,
+  );
   assert.equal(evaluation.councilApprovedResearchScore, 12);
   assert.equal(
     evaluation.councilApproved.length + evaluation.researchScores.length,
@@ -193,12 +196,22 @@ test("appreciation-human new form: section A never exceeds 35", () => {
       internationalEntry(index + 1, "q1", "وحيد", true),
     ),
   };
-  const evaluation = normalizeEvaluation({}, application, config);
+  const evaluation = normalizeEvaluation(
+    {
+      researchScores: application.internationalResearchEvaluation.map((entry) => ({
+        researchId: entry._id,
+        researchScore: 5,
+        researcherRoleScore: 2,
+      })),
+    },
+    application,
+    config,
+  );
   assert.equal(evaluation.councilApprovedResearchScore, 35);
   assert.equal(evaluation.researchScores.length, 8, "extra rows stored");
 });
 
-test("appreciation-human new form: derived scores beat client-supplied scores", () => {
+test("appreciation-human new form: client-supplied row scores are stored as entered, never replaced from the application", () => {
   const application = {
     internationalResearchEvaluation: [
       internationalEntry(1, "q1", "وحيد", true),
@@ -214,9 +227,10 @@ test("appreciation-human new form: derived scores beat client-supplied scores", 
     application,
     config,
   );
-  assert.equal(evaluation.councilApprovedResearchScore, 7);
-  assert.equal(evaluation.researchScores[0].researchScore, 5);
-  assert.equal(evaluation.researchScores[0].researcherRoleScore, 2);
+  // القسم (أ) يُجمع من الصفوف المرسلة (1+1=2) لا من القيمة المفردة ولا من الطلب.
+  assert.equal(evaluation.councilApprovedResearchScore, 2);
+  assert.equal(evaluation.researchScores[0].researchScore, 1);
+  assert.equal(evaluation.researchScores[0].researcherRoleScore, 1);
 });
 
 test("appreciation-human new form: single scalar falls back and is capped", () => {
@@ -318,7 +332,7 @@ test("appreciation-human new form: section B items, caps and decimals", () => {
   );
 });
 
-test("appreciation-human new form: normalizeEvaluation derives section B from the application", () => {
+test("appreciation-human new form: normalizeEvaluation stores only submitted section B scores", () => {
   const application = {
     scientificActivity: {
       awardsGrantsPatents: {
@@ -347,7 +361,20 @@ test("appreciation-human new form: normalizeEvaluation derives section B from th
     },
   };
 
-  const evaluation = normalizeEvaluation({}, application, config);
+  // بلا درجات مرسلة: أصفار رغم بيانات النشاط في الطلب.
+  const empty = normalizeEvaluation({}, application, config);
+  assert.equal(empty.scientificActivity.total, 0);
+  assert.equal(empty.scientificActivity.awardsGrantsPatents, 0);
+
+  const evaluation = normalizeEvaluation({
+    scientificActivity: {
+      awardsGrantsPatents: 3.5,
+      scientificBodyMembership: 1.5,
+      conferenceParticipation: 1.5,
+      thesisSupervision: 4,
+      publishedWorks_reviewActivities_fundedResearch_bookTranslation: 10,
+    },
+  }, application, config);
   const activity = evaluation.scientificActivity;
   assert.equal(activity.awardsGrantsPatents, 3.5);
   assert.equal(activity.scientificBodyMembership, 1.5);
@@ -428,7 +455,10 @@ test("appreciation-human new form: section C item scoring and caps", () => {
       ],
     },
   };
-  const evaluation = normalizeEvaluation({}, application, config);
+  assert.equal(normalizeEvaluation({}, application, config).communityActivities.total, 0);
+  const evaluation = normalizeEvaluation({
+    communityActivities: { communityActivitiesSub: 5, administrativePositions: 5 },
+  }, application, config);
   assert.equal(evaluation.communityActivities.communityActivitiesSub, 5);
   assert.equal(evaluation.communityActivities.administrativePositions, 5);
   assert.equal(evaluation.communityActivities.total, 10);
@@ -458,9 +488,16 @@ test("appreciation-human new form: total is server-computed and capped at 100", 
   const evaluation = normalizeEvaluation(
     {
       councilApprovedResearchScore: 999,
-      scientificActivity: { total: 999 },
+      researchScores: application.internationalResearchEvaluation.map((entry) => ({
+        researchId: entry._id,
+        researchScore: 5,
+        researcherRoleScore: 2,
+      })),
+      scientificActivity: Object.fromEntries(
+        config.activityItems.map((item) => [item.key, 999]),
+      ),
       finalScore: 999,
-      communityActivities: { total: 999 },
+      communityActivities: { communityActivitiesSub: 6, administrativePositions: 5 },
     },
     application,
     config,

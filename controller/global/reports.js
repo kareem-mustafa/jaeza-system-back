@@ -109,31 +109,91 @@ const safeNameSegment = (value) =>
 
 const SUPERVISOR_ROLES = ["admin", "supervisor"];
 
-const getScopeFilter = async (req) => {
-  const requesterId = getRequesterId(req);
-  const { role } = req.user;
+// معرّف منشئ التقرير — from قد يكون ObjectId خامًا أو populated object
+const reportCreatorId = (report) => {
+  const creator = report?.createdBy;
+  if (!creator) return null;
+  return String(creator._id || creator.id || creator);
+};
 
+// هل التقرير من إنشاء/رفع admin أو supervisor؟
+// التقارير المرفوعة تحمل uploaderRole، والمولّدة تُنسب عبر createdBy (دوره يُجلب من المستخدم)
+const isSupervisorReport = async (report) => {
+  if (report?.uploaderRole) return SUPERVISOR_ROLES.includes(report.uploaderRole);
+  const creatorId = reportCreatorId(report);
+  if (!creatorId || creatorId === "[object Object]") return false;
+  const creator = await User.findById(creatorId).select("role").lean();
+  return SUPERVISOR_ROLES.includes(creator?.role);
+};
+
+const getSupervisorUserIds = async () => {
+  const supervisors = await User.find({ role: { $in: SUPERVISOR_ROLES } })
+    .select("_id")
+    .lean();
+  return supervisors.map((u) => u._id);
+};
+
+// شرط «تقرير supervisor/admin» داخل $or — بالدور المسجّل أو بمعرّف المنشئ
+const supervisorReportCondition = (supervisorIds) => ({
+  $or: [
+    { uploaderRole: { $in: SUPERVISOR_ROLES } },
+    { createdBy: { $in: supervisorIds } },
+  ],
+});
+
+// «تقاريري»: التقرير النهائي الموقّع من supervisor/admin على طلبات المستخدم كمقدّم
+const buildMineScope = (requesterId, supervisorIds) => ({
+  applicantId: requesterId,
+  ...supervisorReportCondition(supervisorIds),
+  fileType: "upload",
+});
+
+/**
+ * نطاق الرؤية حسب الدور والصفحة (assigned = الافتراضي، mine = «تقاريري»):
+ *  - admin/supervisor: كل التقارير.
+ *  - applicant: تقاريري دائمًا (الموقّع النهائي من supervisor/admin على طلباته).
+ *  - judge/assigned: تقارير الطلبات المسندة إليه التي أنشأها/رفعها هو،
+ *    أو تقارير supervisor/admin على نفس الطلبات. (تقارير محكّمين آخرين مخفية)
+ *  - judge/mine: كالمتقدم تمامًا — طلباته كمقدّم والموقّع النهائي من supervisor/admin عليها.
+ */
+const buildScopeFilter = (role, requesterId, { mine = false, supervisorIds = [], assignedIds = [] } = {}) => {
   if (role === "admin" || role === "supervisor") return {};
 
-  const supervisorSigned = {
-    fileType: "upload",
-    uploaderRole: { $in: SUPERVISOR_ROLES },
-  };
-  if (role === "applicant") {
-    return { applicantId: requesterId, ...supervisorSigned };
+  if (role === "applicant" || mine) {
+    return role === "applicant" || role === "judge"
+      ? buildMineScope(requesterId, supervisorIds)
+      : null;
   }
 
   if (role === "judge") {
-
+    if (!assignedIds.length) return { _id: null };
     return {
+      applicationId: { $in: assignedIds },
       $or: [
         { createdBy: requesterId },
-        { applicantId: requesterId, ...supervisorSigned },
+        supervisorReportCondition(supervisorIds),
       ],
     };
   }
 
   return null;
+};
+
+const getScopeFilter = async (req) => {
+  const requesterId = getRequesterId(req);
+  const { role } = req.user;
+  const mine = req.query?.scope === "mine";
+
+  if (role === "admin" || role === "supervisor") return {};
+
+  const [supervisorIds, assignedIds] = await Promise.all([
+    getSupervisorUserIds(),
+    role === "judge" && !mine
+      ? getApplicationIdsWhereJudgedBy(requesterId)
+      : Promise.resolve([]),
+  ]);
+
+  return buildScopeFilter(role, requesterId, { mine, supervisorIds, assignedIds });
 };
 
 const mergeFilters = (scope, extra) => {
@@ -152,15 +212,34 @@ const canAccessReport = async (report, user) => {
 
   if (SUPERVISOR_ROLES.includes(role)) return true;
 
-  if (report.createdBy && String(report.createdBy) === requesterId) return true;
+  // منشئ التقرير نفسه (محكّم أنشأه/رفعه أثناء التحكيم)
+  if (reportCreatorId(report) === requesterId) return true;
 
-  const app = await findApplicationById(report.applicationId, "applicantId");
-  if (!app || String(app.applicantId) !== requesterId) return false;
+  const app = await findApplicationById(
+    report.applicationId?._id || report.applicationId,
+    "applicantId judgmentIds",
+  );
+  if (!app) return false;
+
+  // محكّم على هذا الطلب: تقارير supervisor/admin عليه فقط (تقارير المحكّمين الآخرين مخفية)
+  const isAssignedJudge = (app.judgmentIds || []).some(
+    (id) => String(id) === requesterId,
+  );
+  if (role === "judge" && isAssignedJudge) {
+    return isSupervisorReport(report);
+  }
+
+  // «تقاريري»: صاحب الطلب يرى التقرير النهائي الموقّع من supervisor/admin على طلبه فقط
+  if (String(app.applicantId) !== requesterId) return false;
   if (report.fileType !== "upload") return false;
-  if (report.uploaderRole) return SUPERVISOR_ROLES.includes(report.uploaderRole);
+  return isSupervisorReport(report);
+};
 
-  const uploader = await User.findById(report.createdBy).select("role").lean();
-  return SUPERVISOR_ROLES.includes(uploader?.role);
+// الحذف: admin/supervisor دائمًا، أو منشئ التقرير نفسه — لا يتوسّع بصلاحية العرض
+const canDeleteReport = (report, user) => {
+  const requesterId = String(user._id || user.id);
+  if (SUPERVISOR_ROLES.includes(user.role)) return true;
+  return reportCreatorId(report) === requesterId;
 };
 
 const listReports = async (req, res, extra = {}) => {
@@ -308,7 +387,7 @@ const deleteReportById = async (req, res, next) => {
     const report = await Report.findById(id);
     if (!report) return res.status(404).json({ success: false, code: "REPORT_NOT_FOUND", ...GLOBAL_ERRORS.REPORT_NOT_FOUND });
 
-    if (!(await canAccessReport(report, req.user))) {
+    if (!canDeleteReport(report, req.user)) {
       return res.status(403).json({ success: false, code: "REPORT_FORBIDDEN_DELETE", ...GLOBAL_ERRORS.REPORT_FORBIDDEN_DELETE });
     }
 
@@ -510,6 +589,7 @@ const uploadApplicationReport = async (req, res, next) => {
 };
 
 module.exports = {
+  buildScopeFilter,
   getReportById,
   getAllReports,
   getReportsByJudge,

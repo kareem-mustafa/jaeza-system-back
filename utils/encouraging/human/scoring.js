@@ -119,37 +119,29 @@ const normalizeEvaluation = (
       ? config.limits.publishing.international
       : publishingCap;
   const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
-  let publishing = clamp(input.councilApprovedResearchScore, publishingCap);
-  let international = clamp(input.internationalResearchScore, internationalCap);
+  // درجات المحكّم المرسلة فقط — بلا أي اشتقاق تلقائي من الصفوف.
   const evaluation = {
-    councilApprovedResearchScore: publishing,
-    internationalResearchScore: international,
+    councilApprovedResearchScore: round2(clamp(input.councilApprovedResearchScore, publishingCap)),
+    internationalResearchScore: round2(clamp(input.internationalResearchScore, internationalCap)),
   };
 
-  const activity = { total: 0 };
-  let activitySum = 0;
+  const activity = {};
   for (const item of config.activityItems) {
-    const value = clamp(input.scientificActivity?.[item.key], item.max);
-    activity[item.key] = value;
-    activitySum += value;
+    activity[item.key] = clamp(input.scientificActivity?.[item.key], item.max);
   }
-  activity.total = clamp(activitySum, config.limits.activity.total);
   evaluation.scientificActivity = activity;
 
   if (config.limits.community) {
     const limits = config.limits.community;
-    const community = clamp(
-      input.communityActivities?.communityActivitiesSub,
-      limits.communityActivitiesSub,
-    );
-    const admin = clamp(
-      input.communityActivities?.administrativePositions,
-      limits.administrativePositions,
-    );
     evaluation.communityActivities = {
-      communityActivitiesSub: community,
-      administrativePositions: admin,
-      total: clamp(community + admin, limits.total),
+      communityActivitiesSub: clamp(
+        input.communityActivities?.communityActivitiesSub,
+        limits.communityActivitiesSub,
+      ),
+      administrativePositions: clamp(
+        input.communityActivities?.administrativePositions,
+        limits.administrativePositions,
+      ),
     };
   }
 
@@ -233,39 +225,8 @@ const normalizeEvaluation = (
       0,
       config.limits.internationalPapersMax ?? 5,
     );
-    // القيمتان المفردتان تُشتقان دائمًا من الصفوف (نفس نمط التفوق الإنساني)،
-    // حتى لا تنفصل درجة القسم عن تفاصيل الأبحاث.
-    publishing = round2(
-      clamp(
-        evaluation.councilApproved.reduce(
-          (sum, row) => sum + (Number(row.researchScore) || 0),
-          0,
-        ),
-        publishingCap,
-      ),
-    );
-    international = round2(
-      clamp(
-        evaluation.researchScores.reduce(
-          (sum, row) =>
-            sum +
-            (Number(row.researchScore) || 0) +
-            (Number(row.researcherRoleScore) || 0),
-          0,
-        ),
-        internationalCap,
-      ),
-    );
-    evaluation.councilApprovedResearchScore = publishing;
-    evaluation.internationalResearchScore = international;
   }
-  evaluation.finalScore = clamp(
-    publishing +
-      international +
-      activity.total +
-      (evaluation.communityActivities?.total || 0),
-    config.limits.finalScore,
-  );
+  // لا تُحسب أي درجات إجمالية أو نهائية تلقائيًا.
 
   if (input.notes && typeof input.notes === 'object' && !Array.isArray(input.notes)) {
     // مفاتيح ملاحظات البنود المسموحة فقط (نفس قائمة الـzod) — أي مفتاح

@@ -361,19 +361,16 @@ const buildResearchRow = (entry, cfg) => {
   const hasQuartile = Object.prototype.hasOwnProperty.call(cfg.quartilePoints || {}, quartile);
   const hasRole = Object.prototype.hasOwnProperty.call(cfg.researcherRolePoints || {}, role);
 
-  const researchScore = hasQuartile
-    ? quartileScore(rawQuartile, cfg)
-    : isProvided(entry?.researchScore)
-      ? clamp(entry.researchScore, cfg.limits.researchScoreMax)
-      : isProvided(entry?.score)
-        ? clamp(entry.score, cfg.limits.researchScoreMax)
-        : 0;
-
-  const roleScore = hasRole
-    ? researcherRoleScore(rawRole, cfg)
-    : isProvided(entry?.researcherRoleScore)
-      ? clamp(entry.researcherRoleScore, cfg.limits.researcherRoleScoreMax)
+  // درجات المحكّم المرسلة فقط — بلا اشتقاق تلقائي من الجداول.
+  const researchScore = isProvided(entry?.researchScore)
+    ? clamp(entry.researchScore, cfg.limits.researchScoreMax)
+    : isProvided(entry?.score)
+      ? clamp(entry.score, cfg.limits.researchScoreMax)
       : 0;
+
+  const roleScore = isProvided(entry?.researcherRoleScore)
+    ? clamp(entry.researcherRoleScore, cfg.limits.researcherRoleScoreMax)
+    : 0;
 
   const researchId = String(
     entry?._id || entry?.id || entry?.researchId || "",
@@ -433,187 +430,56 @@ const toResearchEvaluationRow = (row) => ({
   ...(isValidResearchId(row.researchId) ? { researchId: row.researchId } : {}),
   role: row.rawRole ?? row.role ?? "",
   quartile: row.quartile ? row.quartile.toUpperCase() : "",
-  score: round2(row.researchScore + row.researcherRoleScore),
   ...(row.note ? { note: row.note } : {}),
 });
 
 const normalizeEvaluation = (input = {}, application, config = defaultScoringConfig) => {
   const L = config.limits;
 
-  // أ- النشر العلمي الدولي: H-index ثم الاقتباسات. تُحسب من بيانات الطلب
-  // (Scopus) إن وُجدت، وإلا تُقبل الدرجة المرسلة بعد تطبيق السقف.
-  const publication = { total: 0 };
-  const derivedPublication = derivePublicationScores(application, config);
-  let publicationSum = 0;
+  // أ- النشر العلمي الدولي: درجات المحكّم المرسلة فقط.
+  const publication = {};
   for (const item of config.publicationItems) {
-    let value;
-    if (item.key === "hindexScore" && derivedPublication.hindexScore !== null) {
-      value = clamp(derivedPublication.hindexScore, item.max);
-    } else if (item.key === "citationsScore" && derivedPublication.citationsScore !== null) {
-      value = clamp(derivedPublication.citationsScore, item.max);
-    } else {
-      value = clamp(input.scipScore?.[item.key], item.max);
-    }
-    publication[item.key] = value;
-    publicationSum += value;
+    publication[item.key] = clamp(input.scipScore?.[item.key], item.max);
   }
-  publication.total = clamp(publicationSum, L.scipScore);
 
-  // ب- التقييم العلمي للبحوث الدولية: أول 5 أبحاث فقط.
   const maxResearches = Number.isFinite(Number(config.maxResearches))
     ? Math.max(0, Math.floor(Number(config.maxResearches)))
     : 5;
-
-  const applicationEntries = Array.isArray(application?.internationalResearchEvaluation)
-    ? application.internationalResearchEvaluation
-    : [];
-  const applicationRows = applicationEntries
-    .filter((entry) => entry && typeof entry === "object")
-    .slice(0, maxResearches)
-    .map((entry) => buildResearchRow(entry, config));
 
   const inputRows = collectInputRows(input)
     .slice(0, maxResearches)
     .map((row) => buildResearchRow(row, config));
 
-  const hasClassification = (rows) =>
-    rows.some((row) => row.researchScore > 0 || row.researcherRoleScore > 0);
-
-  // صفوف المحكّم لها الأولوية، وتُستكمل من بيانات الطلب عند غياب الدور/Quartile.
-  const appById = new Map(
-    applicationRows
-      .filter((row) => isValidResearchId(row.researchId))
-      .map((row) => [row.researchId, row]),
-  );
-
-  let countedRows = null;
-  if (inputRows.length > 0) {
-    const merged = inputRows.map((row, index) => {
-      const fallback =
-        (isValidResearchId(row.researchId) && appById.get(row.researchId)) ||
-        applicationRows[index] ||
-        null;
-      if (!fallback) return row;
-      const hasQ = Object.prototype.hasOwnProperty.call(
-        config.quartilePoints || {},
-        row.quartile,
-      );
-      const hasR = Object.prototype.hasOwnProperty.call(
-        config.researcherRolePoints || {},
-        row.role,
-      );
-      return {
-        ...row,
-        researchId: row.researchId || fallback.researchId,
-        rawRole: row.rawRole ?? fallback.rawRole,
-        quartile: hasQ ? row.quartile : fallback.quartile,
-        role: hasR ? row.role : fallback.role,
-        researchScore: hasQ ? row.researchScore : fallback.researchScore,
-        researcherRoleScore: hasR
-          ? row.researcherRoleScore
-          : fallback.researcherRoleScore,
-        ...(row.publishYear
-          ? { publishYear: row.publishYear }
-          : fallback.publishYear
-            ? { publishYear: fallback.publishYear }
-            : {}),
-        ...(row.note
-          ? { note: row.note }
-          : fallback.note
-            ? { note: fallback.note }
-            : {}),
-      };
-    });
-    if (hasClassification(merged)) countedRows = merged;
-  }
-  if (!countedRows && hasClassification(applicationRows)) {
-    countedRows = applicationRows;
+  // ب- التقييم العلمي للبحوث الدولية: درجات المحكّم المرسلة فقط.
+  const research = {};
+  for (const item of config.researchItems) {
+    research[item.key] = clamp(
+      input.internationalResearchEvaluationScore?.[item.key],
+      item.max,
+    );
   }
 
-  const research = { total: 0 };
-  let researchScores = null;
-  let researchEvaluations = null;
+  const rowsWithId = inputRows.filter((row) => isValidResearchId(row.researchId));
+  const researchScores = rowsWithId.length > 0 ? rowsWithId.map(toStoredResearchRow) : null;
+  const researchEvaluations =
+    rowsWithId.length > 0 ? rowsWithId.map(toResearchEvaluationRow) : null;
 
-  if (countedRows) {
-    // نقل الملاحظات المرسلة على الصفوف إلى الصفوف المحسوبة.
-    const notesById = new Map(
-      inputRows.filter((row) => row.note).map((row) => [row.researchId, row.note]),
-    );
-    countedRows = countedRows.map((row) => {
-      const note = row.note || (row.researchId ? notesById.get(row.researchId) : "");
-      return note ? { ...row, note } : row;
-    });
-
-    research.quartileScore = clamp(
-      countedRows.reduce((sum, row) => sum + row.researchScore, 0),
-      L.quartile,
-    );
-    research.researchRoleScore = clamp(
-      countedRows.reduce((sum, row) => sum + row.researcherRoleScore, 0),
-      L.researchRole,
-    );
-    research.total = clamp(
-      research.quartileScore + research.researchRoleScore,
-      L.researchEvaluation,
-    );
-
-    const rowsWithId = countedRows.filter((row) => isValidResearchId(row.researchId));
-    if (rowsWithId.length > 0) {
-      researchScores = rowsWithId.map(toStoredResearchRow);
-      researchEvaluations = rowsWithId.map(toResearchEvaluationRow);
-    }
-  } else {
-    let researchSum = 0;
-    for (const item of config.researchItems) {
-      const value = clamp(
-        input.internationalResearchEvaluationScore?.[item.key],
-        item.max,
-      );
-      research[item.key] = value;
-      researchSum += value;
-    }
-    research.total = clamp(researchSum, L.researchEvaluation);
-
-    const rowsWithId = inputRows.filter((row) => isValidResearchId(row.researchId));
-    if (rowsWithId.length > 0) {
-      researchScores = rowsWithId.map(toStoredResearchRow);
-      researchEvaluations = rowsWithId.map(toResearchEvaluationRow);
-    }
-  }
-
-  // ج- النشاط العلمي: توزيع الدرجات على البنود مع سقف لكل بند. درجة
-  // الإشراف تُحسب من عدد الرسائل إن توفر (درجة لكل 3 رسائل).
-  const activity = { total: 0 };
-  const supervision = application?.scientificActivity?.thesisSupervision?.isSupervised;
-  const hasSupervisionCount =
-    supervision &&
-    supervision.active !== false &&
-    isProvided(supervision.count);
-  let activitySum = 0;
+  // ج- النشاط العلمي: درجات المحكّم المرسلة فقط مع سقف لكل بند.
+  const activity = {};
   for (const item of config.activityItems) {
-    let value;
-    if (item.key === "thesisSupervision" && hasSupervisionCount) {
-      value = clamp(thesisSupervisionScore(supervision.count), item.max);
-    } else {
-      value = clamp(input.scientificActivity?.[item.key], item.max);
-    }
-    activity[item.key] = value;
-    activitySum += value;
+    activity[item.key] = clamp(input.scientificActivity?.[item.key], item.max);
   }
-  activity.total = clamp(activitySum, L.activity.total);
 
   const evaluation = {
     scipScore: publication,
     internationalResearchEvaluationScore: research,
     scientificActivity: activity,
-    finalScore: clamp(
-      publication.total + research.total + activity.total,
-      L.finalScore,
-    ),
   };
 
   if (researchScores) evaluation.researchScores = researchScores;
   if (researchEvaluations) evaluation.researchEvaluations = researchEvaluations;
+
+  // لا تُحسب أي درجات إجمالية أو نهائية تلقائيًا.
 
   if (input.notes && typeof input.notes === "object" && !Array.isArray(input.notes)) {
     const notes = {};
