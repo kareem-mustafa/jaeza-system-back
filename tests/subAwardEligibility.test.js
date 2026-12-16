@@ -33,7 +33,7 @@ const SEC_HUM = "sector-human";
 const TITLE_SUP = "جائزة الجامعة للتفوق";
 const TITLE_ENC = "جائزة الجامعة التشجيعية";
 const TITLE_APP = "جائزة الجامعة التقديرية";
-const TITLE_GEN = "العلوم والبحث العلمى التطبيقى";
+const TITLE_GEN = "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)";
 const TITLE_HUM = "العلوم الإنسانية والتربوية والتجارية";
 
 const SUP_GEN_2026 = "507f1f77bcf86cd7994390a1";

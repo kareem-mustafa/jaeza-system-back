@@ -16,11 +16,7 @@ const STATUS_LABELS = {
   [STATUS.FINISHED]: "مُنجز",
 };
 
-// قيم قديمة مخزّنة في مستندات سابقة لهذه الجوائز: تُقرأ كحالة «تم التقييم»
-// لأغراض التسمية والانتقالات، ولا تُعرَض كحالة قائمة.
-const LEGACY_EVALUATED_STATUSES = ["grievance", "grievance_editing"];
-const normalizeStatus = (status) =>
-  LEGACY_EVALUATED_STATUSES.includes(status) ? STATUS.EVALUATED : status;
+const normalizeStatus = (status) => status;
 
 const JUDGES_COUNT = 3;
 

@@ -1,4 +1,4 @@
-// نسخة احتياطية سريعة بصيغة JSON قبل أي هجرة.
+// نسخة احتياطية سريعة بصيغة JSON.
 //   node scripts/backupJson.js /tmp/jaeza-backup
 // يصدّر كوليكشنات الطلبات الست + attachments + تقييماتها في مجلد بتاريخ التشغيل.
 const dns = require("dns");

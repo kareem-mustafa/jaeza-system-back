@@ -1,7 +1,7 @@
 const config = {
   key: "superiority",
   prizeTitle: "جائزة الجامعة للتفوق",
-  sectorTitle: "العلوم",
+  sectorTitle: "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)",
 
   maxResearches: 5,
 
@@ -429,7 +429,7 @@ const toStoredResearchRow = (row) => ({
   ...(row.note ? { note: row.note } : {}),
 });
 
-const toLegacyResearchRow = (row) => ({
+const toResearchEvaluationRow = (row) => ({
   ...(isValidResearchId(row.researchId) ? { researchId: row.researchId } : {}),
   role: row.rawRole ?? row.role ?? "",
   quartile: row.quartile ? row.quartile.toUpperCase() : "",
@@ -560,7 +560,7 @@ const normalizeEvaluation = (input = {}, application, config = defaultScoringCon
     const rowsWithId = countedRows.filter((row) => isValidResearchId(row.researchId));
     if (rowsWithId.length > 0) {
       researchScores = rowsWithId.map(toStoredResearchRow);
-      researchEvaluations = rowsWithId.map(toLegacyResearchRow);
+      researchEvaluations = rowsWithId.map(toResearchEvaluationRow);
     }
   } else {
     let researchSum = 0;
@@ -577,7 +577,7 @@ const normalizeEvaluation = (input = {}, application, config = defaultScoringCon
     const rowsWithId = inputRows.filter((row) => isValidResearchId(row.researchId));
     if (rowsWithId.length > 0) {
       researchScores = rowsWithId.map(toStoredResearchRow);
-      researchEvaluations = rowsWithId.map(toLegacyResearchRow);
+      researchEvaluations = rowsWithId.map(toResearchEvaluationRow);
     }
   }
 

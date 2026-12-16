@@ -285,7 +285,7 @@ const buildEnv = () => {
     { _id: scientificPrize, title: "جائزة مساهمة تكليف النشر العلمى" },
   ]);
   const Category = makeFakeModel([
-    { _id: sector1, title: "العلوم والبحث العلمى التطبيقى", type: prize1 },
+    { _id: sector1, title: "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)", type: prize1 },
     { _id: sector2, title: "العلوم الإنسانية والتربوية والتجارية", type: prize2 },
   ]);
   const Award = makeFakeModel([{ _id: awardId, type: prize1, category: sector1 }]);
@@ -407,8 +407,8 @@ test("exceptions: a second active lock on the same (applicant, prize, sector) re
   assert.equal(second.statusCode, 409);
   assert.equal(second.body.code, "ELIGIBILITY_ALREADY_EXISTS");
 
-  // الأسماء القديمة (applicant/prize/sector) مقبولة أيضًا بنفس المستند ونفس الـ409.
-  const legacy = resOf();
+  // الأسماء البديلة (applicant/prize/sector) مقبولة أيضًا بنفس المستند ونفس الـ409.
+  const duplicate = resOf();
   await env.controller.createEligibility(
     env.adminReq({
       body: {
@@ -419,18 +419,18 @@ test("exceptions: a second active lock on the same (applicant, prize, sector) re
         nextEligibleYear: 2030,
       },
     }),
-    legacy,
+    duplicate,
     nextFail,
   );
-  assert.equal(legacy.statusCode, 409);
-  assert.equal(legacy.body.code, "ELIGIBILITY_ALREADY_EXISTS");
+  assert.equal(duplicate.statusCode, 409);
+  assert.equal(duplicate.body.code, "ELIGIBILITY_ALREADY_EXISTS");
   assert.equal(env.models.ApplicantEligibility._store.length, 1);
 });
 
 test("exceptions: creating a lock on scientific publishing is refused (400)", async () => {
   const env = buildEnv();
   // قطاع متصل بالجائزة العلمية حتى لا يسبق فحص القطاع فحصَ النوع
-  env.models.Category.create({ title: "العلوم والبحث العلمى التطبيقى", type: env.ids.scientificPrize }).then(() => {});
+  env.models.Category.create({ title: "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)", type: env.ids.scientificPrize }).then(() => {});
   const sectorRow = env.models.Category._store.find((s) => s.type === env.ids.scientificPrize);
   const res = resOf();
   await env.controller.createEligibility(
@@ -493,6 +493,26 @@ test("exceptions: saving an evaluation recomputes group totals and grand total, 
     assert.equal(audit.reason, "تصحيح درجة");
   }
   assert.equal(res.body.changes, 5);
+});
+
+// رجوعي: _id مستند Mongoose الحقيقي كائن ObjectId لا نص — فحص الوجود يجب أن يراه موجودًا
+// وإلا حاول الحفظ إنشاء مستند ثانٍ فيضرب فهرس (application, judgeId) الفريد (11000).
+test("exceptions: editing scores of a real document (ObjectId _id) updates it instead of creating a duplicate", async () => {
+  const env = buildEnv();
+  const realId = new mongoose.Types.ObjectId();
+  env.models.Evaluation._store[0]._id = realId;
+  const res = resOf();
+  await env.controller.updateEvaluation(
+    env.adminReq({
+      params: { id: String(realId) },
+      body: { reason: "تصحيح درجة", evaluation: { scipScore: { hindexScore: 18 } } },
+    }),
+    res,
+    nextFail,
+  );
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(env.models.Evaluation._store.length, 1, "no duplicate document created");
+  assert.equal(env.models.Evaluation._store[0].evaluation.scipScore.hindexScore, 18);
 });
 
 test("exceptions: a score above its criterion max returns 400 naming the criterion", async () => {
@@ -936,7 +956,7 @@ test("exceptions: lock candidates returns last participation per trio, searchabl
   });
   // طلب على الجائزة العلمية: لا ينفع مرشح قفل أبدًا.
   const sciSectorId = oid();
-  env.models.Category._store.push({ _id: sciSectorId, title: "العلوم والبحث العلمى التطبيقى", type: env.ids.scientificPrize });
+  env.models.Category._store.push({ _id: sciSectorId, title: "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)", type: env.ids.scientificPrize });
   const sciAwardId = oid();
   env.models.Award._store.push({ _id: sciAwardId, type: env.ids.scientificPrize, category: sciSectorId });
   env.models.Application._store.push({
@@ -967,7 +987,7 @@ test("exceptions: lock candidates returns last participation per trio, searchabl
   assert.equal(candidate.applicant.fullName, "متقدم اختبار");
   assert.equal(candidate.applicant.email, "app@svu.edu.eg");
   assert.equal(candidate.prize.title, "جائزة الجامعة التقديرية");
-  assert.equal(candidate.sector.title, "العلوم والبحث العلمى التطبيقى");
+  assert.equal(candidate.sector.title, "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)");
   assert.equal(candidate.lastParticipationYear, 2024);
   assert.equal(candidate.nextEligibleYear, 2029);
   assert.equal(candidate.lastParticipationYear, 2024);
@@ -1200,7 +1220,7 @@ test("exceptions: updateEvaluation accepts verdict/statusOfJudgment, audits and 
 });
 
 // ── 5: الحقول القديمة تُتجاهل بهدوء؛ سنة الإفراج وحدها تُحفظ وتُسرّد ──
-test("exceptions: legacy year fields are ignored; nextEligibleYear is stored and serialized", async () => {
+test("exceptions: superseded year fields are ignored; nextEligibleYear is stored and serialized", async () => {
   const env = buildEnv();
   const created = resOf();
   await env.controller.createEligibility(
@@ -1475,7 +1495,7 @@ test("exceptions: listEvaluations filters by statusOfJudgment and getCounts foll
 });
 
 // ── v9-13: visibility ثلاثة جماهير ──
-test("exceptions: note visibility gates applicant and judge audiences, filters, legacy derivation and restore", async () => {
+test("exceptions: note visibility gates applicant and judge audiences, filters, derived visibility and restore", async () => {
   const env = buildEnv();
   const make = async (reqOverrides) => {
     const res = resOf();
@@ -1510,20 +1530,20 @@ test("exceptions: note visibility gates applicant and judge audiences, filters, 
   assert.equal(invalid.body.code, "INVALID_VISIBILITY");
 
   // اشتقاق التوافق القديم: مخفي من مدير نظام أو مشرف ← internal.
-  const legacyAdmin = await make({
+  const derivedAdmin = await make({
     body: { targetType: "evaluation", targetId: env.ids.evaluationId, body: "قديمة مخفية", visibleToApplicant: false },
   });
-  assert.equal(legacyAdmin.body.data.visibility, "internal");
-  const legacySupervisor = resOf();
+  assert.equal(derivedAdmin.body.data.visibility, "internal");
+  const derivedSupervisor = resOf();
   await env.controller.createNote(
     reqOf({
       user: { _id: env.ids.supervisorId, role: "supervisor" },
       body: { targetType: "judge", targetId: env.ids.judgeId, body: "مخفية عن المتقدم", visibleToApplicant: false },
     }),
-    legacySupervisor,
+    derivedSupervisor,
     nextFail,
   );
-  assert.equal(legacySupervisor.body.data.visibility, "internal");
+  assert.equal(derivedSupervisor.body.data.visibility, "internal");
 
   const applicantMine = resOf();
   await env.controller.listApplicantNotes(
@@ -1575,12 +1595,6 @@ test("exceptions: note visibility gates applicant and judge audiences, filters, 
   assert.equal(restored.body.data.visibleToApplicant, true);
   assert.equal(env.models.ApplicationNote._store.find((n) => String(n._id) === judgeNoteId).visibility, "applicant");
 
-  // اشتقاق سكربت الهجرة نفسه مطابق.
-  const { deriveVisibility } = require("../scripts/backfillApplicationNoteVisibility");
-  assert.equal(deriveVisibility({ visibleToApplicant: true }, "admin"), "applicant");
-  assert.equal(deriveVisibility({ visibleToApplicant: false }, "supervisor"), "internal");
-  assert.equal(deriveVisibility({ visibleToApplicant: false }, "admin"), "internal");
-  assert.equal(deriveVisibility({ visibility: "judge", visibleToApplicant: true }, "admin"), "judge");
 });
 
 // ── v9-2 زيادة: lastChangeReason/lastChangedAt على صفوف الأقفال من أحدث تدقيق ──
@@ -2245,15 +2259,16 @@ test("exceptions: general superiority synthesizes research rows and maps sums to
   assert.deepEqual(rowsGroup.rows.map((r) => r.researchScore), [null, null]);
 
   const payload = JSON.parse(JSON.stringify(stored));
+  // سقف درجة البحث الواحد في الاستمارة: Q1=4 كحد أقصى لدرجة الربع، و2 للدور.
   payload.researchScores = [
-    { researchId: r1, researchScore: 6, researcherRoleScore: 1, note: "" },
-    { researchId: r2, researchScore: 4, researcherRoleScore: 0.5, note: "ملاحظة" },
+    { researchId: r1, researchScore: 4, researcherRoleScore: 1, note: "" },
+    { researchId: r2, researchScore: 3, researcherRoleScore: 0.5, note: "ملاحظة" },
   ];
   const { next } = validateAndRecompute(stored, payload, entry);
-  assert.equal(next.internationalResearchEvaluationScore.quartileScore, 10);
+  assert.equal(next.internationalResearchEvaluationScore.quartileScore, 7);
   assert.equal(next.internationalResearchEvaluationScore.researchRoleScore, 1.5);
-  assert.equal(next.internationalResearchEvaluationScore.total, 11.5);
-  assert.equal(next.finalScore, 41.5);
+  assert.equal(next.internationalResearchEvaluationScore.total, 8.5);
+  assert.equal(next.finalScore, 38.5);
   assert.equal(next.researchScores.length, 2);
 
   // إرسال الصفوف بلا أي درجة متغيّرة (ملاحظة فقط) لا يمسّ البنود المجمّعة المخزّنة.

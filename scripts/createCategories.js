@@ -20,7 +20,7 @@ const AWARD_TITLES = [
 
 const SECTOR_TITLES = [
   "العلوم الإنسانية والتربوية والتجارية",
-  "العلوم والبحث العلمى التطبيقى",
+  "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)",
 ];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

@@ -219,7 +219,7 @@ test("appreciation-human new form: derived scores beat client-supplied scores", 
   assert.equal(evaluation.researchScores[0].researcherRoleScore, 2);
 });
 
-test("appreciation-human new form: legacy scalar falls back and is capped", () => {
+test("appreciation-human new form: single scalar falls back and is capped", () => {
   assert.equal(
     normalizeEvaluation({ councilApprovedResearchScore: 12 }, {}, config)
       .councilApprovedResearchScore,

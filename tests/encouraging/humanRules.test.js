@@ -11,7 +11,7 @@ const { FORMS: encouragingRulesForms } = require("../../config/formRules");
 const { formatZodError } = require("../../middleware/validate");
 
 const applicationId = "507f1f77bcf86cd799439011";
-const legacyEntryId = "507f191e810c19729de860ea";
+const formerEntryId = "507f191e810c19729de860ea";
 
 const councilEntry = () => ({
   journalTitle: "المجلة الجامعية",

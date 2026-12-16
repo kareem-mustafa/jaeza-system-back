@@ -36,19 +36,17 @@ const buildEvaluationSchema = (config) => {
       {
         _id: false,
         researchId: { type: Schema.Types.ObjectId },
+        // سقف الصف الواحد من الاستمارة: درجة الربع للبحث (Q1=4 كحد أقصى)
+        // ودرجة الدور (وحيد=2 كحد أقصى) — وليس مجموع القسم (20/10).
         researchScore: {
           type: Number,
           min: 0,
-          max:
-            (config.researchItems || []).find((item) => item.key === "quartileScore")?.max ??
-            L.researchEvaluation,
+          max: L.researchScoreMax ?? 4,
         },
         researcherRoleScore: {
           type: Number,
           min: 0,
-          max:
-            (config.researchItems || []).find((item) => item.key === "researchRoleScore")?.max ??
-            L.researchRole,
+          max: L.researcherRoleScoreMax ?? 2,
         },
         quartile: { type: String },
         role: { type: String },

@@ -5,7 +5,7 @@ const {
 const config = {
   key: "appreciation",
   prizeTitle: "جائزة الجامعة التقديرية",
-  sectorTitle: "العلوم والبحث العلمى التطبيقى",
+  sectorTitle: "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)",
   limits: {
 
     scipScore: { total: 40, hindexScore: 25, citationsScore: 15 },

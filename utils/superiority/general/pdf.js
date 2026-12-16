@@ -11,7 +11,7 @@ const { applicantPopulate, judgePopulate } = require("./references");
 const PROJECT_ROOT = path.join(__dirname, "../../../");
 const EMPTY = "—";
 
-const REPORT_LAYOUT_EPOCH = Date.parse("2026-12-06T00:00:00Z") || 0;
+const REPORT_LAYOUT_EPOCH = Date.parse("2026-12-16T23:59:59Z") || 0;
 
 const PRIZES = {
   "جائزة الجامعة للتفوق": { key: "Superiority", short: "التفوق" },
@@ -22,7 +22,7 @@ const OUTPUT_DIR = "generated-files/superiority/general";
 
 const JUDGE_SIGNATURE_TITLE = "توقيع المحكّم";
 const HEAD_SIGNATURE_TITLE = "توقيع رئيس اللجنة";
-const CATEGORY_TITLE = "العلوم والبحث العلمى التطبيقى";
+const CATEGORY_TITLE = "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)";
 const PRIZE_KEY = "Superiority";
 
 const UNIVERSITY_NAME = "جامعة قنا";
@@ -177,6 +177,14 @@ const REPORT_STYLES = `
   tr.section td { background: #f1f4f9; font-weight: 700; }
   tr.total td { background: #1f2937; color: #fff; font-weight: 700; font-size: 13px; }
 
+  /* صف البحث وصف دوره صفوف جدول في فيلد واحدة: الفاصل بينهم ممتد من أول الجدول
+     لحد قبل عمود الملاحظات (المدموج على الصفين)، وعنوان البحث عريض */
+  tr.research-first td:not(.notes) { border-bottom: 0; }
+  tr.research-first td:first-child { font-weight: 700; }
+  tr.research-role td { border-top: 1px solid #cbd5e1; }
+  tr.research-role td:first-child { padding-right: 20px; }
+  td.notes { vertical-align: middle; }
+
   .last-block { page-break-inside: avoid; break-inside: avoid; }
   .total-table { margin-top: -1px; }
   .total-table tbody tr:first-child td { border-top: 0; }
@@ -196,13 +204,22 @@ const REPORT_STYLES = `
   .sig-name { font-weight: 700; min-height: 18px; }
 `;
 
-const renderRow = (row) => `
-  <tr class="${row.isSection ? "section" : ""}">
+const renderRow = (row) => {
+  // خلية الملاحظات ممكن تكون مدموجة على صفين: صف البحث + صف دوره
+  const notesCell = row.noNotesCell
+    ? ""
+    : `<td class="notes"${row.notesRowspan > 1 ? ` rowspan="${row.notesRowspan}"` : ""}>${(row.notes || [])
+        .map(escapeHtml)
+        .join("<br>")}</td>`;
+  const maxCell = row.blankMax ? "" : formatNumber(row.max);
+  return `
+  <tr class="${row.isSection ? "section" : row.rowClass || ""}">
     <td>${escapeHtml(row.label)}</td>
-    <td class="score">${formatNumber(row.max)}</td>
+    <td class="score">${maxCell}</td>
     <td class="score">${formatNumber(row.score)}</td>
-    <td class="notes">${(row.notes || []).map(escapeHtml).join("<br>")}</td>
+    ${notesCell}
   </tr>`;
+};
 
 const COLGROUP = `<colgroup><col class="c1" /><col class="c2" /><col class="c3" /><col class="c4" /></colgroup>`;
 const HEAD_ROW = `<tr><th>عناصر التحكيم</th><th>الدرجة النهائية</th><th>الدرجة</th><th>ملاحظات</th></tr>`;
@@ -368,7 +385,77 @@ const deepAverage = (objects) => {
   return result;
 };
 
-const buildSuperiorityGeneralRows = ({ evaluation }) => {
+const researchScoreIndex = (evaluation) => {
+  const index = new Map();
+  [evaluation?.researchScores, evaluation?.councilApproved].forEach((list) => {
+    if (!Array.isArray(list)) return;
+    list.forEach((item) => {
+      const id = String(item?.researchId || "");
+      if (id) index.set(id, item);
+    });
+  });
+  return index;
+};
+
+// صف لكل بحث دولي: العنوان + درجة البحث (التصنيف) + ملاحظته كاملة، وتحته صف دور الباحث ودرجته.
+// الدرجة الناقصة تُشتق من تصنيف البحث ودور الباحث في الطلب نفسه (تقييمات قديمة بلا صفوف محفوظة).
+const buildResearchRows = ({ app, evaluation, cfg }) => {
+  const index = researchScoreIndex(evaluation);
+  const roleLabels = cfg.enums?.applicantRoleLabels || {};
+  const researchMax = cfg.limits?.researchScoreMax ?? cfg.paperLimits?.maxPaperScore ?? null;
+  const roleMax = cfg.limits?.researcherRoleScoreMax ?? cfg.paperLimits?.maxRoleScore ?? null;
+  const out = [];
+  for (const entry of Array.isArray(app?.internationalResearchEvaluation)
+    ? app.internationalResearchEvaluation
+    : []) {
+    const title = String(entry?.researchTitle || entry?.journalTitle || "").trim();
+    if (!title) continue;
+    const saved = index.get(String(entry?._id || "")) || {};
+    const rawRole = String(entry?.researcherRole || saved.role || "").trim();
+    const roleLabel = roleLabels[rawRole] || "";
+    const quartilePoints = cfg.quartilePoints || cfg.paperLimits?.quartilePoints || {};
+    const rolePoints = cfg.researcherRolePoints || cfg.paperLimits?.rolePoints || {};
+    const derivedResearchScore =
+      quartilePoints[String(entry?.quartile || saved.quartile || "").trim().toLowerCase()];
+    const roleCandidates = [
+      rawRole,
+      ...({ "باحث وحيد": ["first_author", "sole_author"], "باحث مراسل": ["corresponding_author"], "باحث مشارك": ["other", "co_author"] }[rawRole] || []),
+    ];
+    const derivedRoleScore = roleCandidates.map((k) => rolePoints[k]).find((v) => v !== undefined);
+    const researchScore =
+      typeof saved.researchScore === "number" ? saved.researchScore : derivedResearchScore ?? null;
+    const roleScore =
+      typeof saved.researcherRoleScore === "number" ? saved.researcherRoleScore : derivedRoleScore ?? null;
+    const hasRole = Boolean(roleLabel) || roleScore !== null;
+    const judgeNotes =
+      Array.isArray(saved.notes) && saved.notes.length ? saved.notes : [saved.note];
+    const noteLines = [...judgeNotes, saved.researcherRoleNote]
+      .map((line) => String(line || "").trim())
+      .filter(Boolean)
+      .filter((line, i, all) => all.indexOf(line) === i);
+    out.push({
+      label: title,
+      score: researchScore,
+      max: researchMax,
+      notes: noteLines.length ? noteLines : orDash([]),
+      notesRowspan: hasRole ? 2 : 1,
+      rowClass: hasRole ? "research-first" : "",
+    });
+    if (hasRole) {
+      out.push({
+        label: roleLabel ? `دور الباحث — ${roleLabel}` : "دور الباحث",
+        score: roleScore,
+        max: roleMax,
+        blankMax: true,
+        noNotesCell: true,
+        rowClass: "research-role",
+      });
+    }
+  }
+  return out;
+};
+
+const buildSuperiorityGeneralRows = ({ evaluation, app }) => {
   const cfg = require("./scoring");
   const ev = evaluation || {};
   const pub = ev.scipScore || {};
@@ -395,7 +482,7 @@ const buildSuperiorityGeneralRows = ({ evaluation }) => {
   const publicationRows = cfg.publicationItems.map((item) =>
     itemRow(item.label, pub[item.key], item.max, `scipScore.${item.key}`),
   );
-  const researchRows = cfg.researchItems.map((item) =>
+  const fieldResearchRows = cfg.researchItems.map((item) =>
     itemRow(
       item.label,
       research[item.key],
@@ -403,6 +490,7 @@ const buildSuperiorityGeneralRows = ({ evaluation }) => {
       `internationalResearchEvaluationScore.${item.key}`,
     ),
   );
+  const perResearchRows = buildResearchRows({ app, evaluation: ev, cfg });
   const activityRows = cfg.activityItems.map((item, index) =>
     itemRow(
       `${index + 1}. ${item.label}`,
@@ -420,7 +508,7 @@ const buildSuperiorityGeneralRows = ({ evaluation }) => {
       cfg.limits.researchEvaluation,
       research.total,
     ),
-    ...researchRows,
+    ...(perResearchRows.length ? perResearchRows : fieldResearchRows),
     sectionRow("ج- النشاط العلمي", cfg.limits.activity.total, sa.total),
     ...activityRows,
   ];
@@ -555,7 +643,7 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
       .filter(Boolean)
       .join(" - ");
   const reportTitle = `استمارة تقييم لنيل ${(award.title || "").trim()}`;
-  const fieldLine = `في مجال العلوم: ${award.category?.title || CATEGORY_TITLE}`;
+  const fieldLine = `في مجال: ${award.category?.title || CATEGORY_TITLE}`;
   const cycleLine = period ? `دورة الجائزة: ${period}` : "";
   const dateLine = `التاريخ: ${formatArabicDate()}`;
 
@@ -615,19 +703,8 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
 const createEvaluationPdfBuffer = async (params) => {
   const { html, waitForNetwork, filename, meta } = await buildEvaluationHtml(params);
 
-  if (meta.stamp) {
-    const existingPath = path.join(PROJECT_ROOT, OUTPUT_DIR, `${meta.slot}.pdf`);
-    try {
-      const stat = await fs.promises.stat(existingPath);
-      if (stat.mtimeMs >= meta.stamp) {
-        return { buffer: await fs.promises.readFile(existingPath), filename, meta };
-      }
-    } catch {
-
-    }
-  }
-
-  return { buffer: await renderPdfCached(html, waitForNetwork), filename, meta };
+  // الكاش ملغي: كل توليد جديد يبني الـPDF من البيانات الحالية مباشرة
+  return { buffer: await renderPdf(html, waitForNetwork), filename, meta };
 };
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

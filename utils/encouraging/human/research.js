@@ -90,13 +90,8 @@ const normalizeResearchEntry = (entry) => {
   if (!entry || typeof entry !== "object") return entry;
   const out = { ...entry };
 
-  if (out.researcherRole !== undefined || out.journalRole !== undefined) {
-    out.researcherRole = normalizeResearcherRole(
-      out.researcherRole ?? out.journalRole,
-    );
-  }
-  if (out.journalRole !== undefined) {
-    out.journalRole = normalizeResearcherRole(out.journalRole);
+  if (out.researcherRole !== undefined) {
+    out.researcherRole = normalizeResearcherRole(out.researcherRole);
   }
   if (out.quartile !== undefined) {
     out.quartile = normalizeQuartile(out.quartile);
@@ -114,10 +109,10 @@ const normalizeResearchEntries = (entries) =>
   Array.isArray(entries) ? entries.map(normalizeResearchEntry) : entries;
 
 const researcherRoleOf = (entry) =>
-  normalizeResearcherRole(entry?.researcherRole ?? entry?.journalRole ?? "");
+  normalizeResearcherRole(entry?.researcherRole ?? "");
 
 const researchFieldValue = (entry, field) => {
-  if (field === "researcherRole" || field === "journalRole") {
+  if (field === "researcherRole") {
     return researcherRoleOf(entry);
   }
   if (field === "quartile") return normalizeQuartile(entry?.quartile);
@@ -321,7 +316,7 @@ const validateResearchSection = ({
     }
 
     if (!strictFields && section.requiresRole) {
-      requireAt("researcherRole", "دور الباحث", !!normalizeResearcherRole(entry?.researcherRole ?? entry?.journalRole));
+      requireAt("researcherRole", "دور الباحث", !!normalizeResearcherRole(entry?.researcherRole));
       if (arrayName !== "scientificInternationalResearch" || entry?.classification === "scopusWos") {
         requireAt("quartile", "الربع (Quartile)", hasText(entry?.quartile));
       }

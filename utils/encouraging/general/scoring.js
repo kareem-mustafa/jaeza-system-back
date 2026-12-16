@@ -1,7 +1,7 @@
 const config = {
   key: "encouraging",
   prizeTitle: "جائزة الجامعة التشجيعية",
-  sectorTitle: "العلوم",
+  sectorTitle: "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)",
 
   maxResearches: 5,
 
@@ -143,7 +143,7 @@ const config = {
     },
     "scientificActivity.awardsGrantsPatents": {
       label: "الجوائز والمنح وبراءات الاختراع",
-      hint: "درجتان للعالمية، ودرجة للإقليمية، ونصف درجة للمحلية، بحد أقصى 5 درجات",
+      hint: "درجتان للعالمية، ودرجة للإقليمية، ونصف درجة للمحلية (لا تُحتسب جوائز الجامعة للنشر العلمي)، بحد أقصى 5 درجات",
     },
     "scientificActivity.scientificBodyMembership": {
       label: "الانضمام لهيئات النشر الدولية وعضوية الجمعيات العلمية المتخصصة",
@@ -178,22 +178,11 @@ const config = {
   enums: {
     quartiles: ["q1", "q2", "q3", "q4"],
     quartileLabels: { q1: "Q1", q2: "Q2", q3: "Q3", q4: "Q4" },
-    // القيم الجديدة (طلبات جديدة) + القيم القديمة legacy للقراءة/التوافق فقط.
-    applicantRoles: [
-      "sole_author",
-      "corresponding_author",
-      "co_author",
-      "first_author",
-      "other",
-    ],
-    newApplicantRoles: ["sole_author", "corresponding_author", "co_author"],
-    legacyApplicantRoles: ["first_author", "other"],
+    applicantRoles: ["sole_author", "corresponding_author", "co_author"],
     applicantRoleLabels: {
       sole_author: "باحث وحيد",
       corresponding_author: "باحث مراسل",
       co_author: "باحث مشارك",
-      first_author: "باحث أول (نموذج قديم)",
-      other: "غير ذلك (نموذج قديم)",
     },
     publicationScopes: ["international", "local", "chapter", "review"],
     publicationScopeLabels: {
@@ -348,6 +337,57 @@ const normalizeEvaluation = (input = {}, application, config = defaultScoringCon
         rItem ? rItem.max : 10,
       );
       researchSum = research.quartileScore + research.researchRoleScore;
+    }
+  }
+  // استكمال صفوف الأبحاث الناقصة من بيانات الطلب: درجة الربع ودرجة دور الباحث
+  // تُشتقان من تصنيف البحث ودوره في الطلب (نفس قيم الفرونت الافتراضية)، عشان
+  // الدرجتان تدخلا كاملتين حتى لو الصف مبعوت ناقص أو مش مبعوت أصلًا.
+  {
+    const appEntries = Array.isArray(application?.internationalResearchEvaluation)
+      ? application.internationalResearchEvaluation
+      : [];
+    const paperLimits = config.paperLimits || { maxPaperScore: 5, maxRoleScore: 2, maxPapers: 5 };
+    if (appEntries.length) {
+      const current = Array.isArray(researchScores) ? researchScores : [];
+      const byId = new Map(current.map((r) => [String(r.researchId || ""), r]));
+      const completed = [];
+      appEntries.slice(0, paperLimits.maxPapers).forEach((entry, index) => {
+        const rid = String(entry?._id || entry?.id || "").trim();
+        let base = rid ? byId.get(rid) : undefined;
+        if (!base && current[index] && !current[index].researchId) base = current[index];
+        const row = { ...(base || {}) };
+        if (rid && !row.researchId) row.researchId = rid;
+        const q = String(entry?.quartile || "").trim().toLowerCase();
+        const derivedQ = paperLimits.quartilePoints?.[q];
+        const derivedR = paperLimits.rolePoints?.[String(entry?.researcherRole || "").trim()];
+        if (row.researchScore === undefined && derivedQ !== undefined) row.researchScore = derivedQ;
+        if (row.researcherRoleScore === undefined && derivedR !== undefined) row.researcherRoleScore = derivedR;
+        if (row.researchScore !== undefined || row.researcherRoleScore !== undefined || row.note) {
+          completed.push(row);
+        }
+      });
+      for (const r of current) {
+        if (
+          r.researchId &&
+          !appEntries.some((e) => String(e?._id || e?.id || "") === String(r.researchId))
+        ) {
+          completed.push(r);
+        }
+      }
+      if (completed.length) {
+        researchScores = completed;
+        const qItem = config.researchItems.find((i) => i.key === "quartileScore");
+        const rItem = config.researchItems.find((i) => i.key === "researchRoleScore");
+        research.quartileScore = clamp(
+          completed.reduce((s, r) => s + (Number(r.researchScore) || 0), 0),
+          qItem ? qItem.max : 25,
+        );
+        research.researchRoleScore = clamp(
+          completed.reduce((s, r) => s + (Number(r.researcherRoleScore) || 0), 0),
+          rItem ? rItem.max : 10,
+        );
+        researchSum = research.quartileScore + research.researchRoleScore;
+      }
     }
   }
   research.total = clamp(researchSum, L.researchEvaluation);

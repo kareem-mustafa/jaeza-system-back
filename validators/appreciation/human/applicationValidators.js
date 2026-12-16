@@ -44,7 +44,6 @@ const RESEARCHER_ROLES = ["وحيد", "مراسل", "مشارك"];
 const buildApplicationValidators = ({
   maxEntries = null,
   strictResearch = false,
-  allowLegacyRoles = true,
   statusSchema = applicationStatusEnum(APPLICANT_STATUSES),
   normalizeFrontendInputs = false,
   maxListItems = 100,
@@ -143,13 +142,6 @@ const buildApplicationValidators = ({
       : enumOf(COUNCIL_RATING_BANDS, "فئة المجلس الأعلى").optional(),
   });
 
-  const researcherRolesField = arrayField(
-    "أدوار الباحث",
-    undefined,
-    enumOf(["باحث اول", "باحث مراسل", "غير ذلك"], "دور الباحث"),
-    { max: 3, maxMsg: "يُرجى اختيار ثلاثة أدوار كحد أقصى." },
-  );
-
   const internationalEntryBase = z.object({
     ...researchBase,
     isScopusIndexed: reqBool(
@@ -164,14 +156,6 @@ const buildApplicationValidators = ({
         ? enumOf(RESEARCHER_ROLES, "دور الباحث")
         : enumOf(RESEARCHER_ROLES, "دور الباحث").optional(),
     ),
-
-    ...(strictResearch || !allowLegacyRoles
-      ? {}
-      : {
-          researcherRoles: researcherRolesField.optional(),
-          isFirstAuthor: boolField("صفة الباحث الأول").optional(),
-          isCorrespondingAuthor: boolField("صفة الباحث المراسل").optional(),
-        }),
 
     councilRatingBand: enumOf(COUNCIL_RATING_BANDS, "فئة المجلس الأعلى").optional(),
   });
@@ -474,7 +458,6 @@ const buildStatusAwareValidators = ({
   const strict = buildApplicationValidators({
     maxEntries,
     strictResearch: true,
-    allowLegacyRoles: false,
     statusSchema: roleStatusSchema,
     normalizeFrontendInputs: true,
     maxListItems,
@@ -482,7 +465,6 @@ const buildStatusAwareValidators = ({
   const lenient = buildApplicationValidators({
     maxEntries,
     strictResearch: false,
-    allowLegacyRoles: false,
     statusSchema: roleStatusSchema,
     normalizeFrontendInputs: true,
     maxListItems,

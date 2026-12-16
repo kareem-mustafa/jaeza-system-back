@@ -12,9 +12,6 @@ const buildEvaluationSchema = (config) => {
 
   const research = {
     total: { type: Number, min: 0, max: L.researchEvaluation },
-    // قيم النموذج القديم المحفوظة عند الترحيل (quartileScore بسقف 30 / researchRoleScore بسقف 5).
-    legacyQuartileScore: { type: Number, min: 0 },
-    legacyResearchRoleScore: { type: Number, min: 0 },
   };
   for (const item of config.researchItems) {
     research[item.key] = { type: Number, min: 0, max: item.max };

@@ -125,7 +125,7 @@ const internationalResearchSchema = new Schema(
     },
     researcherRole: {
       type: String,
-      enum: ["sole_author", "corresponding_author", "co_author", "first_author", "other"],
+      enum: ["sole_author", "corresponding_author", "co_author"],
     },
     isWosIndexed: { type: Boolean },
     file: { type: String },

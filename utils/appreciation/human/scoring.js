@@ -135,12 +135,12 @@ const config = {
       label: "النشر العلمي الدولي (أبحاث المجلس + الأبحاث الدولية)",
       hint:
         "أبحاث المجلس الأعلى (آخر 5 سنوات): تقدير 7 = 5 متخصصة/4 غير متخصصة، 5-6 = 4/3، 3-4 = 3/2، 1-2 = 2/1. " +
-        "الأبحاث الدولية (آخر 5 سنوات): Q1-Q4 حسب التخصص + دور الباحث (وحيد=2، مراسل=1، مشارك=0.5). " +
+        "الأبحاث الدولية (آخر 5 سنوات): درجة البحث بحسب الربع والتخصص (Q1 متخصصة 5 / غير متخصصة 4 — Q2: 4 / 3 — Q3: 3 / 2 — Q4: 2 / 1) + دور الباحث (وحيد=2، مراسل=1، مشارك=0.5). " +
         "بحد أقصى 7 أبحاث و35 درجة.",
     },
     "scientificActivity.awardsGrantsPatents": {
       label: "الجوائز والمنح وبراءات الاختراع",
-      hint: "عالمي=2، إقليمي=1، محلي=0.5، بحد أقصى 5",
+      hint: "عالمي=2، إقليمي=1، محلي=0.5 (لا تُحتسب جوائز الجامعة للنشر العلمي)، بحد أقصى 5",
     },
     "scientificActivity.scientificBodyMembership": {
       label: "الانضمام لهيئات النشر أو عضوية الجمعيات العلمية المتخصصة",
@@ -311,7 +311,7 @@ const councilResearchTotal = (entry) => {
 const internationalResearchParts = (entry, cfg = config) => {
   const quartile = normalizeQuartile(entry?.quartile);
   const role = normalizeResearcherRole(
-    entry?.researcherRole ?? entry?.journalRole,
+    entry?.researcherRole,
   );
   const specialized = normalizeIsSpecialized(entry?.isSpecialized);
   const row = INTERNATIONAL_TABLE[quartile]?.[role];
@@ -568,10 +568,10 @@ const fundedResearchScore = (value, cfg = config) => {
   );
 };
 
-// تحقيق وترجمة الكتب: 3 لكل كتاب (يدعم القائمة القديمة والمفردة دون احتساب مزدوج).
-const bookTranslationsScore = (list, legacy, cfg = config) => {
+// تحقيق وترجمة الكتب: 3 لكل كتاب (القائمة، أو القيمة المفردة دون احتساب مزدوج).
+const bookTranslationsScore = (list, singleValue, cfg = config) => {
   const rows = Array.isArray(list) ? list.length : 0;
-  const count = rows > 0 ? rows : flagCount(legacy);
+  const count = rows > 0 ? rows : flagCount(singleValue);
   return count * Number(cfg.points.bookTranslation || 0);
 };
 

@@ -183,7 +183,7 @@ router.patch(
 router.get(
   "/:id/evaluations/summary",
   auth,
-  allowRoles("admin", "supervisor", "judge"),
+  allowRoles("admin", "supervisor", "judge", "applicant"),
   getEvaluationSummary,
 );
 router.get(

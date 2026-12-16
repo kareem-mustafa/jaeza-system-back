@@ -51,7 +51,7 @@ const restricted = {
   prizeId: "prize-sup",
   sectorId: "sector-general",
   prizeTitle: "جائزة الجامعة للتفوق",
-  sectorTitle: "العلوم والبحث العلمى التطبيقى",
+  sectorTitle: "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)",
 };
 
 test("eligibility endpoint: no prior participation -> canApply OK", async () => {
@@ -102,7 +102,7 @@ test("eligibility endpoint: five-year restriction -> blocked wording with years"
   assert.equal(res.body.lastParticipationYear, 2025);
   assert.equal(res.body.blockedUntil, restricted.blockedUntil);
   assert.match(res.body.message, /جائزة الجامعة للتفوق/);
-  assert.match(res.body.message, /العلوم والبحث العلمى التطبيقى/);
+  assert.match(res.body.message, /العلوم/);
   assert.match(res.body.message, /فقط/, "the restriction applies to this sub-award only");
   assert.doesNotMatch(res.body.message, /جوائز الجامعة الثلاث/);
 });

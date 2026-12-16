@@ -21,7 +21,7 @@ const participationSchema = new mongoose.Schema(
     applicationStatus: { type: String, required: true },
     source: {
       type: String,
-      enum: ["submission", "backfill"],
+      enum: ["submission"],
       default: "submission",
     },
     note: { type: String, default: null },

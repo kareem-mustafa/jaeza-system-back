@@ -8,7 +8,6 @@ const { test } = require("node:test");
 const config = require("../../utils/encouraging/human/scoring");
 const { normalizeEvaluation } = config;
 const { createEvaluationSchema } = require("../../validators/encouraging/humanEvaluationValidators");
-const { planEvaluation } = require("../../scripts/migrate-encouraging-human-evaluation");
 
 const rid = (n) => `507f1f77bcf86cd7994390${String(n).padStart(2, "0")}`;
 
@@ -142,21 +141,3 @@ test("encouraging-human new form: totals derive from rows with caps and hand-che
   assert.equal(edge.finalScore, 93.5);
 });
 
-test("encouraging-human migration plan: legacy split and caps", () => {
-  const plan = planEvaluation({
-    councilApprovedResearchScore: 40,
-    internationalResearchEvaluationScore: { researchTypeScore: 10, researchRoleScore: 4, total: 14 },
-    councilApproved: [1, 2, 3, 4, 5].map((n) => ({ researchId: rid(n), researchScore: 5 })),
-    researchScores: [6, 7, 8, 9, 10].map((n) => ({
-      researchId: rid(n),
-      researchScore: 6,
-      researcherRoleScore: 2,
-    })),
-    scientificActivity: { ...fullActivity(), total: 40 },
-    finalScore: 54,
-  });
-  assert.equal(plan.councilScore, 25);
-  assert.equal(plan.internationalScore, 35);
-  assert.equal(plan.finalScore, 100);
-  assert.equal(plan.hasLegacySection, true);
-});

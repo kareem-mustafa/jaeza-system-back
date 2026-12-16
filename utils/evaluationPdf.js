@@ -40,7 +40,7 @@ const OUTPUT_DIRS = Object.fromEntries(
 const JUDGE_SIGNATURE_TITLE = "توقيع المحكّم";
 const HEAD_SIGNATURE_TITLE = "توقيع رئيس اللجنة";
 const CATEGORY_BY_SECTOR = {
-  General: "العلوم والبحث العلمى التطبيقى",
+  General: "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)",
   Human: "العلوم الإنسانية والتربوية والتجارية",
 };
 
@@ -426,7 +426,7 @@ const buildReportHtml = (d) => `<!DOCTYPE html>
       </div>
     </div>
     <h2 class="report-title">${escapeHtml(d.reportTitle || `استمارة تقييم لنيل جائزة الجامعة ${d.prizeShort}`)}</h2>
-    <h4 class="report-sub">في مجال العلوم: ${escapeHtml(d.categoryTitle)}</h4>
+    <h4 class="report-sub">في مجال: ${escapeHtml(d.categoryTitle)}</h4>
     <h4 class="report-sub">دورة الجائزة: ${escapeHtml(d.cycleName)}</h4>
     <h4 class="report-date">التاريخ: ${escapeHtml(d.today)}</h4>
   </div>

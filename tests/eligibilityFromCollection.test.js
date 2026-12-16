@@ -420,7 +420,7 @@ test("admin eligibility CRUD: exception blocks, editing the same _id releases ea
   ]);
   const Prize = makeFakeModel([{ _id: PRIZE, title: "جائزة الجامعة للتفوق" }]);
   const Category = makeFakeModel([
-    { _id: SECTOR, title: "العلوم والبحث العلمى التطبيقى", type: PRIZE },
+    { _id: SECTOR, title: "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)", type: PRIZE },
   ]);
   const Eligibility = makeEligibilityModel([]);
   const AuditLog = makeFakeModel([]);

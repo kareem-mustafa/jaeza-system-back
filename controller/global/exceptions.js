@@ -57,11 +57,9 @@ const PARTICIPATION_FIELD_LABELS = {
   note: "ملاحظة المشاركة",
   createdAt: "تاريخ تسجيل المشاركة",
 };
-// أسماء الحقول في سجلات التدقيق التاريخية قبل التوحيد على applicanteligibilities.
-const LEGACY_FIELD_ALIASES = { applicant: "userId", prize: "prizeId", sector: "sectorId" };
-const docUserId = (doc) => doc?.userId ?? doc?.applicant ?? null;
-const docPrizeId = (doc) => doc?.prizeId ?? doc?.prize ?? null;
-const docSectorId = (doc) => doc?.sectorId ?? doc?.sector ?? null;
+const docUserId = (doc) => doc?.userId ?? null;
+const docPrizeId = (doc) => doc?.prizeId ?? null;
+const docSectorId = (doc) => doc?.sectorId ?? null;
 const JUDGING_STATUSES = ["not_started", "started", "finished"];
 const JUDGMENT_STATUSES = ["قيد المراجعة", "مقبول", "مرفوض", "مستبدل"];
 const VISIBILITIES = ["applicant", "judge", "internal"];
@@ -90,8 +88,12 @@ const applicantFilterIds = (query = {}) =>
 const EXCLUDED_JUDGMENT_STATUSES = ["مرفوض", "مستبدل"];
 const ENTITY_TYPES = ["lock", "eligibility", "evaluation", "note", "application"];
 
+// يقبل ObjectId الحقيقي أيضًا: معرّفات مستندات Mongoose (من .lean()) كائنات لا نصوص،
+// واشتراط النص وحده جعل فحوص «هل يوجد مستند؟» على evaluation._id ترجع false دائمًا
+// فتُنشأ نسخة مكررة ويرمي فهرس (application, judgeId) الفريد خطأ 11000 عند تعديل الدرجات.
 const isId = (value) =>
-  typeof value === "string" && value.trim() !== "" && mongoose.isValidObjectId(value.trim());
+  value instanceof mongoose.Types.ObjectId ||
+  (typeof value === "string" && value.trim() !== "" && mongoose.isValidObjectId(value.trim()));
 const idOf = (value) => {
   if (!value) return null;
   if (typeof value === "string") return value;
@@ -1552,7 +1554,7 @@ const createExceptionsController = (deps = {}) => {
 
       if (body.source !== undefined) {
         const source = String(body.source || "").trim();
-        if (!["submission", "backfill"].includes(source)) {
+        if (!["submission"].includes(source)) {
           return fail(res, 400, "INVALID_SOURCE", "مصدر المشاركة غير صالح", "source");
         }
         nextVal.source = source;
@@ -2187,8 +2189,8 @@ const createExceptionsController = (deps = {}) => {
   };
 
   // ── الملاحظات
-  // المصدر الوحيد للجمهور هو visibility؛ للسجلات القديمة بلا حقل يُشتق من
-  // visibleToApplicant والمنشئ (نفس اشتقاق هجرة البيانات): ظاهر ← applicant،
+  // المصدر الوحيد للجمهور هو visibility؛ عند غيابه يُشتق من
+  // visibleToApplicant والمنشئ: ظاهر ← applicant،
   // مخفي ← judge، ومخفي من مدير نظام ← internal.
   const visibilityOf = (note, creatorMap) => {
     if (note && ALL_VISIBILITIES.includes(note.visibility)) return normalizeVisibility(note.visibility);
@@ -2334,7 +2336,7 @@ const createExceptionsController = (deps = {}) => {
 
       const { actor, actorRole } = actorOf(req);
       // visibility هو المصدر الوحيد للجمهور؛ عند غيابه يُشتق من visibleToApplicant
-      // القديم بنفس قاعدة الهجرة (مخفي + منشئ مدير نظام ← internal، وإلا judge).
+      // (مخفي + منشئ مدير نظام ← internal، وإلا judge).
       let visibility;
       if (body.visibility !== undefined && body.visibility !== null && body.visibility !== "") {
         const rawVisibility = String(body.visibility).trim();

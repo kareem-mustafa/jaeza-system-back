@@ -177,6 +177,14 @@ const buildClassification = (paper) => {
   return parts.length ? `<span class="ltr-num">${parts.join(" | ")}</span>` : "غير مصنف";
 };
 
+// دور الباحث: بلوك مميز داخل كارت البحث يوضح إنه ضمن فريق البحث ده، مش سطر عادي وسط التفاصيل
+const buildResearcherRoleHTML = (journalRole) => `
+      <div class="researcher-role">
+        <span class="researcher-role-label">دور الباحث في هذا البحث:</span>
+        <span class="researcher-role-value">${escapeHtml(journalRole)}</span>
+        <span class="researcher-role-note">(ضمن فريق البحث)</span>
+      </div>`;
+
 const buildPaperCardHTML = (paper, index) => {
   const effectiveStatus = getEffectiveStatus(paper);
   const { text: statusText, className: statusClass } = PAPER_STATUS_VIEW[effectiveStatus] ?? PENDING_STATUS_VIEW;
@@ -195,10 +203,10 @@ const buildPaperCardHTML = (paper, index) => {
     </div>
     <div class="paper-details">
       ${detailRow("عنوان البحث", paper.researchTitle)}
+      ${paper.journalRole ? buildResearcherRoleHTML(paper.journalRole) : ""}
       ${detailRow("رابط البحث", paper.researchUrl, { breakAll: true })}
       <div><strong>المجلة:</strong> ${wrapLtrNumber(paper.journalTitle)} ( IF: ${wrapLtrNumber(paper.impactFactor)} )</div>
       ${paper.DOIFactor ? detailRow("DOI", paper.DOIFactor, { breakAll: true }) : ""}
-      ${paper.journalRole ? detailRow("دور الباحث", paper.journalRole) : ""}
       <div>
         <strong>معلومات النشر:</strong>
         سنة النشر: ${wrapLtrNumber(publishYear)} | صفحات: من ${wrapLtrNumber(paper.pageCountFrom)} إلى ${wrapLtrNumber(paper.pageCountTo)} | تاريخ النشر: ${escapeHtml(formatArabicDate(paper.publishDate))}
@@ -310,6 +318,22 @@ const REPORT_STYLES = `
   .status-pending { color: #d97706; }
   .paper-details { font-size: 0.85rem; line-height: 1.7; text-align: right; }
   .paper-details div { margin-bottom: 0.22rem; }
+
+  /* بلوك دور الباحث: نفس ألوان التقرير (خلفية الفاتورة #f8fafc وحدّ #cbd5e1 وأزرق العناوين #1e40af) */
+  .paper-details .researcher-role {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem;
+    margin: 0.35rem 0 0.55rem; padding: 0.45rem 0.8rem;
+    background: #f8fafc; border: 1px solid #cbd5e1; border-right: 4px solid #1e40af;
+    border-radius: 6px;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .researcher-role-label { font-weight: 800; color: #0f172a; }
+  .researcher-role-value {
+    font-weight: 800; color: #fff; background: #1e40af;
+    padding: 0.05rem 0.7rem; border-radius: 4px; line-height: 1.5;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .researcher-role-note { color: #475569; font-size: 0.8rem; }
 
   .rejection-reason {
     margin-top: 0.45rem; padding: 0.45rem; background: #fef2f2;

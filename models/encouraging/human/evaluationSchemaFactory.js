@@ -19,9 +19,6 @@ const buildEvaluationSchema = (config) => {
       min: 0,
       max: publishing.international,
     },
-    // للتوافق الخلفي فقط: القيمة القديمة المجمعة قبل الترحيل (سكرِبت
-    // migrate-encouraging-human-evaluation) — لا تُكتب من أي مسار عادي.
-    legacyCouncilApprovedResearchScore: { type: Number, default: null },
   };
 
   const activity = {

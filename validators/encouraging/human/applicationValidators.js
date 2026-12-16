@@ -47,7 +47,6 @@ const RESEARCHER_ROLES = ["وحيد", "مراسل", "مشارك"];
 const buildApplicationValidators = ({
   maxEntries = null,
   strictResearch = false,
-  allowLegacyRoles = true,
   statusSchema = applicationStatusEnum(APPLICANT_STATUSES),
   normalizeFrontendInputs = false,
   maxListItems = 100,
@@ -523,7 +522,6 @@ const buildStatusAwareValidators = ({
   const strict = buildApplicationValidators({
     maxEntries,
     strictResearch: true,
-    allowLegacyRoles: false,
     statusSchema: roleStatusSchema,
     normalizeFrontendInputs: true,
     maxListItems,
@@ -531,7 +529,6 @@ const buildStatusAwareValidators = ({
   const lenient = buildApplicationValidators({
     maxEntries,
     strictResearch: false,
-    allowLegacyRoles: false,
     statusSchema: roleStatusSchema,
     normalizeFrontendInputs: true,
     maxListItems,

@@ -11,7 +11,7 @@ const { FORMS: appreciationForms } = require("../../config/formRules");
 const { formatZodError } = require("../../middleware/validate");
 
 const applicationId = "507f1f77bcf86cd799439011";
-const legacyEntryId = "507f191e810c19729de860ea";
+const formerEntryId = "507f191e810c19729de860ea";
 
 const councilEntry = () => ({
   journalTitle: "المجلة الجامعية",
@@ -35,7 +35,7 @@ const internationalEntry = (role = "وحيد") => ({
   researcherRole: role,
 });
 
-const legacyEntry = () => {
+const formerEntry = () => {
   const entry = internationalEntry("وحيد");
   delete entry.researcherRole;
   return {
@@ -237,14 +237,14 @@ test("appreciation-human single researcherRole: 3 valid roles, scoring reads onl
     assert.equal(Object.hasOwn(stripped, key), false, `${key} stripped`);
   }
 
-  //legacy keys are not part of the schema anymore: stripped on read too
-  const legacy = legacyEntry();
+  //former keys are not part of the schema anymore: stripped on read too
+  const former = formerEntry();
 
   const hydrated = AppreciationApplication.hydrate({
-    internationalResearchEvaluation: [{ ...legacy, _id: legacyEntryId }],
+    internationalResearchEvaluation: [{ ...former, _id: formerEntryId }],
   });
   const stored = hydrated.internationalResearchEvaluation[0];
-  assert.equal(stored.researcherRoles, undefined, "legacy keys stripped on read");
+  assert.equal(stored.researcherRoles, undefined, "former keys stripped on read");
   assert.equal(stored.researcherRole, undefined, "no write-back during read");
 });
 

@@ -59,11 +59,11 @@ const config = {
   scoreInfo: {
     councilApprovedResearchScore: {
       label: "النشر العلمي (أبحاث المجلس + الأبحاث الدولية)",
-      hint: "أ-1 جدول أبحاث المجلس الأعلى (بحد أقصى 20 درجة / 4 أبحاث) + أ-2 جدول الأبحاث الدولية (بحد أقصى 35 درجة / 5 أبحاث)، لآخر 5 سنوات؛ درجة البحث + درجة دور الباحث: وحيد=2، مراسل=1، مشارك=0.5",
+      hint: "أ-1 أبحاث المجلس الأعلى (بحد أقصى 20 درجة / 4 أبحاث): تقييم 7 = 5 متخصصة / 4 غير متخصصة، 5-6 = 4 / 3، 3-4 = 3 / 2، 1-2 = 2 / 1. أ-2 الأبحاث الدولية (بحد أقصى 35 درجة / 5 أبحاث): درجة البحث بحسب الربع والتخصص (Q1 متخصصة 5 / غير متخصصة 4 — Q2: 4 / 3 — Q3: 3 / 2 — Q4: 2 / 1) + دور الباحث: وحيد=2، مراسل=1، مشارك=0.5. لآخر 5 سنوات.",
     },
     "scientificActivity.awardsGrantsPatents": {
       label: "الجوائز والمنح وبراءات الاختراع",
-      hint: "عالمي=2، إقليمي=1، محلي=0.5، بحد أقصى 7",
+      hint: "عالمي=2، إقليمي=1، محلي=0.5 (لا تُحتسب جوائز الجامعة للنشر العلمي)، بحد أقصى 7",
     },
     "scientificActivity.scientificBodyMembership": {
       label: "الانضمام لهيئات النشر الدولية أو عضوية الجمعيات العلمية المتخصصة",
@@ -311,6 +311,64 @@ const normalizeEvaluation = (
     }
     const mergedResearchRows = [...mergedById.values()];
 
+    // استكمال درجات أي بحث ناقص من بيانات الطلب بنفس جداول الفرونت التلقائية
+    // (مجلس: التقييم × التخصص | دولي: الربع × الدور × التخصص = بحث + دور)،
+    // عشان درجتا البحث والدور تدخلا كاملتين حتى لو الصف مبعوت ناقص أو مش مبعوت.
+    const ROLE_POINTS = { "وحيد": 2, "مراسل": 1, "مشارك": 0.5 };
+    const deriveRow = (entry, fromCouncil) => {
+      if (!entry || typeof entry !== "object") return null;
+      const researchId = String(entry._id || entry.id || "").trim();
+      if (!isValidResearchId(researchId)) return null;
+      const specialized = entry.isSpecialized;
+      if (specialized !== true && specialized !== false) return null;
+      if (fromCouncil) {
+        const band = COUNCIL_TABLE[String(entry.councilRatingBand || "")];
+        if (!band) return null;
+        return { researchId, researchScore: round2(band[specialized]) };
+      }
+      const quartile = String(entry.quartile || "").trim().toLowerCase();
+      const role = String(entry.researcherRole || "").trim();
+      const total = INTERNATIONAL_TABLE[quartile]?.[role]?.[specialized];
+      const roleScore = ROLE_POINTS[role];
+      if (total === undefined || roleScore === undefined) return null;
+      return {
+        researchId,
+        researchScore: round2(total - roleScore),
+        researcherRoleScore: roleScore,
+      };
+    };
+    const completedResearchRows = mergedResearchRows.map((row) => {
+      const fromCouncil = originById.get(row.researchId) === "council";
+      const entries = fromCouncil
+        ? application?.councilApprovedResearch
+        : application?.internationalResearchEvaluation;
+      const entry = (Array.isArray(entries) ? entries : []).find(
+        (e) => String(e?._id || e?.id || "") === row.researchId,
+      );
+      const derived = deriveRow(entry, fromCouncil);
+      if (!derived) return row;
+      return {
+        ...row,
+        ...(row.researchScore === undefined && derived.researchScore !== undefined
+          ? { researchScore: derived.researchScore }
+          : {}),
+        ...(row.researcherRoleScore === undefined && derived.researcherRoleScore !== undefined
+          ? { researcherRoleScore: derived.researcherRoleScore }
+          : {}),
+      };
+    });
+    for (const [entries, fromCouncil] of [
+      [application?.councilApprovedResearch, true],
+      [application?.internationalResearchEvaluation, false],
+    ]) {
+      for (const entry of Array.isArray(entries) ? entries : []) {
+        const derived = deriveRow(entry, fromCouncil);
+        if (!derived || mergedById.has(derived.researchId)) continue;
+        completedResearchRows.push(derived);
+        mergedById.set(derived.researchId, derived);
+      }
+    }
+
     const councilIds = new Set(
       (Array.isArray(application?.councilApprovedResearch)
         ? application.councilApprovedResearch
@@ -319,12 +377,12 @@ const normalizeEvaluation = (
         .map((entry) => String(entry?._id || ""))
         .filter(Boolean),
     );
-    const splitCouncil = mergedResearchRows.filter((row) =>
+    const splitCouncil = completedResearchRows.filter((row) =>
       councilIds.size > 0
         ? councilIds.has(String(row.researchId))
         : originById.get(row.researchId) === "council",
     );
-    const splitInternational = mergedResearchRows.filter(
+    const splitInternational = completedResearchRows.filter(
       (row) => !splitCouncil.includes(row),
     );
 

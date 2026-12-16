@@ -9,7 +9,7 @@ const MODULES = [
   {
     key: "encouraging-general",
     prize: "التشجيعية",
-    sector: "العلوم",
+    sector: "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)",
     Application: require("../models/encouraging/general/application"),
     Evaluation: require("../models/encouraging/general/evaluation"),
   },
@@ -23,7 +23,7 @@ const MODULES = [
   {
     key: "appreciation-general",
     prize: "التقديرية",
-    sector: "العلوم",
+    sector: "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)",
     Application: require("../models/appreciation/general/application"),
     Evaluation: require("../models/appreciation/general/evaluation"),
   },
@@ -37,7 +37,7 @@ const MODULES = [
   {
     key: "superiority-general",
     prize: "التفوق",
-    sector: "العلوم",
+    sector: "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)",
     Application: require("../models/superiority/general/application"),
     Evaluation: require("../models/superiority/general/evaluation"),
   },

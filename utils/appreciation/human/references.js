@@ -55,15 +55,8 @@ const COMMUNITY_ACTIVITY_TITLES = [
   "عضوية لجان ترقيات"
 ];
 
-const LEGACY_COMMUNITY_ACTIVITY_TITLES = [
-  "المشاريع القومية",
-  "استشارات وخدمات مجتمعية",
-  "مشاركة في أعمال إنسانية",
-];
-
 const COMMUNITY_ACTIVITY_TITLE_ENUM = [
   ...COMMUNITY_ACTIVITY_TITLES,
-  ...LEGACY_COMMUNITY_ACTIVITY_TITLES,
 ];
 
 const ADMINISTRATIVE_POSITIONS = [
@@ -90,7 +83,6 @@ module.exports = {
   academicTitle,
   ADMINISTRATIVE_POSITION_PARENT,
   COMMUNITY_ACTIVITY_TITLES,
-  LEGACY_COMMUNITY_ACTIVITY_TITLES,
   COMMUNITY_ACTIVITY_TITLE_ENUM,
   ADMINISTRATIVE_POSITIONS,
   requiresAdministrativePosition,

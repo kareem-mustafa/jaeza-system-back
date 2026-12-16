@@ -65,7 +65,7 @@ const PRIZE_TITLE_TO_AWARD_TYPE = normalizeKeys({
 });
 
 const SECTOR_BY_CATEGORY = normalizeKeys({
-  "العلوم والبحث العلمى التطبيقى": "general",
+  "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)": "general",
 });
 
 const fileExists = (filePath) =>

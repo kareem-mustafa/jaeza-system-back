@@ -295,7 +295,7 @@ const PRIZE_PREFIX = normalizeKeys({
   "جائزة الجامعة التشجيعية": "E",
 });
 const SECTOR_PREFIX = normalizeKeys({
-  "العلوم والبحث العلمى التطبيقى": "GA",
+  "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)": "GA",
   "العلوم الإنسانية والتربوية والتجارية": "HA",
 });
 const buildReferencePrefix = (prizeTitle, categoryTitle) =>

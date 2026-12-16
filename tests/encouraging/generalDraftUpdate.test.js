@@ -43,7 +43,7 @@ before(() => {
         _id: awardId,
         status: "open",
         title: "الجائزة التشجيعية",
-        type: { title: "العلوم التطبيقية" },
+        type: { title: "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)" },
         category: { title: "الفئة الأولى" },
       }),
     };
@@ -86,7 +86,7 @@ const completeResearch = {
   DOIFactor: "10.1234/abc",
   impactFactor: 2.5,
   quartile: "q1",
-  researcherRole: "first_author",
+  researcherRole: "co_author",
   isWosIndexed: true,
 };
 
@@ -255,7 +255,7 @@ test("تحديث مسودة يحافظ على _id البحث ويحفظ حقول
         journalTitle: "مجلة محدّثة",
         publishDate: "2023-01-01",
         quartile: "q3",
-        researcherRole: "first_author",
+        researcherRole: "co_author",
       },
     ],
   });
@@ -267,7 +267,7 @@ test("تحديث مسودة يحافظ على _id البحث ويحفظ حقول
   assert.equal(res.body.data.researches[0].journalTitle, "مجلة محدّثة");
   assert.equal(String(res.body.data.researches[0].publishDate).slice(0, 10), "2023-01-01");
   assert.equal(res.body.data.researches[0].quartile, "q3");
-  assert.equal(res.body.data.researches[0].researcherRole, "first_author");
+  assert.equal(res.body.data.researches[0].researcherRole, "co_author");
 });
 
 test("حذف مرفق بحث محفوظ يُرسل كـ remove فيُزال ويبقى الباقي", async () => {

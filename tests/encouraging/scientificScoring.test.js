@@ -7,7 +7,6 @@ const { test } = require("node:test");
 const config = require("../../utils/encouraging/general/scoring");
 const { normalizeEvaluation } = config;
 const { buildEvaluationValidators } = require("../../validators/encouraging/general/evaluationValidators");
-const { planEvaluation } = require("../../scripts/migrate-encouraging-scientific-evaluation");
 
 test("تشجيعية العلوم: الجدول المدمج الرسمي — كل خلية = ربع + دور (12 خلية)", () => {
   const roleOrder = ["sole_author", "corresponding_author", "co_author"];
@@ -132,28 +131,3 @@ test("تشجيعية العلوم: قبول الإرسال الصحيح بالص
   assert.equal(result.success, true, result.success ? "" : JSON.stringify(result.error.issues));
 });
 
-test("تشجيعية العلوم (ترحيل): اشتقاق الصفوف من الأبحاث مع حفظ القيم القديمة وflag الأدوار القديمة", () => {
-  const plan = planEvaluation(
-    {
-      internationalResearchEvaluationScore: { quartileScore: 30, researchRoleScore: 5, total: 35 },
-      scipScore: { hindexScore: 20, citationsScore: 15, total: 35 },
-      scientificActivity: { total: 30 },
-    },
-    {
-      researches: [
-        { _id: "a1", quartile: "q1", researcherRole: "first_author" },
-        { _id: "a2", quartile: "q4", researcherRole: "other" },
-      ],
-    },
-  );
-  // Q1=5 مشارك 0.5 (legacy flagged) + Q4=2 مشارك 0.5
-  assert.equal(plan.rows.length, 2);
-  assert.equal(plan.rows[0].researchScore, 5);
-  assert.equal(plan.rows[0].researcherRoleScore, 0.5);
-  assert.equal(plan.quartileScore, 7);
-  assert.equal(plan.researchRoleScore, 1);
-  assert.equal(plan.legacyQuartileScore, 30);
-  assert.equal(plan.legacyResearchRoleScore, 5);
-  assert.equal(plan.flags.length, 2);
-  assert.equal(plan.finalScore, 35 + 8 + 30);
-});

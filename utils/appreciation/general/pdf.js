@@ -22,7 +22,7 @@ const OUTPUT_DIR = "generated-files/appreciation/general";
 
 const JUDGE_SIGNATURE_TITLE = "توقيع المحكّم";
 const HEAD_SIGNATURE_TITLE = "توقيع رئيس اللجنة";
-const CATEGORY_TITLE = "العلوم والبحث العلمى التطبيقى";
+const CATEGORY_TITLE = "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)";
 const PRIZE_KEY = "Appreciation";
 
 const UNIVERSITY_NAME = "جامعة قنا";
@@ -532,7 +532,7 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
       .filter(Boolean)
       .join(" - ");
   const reportTitle = `استمارة تقييم لنيل ${(award.title || "").trim()}`;
-  const fieldLine = `في مجال العلوم: ${award.category?.title || CATEGORY_TITLE}`;
+  const fieldLine = `في مجال: ${award.category?.title || CATEGORY_TITLE}`;
   const cycleLine = period ? `دورة الجائزة: ${period}` : "";
   const dateLine = `التاريخ: ${formatArabicDate()}`;
 

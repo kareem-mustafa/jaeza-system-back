@@ -252,7 +252,7 @@ const PRIZE_PREFIX = normalizeKeys({
   "جائزة الجامعة التقديرية": "A",
 });
 const SECTOR_PREFIX = normalizeKeys({
-  "العلوم والبحث العلمى التطبيقى": "GA",
+  "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)": "GA",
 });
 const buildReferencePrefix = (prizeTitle, categoryTitle) =>
   `${PRIZE_PREFIX[normalizeArabic(prizeTitle)] || "APP"}${

@@ -13,14 +13,7 @@ process.env.PDF_PREWARM = "0";
 
 const assert = require("node:assert/strict");
 const { test, before, after } = require("node:test");
-const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
-const { execFile } = require("node:child_process");
-const { promisify } = require("node:util");
 const mongoose = require("mongoose");
-
-const run = promisify(execFile);
 
 const {
   bookEligibilitySlot,
@@ -76,7 +69,7 @@ const participationFor = (userId, submissionYear, submittedAt, scope = SCOPE) =>
   submissionYear,
   submittedAt: submittedAt || at(`${submissionYear}-05-01T09:00:00Z`),
   applicationStatus: "pending",
-  source: "backfill",
+  source: "submission",
 });
 
 before(async () => {
@@ -200,7 +193,7 @@ test("replica set: a second submission in the same year books only on another su
   assert.equal(otherSubAward.booked, true);
 });
 
-test("replica set: a stale legacy booking (no participation) does not block a scoped check", async () => {
+test("replica set: a stale booking (no participation) does not block a scoped check", async () => {
   const userId = newUser();
   await ApplicantEligibility.create(
     eligibilityFor(userId, 2025, {
@@ -283,79 +276,4 @@ test("replica set: participation is idempotent per application", async () => {
   const rows = docs.flatMap((doc) => doc.participations || []);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].submissionYear, 2025);
-});
-
-test("backfill dry-run on seeded legacy data reports the right numbers", async () => {
-  const suffix = Date.now();
-  const Model = Application;
-
-  const awarded2025User = oid();
-  const noHistoryUser = oid();
-
-  const docs = [
-    {
-      _id: oid(),
-      applicantId: awarded2025User,
-      awardId: oid(),
-      status: "pending",
-      referenceCode: `ENC-${suffix}-1`,
-      statusHistory: [
-        { from: "draft", to: "pending", changedBy: awarded2025User, changedAt: at("2025-03-04T10:00:00Z") },
-      ],
-    },
-    {
-      _id: oid(),
-      applicantId: noHistoryUser,
-      awardId: oid(),
-      status: "under_review",
-      referenceCode: `ENC-${suffix}-2`,
-      statusHistory: [],
-    },
-    {
-      _id: oid(),
-      applicantId: oid(),
-      awardId: oid(),
-      status: "draft",
-      referenceCode: null,
-      statusHistory: [],
-    },
-  ];
-  await Model.collection.insertMany(docs);
-
-  const out = path.join(os.tmpdir(), `backfill-dryrun-${suffix}`);
-  const { stdout } = await run(
-    process.execPath,
-    ["scripts/backfillApplicationParticipation.js", `--out=${out}`],
-    {
-      cwd: path.join(__dirname, ".."),
-      env: { ...process.env, MONGO_URL: uri, NODE_ENV: "development" },
-      timeout: 120000,
-    },
-  );
-  // dotenv 17 يطبع سطر تلميح على stdout قبل JSON — نأخذ كائن التقرير وحده
-  const lines = stdout.split(/\r?\n/);
-  const startLine = lines.findIndex((line) => line === "{");
-  assert.notEqual(startLine, -1, "the script prints its JSON summary");
-  const summary = JSON.parse(lines.slice(startLine).join("\n"));
-  assert.equal(summary.mode, "dry-run");
-
-  const report = JSON.parse(fs.readFileSync(`${out}.json`, "utf8"));
-  const rowOf2025 = report.records.find(
-    (entry) => entry.applicationId === String(docs[0]._id),
-  );
-  assert.ok(rowOf2025, "the 2025 submission is recorded");
-  assert.equal(rowOf2025.submissionYear, 2025);
-  assert.ok(
-    report.manualReview.some((entry) => entry.applicationId === String(docs[1]._id)),
-    "an application without statusHistory goes to manual review",
-  );
-  assert.equal(
-    report.records.some((entry) => entry.applicationId === String(docs[2]._id)),
-    false,
-    "drafts are never counted",
-  );
-  assert.equal(report.users[String(awarded2025User)].lastParticipationYear, 2025);
-
-  fs.rmSync(`${out}.json`, { force: true });
-  fs.rmSync(`${out}.csv`, { force: true });
 });

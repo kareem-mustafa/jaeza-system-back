@@ -1367,7 +1367,7 @@ const superiorityEvaluation = {
     awardsGrantsPatents: scienceScoreField(
       "awardsGrantsPatents",
       activityLimits.awardsGrantsPatents,
-      "عالمي = 2، إقليمي = 1، محلي = 0.5.",
+      "عالمي = 2، إقليمي = 1، محلي = 0.5 (لا تُحتسب جوائز الجامعة للنشر العلمي).",
     ),
     scientificBodyMembership: scienceScoreField(
       "scientificBodyMembership",
@@ -1452,7 +1452,7 @@ const encouragingEvaluation = {
     awardsGrantsPatents: scoreField(
       "awardsGrantsPatents",
       ENCOURAGING_EVALUATION_LIMITS.scientificActivity.awardsGrantsPatents,
-      "عالمي = 2، إقليمي = 1، محلي = 0.5.",
+      "عالمي = 2، إقليمي = 1، محلي = 0.5 (لا تُحتسب جوائز الجامعة للنشر العلمي).",
     ),
     scientificBodyMembership: scoreField(
       "scientificBodyMembership",
@@ -1825,7 +1825,7 @@ const superiorityHumanEvaluation = {
       label: "أ-2 أبحاث منشورة في مجلات دولية",
       hint:
         "أبحاث المجلات الدولية (آخر 5 سنوات): بحد أقصى 5 أبحاث وبحد أقصى 35 درجة. " +
-        "درجة البحث بحسب Q1-Q4 والتخصص + درجة دور الباحث: وحيد=2، مراسل=1، مشارك=0.5.",
+        "درجة البحث بحسب الربع والتخصص (Q1 متخصصة 5 / غير متخصصة 4 — Q2: 4 / 3 — Q3: 3 / 2 — Q4: 2 / 1) + درجة دور الباحث: وحيد=2، مراسل=1، مشارك=0.5.",
     },
     scientificActivity: {
       type: "object",
@@ -1836,6 +1836,63 @@ const superiorityHumanEvaluation = {
             SUPERIORITY_HUMAN_SCORING.scoreInfo[
               `scientificActivity.${item.key}`
             ];
+          return [
+            item.key,
+            {
+              type: "number",
+              required: true,
+              min: 0,
+              max: item.max,
+              label: info?.label || item.key,
+              hint: info?.hint || "",
+            },
+          ];
+        }),
+      ),
+    },
+  },
+};
+
+const encouragingHumanEvaluation = {
+  key: "encouragingHumanEvaluation",
+  title: "تقييم جائزة الجامعة التشجيعية (العلوم الإنسانية)",
+  maxTotal: ENCOURAGING_HUMAN_SCORING.limits.finalScore,
+  groups: [
+    {
+      key: "councilApprovedResearchScore",
+      title: "أ- النشر العلمي",
+      maxTotal: ENCOURAGING_HUMAN_SCORING.limits.publishing.total,
+    },
+    {
+      key: "scientificActivity",
+      title: "ج- النشاط العلمي والمجتمعي",
+      maxTotal: ENCOURAGING_HUMAN_SCORING.limits.activity.total,
+    },
+  ],
+  fields: {
+    councilApprovedResearchScore: {
+      type: "number",
+      required: true,
+      min: 0,
+      max: ENCOURAGING_HUMAN_SCORING.limits.publishing.council,
+      label: ENCOURAGING_HUMAN_SCORING.scoreInfo.councilApprovedResearchScore.label,
+      hint: ENCOURAGING_HUMAN_SCORING.scoreInfo.councilApprovedResearchScore.hint,
+    },
+    internationalResearchScore: {
+      type: "number",
+      required: true,
+      min: 0,
+      max: ENCOURAGING_HUMAN_SCORING.limits.publishing.international,
+      label: ENCOURAGING_HUMAN_SCORING.scoreInfo.internationalResearchScore.label,
+      hint: ENCOURAGING_HUMAN_SCORING.scoreInfo.internationalResearchScore.hint,
+    },
+    scientificActivity: {
+      type: "object",
+      label: "إجمالي النشاط العلمي والمجتمعي",
+      fields: Object.fromEntries(
+        ENCOURAGING_HUMAN_SCORING.activityItems.map((item) => {
+          const info =
+            ENCOURAGING_HUMAN_SCORING.scoreInfo[`scientificActivity.${item.key}`];
           return [
             item.key,
             {
@@ -1873,6 +1930,7 @@ const FORMS = {
   encouraging,
   encouragingHuman,
   encouragingEvaluation,
+  encouragingHumanEvaluation,
 
   appreciationHuman,
   appreciationHumanEvaluation,

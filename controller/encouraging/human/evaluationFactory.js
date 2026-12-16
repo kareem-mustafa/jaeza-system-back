@@ -75,7 +75,8 @@ const createEvaluationController = (deps) => {
     );
 
   const canViewEvaluations = (application, user) =>
-    isPrivileged(user.role) || isAssignedJudge(application, userIdOf(user));
+    isPrivileged(user.role) || isAssignedJudge(application, userIdOf(user)) ||
+    isOwnerOf(application, userIdOf(user));
 
   const buildEvaluation = (payload, application) =>
     normalizeEvaluation(payload || {}, application);
@@ -167,9 +168,39 @@ const createEvaluationController = (deps) => {
 
   const buildSummary = (evaluations, application) => {
     const { counted, average } = averageOf(evaluations, application);
+    const collectScoreAverages = (objs) => {
+      const sums = {};
+      const counts = {};
+      const visit = (value, path) => {
+        if (value && typeof value === 'object' && !Array.isArray(value)) {
+          Object.entries(value).forEach(([k, v]) => visit(v, path ? `${path}.${k}` : k));
+        } else if (typeof value === 'number' && Number.isFinite(value)) {
+          sums[path] = (sums[path] || 0) + value;
+          counts[path] = (counts[path] || 0) + 1;
+        }
+      };
+      (objs || []).forEach((ev) => visit(ev?.evaluation || {}, ''));
+      const out = {};
+      Object.keys(sums).forEach((p) => {
+        const parts = p.split('.');
+        let node = out;
+        parts.forEach((part, idx) => {
+          if (idx === parts.length - 1) {
+            node[part] = Math.round((sums[p] / counts[p]) * 100) / 100;
+          } else {
+            node[part] = node[part] || {};
+            node = node[part];
+          }
+        });
+      });
+      return out;
+    };
+    const scoreAverages = collectScoreAverages(counted);
+
 
     return {
       finalAvgScore: average,
+      scoreAverages,
       evaluationsCount: counted.length,
       countedEvaluations: counted.length,
       totalEvaluationsCount: evaluations.length,

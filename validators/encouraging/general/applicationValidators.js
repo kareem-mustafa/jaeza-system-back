@@ -42,15 +42,7 @@ const APPLICANT_ROLE_LABELS = {
   sole_author: "باحث وحيد",
   corresponding_author: "باحث مراسل",
   co_author: "باحث مشارك",
-  first_author: "باحث أول",
-  other: "مشارك",
 };
-const NEW_APPLICANT_ROLES = config.enums.newApplicantRoles || [
-  "sole_author",
-  "corresponding_author",
-  "co_author",
-];
-const LEGACY_APPLICANT_ROLES = config.enums.legacyApplicantRoles || ["first_author", "other"];
 const PUBLICATION_SCOPES = config.enums.publicationScopes;
 
 const buildApplicationValidators = ({
@@ -147,9 +139,6 @@ const buildApplicationValidators = ({
                 issue?.input === undefined || String(issue?.input).trim() === ""
                   ? "يُرجى اختيار دور الباحث."
                   : "يُرجى اختيار دور الباحث من: باحث وحيد، باحث مراسل، باحث مشارك.",
-            })
-            .refine((value) => !LEGACY_APPLICANT_ROLES.includes(value), {
-              error: "يُرجى اختيار دور الباحث من: باحث وحيد، باحث مراسل، باحث مشارك",
             })
         : z
             .enum(APPLICANT_ROLES, {
@@ -363,8 +352,6 @@ const buildApplicationValidators = ({
     REVIEW_STATUSES,
     QUARTILES,
     APPLICANT_ROLES,
-    NEW_APPLICANT_ROLES,
-    LEGACY_APPLICANT_ROLES,
     PUBLICATION_SCOPES,
   };
 };

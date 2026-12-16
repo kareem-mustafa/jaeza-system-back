@@ -165,14 +165,13 @@ mongoose
     autoIndex: process.env.NODE_ENV !== "production",
     maxPoolSize: Number(process.env.MONGO_MAX_POOL_SIZE) || 10,
     minPoolSize: 0,
-    serverSelectionTimeoutMS: 5000,
     connectTimeoutMS: 10000,
   })
-  .then(() => {
-    console.log("تم الاتصال بقاعدة البيانات بنجاح");
-  })
-  .catch((err) => console.error("تعذّر الاتصال بقاعدة البيانات:", err?.message));
-
+  .then(() => console.log("تم الاتصال بقاعدة البيانات بنجاح"))
+  .catch((err) => {
+    console.error("تعذّر الاتصال بقاعدة البيانات:", err?.message);
+    process.exit(1);
+  });
 const port = process.env.PORT || 3000;
 server.listen(port, () => {
   console.log(`الخادم يعمل على المنفذ ${port}`);

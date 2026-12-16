@@ -5,7 +5,7 @@
 // مع قسم «المطلوب» لكل جائزة والقواعد العامة وخاتمة بالأرقام.
 // لا يتركّب في الـapp ولا يتسجّل في أي route.
 // الاستخدام:
-//   node scripts/humanAwardsScoringReport.js --tests "55/55" --backfill 3
+//   node scripts/humanAwardsScoringReport.js --tests "55/55"
 
 process.env.PDF_PREWARM = "0";
 require("dotenv").config();
@@ -18,7 +18,6 @@ const argOf = (name, fallback) => {
   return i >= 0 ? args[i + 1] : fallback;
 };
 const TESTS_TEXT = argOf("--tests", "55/55");
-const BACKFILL_COUNT = argOf("--backfill", "3");
 
 // مخرجات محرك التقرير: نفس Chrome launcher والخط والـRTL المستخدمة في
 // استمارات التقييم (utils/pdfRender) — بدون أي dependency جديدة.
@@ -264,12 +263,11 @@ const buildHtml = (awards) => {
     <li>قائمة المؤلفين حُذفت نهائيًا من البرنامج؛ الدرجات تعتمد على حقل دور المتقدم فقط (وحيد/مراسل/مشارك).</li>
     <li>الدرجة المقترحة (suggested) حُذفت نهائيًا من الـmodels والـAPI والـPDF.</li>
     <li>الحفظ كمسودة بدون أي validation، والـvalidation عند الإرسال فقط.</li>
-    <li>حقول بيانات الطلب (دور المتقدم، التواريخ، المرفقات، بروف الأنشطة، الـcount) بدون أي تغيير، والداتا القديمة تُتجاهل حقولها الزائدة بدون migration.</li>
+    <li>حقول بيانات الطلب (دور المتقدم، التواريخ، المرفقات، بروف الأنشطة، الـcount) كما هي في الاستمارة الحالية.</li>
   </ul>
 
   <h2 class="award-title">الخاتمة</h2>
   <p>نتيجة اختبارات الجوائز الإنسانية الثلاثة: <strong>${escapeHtml(TESTS_TEXT)}</strong> (نجاح/إجمالي).</p>
-  <p>عدد مستندات الـevaluations التي جرى لها backfill لحقل finalAvgScore: <strong>${escapeHtml(BACKFILL_COUNT)}</strong>.</p>
 </body>
 </html>`;
 };
