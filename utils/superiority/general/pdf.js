@@ -1,13 +1,16 @@
 "use strict";
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
+const crypto = require("crypto");
 const mongoose = require("mongoose");
 const { GLOBAL_ERRORS } = require("../../../config/formRules");
 const Report = require("../../../models/global/Report");
 const { safeUnlink } = require("../../files");
 const { STATUS } = require("./status");
 const { applicantPopulate, judgePopulate } = require("./references");
+const { getBrowser, closeBrowser } = require("../../pdfBrowser");
 const PROJECT_ROOT = path.join(__dirname, "../../../");
 const EMPTY = "—";
 
@@ -34,6 +37,7 @@ const LOGO_CANDIDATES = [
 ];
 
 const REPLACED_STATUS = "مستبدل";
+const EXCLUDED_JUDGMENT_STATUSES = ["مرفوض", REPLACED_STATUS];
 const SUPERVISOR_ROLES = ["supervisor", "admin"];
 
 const modelName = (kind) => `Superiority${kind}GeneralSector`;
@@ -161,16 +165,18 @@ const REPORT_STYLES = `
   .caption { font-size: 10.5px; color: #6b7280; margin: 0 0 6px; }
 
   table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  th, td { border: 1px solid #333; padding: 5px 7px; vertical-align: top; text-align: right; }
+  th, td { border: 1px solid #333; padding: 6px 8px; vertical-align: middle; text-align: right; }
   thead th {
     background: #e5e9f0; text-align: center;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
   col.c1 { width: 33%; } col.c2 { width: 13%; } col.c3 { width: 13%; } col.c4 { width: 41%; }
+  thead { display: table-header-group; }
   tr { page-break-inside: avoid; break-inside: avoid; }
   td.score {
     text-align: center; white-space: nowrap; font-weight: 700;
     direction: ltr; unicode-bidi: isolate;
+    font-variant-numeric: tabular-nums;
   }
   td.notes { font-size: 10.5px; color: #374151; }
   tr.section td, tr.total td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -184,6 +190,14 @@ const REPORT_STYLES = `
   tr.research-role td { border-top: 1px solid #cbd5e1; }
   tr.research-role td:first-child { padding-right: 20px; }
   td.notes { vertical-align: middle; }
+
+  /* فاصل واحد بين البحث ودوره: خط رفيع يمتد على عرض الصف كله، بلا فراغ */
+  tr.research-first td { border-bottom: 0; }
+  tr.research-role td {
+    border-top: 1px solid #e5e9f0; padding-top: 4px; padding-bottom: 4px;
+    font-size: 10.5px; font-weight: 600; color: #475569;
+  }
+  tr.research-role td.score { font-weight: 600; }
 
   .last-block { page-break-inside: avoid; break-inside: avoid; }
   .total-table { margin-top: -1px; }
@@ -205,19 +219,24 @@ const REPORT_STYLES = `
 `;
 
 const renderRow = (row) => {
-  // خلية الملاحظات ممكن تكون مدموجة على صفين: صف البحث + صف دوره
-  const notesCell = row.noNotesCell
-    ? ""
-    : `<td class="notes"${row.notesRowspan > 1 ? ` rowspan="${row.notesRowspan}"` : ""}>${(row.notes || [])
-        .map(escapeHtml)
-        .join("<br>")}</td>`;
-  const maxCell = row.blankMax ? "" : formatNumber(row.max);
-  return `
-  <tr class="${row.isSection ? "section" : row.rowClass || ""}">
+  // دور الباحث يخص بحثه: اسمه سطر تحت عنوان البحث، ودرجته سطر تحت درجة البحث
+  // صف البحث، وتحته صف دوره بفاصل واحد يمتد على عرض الصف كله (بلا فراغ بينهما)
+  const notesCell = `<td class="notes"${
+    row.role ? ' rowspan="2"' : ""
+  }>${(row.notes || []).map(escapeHtml).join("<br>")}</td>`;
+  const researchRow = `
+  <tr class="${row.isSection ? "section" : row.role ? "research-first" : row.rowClass || ""}">
     <td>${escapeHtml(row.label)}</td>
     <td class="score">${formatNumber(row.score)}</td>
-    <td class="score">${maxCell}</td>
+    <td class="score">${formatNumber(row.max)}</td>
     ${notesCell}
+  </tr>`;
+  if (!row.role) return researchRow;
+  return `${researchRow}
+  <tr class="research-role">
+    <td>دور الباحث: ${escapeHtml(row.role.label)}</td>
+    <td class="score">${formatNumber(row.role.score)}</td>
+    <td class="score">${formatNumber(row.role.max)}</td>
   </tr>`;
 };
 
@@ -275,6 +294,148 @@ const renderJudgesInfoTable = (rows) => {
 
 const renderLogo = (logo) =>
   logo ? `<div class="university-logo"><img src="${logo}" alt="" /></div>` : "";
+
+// ───────────────────────── خطوط Cairo + PDF ─────────────────────────
+
+const FONT_CSS_URL = "https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&display=swap";
+const FONT_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+const FONT_FETCH_TIMEOUT_MS = 8000;
+const FONT_RETRY_MS = 60000;
+const FONT_URL_PATTERN = /url\((https:[^)]+)\)/g;
+
+let fontCssPromise = null;
+let fontFailedAt = 0;
+
+const fetchFontCss = async () => {
+  const options = { headers: { "User-Agent": FONT_UA }, signal: AbortSignal.timeout(FONT_FETCH_TIMEOUT_MS) };
+  const fetchOk = async (url) => {
+    const response = await fetch(url, options);
+    if (!response.ok) throw new Error(`HTTP ${response.status} من ${new URL(url).host}`);
+    return response;
+  };
+
+  const css = await (await fetchOk(FONT_CSS_URL)).text();
+  const urls = [...new Set([...css.matchAll(FONT_URL_PATTERN)].map((m) => m[1]))];
+  if (!urls.length) throw new Error("لا توجد ملفات خط في رد Google Fonts");
+
+  const dataUris = new Map(
+    await Promise.all(
+      urls.map(async (url) => {
+        const buffer = Buffer.from(await (await fetchOk(url)).arrayBuffer());
+        return [url, `data:font/woff2;base64,${buffer.toString("base64")}`];
+      }),
+    ),
+  );
+  return css.replace(FONT_URL_PATTERN, (_, url) => `url(${dataUris.get(url)})`);
+};
+
+const loadFontCss = async () => {
+  if (!fontCssPromise && Date.now() - fontFailedAt > FONT_RETRY_MS) {
+    fontCssPromise = fetchFontCss().catch((err) => {
+      console.warn(`⚠️ فشل تحميل خط Cairo: ${err.message}`);
+      fontCssPromise = null;
+      fontFailedAt = Date.now();
+      return "";
+    });
+  }
+  return fontCssPromise ?? "";
+};
+
+loadFontCss();
+
+const REMOTE_FONT_LINKS = `
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />`;
+
+const CONCURRENCY = Math.max(
+  1,
+  Number.parseInt(process.env.PDF_CONCURRENCY, 10) || Math.min(4, os.cpus().length),
+);
+const waiting = [];
+let running = 0;
+
+const withSlot = async (task) => {
+  if (running >= CONCURRENCY) await new Promise((resolve) => waiting.push(resolve));
+  else running += 1;
+
+  try {
+    return await task();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else running -= 1;
+  }
+};
+
+const PAGE_W = 726;
+const PAGE_H = 1061;
+const MIN_ZOOM = 0.75;
+
+const countPages = (buffer) => (buffer.toString("latin1").match(/\/Type\s*\/Page(?!s)/g) || []).length;
+
+const pageToPdf = async (page, zoom) => {
+  await page.evaluate((z) => {
+    document.body.style.zoom = String(z);
+  }, zoom);
+  return Buffer.from(await page.pdf({ printBackground: true, preferCSSPageSize: true }));
+};
+
+const fitToSinglePage = async (page) => {
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  if (height <= PAGE_H) return pageToPdf(page, 1);
+
+  const zoom = Math.floor((PAGE_H / height) * 0.98 * 100) / 100;
+  if (zoom < MIN_ZOOM) return pageToPdf(page, 1);
+
+  const fitted = await pageToPdf(page, zoom);
+  if (countPages(fitted) <= 1) return fitted;
+
+  const smallest = await pageToPdf(page, MIN_ZOOM);
+  return countPages(smallest) <= 1 ? smallest : pageToPdf(page, 1);
+};
+
+const renderPdf = (html, waitForNetwork) =>
+  withSlot(async () => {
+    const browser = await getBrowser();
+    const page = await browser.newPage();
+    try {
+      await page.setViewport({ width: PAGE_W, height: PAGE_H });
+      await page.setContent(html, {
+        waitUntil: waitForNetwork ? "networkidle2" : "domcontentloaded",
+        timeout: 60000,
+      });
+      await page.evaluate("document.fonts.ready");
+      return await fitToSinglePage(page);
+    } finally {
+      await page.close().catch(() => {});
+    }
+  });
+
+const CACHE_MAX = Math.max(0, Number.parseInt(process.env.PDF_CACHE_MAX, 10) || 50);
+const pdfCache = new Map();
+
+const renderPdfCached = (html, waitForNetwork) => {
+  if (!CACHE_MAX) return renderPdf(html, waitForNetwork);
+
+  const key = crypto.createHash("sha1").update(html).digest("hex");
+
+  const hit = pdfCache.get(key);
+  if (hit) {
+    pdfCache.delete(key);
+    pdfCache.set(key, hit);
+    return hit;
+  }
+
+  const pending = renderPdf(html, waitForNetwork).catch((err) => {
+    pdfCache.delete(key);
+    throw err;
+  });
+  pdfCache.set(key, pending);
+  if (pdfCache.size > CACHE_MAX) pdfCache.delete(pdfCache.keys().next().value);
+  return pending;
+};
 
 const buildReportHtml = (d) => `<!DOCTYPE html>
 <html dir="rtl" lang="ar">
@@ -341,6 +502,30 @@ const buildReportHtml = (d) => `<!DOCTYPE html>
 </body>
 </html>`;
 
+// ───────────────────────── المتوسطات ─────────────────────────
+
+// مفاتيح المعرّفات: لا تُحسب لها متوسطات ولا تُعامل ككائنات عادية
+// (ObjectId كائن، فكان الـrecursion بيحوّله لكائن فاضي ويضيّع researchId في وضع المشرف).
+const ID_KEYS = new Set(["researchId", "_id", "id"]);
+
+// حقول نصية داخل صف البحث تُدمج بين المحكّمين بدل ما تضيع
+const RESEARCH_TEXT_KEYS = ["note", "researcherRoleNote"];
+
+const idOf = (value) => {
+  if (value === null || value === undefined || value === "") return "";
+  if (typeof value === "object") {
+    if (value.$oid) return String(value.$oid);
+    if (value._id !== undefined && value._id !== value) return idOf(value._id);
+  }
+  return String(value).trim();
+};
+
+const joinUniqueText = (items, key) => {
+  const texts = [
+    ...new Set(items.map((item) => String(item?.[key] ?? "").trim()).filter(Boolean)),
+  ];
+  return texts.length ? texts.join(" | ") : "";
+};
 
 const deepAverage = (objects) => {
   const list = objects.filter(Boolean);
@@ -351,33 +536,35 @@ const deepAverage = (objects) => {
     const values = list.map((o) => o[key]).filter((v) => v !== undefined && v !== null);
     if (!values.length) continue;
 
-    if (values.every((v) => typeof v === "number")) {
+    if (ID_KEYS.has(key)) {
+      result[key] = values[0];
+    } else if (values.every((v) => typeof v === "number")) {
       result[key] = round2(values.reduce((sum, v) => sum + v, 0) / values.length);
     } else if (values.every((v) => v && typeof v === "object" && !Array.isArray(v))) {
       result[key] = deepAverage(values);
     } else if (values.every((v) => Array.isArray(v))) {
-
+      // مصفوفات صفوف البحوث: تُجمَّع بالـresearchId ثم يُحسب متوسط كل بحث
       const groups = new Map();
-      for (const list of values) {
-        for (const item of list) {
+      for (const arr of values) {
+        for (const item of arr) {
           if (!item || typeof item !== "object") continue;
-          const id = String(item.researchId ?? item._id ?? "");
+          const id = idOf(item.researchId ?? item._id);
           if (!id) continue;
           if (!groups.has(id)) groups.set(id, []);
           groups.get(id).push(item);
         }
       }
       result[key] = [...groups.values()].map((items) => {
-
-        const notes = [
-          ...new Set(
-            items.map((item) => String(item?.note ?? "").trim()).filter(Boolean),
-          ),
-        ];
+        const texts = {};
+        for (const textKey of RESEARCH_TEXT_KEYS) {
+          const joined = joinUniqueText(items, textKey);
+          if (joined) texts[textKey] = joined;
+        }
         return {
-          researchId: items[0].researchId ?? items[0]._id,
           ...deepAverage(items),
-          ...(notes.length ? { note: notes.join(" | ") } : {}),
+          // researchId يُثبَّت بعد الـspread عشان ما يتغطّاش
+          researchId: items[0].researchId ?? items[0]._id,
+          ...texts,
         };
       });
     }
@@ -385,13 +572,19 @@ const deepAverage = (objects) => {
   return result;
 };
 
+
+
 const researchScoreIndex = (evaluation) => {
   const index = new Map();
-  [evaluation?.researchScores, evaluation?.councilApproved].forEach((list) => {
+  [evaluation?.councilApproved, evaluation?.researchScores].forEach((list) => {
     if (!Array.isArray(list)) return;
     list.forEach((item) => {
-      const id = String(item?.researchId || "");
-      if (id) index.set(id, item);
+      const id = idOf(item?.researchId);
+      if (!id || !item || typeof item !== "object") return;
+      const defined = Object.fromEntries(
+        Object.entries(item).filter(([, v]) => v !== undefined && v !== null),
+      );
+      index.set(id, { ...(index.get(id) || {}), ...defined });
     });
   });
   return index;
@@ -399,6 +592,8 @@ const researchScoreIndex = (evaluation) => {
 
 // صف لكل بحث دولي: العنوان + درجة البحث (التصنيف) + ملاحظته كاملة، وتحته صف دور الباحث ودرجته.
 // الدرجة الناقصة تُشتق من تصنيف البحث ودور الباحث في الطلب نفسه (تقييمات قديمة بلا صفوف محفوظة).
+const HUMAN_ROLE_LABELS = { "وحيد": "باحث وحيد", "مراسل": "باحث مراسل", "مشارك": "باحث مشارك" };
+
 const buildResearchRows = ({ app, evaluation, cfg }) => {
   const index = researchScoreIndex(evaluation);
   const roleLabels = cfg.enums?.applicantRoleLabels || {};
@@ -412,7 +607,7 @@ const buildResearchRows = ({ app, evaluation, cfg }) => {
     if (!title) continue;
     const saved = index.get(String(entry?._id || "")) || {};
     const rawRole = String(entry?.researcherRole || saved.role || "").trim();
-    const roleLabel = roleLabels[rawRole] || "";
+    const roleLabel = HUMAN_ROLE_LABELS[rawRole] || roleLabels[rawRole] || rawRole;
     // الدرجة المعروضة هي المحفوظة من إدخال المحكّم فقط؛ لا تُشتق من الطلب.
     const researchScore =
       typeof saved.researchScore === "number" ? saved.researchScore : null;
@@ -430,19 +625,10 @@ const buildResearchRows = ({ app, evaluation, cfg }) => {
       score: researchScore,
       max: researchMax,
       notes: noteLines.length ? noteLines : orDash([]),
-      notesRowspan: hasRole ? 2 : 1,
-      rowClass: hasRole ? "research-first" : "",
+      role: hasRole
+        ? { label: roleLabel || "باحث", score: roleScore, max: roleMax }
+        : null,
     });
-    if (hasRole) {
-      out.push({
-        label: roleLabel ? `دور الباحث — ${roleLabel}` : "دور الباحث",
-        score: roleScore,
-        max: roleMax,
-        blankMax: true,
-        noNotesCell: true,
-        rowClass: "research-role",
-      });
-    }
   }
   return out;
 };
@@ -483,14 +669,14 @@ const buildSuperiorityGeneralRows = ({ evaluation, app }) => {
     ),
   );
   const perResearchRows = buildResearchRows({ app, evaluation: ev, cfg });
-  const activityRows = cfg.activityItems.map((item, index) =>
-    itemRow(
+  const activityRows = cfg.activityItems.map((item, index) => ({
+    ...itemRow(
       `${index + 1}. ${item.label}`,
       sa[item.key],
       item.max,
       `scientificActivity.${item.key}`,
     ),
-  );
+  }));
 
   const rows = [
     sectionRow("أ- النشر العلمي الدولي", cfg.limits.scipScore, pub.total),
@@ -607,7 +793,10 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
   const prize = PRIZES[award.type?.title];
   if (!prize) throw httpError(400, "PRIZE_UNSUPPORTED");
 
-  const active = evals.filter((e) => e.statusOfJudgment !== REPLACED_STATUS);
+  // نفس مجموعة الـAPI: التقييمات المرفوضة والمستبدلة لا تدخل في المتوسط ولا في العدد
+  const active = evals.filter(
+    (e) => !EXCLUDED_JUDGMENT_STATUSES.includes(e.statusOfJudgment),
+  );
   const viewer = resolveViewer({
     isSupervisor,
     user,
@@ -634,9 +823,12 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
       .map((d) => new Date(d).getFullYear())
       .filter(Boolean)
       .join(" - ");
-  const reportTitle = `استمارة تقييم لنيل ${(award.title || "").trim()}`;
+  // اسم الجائزة ثابت لكل استمارة، والسنة من دورة الجائزة
+  const prizeYear =
+    award.year || (award.startDate ? new Date(award.startDate).getFullYear() : "");
+  const reportTitle = `استمارة تقييم لنيل جائزة الجامعة للتفوق${prizeYear ? ` لعام (${prizeYear})` : ""}`;
   const fieldLine = `في مجال: ${award.category?.title || CATEGORY_TITLE}`;
-  const cycleLine = period ? `دورة الجائزة: ${period}` : "";
+  const cycleLine = "";
   const dateLine = `التاريخ: ${formatArabicDate()}`;
 
   const rows = general.rows;
@@ -827,155 +1019,6 @@ const generateEvaluationReportPDF = async (req, res) => {
 
 const generateSuperiorityGeneralReportPDF = (req, res) =>
   generateEvaluationReportPDF(req, res);
-
-"use strict";
-
-const os = require("os");
-const crypto = require("crypto");
-
-const { getBrowser, closeBrowser } = require("../../pdfBrowser");
-
-const FONT_CSS_URL = "https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&display=swap";
-const FONT_UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
-const FONT_FETCH_TIMEOUT_MS = 8000;
-const FONT_RETRY_MS = 60000;
-const FONT_URL_PATTERN = /url\((https:[^)]+)\)/g;
-
-let fontCssPromise = null;
-let fontFailedAt = 0;
-
-const fetchFontCss = async () => {
-  const options = { headers: { "User-Agent": FONT_UA }, signal: AbortSignal.timeout(FONT_FETCH_TIMEOUT_MS) };
-  const fetchOk = async (url) => {
-    const response = await fetch(url, options);
-    if (!response.ok) throw new Error(`HTTP ${response.status} من ${new URL(url).host}`);
-    return response;
-  };
-
-  const css = await (await fetchOk(FONT_CSS_URL)).text();
-  const urls = [...new Set([...css.matchAll(FONT_URL_PATTERN)].map((m) => m[1]))];
-  if (!urls.length) throw new Error("لا توجد ملفات خط في رد Google Fonts");
-
-  const dataUris = new Map(
-    await Promise.all(
-      urls.map(async (url) => {
-        const buffer = Buffer.from(await (await fetchOk(url)).arrayBuffer());
-        return [url, `data:font/woff2;base64,${buffer.toString("base64")}`];
-      }),
-    ),
-  );
-  return css.replace(FONT_URL_PATTERN, (_, url) => `url(${dataUris.get(url)})`);
-};
-
-const loadFontCss = async () => {
-  if (!fontCssPromise && Date.now() - fontFailedAt > FONT_RETRY_MS) {
-    fontCssPromise = fetchFontCss().catch((err) => {
-      console.warn(`⚠️ فشل تحميل خط Cairo: ${err.message}`);
-      fontCssPromise = null;
-      fontFailedAt = Date.now();
-      return "";
-    });
-  }
-  return fontCssPromise ?? "";
-};
-
-loadFontCss(); 
-
-const REMOTE_FONT_LINKS = `
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />`;
-
-const CONCURRENCY = Math.max(
-  1,
-  Number.parseInt(process.env.PDF_CONCURRENCY, 10) || Math.min(4, os.cpus().length),
-);
-const waiting = [];
-let running = 0;
-
-const withSlot = async (task) => {
-  if (running >= CONCURRENCY) await new Promise((resolve) => waiting.push(resolve));
-  else running += 1;
-
-  try {
-    return await task();
-  } finally {
-
-    const next = waiting.shift();
-    if (next) next();
-    else running -= 1;
-  }
-};
-
-const PAGE_W = 726;
-const PAGE_H = 1061;
-const MIN_ZOOM = 0.75;
-
-const countPages = (buffer) => (buffer.toString("latin1").match(/\/Type\s*\/Page(?!s)/g) || []).length;
-
-const pageToPdf = async (page, zoom) => {
-  await page.evaluate((z) => {
-    document.body.style.zoom = String(z);
-  }, zoom);
-  return Buffer.from(await page.pdf({ printBackground: true, preferCSSPageSize: true }));
-};
-
-const fitToSinglePage = async (page) => {
-  const height = await page.evaluate(() => document.documentElement.scrollHeight);
-  if (height <= PAGE_H) return pageToPdf(page, 1);
-
-  const zoom = Math.floor((PAGE_H / height) * 0.98 * 100) / 100;
-  if (zoom < MIN_ZOOM) return pageToPdf(page, 1);
-
-  const fitted = await pageToPdf(page, zoom);
-  if (countPages(fitted) <= 1) return fitted;
-
-  const smallest = await pageToPdf(page, MIN_ZOOM);
-  return countPages(smallest) <= 1 ? smallest : pageToPdf(page, 1);
-};
-
-const renderPdf = (html, waitForNetwork) =>
-  withSlot(async () => {
-    const browser = await getBrowser();
-    const page = await browser.newPage();
-    try {
-      await page.setViewport({ width: PAGE_W, height: PAGE_H });
-      await page.setContent(html, {
-        waitUntil: waitForNetwork ? "networkidle2" : "domcontentloaded",
-        timeout: 60000,
-      });
-      await page.evaluate("document.fonts.ready");
-      return await fitToSinglePage(page); 
-    } finally {
-      await page.close().catch(() => {});
-    }
-  });
-
-const CACHE_MAX = Math.max(0, Number.parseInt(process.env.PDF_CACHE_MAX, 10) || 50);
-const pdfCache = new Map();
-
-const renderPdfCached = (html, waitForNetwork) => {
-  if (!CACHE_MAX) return renderPdf(html, waitForNetwork);
-
-  const key = crypto.createHash("sha1").update(html).digest("hex");
-
-  const hit = pdfCache.get(key);
-  if (hit) {
-
-    pdfCache.delete(key);
-    pdfCache.set(key, hit);
-    return hit;
-  }
-
-  const pending = renderPdf(html, waitForNetwork).catch((err) => {
-    pdfCache.delete(key);
-    throw err;
-  });
-  pdfCache.set(key, pending);
-  if (pdfCache.size > CACHE_MAX) pdfCache.delete(pdfCache.keys().next().value);
-  return pending;
-};
 
 module.exports = {
   generateSuperiorityGeneralReportPDF,

@@ -160,6 +160,39 @@ app.use((err, req, res, next) => {
 
   return res.status(status).json(errorPayload(code, message));
 });
+
+/**
+ * مزامنة الفهارس بعد الاتصال: syncIndexes على كل موديل مسجّل، واحدًا بعد الآخر.
+ * يحذف الفهارس غير المعرَّفة في الـschema الحالي ويعيد بناء المتغيّرة، ولا يوقف
+ * الخادم لو فشل موديل واحد. خارج مسار الطلبات تمامًا.
+ */
+const syncModelIndexes = async () => {
+  const names = Object.keys(mongoose.models);
+  if (!names.length) return;
+  console.log(`[indexes] بدء مزامنة الفهارس لـ ${names.length} موديل`);
+  for (const name of names) {
+    const Model = mongoose.models[name];
+    try {
+      const before = new Set(
+        (await Model.collection.indexes().catch(() => [])).map((index) => index.name),
+      );
+      const dropped = await Model.syncIndexes();
+      const after = (await Model.collection.indexes().catch(() => [])).map(
+        (index) => index.name,
+      );
+      const created = after.filter((indexName) => !before.has(indexName));
+      console.log(
+        `[indexes] ${name}: dropped=${dropped.length}${
+          dropped.length ? ` (${dropped.join(", ")})` : ""
+        } created=${created.length}${created.length ? ` (${created.join(", ")})` : ""}`,
+      );
+    } catch (err) {
+      console.error(`[indexes] ${name}: فشل — ${err?.message}`);
+    }
+  }
+  console.log("[indexes] انتهت مزامنة الفهارس");
+};
+
 mongoose
   .connect(process.env.MONGO_URL, {
     autoIndex: process.env.NODE_ENV !== "production",
@@ -167,7 +200,13 @@ mongoose
     minPoolSize: 0,
     connectTimeoutMS: 10000,
   })
-  .then(() => console.log("تم الاتصال بقاعدة البيانات بنجاح"))
+  .then(() => {
+    console.log("تم الاتصال بقاعدة البيانات بنجاح");
+    // بعد جهوزية الاتصال وفوقه الاستماع: لا تعطّل الطلبات ولا تسقط الخادم
+    syncModelIndexes().catch((err) =>
+      console.error("[indexes] فشل عام في المزامنة:", err?.message),
+    );
+  })
   .catch((err) => {
     console.error("تعذّر الاتصال بقاعدة البيانات:", err?.message);
     process.exit(1);

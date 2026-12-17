@@ -15,7 +15,7 @@ const roleScoreSchema = z.coerce
   .number()
   .min(0)
   .max(RESEARCHER_ROLE_SCORE_MAX)
-  
+
   .nullable()
   .optional();
 

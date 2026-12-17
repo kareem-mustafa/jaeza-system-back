@@ -92,12 +92,14 @@ const buildEvaluationValidators = (config) => {
     const limitOf = (key) => config.activityItems?.find?.((i) => i.key === key)?.max;
     void limitOf;
     const sums = new Map();
-    for (const [arrayKey, itemKey] of [
-      ["councilApproved", "councilApprovedResearchScore"],
-      ["researchScores", "internationalResearchScore"],
+    // سقف كل مجموعة على حدة: أبحاث المجلس ثم الأبحاث الدولية (بحث + دوره)
+    for (const [arrayKey, itemKey, groupCap, groupLabel] of [
+      ["councilApproved", "councilApprovedResearchScore", (config.limits.councilCap ?? config.limits.publishing), "أبحاث المجلس"],
+      ["researchScores", "internationalResearchScore", (config.limits.internationalCap ?? config.limits.publishing), "الأبحاث الدولية"],
     ]) {
       if (!itemKey || !Array.isArray(payload?.[arrayKey])) continue;
-      const max = maxOfItem(itemKey);
+      // سقف المجموعة الصريح من الإعداد، وإن لم يكن رقمًا نرجع إلى حد البند
+      const max = Number.isFinite(Number(groupCap)) ? groupCap : maxOfItem(itemKey);
       const total = payload[arrayKey].reduce(
         (sum, row) =>
           sum +
@@ -109,7 +111,7 @@ const buildEvaluationValidators = (config) => {
         ctx.addIssue({
           code: "custom",
           path: [arrayKey],
-          message: `درجة «${itemKey}» (${Math.round(total * 100) / 100}) تتجاوز الحد الأقصى المسموح (${max})`,
+          message: `مجموع درجات ${groupLabel} (بحث + دور) ${Math.round(total * 100) / 100} يتجاوز الحد الأقصى المسموح (${max})`,
         });
       }
       sums.set(arrayKey, total);

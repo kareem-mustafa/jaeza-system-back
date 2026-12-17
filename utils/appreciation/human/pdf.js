@@ -38,6 +38,7 @@ const LOGO_CANDIDATES = [
 ];
 
 const REPLACED_STATUS = "مستبدل";
+const EXCLUDED_JUDGMENT_STATUSES = ["مرفوض", REPLACED_STATUS];
 const SUPERVISOR_ROLES = ["supervisor", "admin"];
 
 const modelName = (kind) => `Appreciation${kind}HumanSector`;
@@ -321,6 +322,14 @@ const REPORT_STYLES = `
   }
   tr.total td { background: #1f2937; color: #fff; font-weight: 800; font-size: 16.5px; }
 
+  /* فاصل واحد بين البحث ودوره: خط رفيع يمتد على عرض الصف كله، بلا فراغ */
+  tr.research-first td { border-bottom: 0; }
+  tr.research-role td {
+    border-top: 1px solid #e5e9f0; padding-top: 4px; padding-bottom: 4px;
+    font-size: 10.5px; font-weight: 600; color: #475569;
+  }
+  tr.research-role td.score { font-weight: 600; }
+
   .last-block { page-break-inside: avoid; break-inside: avoid; }
   .total-table { margin-top: -1px; }
 
@@ -353,11 +362,10 @@ const renderNotes = (notes) => {
   return items.map((t) => `<div class="note-line">${escapeHtml(t)}</div>`).join("");
 };
 
-const renderLabel = (row) =>
-  row.roleValue
-    ? `<div><span class="role-key">${escapeHtml(row.label)}:</span> <span class="role-val">${escapeHtml(row.roleValue)}</span></div>`
-    : `<div class="${row.isSub ? "" : "row-title"}">${escapeHtml(row.label)}</div>
-      ${row.subtitle ? `<div class="row-subtitle">${escapeHtml(row.subtitle)}</div>` : ""}`;
+const renderLabel = (row) => `
+      <div class="${row.isSub ? "" : "row-title"}">${escapeHtml(row.label)}</div>
+      ${row.subtitle ? `<div class="row-subtitle">${escapeHtml(row.subtitle)}</div>` : ""}
+      `;
 
 const renderRow = (row) => {
   const cls = [
@@ -369,16 +377,22 @@ const renderRow = (row) => {
     .filter(Boolean)
     .join(" ");
 
-  return `
-  <tr class="${cls}">
+  const notesCell = row.isSub
+    ? ""
+    : `<td class="notes" rowspan="${row.role ? 2 : row.notesSpan || 1}">${renderNotes(row.notes)}</td>`;
+  const researchRow = `
+  <tr class="${cls}${row.role ? " research-first" : ""}">
     <td>${renderLabel(row)}</td>
     <td class="score">${formatNumber(row.score)}</td>
     <td class="score">${formatNumber(row.max)}</td>
-    ${
-      row.isSub
-        ? ""
-        : `<td class="notes" rowspan="${row.notesSpan || 1}">${renderNotes(row.notes)}</td>`
-    }
+    ${notesCell}
+  </tr>`;
+  if (!row.role) return researchRow;
+  return `${researchRow}
+  <tr class="research-role">
+    <td>دور الباحث: ${escapeHtml(row.role.label)}</td>
+    <td class="score">${formatNumber(row.role.score)}</td>
+    <td class="score">${formatNumber(row.role.max)}</td>
   </tr>`;
 };
 
@@ -419,35 +433,38 @@ const renderSignature = ({ name, title }) => `
     <div class="sig-name">${name ? escapeHtml(docName(name)) : ""}</div>
   </div>`;
 
-const judgeInfoRow = (judge) => {
+const judgeInfoRow = (judge, signature = "") => {
   if (!judge) return null;
   const name = personName(judge);
   if (!name) return null;
   return {
     name: docName(name),
-    phone: judge.phoneNumber || "",
+    signature: signature || "",
+    specialization:
+      judge.specialization ||
+      judge.scientificDegree ||
+      titleOf(judge.college) ||
+      "",
     nid: judge.NID || "",
-    degree: judge.scientificDegree || "",
-    college: titleOf(judge.college),
+    phone: judge.phoneNumber || "",
   };
 };
 
 const renderJudgesInfoTable = (rows) => {
   if (!rows?.length) return "";
-  const head = `<tr><th>اسم المحكم</th><th>رقم التليفون</th><th>الرقم القومي</th><th>الدرجة العلمية</th><th>الكلية</th></tr>`;
+  const head = `<tr><th>اسم المحكم</th><th>التوقيع</th><th>التخصص</th><th>الرقم القومي</th><th>رقم الموبايل</th></tr>`;
   const body = rows
     .map(
       (row) => `<tr>
         <td>${escapeHtml(row.name)}</td>
-        <td><span class="ltr">${escapeHtml(row.phone)}</span></td>
+        <td>${escapeHtml(row.signature)}</td>
+        <td>${escapeHtml(row.specialization)}</td>
         <td><span class="ltr">${escapeHtml(row.nid)}</span></td>
-        <td>${escapeHtml(row.degree)}</td>
-        <td>${escapeHtml(row.college)}</td>
+        <td><span class="ltr">${escapeHtml(row.phone)}</span></td>
       </tr>`,
     )
     .join("");
-  return `<div class="judges-title">بيانات المحكّم</div>
-    <table class="judges-info-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+  return `<table class="judges-info-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
 };
 
 const renderLogo = (logo) =>
@@ -518,6 +535,31 @@ const buildReportHtml = (d) => `<!DOCTYPE html>
 
 // متوسط التقييمات (رئيس اللجنة)
 
+// ───────────────────────── المتوسطات ─────────────────────────
+
+// مفاتيح المعرّفات: لا تُحسب لها متوسطات ولا تُعامل ككائنات عادية
+// (ObjectId كائن، فكان الـrecursion بيحوّله لكائن فاضي ويضيّع researchId في وضع المشرف).
+const ID_KEYS = new Set(["researchId", "_id", "id"]);
+
+// حقول نصية داخل صف البحث تُدمج بين المحكّمين بدل ما تضيع
+const RESEARCH_TEXT_KEYS = ["note", "researcherRoleNote"];
+
+const idOf = (value) => {
+  if (value === null || value === undefined || value === "") return "";
+  if (typeof value === "object") {
+    if (value.$oid) return String(value.$oid);
+    if (value._id !== undefined && value._id !== value) return idOf(value._id);
+  }
+  return String(value).trim();
+};
+
+const joinUniqueText = (items, key) => {
+  const texts = [
+    ...new Set(items.map((item) => String(item?.[key] ?? "").trim()).filter(Boolean)),
+  ];
+  return texts.length ? texts.join(" | ") : "";
+};
+
 const deepAverage = (objects) => {
   const list = objects.filter(Boolean);
   if (!list.length) return undefined;
@@ -527,30 +569,35 @@ const deepAverage = (objects) => {
     const values = list.map((o) => o[key]).filter((v) => v !== undefined && v !== null);
     if (!values.length) continue;
 
-    if (values.every((v) => typeof v === "number")) {
+    if (ID_KEYS.has(key)) {
+      result[key] = values[0];
+    } else if (values.every((v) => typeof v === "number")) {
       result[key] = round2(values.reduce((sum, v) => sum + v, 0) / values.length);
     } else if (values.every((v) => v && typeof v === "object" && !Array.isArray(v))) {
       result[key] = deepAverage(values);
     } else if (values.every((v) => Array.isArray(v))) {
-      // مصفوفات الأبحاث: نجمّع حسب researchId ونحسب متوسط كل بحث
+      // مصفوفات صفوف البحوث: تُجمَّع بالـresearchId ثم يُحسب متوسط كل بحث
       const groups = new Map();
       for (const arr of values) {
         for (const item of arr) {
           if (!item || typeof item !== "object") continue;
-          const id = String(item.researchId ?? item._id ?? "");
+          const id = idOf(item.researchId ?? item._id);
           if (!id) continue;
           if (!groups.has(id)) groups.set(id, []);
           groups.get(id).push(item);
         }
       }
       result[key] = [...groups.values()].map((items) => {
-        const notes = [
-          ...new Set(items.map((item) => String(item?.note ?? "").trim()).filter(Boolean)),
-        ];
+        const texts = {};
+        for (const textKey of RESEARCH_TEXT_KEYS) {
+          const joined = joinUniqueText(items, textKey);
+          if (joined) texts[textKey] = joined;
+        }
         return {
           ...deepAverage(items),
+          // researchId يُثبَّت بعد الـspread عشان ما يتغطّاش
           researchId: items[0].researchId ?? items[0]._id,
-          ...(notes.length ? { note: notes.join(" | ") } : {}),
+          ...texts,
         };
       });
     }
@@ -558,11 +605,13 @@ const deepAverage = (objects) => {
   return result;
 };
 
+
+
 // صفوف الاستمارة
 
 const RESEARCH_MAX = 5;
 const RESEARCH_ROLE_MAX = 2;
-const RESEARCH_ROLE_LABELS = {
+const HUMAN_ROLE_LABELS = {
   وحيد: "باحث وحيد",
   مراسل: "باحث مراسل",
   مشارك: "باحث مشارك",
@@ -612,23 +661,26 @@ const buildAppreciationHumanRows = ({ evaluation, app }) => {
         subtitle: entry ? entry.title : `بحث رقم ${index + 1}`,
         score: typeof item.researchScore === "number" ? item.researchScore : null,
         max: RESEARCH_MAX,
-        notes: orDash([typeof item.note === "string" ? item.note.trim() : ""]),
-        // خانة الملاحظات تمتد على صف البحث وصف دور الباحث
-        notesSpan: fromCouncil ? 1 : 2,
+        notes: orDash(
+          [...(Array.isArray(item.notes) && item.notes.length ? item.notes : [item.note]), item.researcherRoleNote]
+            .map((line) => String(line || "").trim())
+            .filter(Boolean)
+            .filter((line, i, all) => all.indexOf(line) === i),
+        ),
+        notesSpan: 1,
+        role: fromCouncil
+          ? null
+          : {
+              label: HUMAN_ROLE_LABELS[entry?.role] || entry?.role || "باحث",
+              score:
+                typeof item.researcherRoleScore === "number"
+                  ? item.researcherRoleScore
+                  : null,
+              max: RESEARCH_ROLE_MAX,
+            },
       },
     ];
 
-    if (!fromCouncil) {
-      const roleLabel = RESEARCH_ROLE_LABELS[entry?.role] || "باحث";
-      rows.push({
-        isSub: true,
-        label: `دور الباحث في البحث رقم ${index + 1}`,
-        roleValue: roleLabel,
-        score:
-          typeof item.researcherRoleScore === "number" ? item.researcherRoleScore : null,
-        max: RESEARCH_ROLE_MAX,
-      });
-    }
     return rows;
   });
 
@@ -645,7 +697,7 @@ const buildAppreciationHumanRows = ({ evaluation, app }) => {
   const rows = [
     {
       isSection: true,
-      label: "أ- النشر العلمي الدولي (35)",
+      label: "أ- النشر العلمي الدولي",
       score:
         typeof ev.councilApprovedResearchScore === "number"
           ? ev.councilApprovedResearchScore
@@ -656,7 +708,7 @@ const buildAppreciationHumanRows = ({ evaluation, app }) => {
     ...researchRows,
     {
       isSection: true,
-      label: "ب- الأنشطة العلمية والمجتمعية (40)",
+      label: "ب- الأنشطة العلمية والمجتمعية",
       score: typeof sa.total === "number" ? sa.total : null,
       max: cfg.limits.activity.total,
       notes: [],
@@ -664,7 +716,7 @@ const buildAppreciationHumanRows = ({ evaluation, app }) => {
     ...itemRows,
     {
       isSection: true,
-      label: "ج- الأنشطة الإدارية والمجتمعية (25)",
+      label: "ج- الأنشطة الإدارية والمجتمعية",
       score: typeof ca.total === "number" ? ca.total : null,
       max: cfg.limits.community.total,
       notes: [],
@@ -794,7 +846,10 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
   const prize = PRIZES[award.type?.title];
   if (!prize) throw httpError(400, "PRIZE_UNSUPPORTED");
 
-  const active = evals.filter((e) => e.statusOfJudgment !== REPLACED_STATUS);
+  // نفس مجموعة الـAPI: التقييمات المرفوضة والمستبدلة لا تدخل في المتوسط ولا في العدد
+  const active = evals.filter(
+    (e) => !EXCLUDED_JUDGMENT_STATUSES.includes(e.statusOfJudgment),
+  );
   const viewer = resolveViewer({ isSupervisor, user, userId, app, active });
   const { judgesCount, judgeName, judgesInfo, signatures } = viewer;
 
@@ -814,9 +869,12 @@ const buildEvaluationHtml = async ({ applicationId, user, evaluationOverride }) 
       .map((d) => new Date(d).getFullYear())
       .filter(Boolean)
       .join(" - ");
-  const reportTitle = `استمارة تقييم لنيل ${(award.title || "").trim()}`;
+  // اسم الجائزة ثابت لكل استمارة، والسنة من دورة الجائزة
+  const prizeYear =
+    award.year || (award.startDate ? new Date(award.startDate).getFullYear() : "");
+  const reportTitle = `استمارة تقييم لنيل جائزة الجامعة التقديرية${prizeYear ? ` لعام (${prizeYear})` : ""}`;
   const fieldLine = `في مجال: ${award.category?.title || CATEGORY_TITLE}`;
-  const cycleLine = period ? `دورة الجائزة: ${period}` : "";
+  const cycleLine = "";
   const dateLine = `التاريخ: ${formatArabicDate()}`;
 
   const rows = human.rows;

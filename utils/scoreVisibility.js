@@ -31,7 +31,7 @@ const finalAvgScoreFor = (application, user, computed) =>
 /**
  * يمرّر ملخّص التقييم على السياسة قبل ما يرجع للعميل:
  * - finalAvgScore محكوم بالحالة
- * - scoreAverages: للإدارة دائمًا، وللمحكّم والمتقدّم بعد انتهاء الطلب فقط
+ * - scoreAverages و sectionAverages: للإدارة دائمًا، وللمحكّم والمتقدّم بعد انتهاء الطلب فقط
  * - درجات المحكّمين المستبدلين للإدارة فقط
  * - judgeFinalScores لا تُرسل أبدًا
  */
@@ -51,7 +51,10 @@ const shapeSummary = (summary, application, user) => {
     delete out.totalEvaluationsCount;
     delete out.fourthJudge;
     delete out.replacedJudges;
-    if (!isFinished(application)) delete out.scoreAverages;
+    if (!isFinished(application)) {
+      delete out.scoreAverages;
+      delete out.sectionAverages;
+    }
   }
   return out;
 };

@@ -15,6 +15,45 @@
  * - أي إجمالي يرسله العميل يُتجاهل ويُعاد حسابه من الحقول.
  */
 
+/**
+ * متوسط كل قسم كما يعرضه دليل الدرجات: مجموع متوسطات بنود القسم.
+ *
+ * المدخل: scoreAverages كما بناها الملخّص (مفاتيح متداخلة: مجموعة.بند).
+ * المخرج: { [sectionKey]: رقم مدوّر لخانة عشرية واحدة } — بنفس مفاتيح
+ * أقسام دليل الدرجات في الواجهة (award-scoring.config)، لأن الواجهة تقرأ
+ * sectionAverageByKey[section.key]. الأقسام بلا أي بند مسجّل تُحذف،
+ * وبلا تقييمات يعود {} كما يعود scoreAverages.
+ */
+const sectionAveragesFrom = (scoreAverages, sectionGroups) => {
+  const out = {};
+  if (!scoreAverages || typeof scoreAverages !== 'object') return out;
+  const leafSum = (value) => {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return Object.values(value).reduce(
+        (sum, entry) => sum + leafSum(entry),
+        0,
+      );
+    }
+    return 0;
+  };
+  const hasLeaf = (value) => {
+    if (typeof value === 'number' && Number.isFinite(value)) return true;
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return Object.values(value).some(hasLeaf);
+    }
+    return false;
+  };
+  Object.keys(sectionGroups || {}).forEach((sectionKey) => {
+    const groups = sectionGroups[sectionKey] || [];
+    const present = groups.filter((group) => hasLeaf(scoreAverages[group]));
+    if (present.length === 0) return;
+    const sum = present.reduce((acc, group) => acc + leafSum(scoreAverages[group]), 0);
+    out[sectionKey] = Math.round(sum * 10) / 10;
+  });
+  return out;
+};
+
 const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
 
 const toNumber = (value) => {
@@ -251,6 +290,7 @@ const fieldScoreOf = (evaluation, itemKey, fieldKey = "score", entryId = "") => 
 
 module.exports = {
   round2,
+  sectionAveragesFrom,
   storeScore,
   getPath,
   setPath,

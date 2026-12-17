@@ -9,6 +9,7 @@ const {
 } = require("../../../utils/superiority/human/status");
 const { createModuleLogger } = require("../../../utils/logger");
 const scoreVisibility = require("../../../utils/scoreVisibility");
+const { sectionAveragesFrom } = require("../../../utils/evaluationScoring");
 const {
   fourthJudgeId,
 } = require("../../../services/fourthJudge");
@@ -135,6 +136,17 @@ const createEvaluationController = (deps) => {
     return evaluations;
   };
 
+  /**
+   * القسم في دليل الدرجات ← مجموعات التقييم التي يتكوّن منها.
+   * المفاتيح هي نفس مفاتيح أقسام الواجهة (award-scoring.config)، والقيم
+   * هي مفاتيح المجموعات التي يرسلها نموذج التقييم في الطلب.
+   */
+  const SECTION_GROUPS = {
+    councilApprovedResearch: ['councilApprovedResearchScore'],
+    internationalResearchEvaluation: ['internationalResearchScore'],
+    scientificActivity: ['scientificActivity'],
+  };
+
   const buildSummary = (evaluations, application, user) => {
     const { counted, average } = averageOf(evaluations, application);
     const collectScoreAverages = (objs) => {
@@ -165,12 +177,14 @@ const createEvaluationController = (deps) => {
       return out;
     };
     const scoreAverages = collectScoreAverages(counted);
+    const sectionAverages = sectionAveragesFrom(scoreAverages, SECTION_GROUPS);
 
 
 
     const summary = {
       finalAvgScore: average,
       scoreAverages,
+      sectionAverages,
       evaluationsCount: counted.length,
       countedEvaluations: counted.length,
       totalEvaluationsCount: evaluations.length,
