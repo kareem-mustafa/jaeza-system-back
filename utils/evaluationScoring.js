@@ -23,15 +23,22 @@
  * أقسام دليل الدرجات في الواجهة (award-scoring.config)، لأن الواجهة تقرأ
  * sectionAverageByKey[section.key]. الأقسام بلا أي بند مسجّل تُحذف،
  * وبلا تقييمات يعود {} كما يعود scoreAverages.
+ *
+ * إجمالي القسم المحفوظ في `<القسم>.total` ليس بندًا: مجموع البنود يساويه
+ * أصلًا، فاحتسابه معها يضاعف متوسط القسم. لذلك يُستثنى مفتاح `total` من
+ * الجمع، ويبقى متوسط القسم = مجموع متوسطات بنوده فقط.
  */
+const SECTION_TOTAL_LEAF = 'total';
+
 const sectionAveragesFrom = (scoreAverages, sectionGroups) => {
   const out = {};
   if (!scoreAverages || typeof scoreAverages !== 'object') return out;
   const leafSum = (value) => {
     if (typeof value === 'number' && Number.isFinite(value)) return value;
     if (value && typeof value === 'object' && !Array.isArray(value)) {
-      return Object.values(value).reduce(
-        (sum, entry) => sum + leafSum(entry),
+      return Object.entries(value).reduce(
+        (sum, [key, entry]) =>
+          key === SECTION_TOTAL_LEAF ? sum : sum + leafSum(entry),
         0,
       );
     }
@@ -40,7 +47,9 @@ const sectionAveragesFrom = (scoreAverages, sectionGroups) => {
   const hasLeaf = (value) => {
     if (typeof value === 'number' && Number.isFinite(value)) return true;
     if (value && typeof value === 'object' && !Array.isArray(value)) {
-      return Object.values(value).some(hasLeaf);
+      return Object.entries(value).some(
+        ([key, entry]) => key !== SECTION_TOTAL_LEAF && hasLeaf(entry),
+      );
     }
     return false;
   };
@@ -276,6 +285,52 @@ const applyFieldScores = (evaluation, input, award) => {
   return target;
 };
 
+/**
+ * صفوف عرض البحث كما يرسلها المحكّم: الدور، الربع/درجة المجلس، التخصص،
+ * درجة الصف، والملاحظة. تُحفظ كما هي كي تعود إلى الشاشة عند إعادة فتح
+ * التقييم، ولا تدخل في أي درجة — الدرجات تُجمع من councilApproved /
+ * researchScores أو من fieldScores وحدها.
+ */
+const readResearchDisplayRows = (rows, maxScore) => {
+  const out = [];
+  const seen = new Set();
+  for (const raw of Array.isArray(rows) ? rows : []) {
+    if (!raw || typeof raw !== "object") continue;
+    const researchId = String(raw.researchId || "").trim();
+    if (!/^[0-9a-fA-F]{24}$/.test(researchId) || seen.has(researchId)) continue;
+    seen.add(researchId);
+    const row = { researchId };
+    for (const key of ["role", "quartile", "councilRating"]) {
+      const text = typeof raw[key] === "string" ? raw[key].trim().slice(0, 100) : "";
+      if (text) row[key] = text;
+    }
+    if (typeof raw.isSpecialized === "boolean") row.isSpecialized = raw.isSpecialized;
+    const score = toNumber(raw.score);
+    if (score !== null && score >= 0) {
+      row.score = round2(
+        Number.isFinite(maxScore) ? Math.min(score, maxScore) : score,
+      );
+    }
+    const note = typeof raw.note === "string" ? raw.note.trim().slice(0, 2000) : "";
+    if (note) row.note = note;
+    out.push(row);
+  }
+  return out;
+};
+
+/** بيانات العرض المحفوظة مع صف درجات: تُقرأ من نفس الصف إن وُجدت. */
+const readRowDisplayMeta = (raw) => {
+  const meta = {};
+  for (const key of ["role", "quartile", "councilRating"]) {
+    const text = typeof raw?.[key] === "string" ? raw[key].trim().slice(0, 100) : "";
+    if (text) meta[key] = text;
+  }
+  if (typeof raw?.isSpecialized === "boolean") meta.isSpecialized = raw.isSpecialized;
+  const score = toNumber(raw?.score);
+  if (score !== null && score >= 0) meta.score = round2(score);
+  return meta;
+};
+
 /** مجموع حقل واحد من الحقول المحفوظة (للعرض وإعادة التحميل). */
 const fieldScoreOf = (evaluation, itemKey, fieldKey = "score", entryId = "") => {
   const rows = Array.isArray(evaluation?.fieldScores) ? evaluation.fieldScores : [];
@@ -299,4 +354,6 @@ module.exports = {
   readFieldScores,
   applyFieldScores,
   fieldScoreOf,
+  readResearchDisplayRows,
+  readRowDisplayMeta,
 };

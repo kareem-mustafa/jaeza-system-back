@@ -12,7 +12,11 @@ const {
 } = require("./research");
 
 const HINTS = require("../../../config/awardHints").forKey("appreciation", "human");
-const { applyFieldScores } = require("../../../utils/evaluationScoring");
+const {
+  applyFieldScores,
+  readResearchDisplayRows,
+  readRowDisplayMeta,
+} = require("../../../utils/evaluationScoring");
 
 const config = {
   key: "appreciation",
@@ -626,7 +630,9 @@ const cleanSubmittedRow = (item, limits) => {
   if (!item || typeof item !== "object") return null;
   const researchId = String(item.researchId || "").trim();
   if (!/^[0-9a-fA-F]{24}$/.test(researchId)) return null;
-  const row = { researchId };
+  // بيانات العرض المرسلة مع الصف تُحفظ معه (الدور، الربع، درجة المجلس،
+  // التخصص، درجة الصف) بدل أن تُقصّ عند التحقق.
+  const row = { researchId, ...readRowDisplayMeta(item) };
   if (isProvided(item.researchScore)) {
     row.researchScore = round2(clamp(item.researchScore, limits.researchScoreMax ?? 5));
   }
@@ -735,6 +741,16 @@ const normalizeEvaluation = (
       ),
     };
   }
+
+  // صفوف عرض الأبحاث (الدور/الربع/درجة المجلس/التخصص/الدرجة) تُحفظ كما
+  // أرسلها المحكّم وبترتيبها (أبحاث المجلس ثم الدولية)، فتعود إلى الشاشة عند
+  // إعادة فتح التقييم. لا تدخل في أي درجة: الدرجات تُجمع من
+  // councilApproved/researchScores وحدها.
+  const displayRows = readResearchDisplayRows(
+    payload.researchEvaluations,
+    (limits.researchScoreMax ?? 5) + (limits.researcherRoleScoreMax ?? 2),
+  );
+  if (displayRows.length) evaluation.researchEvaluations = displayRows;
 
   // لا تُحسب أي درجات إجمالية أو نهائية تلقائيًا.
 

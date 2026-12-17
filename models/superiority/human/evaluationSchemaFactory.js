@@ -64,6 +64,11 @@ const buildEvaluationSchema = (config) => {
       researchId: { type: Schema.Types.ObjectId },
       researchScore: { type: Number, min: 0, max: 5 },
       researcherRoleScore: { type: Number, min: 0, max: 2 },
+      role: { type: String, trim: true, maxlength: 100 },
+      quartile: { type: String, trim: true, maxlength: 100 },
+      councilRating: { type: String, trim: true, maxlength: 100 },
+      isSpecialized: { type: Boolean },
+      score: { type: Number, min: 0 },
       note: { type: String, trim: true, maxlength: 2000 },
     },
   ];
@@ -74,6 +79,30 @@ const buildEvaluationSchema = (config) => {
       researchId: { type: Schema.Types.ObjectId },
       researchScore: { type: Number, min: 0, max: 5 },
       researcherRoleScore: { type: Number, min: 0, max: 2 },
+      role: { type: String, trim: true, maxlength: 100 },
+      quartile: { type: String, trim: true, maxlength: 100 },
+      councilRating: { type: String, trim: true, maxlength: 100 },
+      isSpecialized: { type: Boolean },
+      score: { type: Number, min: 0 },
+      note: { type: String, trim: true, maxlength: 2000 },
+    },
+  ];
+
+  // صفوف عرض الأبحاث كما ترسلها شاشة التحكيم: الدور والربع/درجة المجلس
+  // والتخصص ودرجة الصف — تُحفظ كي تعود كما أُدخلت عند إعادة فتح التقييم.
+  fields.researchEvaluations = [
+    {
+      _id: false,
+      researchId: { type: Schema.Types.ObjectId },
+      role: { type: String, trim: true, maxlength: 100 },
+      quartile: { type: String, trim: true, maxlength: 100 },
+      councilRating: { type: String, trim: true, maxlength: 100 },
+      isSpecialized: { type: Boolean },
+      score: {
+        type: Number,
+        min: 0,
+        max: (L.researchScoreMax ?? 5) + (L.researcherRoleScoreMax ?? 2),
+      },
       note: { type: String, trim: true, maxlength: 2000 },
     },
   ];

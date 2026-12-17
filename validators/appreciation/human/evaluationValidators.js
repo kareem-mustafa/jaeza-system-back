@@ -1,6 +1,7 @@
 const {
   researchScoresSchema,
   councilApprovedScoresSchema,
+  researchEvaluationsSchema,
   evaluationNotesSchema,
 } = require("./researchEvaluationsSchema");
 
@@ -124,6 +125,7 @@ const buildEvaluationValidators = (config) => {
     ...(communitySchema ? { communityActivities: communitySchema } : {}),
     researchScores: researchScoresSchema,
     councilApproved: councilApprovedScoresSchema,
+    researchEvaluations: researchEvaluationsSchema,
     notes: evaluationNotesSchema,
     fieldScores: fieldScoresSchema,
   });
