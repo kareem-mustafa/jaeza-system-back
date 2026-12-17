@@ -16,6 +16,7 @@ const {
   buildCreateAppreciationApplicationSchema,
   buildUpdateAppreciationApplicationSchema,
   assignAppreciationJudgersSchema,
+  assignAppreciationJudgersSchemaFor,
   updateAppreciationApplicationStatusSchema,
 } = require("../../../validators/appreciation/generalApplicationValidators");
 const {
@@ -132,7 +133,7 @@ router.patch(
   writeLimiter,
   awardNotOpenGate,
   parseFormDataBody,
-  validate(assignAppreciationJudgersSchema),
+  validate(assignAppreciationJudgersSchemaFor),
   assignJudgers,
 );
 

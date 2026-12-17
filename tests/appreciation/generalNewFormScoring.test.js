@@ -374,6 +374,7 @@ test("appreciation-general validation: decimal scores accepted and caps enforced
   });
   assert.equal(ok.success, true);
 
+  // القاعدة الجديدة: الـvalidator لا يرفض ما دخل؛ الخادم يقصّ عند حد البند.
   const overHindex = createEvaluationSchema.safeParse({
     evaluation: { scipScore: { hindexScore: 26 } },
   });

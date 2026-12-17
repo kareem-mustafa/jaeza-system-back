@@ -1,3 +1,6 @@
+const HINTS = require("../../../config/awardHints").forKey("superiority", "human");
+const { applyFieldScores } = require("../../../utils/evaluationScoring");
+
 const config = {
   key: "superiority",
   prizeTitle: "جائزة الجامعة للتفوق",
@@ -23,78 +26,9 @@ const config = {
     researcherRoleScoreMax: 2,
   },
 
-  activityItems: [
-    {
-      key: "awardsGrantsPatents",
-      kind: "awardsGrantsPatents",
-      max: 7,
-    },
-    {
-      key: "scientificBodyMembership",
-      kind: "scientificBodyMembership",
-      max: 7,
-    },
-    {
-      key: "conferenceParticipation",
-      kind: "conferenceParticipation",
-      max: 7,
-    },
-    {
-      key: "thesisSupervision",
-      kind: "thesisSupervision",
-      max: 7,
-    },
-    {
-      key: "combinedGroupScore",
-      kind: "combined",
-      max: 7,
-    },
-    {
-      key: "block6",
-      kind: "communityCombined",
-      max: 10,
-    },
-  ],
+  activityItems: HINTS.items("scientificActivity"),
 
-  scoreInfo: {
-    councilApprovedResearchScore: {
-      label: "النشر العلمي (أبحاث المجلس + الأبحاث الدولية)",
-      hint: "أ-1 أبحاث المجلس الأعلى (بحد أقصى 20 درجة / 4 أبحاث): تقييم 7 = 5 متخصصة / 4 غير متخصصة، 5-6 = 4 / 3، 3-4 = 3 / 2، 1-2 = 2 / 1. أ-2 الأبحاث الدولية (بحد أقصى 35 درجة / 5 أبحاث): درجة البحث بحسب الربع والتخصص (Q1 متخصصة 5 / غير متخصصة 4 — Q2: 4 / 3 — Q3: 3 / 2 — Q4: 2 / 1) + دور الباحث: وحيد=2، مراسل=1، مشارك=0.5. لآخر 5 سنوات.",
-    },
-    "scientificActivity.awardsGrantsPatents": {
-      label: "الجوائز والمنح وبراءات الاختراع",
-      hint: "عالمي=2، إقليمي=1، محلي=0.5 (لا تُحتسب جوائز الجامعة للنشر العلمي)، بحد أقصى 7",
-    },
-    "scientificActivity.scientificBodyMembership": {
-      label: "الانضمام لهيئات النشر الدولية أو عضوية الجمعيات العلمية المتخصصة",
-      hint: "هيئة تحرير مجلة دولية في Scopus/WOS=1، جمعية علمية متخصصة=0.5، بحد أقصى 7",
-    },
-    "scientificActivity.conferenceParticipation": {
-      label: "المشاركة في المؤتمرات الدولية وورش العمل والمعارض الفنية",
-      hint: "مؤتمر دولي بإلقاء بحث=1، محلي=0.5، تنظيم/رئاسة جلسات=0.5، المعارض الفنية=0.5، بحد أقصى 7",
-    },
-    "scientificActivity.thesisSupervision": {
-      label: "الإشراف على الرسائل العلمية",
-      hint: "درجة لكل رسالة ماجستير أو دكتوراه، بحد أقصى 7",
-    },
-    "scientificActivity.combinedGroupScore": {
-      label:
-        "مؤلفات علمية منشورة في دور نشر ودوريات - التحكيم الخارجي للرسائل والكتب - المشاركة في المشروعات البحثية الممولة وتحقيق وترجمة الكتب",
-      hint: "كتاب دولي=2، محلي=1، فصل=1؛ تحكيم دولي أو لجان ترقيات=1، تحكيم محلي أو رسائل أو كتب=0.5؛ تحقيق وترجمة=3/كتاب؛ مشروع ممول=2/1/0.5؛ بحد أقصى 7",
-    },
-    "scientificActivity.block6": {
-      label: "الأنشطة المجتمعية والمناصب الإدارية",
-      hint: "برامج دراسية=2، مشاريع قومية=3، استشارات=2، برامج ذات مردود=2، جمعيات خيرية=2، أعمال إنشائية=2، مدير وحدة جودة=3، رئيس معيار=2، عضو معيار=1، أنشطة طلابية ومجتمعية=2، رئيس/نائب/مرموق=5، عميد/وكيل=4، رئيس قسم/مدير برنامج=3، بحد أقصى 10",
-    },
-    "scientificActivity.total": {
-      label: "إجمالي الأنشطة العلمية والمجتمعية",
-      hint: "مجموع بنود النشاط الستة، بحد أقصى 45",
-    },
-    finalScore: {
-      label: "الدرجة النهائية",
-      hint: "مجموع أ + ب، بحد أقصى 100",
-    },
-  },
+  scoreInfo: HINTS.scoreInfo(),
 
 };
 
@@ -345,7 +279,7 @@ const normalizeEvaluation = (
     if (Object.keys(notes).length > 0) evaluation.notes = notes;
   }
 
-  return evaluation;
+  return applyFieldScores(evaluation, input, HINTS);
 };
 
 const COUNCIL_TABLE = {

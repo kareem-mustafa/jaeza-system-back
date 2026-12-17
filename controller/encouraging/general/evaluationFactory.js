@@ -8,6 +8,7 @@ const {
   JUDGE_PROGRESS_STATUS,
 } = require("../../../utils/encouraging/general/status");
 const { createModuleLogger } = require("../../../utils/logger");
+const scoreVisibility = require("../../../utils/scoreVisibility");
 const {
   fourthJudgeId,
 } = require("../../../services/fourthJudge");
@@ -101,9 +102,15 @@ const createEvaluationController = (deps) => {
   };
 
   const averageOf = (evaluations) => {
-    // لا تُحسب أي درجة تلقائيًا (بما فيها متوسط درجات المحكّمين).
     const counted = evaluations.filter(isCountedEvaluation);
-    return { counted, average: null };
+    const total = counted.reduce(
+      (sum, e) => sum + toNum(e.evaluation?.finalScore),
+      0,
+    );
+    return {
+      counted,
+      average: counted.length ? round2(total / counted.length) : null,
+    };
   };
 
   const refreshApplicationScores = async (application) => {
@@ -120,7 +127,7 @@ const createEvaluationController = (deps) => {
       ),
       Evaluation.updateMany(
         { application: application._id },
-        [{ $set: { myFinalScore: null } }],
+        [{ $set: { myFinalScore: "$evaluation.finalScore" } }],
         { updatePipeline: true },
       ),
     ]);
@@ -128,14 +135,41 @@ const createEvaluationController = (deps) => {
     return evaluations;
   };
 
-  const buildSummary = (evaluations, application) => {
+  const buildSummary = (evaluations, application, user) => {
     const { counted, average } = averageOf(evaluations, application);
-    const scoreAverages = {};
+    const collectScoreAverages = (objs) => {
+      const sums = {};
+      const counts = {};
+      const visit = (value, path) => {
+        if (value && typeof value === 'object' && !Array.isArray(value)) {
+          Object.entries(value).forEach(([k, v]) => visit(v, path ? `${path}.${k}` : k));
+        } else if (typeof value === 'number' && Number.isFinite(value)) {
+          sums[path] = (sums[path] || 0) + value;
+          counts[path] = (counts[path] || 0) + 1;
+        }
+      };
+      (objs || []).forEach((ev) => visit(ev?.evaluation || {}, ''));
+      const out = {};
+      Object.keys(sums).forEach((p) => {
+        const parts = p.split('.');
+        let node = out;
+        parts.forEach((part, idx) => {
+          if (idx === parts.length - 1) {
+            node[part] = Math.round((sums[p] / counts[p]) * 100) / 100;
+          } else {
+            node[part] = node[part] || {};
+            node = node[part];
+          }
+        });
+      });
+      return out;
+    };
+    const scoreAverages = collectScoreAverages(counted);
 
 
 
-    return {
-      finalAvgScore: null,
+    const summary = {
+      finalAvgScore: average,
       scoreAverages,
       evaluationsCount: counted.length,
       countedEvaluations: counted.length,
@@ -151,6 +185,8 @@ const createEvaluationController = (deps) => {
         finalScore: entry.finalScore ?? null,
       })),
     };
+
+    return scoreVisibility.shapeSummary(summary, application, user);
   };
 
   const createEvaluation = withErrorHandling(async (req, res) => {
@@ -233,7 +269,7 @@ const createEvaluationController = (deps) => {
     });
     return res.status(201).json({
       success: true,
-      data: { evaluation, summary: buildSummary(evaluations, application) },
+      data: { evaluation, summary: buildSummary(evaluations, application, req.user) },
     });
   });
 
@@ -296,7 +332,7 @@ const createEvaluationController = (deps) => {
     });
     return res.status(200).json({
       success: true,
-      data: { evaluation, summary: buildSummary(evaluations, application) },
+      data: { evaluation, summary: buildSummary(evaluations, application, req.user) },
     });
   });
 
@@ -353,7 +389,7 @@ const createEvaluationController = (deps) => {
     });
     return res.status(200).json({
       success: true,
-      data: { evaluation, summary: buildSummary(evaluations, application) },
+      data: { evaluation, summary: buildSummary(evaluations, application, req.user) },
     });
   });
 
@@ -409,7 +445,7 @@ const createEvaluationController = (deps) => {
     return res.status(200).json({
       success: true,
       data: {
-        summary: buildSummary(evaluations, application),
+        summary: buildSummary(evaluations, application, req.user),
         message: "تم حذف التقييم بنجاح",
       },
     });
@@ -426,7 +462,7 @@ const createEvaluationController = (deps) => {
 
     return res.status(200).json({
       success: true,
-      data: { evaluations, summary: buildSummary(evaluations, application) },
+      data: { evaluations, summary: buildSummary(evaluations, application, req.user) },
     });
   });
 
@@ -466,7 +502,7 @@ const createEvaluationController = (deps) => {
         .lean();
       return res.status(200).json({
         success: true,
-        data: { ...buildSummary(evaluations, application), evaluations },
+        data: { ...buildSummary(evaluations, application, req.user), evaluations },
       });
     }
 
@@ -482,35 +518,11 @@ const createEvaluationController = (deps) => {
         .lean(),
     ]);
 
-    const judgingFinishedForJudge = ["evaluated", "finished"].includes(
-      String(application.status || ""),
-    );
-    const isJudgeViewer = req.user.role === "judge";
-    let judgeFinalScores = [];
-    if (isJudgeViewer && judgingFinishedForJudge) {
-      const allEvaluations = await Evaluation.find({ application: application._id })
-        .select(SUMMARY_FIELDS)
-        .populate({ path: "judgeId", select: "fullName email" })
-        .lean();
-      judgeFinalScores = allEvaluations.map((item) => ({
-        judgeId: String(item.judgeId?._id || item.judgeId || ""),
-        judgeName: item.judgeId?.fullName || item.judgeId?.email || "محكّم",
-        finalScore:
-          item.evaluation?.finalScore === null || item.evaluation?.finalScore === undefined
-            ? null
-            : item.evaluation.finalScore,
-        status: item.statusOfJudgment || "",
-      }));
-    }
-
     return res.status(200).json({
       success: true,
       data: {
-        ...buildSummary(evaluations, application),
-        finalAvgScore:
-          isJudgeViewer && judgingFinishedForJudge ? application.finalAvgScore ?? null : null,
+        ...buildSummary(evaluations, application, req.user),
         mine,
-        judgeFinalScores,
       },
     });
   });

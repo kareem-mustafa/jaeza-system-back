@@ -1,4 +1,5 @@
 const Attachment = require("../../../models/global/Attachment");
+const scoreVisibility = require("../../../utils/scoreVisibility");
 const { takeSnapshot, auditApplicationUpdate } = require("../../../utils/applicationAudit");
 const Award = require("../../../models/global/Award");
 const Counter = require("../../../models/global/Counter");
@@ -224,7 +225,14 @@ const hidePeerJudgesForJudge = (data, user) => {
   if (Array.isArray(data.judgeProgress)) {
     data.judgeProgress = data.judgeProgress.filter((item) => isMe(item?.judgeId));
   }
-  delete data.finalAvgScore;
+  // لا يعرف المحكّم زميلًا ولا عدد محكّمين: نحذف كل ما يشير لغيره.
+  delete data.fourthJudge;
+  delete data.fourthJudgeEligible;
+  delete data.replacedJudges;
+  delete data.judges;
+  delete data.judgesCount;
+  // الدرجة النهائية تظهر للمحكّم فقط بعد انتهاء الطلب، ولا تظهر قبلها أبدًا.
+  scoreVisibility.hideFinalScoreUnlessFinished(data, user);
   return data;
 };
 
@@ -380,6 +388,19 @@ const withProgressLabels = (data) => {
 };
 
 const shapeApplication = (data, attachmentDocs, viewer) => {
+  // سبب الحالة لا يظهر في أي استجابة (قوائم، تفاصيل، ملخّصات).
+  delete data.statusReason;
+  // المتقدّم لا يعرف هوية المحكّمين ولا عددهم إطلاقًا: لا قائمة ولا تقدّم أسماء.
+  if (viewer?.role === "applicant") {
+    delete data.judgmentIds;
+    delete data.judgmentsBy;
+    delete data.judgeProgress;
+    delete data.fourthJudge;
+    delete data.fourthJudgeEligible;
+    delete data.replacedJudges;
+    delete data.judges;
+    delete data.judgesCount;
+  }
   withProgressLabels(data);
   data.effectiveStatus = getEffectiveStatus(data);
   data.attachments = buildAttachmentsList(data, attachmentDocs);
@@ -510,7 +531,6 @@ const briefOf = (application) => ({
   _id: application._id,
   applicantId: refId(application.applicantId),
   awardId: refId(application.awardId),
-  statusReason: application.statusReason,
 });
 
 const notifyInBackground = (label, fn) =>
@@ -770,7 +790,6 @@ const createRestorer = (application) => {
       }
       application.status = appSnapshot.status;
       application.referenceCode = appSnapshot.referenceCode;
-      application.statusReason = appSnapshot.statusReason;
       application.statusHistory = appSnapshot.statusHistory;
       await application.save();
     } catch (err) {
@@ -1281,11 +1300,7 @@ const assignJudgers = async (req, res, next) => {
       return fail(res, 400, "CANNOT_ASSIGN_APPLICANT");
     }
 
-    const existingFourthId = fourthJudgeId(application);
-    const keepsFourth = !!existingFourthId && uniqueJudgeIds.includes(existingFourthId);
-
-    const maxJudges =
-      keepsFourth || application.fourthJudgeEligible ? JUDGES_COUNT + 1 : JUDGES_COUNT;
+    const maxJudges = maxJudgesFor(application, uniqueJudgeIds, JUDGES_COUNT);
 
     if (uniqueJudgeIds.length < 1 || uniqueJudgeIds.length > maxJudges) {
       const message = GLOBAL_ERRORS.JUDGES_COUNT_INVALID?.message;
@@ -1572,7 +1587,6 @@ const updateApplicationStatus = async (req, res, next) => {
     }
 
     application.status = newStatus;
-    application.statusReason = null;
     application.statusHistory.push({
       from: previousStatus,
       to: newStatus,

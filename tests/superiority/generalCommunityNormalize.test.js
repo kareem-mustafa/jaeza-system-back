@@ -42,7 +42,7 @@ test("الأسماء القديمة تتحول للمعياري عند الحف�
       communityActivities: [
         { title: ["المشروعات القومية"], count: 1, file: "/u/a.pdf" },
         { title: ["مشاركة في أعمال إنشائية"], count: 1, file: "/u/b.pdf" },
-        { title: ["أعمال إنسانية"], count: 1, file: "/u/c.pdf" },
+        { title: ["المشاركة في الأعمال الإنشائية"], count: 1, file: "/u/c.pdf" },
         { title: ["استشارات وخدمات مجتمعية"], count: 1, file: "/u/d.pdf" },
       ],
     }),

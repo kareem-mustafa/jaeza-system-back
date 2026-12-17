@@ -19,6 +19,7 @@ const {
   buildCreateHumanApplicationSchema,
   buildUpdateHumanApplicationSchema,
   assignHumanJudgersSchema,
+  assignHumanJudgersSchemaFor,
   updateHumanApplicationStatusSchema,
 } = require("../../../validators/superiority/humanApplicationValidators");
 const {
@@ -148,7 +149,7 @@ router.patch(
   writeLimiter,
   awardNotOpenGate,
   parseFormDataBody,
-  validate(assignHumanJudgersSchema),
+  validate(assignHumanJudgersSchemaFor),
   assignJudgers,
 );
 

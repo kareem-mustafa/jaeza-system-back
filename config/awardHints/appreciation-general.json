@@ -1,0 +1,202 @@
+{
+  "key": "appreciation",
+  "sector": "general",
+  "prizeTitle": "جائزة الجامعة التقديرية",
+  "sectorTitle": "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)",
+  "paperTitle": "استمارة تقييم لنيل جائزة الجامعة التقديرية / في العلوم لعام ( ) في مجال ................",
+  "sections": [
+    {
+      "key": "scipScore",
+      "label": "أ- النشر العلمي الدولي",
+      "max": 40,
+      "note": "موقع Scopus",
+      "items": [
+        {
+          "key": "hindexScore",
+          "label": "عدد H-index",
+          "max": 25,
+          "hint": "بواقع درجة لكل H-index واحد بحد أقصى 25 درجة",
+          "per": "item",
+          "path": "scipScore.hindexScore",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 25
+            }
+          ]
+        },
+        {
+          "key": "citationsScore",
+          "label": "مجمل عدد الاستشهادات Citations",
+          "max": 15,
+          "hint": "بواقع درجة لكل 100 استشهاد Citations بحد أقصى 15 درجة",
+          "per": "item",
+          "path": "scipScore.citationsScore",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 15
+            }
+          ]
+        }
+      ],
+      "path": "scipScore",
+      "totalPath": "scipScore.total"
+    },
+    {
+      "key": "scientificActivity",
+      "label": "ب- الأنشطة العلمية",
+      "max": 40,
+      "items": [
+        {
+          "key": "awardsGrantsPatents",
+          "label": "الجوائز والمنح وبراءات الاختراع",
+          "max": 5,
+          "hint": "بواقع درجتان للجوائز وبراءات الاختراع والمنح العالمية ودرجة للجوائز والمنح الاقليمية ونصف درجة للجوائز المحلية (لا تحتسب جوائز الجامعة للنشر العلمي) ملاحظة: تُقبل براءات الاختراع حتى لو لم يُذكر اسم الجهة التي تم إجراء البراءة بها.",
+          "per": "entry",
+          "path": "scientificActivity.awardsGrantsPatents",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 5
+            }
+          ]
+        },
+        {
+          "key": "scientificBodyMembership",
+          "label": "الانضمام لهيئات النشر الدولية او عضوية الجمعيات العلمية الدولية المتخصصة",
+          "max": 5,
+          "hint": "بواقع درجة في حالة الانضمام لهيئة تحرير مجلة دولية مدرجة في قاعدة بيانات Scopus اوWOS ، درجة في حالة عضوية الجمعيات العلمية المتخصصة، نصف درجة في حالة الانضمام لهيئة تحرير مجلة محلية",
+          "per": "entry",
+          "path": "scientificActivity.scientificBodyMembership",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 5
+            }
+          ]
+        },
+        {
+          "key": "conferenceParticipation",
+          "label": "المشاركة في المؤتمرات الدولية او ورش العمل",
+          "max": 5,
+          "hint": "حضور مؤتمر دولي (درجة) - حضور مؤتمر محلي (نصف درجة) / مشاركة في تنظيم مؤتمر او ورشة عمل علمية او رئاسة جلسات (نصف درجة).",
+          "per": "entry",
+          "path": "scientificActivity.conferenceParticipation",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 5
+            }
+          ]
+        },
+        {
+          "key": "thesisSupervision",
+          "label": "الاشراف على الرسائل العلمية",
+          "max": 5,
+          "hint": "بواقع (درجة) لكل عدد 3 رسالة علمية ماجستير او دكتوراه",
+          "per": "entry",
+          "path": "scientificActivity.thesisSupervision",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 5
+            }
+          ]
+        },
+        {
+          "key": "publishedWorks",
+          "label": "مؤلفات علمية تم نشرها في دور نشر دولية",
+          "max": 5,
+          "hint": "كتاب منشور دولي (درجتان)، كتاب منشور محلي (درجة)، نشر فصل في كتاب (نصف درجة)، نشر بحث مرجعي Review (نصف درجة).",
+          "per": "entry",
+          "path": "scientificActivity.publishedWorks",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 5
+            }
+          ]
+        },
+        {
+          "key": "reviewActivities",
+          "label": "التحكيم للمجلات العلمية المتخصصة والتحكيم الخارجي للرسائل العلمية وتحكيم الكتب المنشورة بدور نشر دولية و التحكيم للجان العلمية (الترقيات)",
+          "max": 5,
+          "hint": "نصف درجة لكل مجلة في حالة التحكيم للمجلات الدولية المدرجة في Scopus اوWOS / نصف درجة في حالة تحكيم رسالة علمية أو تحكيم كتاب منشور دوليا أو لجان ترقيات",
+          "per": "entry",
+          "path": "scientificActivity.reviewActivities",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 5
+            }
+          ]
+        },
+        {
+          "key": "fundedResearch",
+          "label": "الحصول علي المشروعات البحثية الممولة أو انشاء مراكز ومعامل بحثية بالجامعة",
+          "max": 10,
+          "hint": "درجة و نصف في حالة كون المتقدم باحث رئيسي لمشروع ممول من الاكاديمية او تمويل دولي / درجة اذا كان باحث مشارك لمشروع ممول من الاكاديمية أو دولي / نصف درجة للمشاريع الممولة من الجامعة / درجتان لكل معمل او مركز بحثي متخصص",
+          "per": "entry",
+          "path": "scientificActivity.fundedResearch",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 10
+            }
+          ]
+        }
+      ],
+      "path": "scientificActivity",
+      "totalPath": "scientificActivity.total"
+    },
+    {
+      "key": "communityActivity",
+      "label": "ج- الأنشطة الادارية والمجتمعية",
+      "max": 20,
+      "items": [
+        {
+          "key": "communityActivitySub",
+          "label": "المشاركة في اعداد وتنفيذ البرامج الدراسية - المشاريع القومية - برامج ذات مردود مجتمعي - قوافل - عضوية لجان علمية بالجامعة او خارجها - استشارات وخدمات المجتمع المدني - الاشتراك في جمعيات خيرية ومنظمات المجتمع المدني - مشاركة في اعمال انشائية - المشاركة في اعمال الجودة - الانشطة الجامعية - عضوية لجان ترقيات",
+          "max": 15,
+          "hint": "درجة واحدة عن كل نشاط من الانشطة",
+          "per": "entry",
+          "path": "communityActivity.communityActivitySub",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 15
+            }
+          ]
+        },
+        {
+          "key": "administrativePositions",
+          "label": "مناصب إدارية",
+          "max": 5,
+          "hint": "5 درجات (رئيس جامعة - نائب رئيس جامعة - مناصب مرموقة خارج الجامعة)، 4 درجات (عميد كلية - وكيل كلية)، 3 درجات (رئيس قسم - مدير برنامج اكاديمي)",
+          "per": "entry",
+          "path": "communityActivity.administrativePositions",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 5
+            }
+          ]
+        }
+      ],
+      "path": "communityActivity",
+      "totalPath": "communityActivity.total"
+    }
+  ]
+}

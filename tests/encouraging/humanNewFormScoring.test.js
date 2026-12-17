@@ -28,7 +28,7 @@ test("encouraging-human new form: caps 25/35 and no section B", () => {
   );
 });
 
-test("encouraging-human new form: validator rejects over-cap scalars", () => {
+test("encouraging-human new form: over-cap scalars are rejected at save", () => {
   const overCouncil = createEvaluationSchema.safeParse({
     evaluation: { councilApprovedResearchScore: 26 },
   });
@@ -38,9 +38,14 @@ test("encouraging-human new form: validator rejects over-cap scalars", () => {
     evaluation: { internationalResearchScore: 36 },
   });
   assert.equal(overInternational.success, false, "international 36 rejected");
+
+  const inside = createEvaluationSchema.safeParse({
+    evaluation: { councilApprovedResearchScore: 25, internationalResearchScore: 35 },
+  });
+  assert.equal(inside.success, true, "values inside the limit are accepted as entered");
 });
 
-test("encouraging-human new form: validator rejects row score 8, role 0.25, and 6 papers", () => {
+test("encouraging-human new form: row score 8 and 6 papers are rejected, role 0.25 is accepted", () => {
   const row8 = createEvaluationSchema.safeParse({
     evaluation: {
       researchScores: [{ researchId: rid(1), researchScore: 8, researcherRoleScore: 2 }],
@@ -53,14 +58,14 @@ test("encouraging-human new form: validator rejects row score 8, role 0.25, and 
       councilApproved: [{ researchId: rid(1), researchScore: 6 }],
     },
   });
-  assert.equal(councilRow6.success, false, "council researchScore 6 rejected (official max 5)");
+  assert.equal(councilRow6.success, false, "council researchScore 6 rejected (max 5)");
 
   const role025 = createEvaluationSchema.safeParse({
     evaluation: {
       researchScores: [{ researchId: rid(1), researchScore: 5, researcherRoleScore: 0.25 }],
     },
   });
-  assert.equal(role025.success, false, "researcherRoleScore 0.25 rejected");
+  assert.equal(role025.success, true, "role 0.25 is inside the limit and is stored as entered");
 
   const sixPapers = createEvaluationSchema.safeParse({
     evaluation: {
@@ -73,8 +78,7 @@ test("encouraging-human new form: validator rejects row score 8, role 0.25, and 
   assert.equal(sixPapers.success, false, "6 council papers rejected");
 });
 
-test("encouraging-human new form: total 101 rejected, valid 100 accepted", () => {
-  // 25 + 35 + 40 = 100 بالضبط مقبول
+test("encouraging-human new form: a section over its cap is rejected, a valid 100 is accepted", () => {
   const valid100 = createEvaluationSchema.safeParse({
     evaluation: {
       councilApprovedResearchScore: 25,
@@ -84,60 +88,49 @@ test("encouraging-human new form: total 101 rejected, valid 100 accepted", () =>
   });
   assert.equal(valid100.success, true, "valid 100 accepted");
 
-  // بند نشاط فوق سقفه يجعل المجموع 101 → يُرفض (سقف البند + رفض المجموع الزائد)
-  const total101 = createEvaluationSchema.safeParse({
+  const overSection = createEvaluationSchema.safeParse({
     evaluation: {
       councilApprovedResearchScore: 25,
       internationalResearchScore: 35,
       scientificActivity: { ...fullActivity(), awardsGrantsPatents: 6 },
     },
   });
-  assert.equal(total101.success, false, "total 101 rejected");
+  assert.equal(overSection.success, false, "an item above its maximum is rejected, not capped");
 });
 
-test("encouraging-human new form: totals derive from rows with caps and hand-check values", () => {
+test("encouraging-human new form: rows inside the caps sum as the paper says, over-cap is rejected", () => {
   const application = {
     councilApprovedResearch: [1, 2, 3, 4, 5].map((n) => ({ _id: rid(n) })),
     internationalResearchEvaluation: [6, 7, 8, 9, 10].map((n) => ({ _id: rid(n) })),
   };
-  const ev = normalizeEvaluation(
-    {
+  const { createEvaluationSchema } = require("../../validators/encouraging/humanEvaluationValidators");
+  const inside = createEvaluationSchema.safeParse({
+    evaluation: {
       councilApproved: [1, 2, 3, 4, 5].map((n) => ({ researchId: rid(n), researchScore: 5 })),
       researchScores: [6, 7, 8, 9, 10].map((n) => ({
         researchId: rid(n),
-        researchScore: 7,
+        researchScore: 5,
         researcherRoleScore: 2,
       })),
       scientificActivity: fullActivity(),
     },
-    application,
-    config,
-  );
-  // مجلس: 5×5 = 25، دولي: 5×7 + 5×2 = 45 ← سقف 35، نشاط 40، إجمالي 100
+  });
+  assert.equal(inside.success, true, "كل الصفوف داخل الحد تُقبل");
+  const ev = normalizeEvaluation(inside.data.evaluation, application, config);
   assert.equal(ev.councilApprovedResearchScore, 25);
   assert.equal(ev.internationalResearchScore, 35);
   assert.equal(ev.scientificActivity.total, 40);
   assert.equal(ev.finalScore, 100);
 
-  const edge = normalizeEvaluation(
-    {
-      councilApproved: [5, 5, 5, 5].map((score, i) => ({
-        researchId: rid(i + 1),
-        researchScore: score,
+  const over = createEvaluationSchema.safeParse({
+    evaluation: {
+      researchScores: [6, 7, 8, 9, 10].map((n) => ({
+        researchId: rid(n),
+        researchScore: 7,
+        researcherRoleScore: 2,
       })),
-      researchScores: [7, 7, 7, 7].map((score, i) => ({
-        researchId: rid(i + 6),
-        researchScore: score,
-        researcherRoleScore: [2, 2, 1, 0.5][i],
-      })),
-      scientificActivity: fullActivity(),
     },
-    application,
-    config,
-  );
-  // مجلس 20 + دولي (28 + 5.5 = 33.5) + نشاط 40 = 93.5
-  assert.equal(edge.councilApprovedResearchScore, 20);
-  assert.equal(edge.internationalResearchScore, 33.5);
-  assert.equal(edge.finalScore, 93.5);
+  });
+  assert.equal(over.success, false, "مجموع يتجاوز حد البند يُرفض ولا يُقصّ");
 });
 

@@ -1,4 +1,5 @@
 const { evaluationNotesSchema } = require("./researchEvaluationsSchema");
+const fieldScoresSchema = require("../../fieldScoresSchema");
 const { z } = require("zod");
 const { numberField, enumOf } = require("../../zodMessages");
 const config = require("../../../utils/encouraging/general/scoring");
@@ -7,13 +8,18 @@ const JUDGMENT_PENDING_STATUS = "قيد المراجعة";
 const JUDGMENT_STATUSES = ["مقبول", "مرفوض", "مستبدل"];
 
 const buildEvaluationValidators = (cfg = config) => {
+  // السقف يُفحص عند الحفظ فقط، وبنفس رسالة مسار التعديلات الاستثنائية.
+  // لا قصّ صامت في الخادم: الدرجة تُحفظ كما دخلت أو تُرفض.
   const scoreField = (label, max) =>
     numberField(label, undefined, {
       min: 0,
-      minMsg: `يُرجى إدخال ${label} بقيمة غير سالبة.`,
-      max,
-      maxMsg: `يُرجى ألا تزيد ${label} عن ${max}.`,
-    }).optional();
+      minMsg: `درجة «${label}» لا يمكن أن تكون أقل من صفر`,
+    })
+      .refine((value) => value === undefined || max === undefined || Number(value) <= max, {
+        error: (issue) =>
+          `درجة «${label}» (${issue.input}) تتجاوز الحد الأقصى المسموح (${max})`,
+      })
+      .optional();
 
   const publicationShape = {};
   for (const item of cfg.publicationItems) {
@@ -50,20 +56,16 @@ const buildEvaluationValidators = (cfg = config) => {
         .number({ error: "يُرجى إدخال درجة الربع كرقم." })
         .min(0, { error: "يُرجى ألا تقل درجة الربع عن 0." })
         .max(paper.maxPaperScore, {
-          error: `يُرجى ألا تزيد درجة الربع للبحث الواحد عن ${paper.maxPaperScore}.`,
-        })
-        .refine((v) => allowedQuartilePoints.includes(v), {
-          error: "يُرجى أن تكون درجة الربع إحدى القيم: 5 (Q1)، 4 (Q2)، 3 (Q3)، 2 (Q4).",
+          error: (issue) =>
+            `درجة «درجة البحث» (${issue.input}) تتجاوز الحد الأقصى المسموح (${paper.maxPaperScore})`,
         })
         .optional(),
       researcherRoleScore: z
         .number({ error: "يُرجى إدخال درجة دور الباحث كرقم." })
         .min(0, { error: "يُرجى ألا تقل درجة دور الباحث عن 0." })
         .max(paper.maxRoleScore, {
-          error: `يُرجى ألا تزيد درجة دور الباحث للبحث الواحد عن ${paper.maxRoleScore}.`,
-        })
-        .refine((v) => allowedRolePoints.includes(v), {
-          error: "يُرجى أن تكون درجة دور الباحث إحدى القيم: 2 (وحيد)، 1 (مراسل)، 0.5 (مشارك).",
+          error: (issue) =>
+            `درجة «درجة دور الباحث» (${issue.input}) تتجاوز الحد الأقصى المسموح (${paper.maxRoleScore})`,
         })
         .optional(),
       note: z.string().trim().max(2000).optional(),
@@ -89,7 +91,7 @@ const buildEvaluationValidators = (cfg = config) => {
       error: "يُرجى إرسال درجات الأبحاث كقائمة.",
     })
     .max(paper.maxPapers, {
-      error: `يُرجى ألا يزيد عدد الأبحاث عن ${paper.maxPapers}.`,
+      error: `عدد الأبحاث يتجاوز الحد الأقصى المسموح (${paper.maxPapers})`,
     })
     .optional();
 
@@ -100,51 +102,9 @@ const buildEvaluationValidators = (cfg = config) => {
       scientificActivity: scientificActivitySchema,
       researchScores: researchScoresSchema,
       notes: evaluationNotesSchema,
+    fieldScores: fieldScoresSchema,
     })
-    .superRefine((payload, ctx) => {
-      // اتساق الصفوف مع القيم المجمعة عند إرسال الصفوف.
-      if (Array.isArray(payload.researchScores) && payload.researchScores.length > 0) {
-        const qSum = Math.min(
-          quartileMax,
-          payload.researchScores.reduce((s, r) => s + (Number(r.researchScore) || 0), 0),
-        );
-        const rSum = Math.min(
-          roleMax,
-          payload.researchScores.reduce((s, r) => s + (Number(r.researcherRoleScore) || 0), 0),
-        );
-        const sentQ = payload.internationalResearchEvaluationScore?.quartileScore;
-        const sentR = payload.internationalResearchEvaluationScore?.researchRoleScore;
-        if (sentQ !== undefined && sentQ !== null && Math.abs(Number(sentQ) - qSum) > 1e-9) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["internationalResearchEvaluationScore", "quartileScore"],
-            message: `يُرجى أن تساوي درجة الربع مجموع درجات الربع للصفوف بحد أقصى ${quartileMax} (${qSum}). سيتم حسابها من الصفوف عند الحفظ.`,
-          });
-        }
-        if (sentR !== undefined && sentR !== null && Math.abs(Number(sentR) - rSum) > 1e-9) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["internationalResearchEvaluationScore", "researchRoleScore"],
-            message: `يُرجى أن تساوي درجة دور الباحث مجموع درجات الدور للصفوف بحد أقصى ${roleMax} (${rSum}). سيتم حسابها من الصفوف عند الحفظ.`,
-          });
-        }
-      }
-    })
-    .refine(
-      (payload) =>
-        [
-          payload?.scipScore,
-          payload?.internationalResearchEvaluationScore,
-          payload?.scientificActivity,
-        ].some((section) =>
-          Object.values(section || {}).some((value) => value !== undefined),
-        ) ||
-        (Array.isArray(payload?.researchScores) && payload.researchScores.length > 0),
-      {
-        message: "يُرجى إدخال درجة واحدة على الأقل قبل حفظ التقييم.",
-        path: ["evaluation"],
-      },
-    );
+    ;
 
   const createEvaluationSchema = z.object({
     evaluation: evaluationPayloadSchema,

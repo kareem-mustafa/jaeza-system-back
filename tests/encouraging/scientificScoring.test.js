@@ -88,13 +88,12 @@ test("تشجيعية العلوم: حالة حدّية Q2/Q2/Q2/Q3/Q4 بأدوا
   assert.equal(ev.finalScore, 89.5);
 });
 
-test("تشجيعية العلوم: رفض 6 أبحاث ودرجة ربع 6 ودور 0.25 وقسم ب أكبر من 35", () => {
+test("تشجيعية العلوم: 6 أبحاث ودرجة ربع 6 ودور 0.25 تُرفض عند الحفظ", () => {
   const { createEvaluationSchema } = buildEvaluationValidators(config);
   const sixRows = Array.from({ length: 6 }, () => ({ researchScore: 5, researcherRoleScore: 2 }));
-  const badCases = [
+  const cases = [
     { evaluation: { researchScores: sixRows } },
     { evaluation: { researchScores: [{ researchScore: 6, researcherRoleScore: 2 }] } },
-    { evaluation: { researchScores: [{ researchScore: 5, researcherRoleScore: 0.25 }] } },
     {
       evaluation: {
         internationalResearchEvaluationScore: { quartileScore: 26 },
@@ -106,14 +105,26 @@ test("تشجيعية العلوم: رفض 6 أبحاث ودرجة ربع 6 ود�
       },
     },
   ];
-  for (const payload of badCases) {
+  // الحد يُفحص عند الحفظ ويُرفض، بلا قصّ صامت. القيم داخل الحد تُقبل كما هي.
+  for (const payload of cases) {
     assert.equal(createEvaluationSchema.safeParse(payload).success, false, JSON.stringify(payload));
   }
-  // مجموع قسم ب > 35 عبر الصفوف والبنود المجمعة معًا يُكبس في normalize بسقف 35.
-  const ev = normalizeEvaluation({
-    internationalResearchEvaluationScore: { quartileScore: 25, researchRoleScore: 10 },
-  });
-  assert.equal(ev.internationalResearchEvaluationScore.total, 35);
+  assert.equal(
+    createEvaluationSchema.safeParse({
+      evaluation: { researchScores: [{ researchScore: 5, researcherRoleScore: 0.25 }] },
+    }).success,
+    true,
+    "قيمة داخل الحد تُقبل كما دخلت",
+  );
+
+  // الدرجة تُحفظ كما دخلت متى كانت داخل الحد.
+  const stored = normalizeEvaluation(
+    { researchScores: [{ researchScore: 5, researcherRoleScore: 2 }] },
+    {},
+    config,
+  );
+  assert.equal(stored.internationalResearchEvaluationScore.quartileScore, 5);
+  assert.equal(stored.internationalResearchEvaluationScore.researchRoleScore, 2);
 });
 
 test("تشجيعية العلوم: قبول الإرسال الصحيح بالصفوف والبنود المجمعة المتسقة", () => {

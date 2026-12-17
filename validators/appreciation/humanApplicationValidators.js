@@ -77,6 +77,7 @@ module.exports = {
   createHumanApplicationSchema: buildCreateHumanApplicationSchema("applicant"),
   updateHumanApplicationSchema: buildUpdateHumanApplicationSchema("applicant"),
   assignHumanJudgersSchema: applicantBase.assignHumanJudgersSchema,
+  assignHumanJudgersSchemaFor: applicantBase.assignHumanJudgersSchemaFor,
   updateHumanApplicationStatusSchema: applicantBase.updateHumanApplicationStatusSchema,
   RESEARCH_MAX_PAPERS,
 };

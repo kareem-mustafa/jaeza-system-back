@@ -132,7 +132,7 @@ async function seedHumanTestData() {
           { title: ["القوافل"], count: 2, pdf: "/uploads/superiority/human/caravans.pdf" },
           { title: ["استشارات وخدمات مجتمعية"], count: 1, pdf: "/uploads/superiority/human/consultations.pdf" },
           { title: ["الاشتراك في جمعيات خيرية ومنظمات المجتمع المدني"], count: 1, pdf: "/uploads/superiority/human/charitable.pdf" },
-          { title: ["مشاركة في أعمال إنسانية"], count: 1, pdf: "/uploads/superiority/human/public-service.pdf" },
+          { title: ["المشاركة في الأعمال الإنشائية"], count: 1, pdf: "/uploads/superiority/human/public-service.pdf" },
           { title: ["المشاركة في أعمال الجودة"], count: 1, pdf: "/uploads/superiority/human/quality.pdf" },
           { title: ["مدير وحدة الجودة بالكلية"], count: 1, pdf: "/uploads/superiority/human/quality-director.pdf" },
           { title: ["رئيس معيار"], count: 1, pdf: "/uploads/superiority/human/quality-chair.pdf" },

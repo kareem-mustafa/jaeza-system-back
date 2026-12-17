@@ -2,6 +2,9 @@ const {
   ADMINISTRATIVE_POSITION_PARENT,
 } = require("./references");
 
+const HINTS = require("../../../config/awardHints").forKey("appreciation", "general");
+const { applyFieldScores } = require("../../../utils/evaluationScoring");
+
 const config = {
   key: "appreciation",
   prizeTitle: "جائزة الجامعة التقديرية",
@@ -29,23 +32,9 @@ const config = {
     finalScore: 100,
   },
 
-  scipItems: [
-    { key: "hindexScore", max: 25 },
-    { key: "citationsScore", max: 15 },
-  ],
-  activityItems: [
-    { key: "awardsGrantsPatents", max: 5 },
-    { key: "scientificBodyMembership", max: 5 },
-    { key: "conferenceParticipation", max: 5 },
-    { key: "thesisSupervision", max: 5 },
-    { key: "publishedWorks", max: 5 },
-    { key: "reviewActivities", max: 5 },
-    { key: "fundedResearch", max: 10 },
-  ],
-  communityItems: [
-    { key: "communityActivitySub", max: 15 },
-    { key: "administrativePositions", max: 5 },
-  ],
+  scipItems: HINTS.items("scipScore"),
+  activityItems: HINTS.items("scientificActivity"),
+  communityItems: HINTS.items("communityActivity"),
   enums: {
     publicationScopes: ["international", "local", "chapter", "review"],
   },
@@ -74,68 +63,7 @@ const config = {
     },
   },
 
-  scoreInfo: {
-    "scipScore.total": {
-      label: "إجمالي النشر العلمي الدولي",
-      hint: "H-index + الاستشهادات، بحد أقصى 40",
-    },
-    "scipScore.hindexScore": {
-      label: "عدد H-index",
-      hint: "درجة واحدة لكل H-index، بحد أقصى 25 درجة",
-    },
-    "scipScore.citationsScore": {
-      label: "معدل عدد الاستشهادات Citations",
-      hint: "درجة واحدة لكل 100 استشهاد Citations، بحد أقصى 15 درجة",
-    },
-    "scientificActivity.total": {
-      label: "إجمالي الأنشطة العلمية",
-      hint: "مجموع بنود النشاط، بحد أقصى 40",
-    },
-    "scientificActivity.awardsGrantsPatents": {
-      label: "الجوائز والمنح وبراءات الاختراع",
-      hint: "عالمي=2، إقليمي=1، محلي=0.5؛ جوائز النشر الجامعية لا تُحتسب، وبراءات الاختراع بغير جهة إصدار مستبعدة، بحد أقصى 5",
-    },
-    "scientificActivity.scientificBodyMembership": {
-      label: "الانضمام لهيئات النشر الدولية أو عضوية الجمعيات العلمية المتخصصة",
-      hint: "هيئة تحرير مجلة دولية مفهرسة في Scopus/WoS=1، عضوية جمعية علمية متخصصة=1، هيئة تحرير مجلة محلية=0.5، بحد أقصى 5",
-    },
-    "scientificActivity.conferenceParticipation": {
-      label: "المشاركة في المؤتمرات الدولية وورش العمل",
-      hint: "حضور مؤتمر دولي=1، حضور مؤتمر محلي=0.5، تنظيم مؤتمر أو ورشة عمل أو رئاسة جلسات=0.5، بحد أقصى 5",
-    },
-    "scientificActivity.thesisSupervision": {
-      label: "الإشراف على الرسائل العلمية",
-      hint: "درجة واحدة لكل 3 رسائل ماجستير أو دكتوراه، بحد أقصى 5",
-    },
-    "scientificActivity.publishedWorks": {
-      label: "مؤلفات علمية نشرتها دور نشر دولية",
-      hint: "كتاب دولي=2، كتاب محلي=1، فصل من كتاب=0.5، ورقة مراجعة=0.5، بحد أقصى 5",
-    },
-    "scientificActivity.reviewActivities": {
-      label: "التحكيم العلمي للمجلات المتخصصة والتحكيم الخارجي للرسائل والكتب ولجان الترقيات",
-      hint: "0.5 لكل مجلة مفهرسة في Scopus/WoS، و0.5 لكل رسالة أو كتاب أو لجنة علمية، بحد أقصى 5",
-    },
-    "scientificActivity.fundedResearch": {
-      label: "الحصول على منح المشروعات البحثية الممولة أو إنشاء المعامل والمراكز البحثية",
-      hint: "باحث رئيسي لمشروع ممول من أكاديمية البحث العلمي أو جهة دولية=1.5، باحث مشارك=1، مشروع ممول من الجامعة=0.5، إنشاء معمل تخصصي أو مركز بحثي=2، بحد أقصى 10",
-    },
-    "communityActivity.total": {
-      label: "إجمالي الأنشطة الإدارية والمجتمعية",
-      hint: "الأنشطة + المناصب الإدارية، بحد أقصى 20",
-    },
-    "communityActivity.communityActivitySub": {
-      label: "الأنشطة الإدارية والمجتمعية",
-      hint: "درجة واحدة عن كل نشاط مختلف، بحد أقصى 15",
-    },
-    "communityActivity.administrativePositions": {
-      label: "المناصب الإدارية",
-      hint: "رئيس جامعة/نائب رئيس جامعة/مناصب مرموقة خارج الجامعة=5، عميد كلية/وكيل كلية=4، رئيس قسم/مدير برنامج أكاديمي=3، بحد أقصى 5",
-    },
-    finalScore: {
-      label: "الدرجة النهائية",
-      hint: "مجموع كل الأقسام، بحد أقصى 100",
-    },
-  },
+  scoreInfo: HINTS.scoreInfo(),
 };
 
 const assertTotals = () => {
@@ -487,7 +415,7 @@ const normalizeEvaluation = (input = {}, application, cfg = config) => {
     if (Object.keys(notes).length > 0) evaluation.notes = notes;
   }
 
-  return evaluation;
+  return applyFieldScores(evaluation, input, HINTS);
 };
 
 module.exports = config;

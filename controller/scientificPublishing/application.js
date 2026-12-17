@@ -339,6 +339,8 @@ const buildAttachmentsList = (application, attachmentDocs) => {
 };
 
 const shapeApplication = (data, attachmentDocs) => {
+  // سبب الحالة لا يظهر في أي استجابة.
+  delete data.statusReason;
   for (const entry of data.internationalResearchEvaluation || []) {
     entry.attachments = getAttachmentsObj(entry.attachments);
     entry.effectiveStatus = getEffectiveStatus(entry);
@@ -399,7 +401,7 @@ const toApiApplications = async (applications) => {
 
 const AWARD_LIST_FIELDS = "title name type category status startDate endDate";
 
-// حقول ثقيلة لا تحتاجها قوائم الطلبات (statusReason باقية: تُعرض في كروت «طلباتي»)
+// حقول ثقيلة لا تحتاجها قوائم الطلبات (statusReason لم تعد تُعرض في أي مكان)
 const LIST_EXCLUDED_FIELDS = "-statusHistory -replacedJudges";
 
 const listApplications = (
@@ -570,7 +572,6 @@ const createRestorer = (application) => {
       application.markModified("internationalResearchEvaluation");
       application.status = appSnapshot.status;
       application.referenceCode = appSnapshot.referenceCode;
-      application.statusReason = appSnapshot.statusReason;
       application.statusHistory = appSnapshot.statusHistory;
       await application.save();
     } catch (err) {
@@ -1385,7 +1386,6 @@ const updateApplicationStatus = async (req, res, next) => {
     const cleanReason = null;
 
     application.status = newStatus;
-    application.statusReason = null;
     application.statusHistory.push({
       from: previousStatus,
       to: newStatus,

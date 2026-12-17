@@ -1,4 +1,5 @@
 const { evaluationNotesSchema } = require("./researchEvaluationsSchema");
+const fieldScoresSchema = require("../../fieldScoresSchema");
 const { z } = require("zod");
 const { numberField, enumOf } = require("../../zodMessages");
 const config = require("../../../utils/superiority/general/scoring");
@@ -7,13 +8,18 @@ const JUDGMENT_PENDING_STATUS = "قيد المراجعة";
 const JUDGMENT_STATUSES = ["مقبول", "مرفوض", "مستبدل"];
 
 const buildEvaluationValidators = (cfg = config) => {
+  // السقف يُفحص عند الحفظ فقط، وبنفس رسالة مسار التعديلات الاستثنائية.
+  // لا قصّ صامت في الخادم: الدرجة تُحفظ كما دخلت أو تُرفض.
   const scoreField = (label, max) =>
     numberField(label, undefined, {
       min: 0,
-      minMsg: `يُرجى إدخال ${label} بقيمة غير سالبة.`,
-      max,
-      maxMsg: `يُرجى ألا تزيد ${label} عن ${max}.`,
-    }).optional();
+      minMsg: `درجة «${label}» لا يمكن أن تكون أقل من صفر`,
+    })
+      .refine((value) => value === undefined || max === undefined || Number(value) <= max, {
+        error: (issue) =>
+          `درجة «${label}» (${issue.input}) تتجاوز الحد الأقصى المسموح (${max})`,
+      })
+      .optional();
 
   const rowScoreField = (label, max) =>
     numberField(label, undefined, {
@@ -79,24 +85,9 @@ const buildEvaluationValidators = (cfg = config) => {
       researchScores: z.array(researchRowSchema).optional(),
       researchEvaluations: z.array(researchRowSchema).optional(),
       notes: evaluationNotesSchema,
+    fieldScores: fieldScoresSchema,
     })
-    .refine(
-      (payload) =>
-        [
-          payload?.scipScore,
-          payload?.internationalResearchEvaluationScore,
-          payload?.scientificActivity,
-        ].some((section) =>
-          Object.values(section || {}).some((value) => value !== undefined),
-        ) ||
-        [payload?.researchScores, payload?.researchEvaluations].some(
-          (rows) => Array.isArray(rows) && rows.length > 0,
-        ),
-      {
-        message: "يُرجى إدخال درجة واحدة على الأقل قبل حفظ التقييم.",
-        path: ["evaluation"],
-      },
-    );
+    ;
 
   const createEvaluationSchema = z.object({
     evaluation: evaluationPayloadSchema,

@@ -16,5 +16,6 @@ module.exports = {
   createGeneralApplicationSchema: buildCreateGeneralApplicationSchema("applicant"),
   updateGeneralApplicationSchema: buildUpdateGeneralApplicationSchema("applicant"),
   assignGeneralJudgersSchema: applicantBase.assignGeneralJudgersSchema,
+  assignGeneralJudgersSchemaFor: applicantBase.assignGeneralJudgersSchemaFor,
   updateGeneralApplicationStatusSchema: applicantBase.updateGeneralApplicationStatusSchema,
 };

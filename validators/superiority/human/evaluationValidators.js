@@ -5,6 +5,7 @@ const {
 } = require("./researchEvaluationsSchema");
 
 const { z } = require("zod");
+const fieldScoresSchema = require("../../fieldScoresSchema");
 const { numberField, enumOf } = require("../../zodMessages");
 
 const JUDGMENT_PENDING_STATUS = "قيد المراجعة";
@@ -14,13 +15,18 @@ const JUDGMENT_STATUSES = ["مقبول", "مرفوض", "مستبدل"];
 const buildEvaluationValidators = (config) => {
   const L = config.limits;
 
+  // السقف يُفحص عند الحفظ فقط، وبنفس رسالة مسار التعديلات الاستثنائية.
+  // لا قصّ صامت في الخادم: الدرجة تُحفظ كما دخلت أو تُرفض.
   const scoreField = (label, max) =>
     numberField(label, undefined, {
       min: 0,
-      minMsg: `يُرجى إدخال ${label} بقيمة غير سالبة.`,
-      max,
-      maxMsg: `يُرجى ألا تزيد ${label} عن ${max}.`,
-    }).optional();
+      minMsg: `درجة «${label}» لا يمكن أن تكون أقل من صفر`,
+    })
+      .refine((value) => value === undefined || max === undefined || Number(value) <= max, {
+        error: (issue) =>
+          `درجة «${label}» (${issue.input}) تتجاوز الحد الأقصى المسموح (${max})`,
+      })
+      .optional();
 
   const councilScoreSchema = scoreField(
     "أ-1 درجة أبحاث المجلس الأعلى للجامعات",
@@ -71,6 +77,46 @@ const buildEvaluationValidators = (config) => {
         .optional()
     : undefined;
 
+  const maxOfItem = (key) => {
+    if (key === "councilApprovedResearchScore") {
+      return typeof L.publishing === "object" ? L.publishing.council : L.publishing;
+    }
+    if (key === "internationalResearchScore") {
+      return typeof L.publishing === "object" ? L.publishing.international : L.publishing;
+    }
+    return undefined;
+  };
+
+  // مجموع صفوف الأبحاث لا يتجاوز حد البند — خرق حد يُرفض بنفس رسالة التعديلات.
+  const capResearchRows = (payload, ctx) => {
+    const limitOf = (key) => config.activityItems?.find?.((i) => i.key === key)?.max;
+    void limitOf;
+    const sums = new Map();
+    for (const [arrayKey, itemKey] of [
+      ["councilApproved", "councilApprovedResearchScore"],
+      ["researchScores", "internationalResearchScore"],
+    ]) {
+      if (!itemKey || !Array.isArray(payload?.[arrayKey])) continue;
+      const max = maxOfItem(itemKey);
+      const total = payload[arrayKey].reduce(
+        (sum, row) =>
+          sum +
+          (Number(row?.researchScore) || 0) +
+          (arrayKey === "researchScores" ? Number(row?.researcherRoleScore) || 0 : 0),
+        0,
+      );
+      if (Number.isFinite(max) && total > max) {
+        ctx.addIssue({
+          code: "custom",
+          path: [arrayKey],
+          message: `درجة «${itemKey}» (${Math.round(total * 100) / 100}) تتجاوز الحد الأقصى المسموح (${max})`,
+        });
+      }
+      sums.set(arrayKey, total);
+    }
+    return sums;
+  };
+
   const evaluationPayloadSchema = z.object({
     councilApprovedResearchScore: councilScoreSchema,
     councilApproved: councilApprovedScoresSchema,
@@ -84,34 +130,13 @@ const buildEvaluationValidators = (config) => {
     scientificActivity: scientificActivitySchema,
     ...(communitySchema ? { communityActivities: communitySchema } : {}),
     notes: evaluationNotesSchema,
-  }).refine(
-    (payload) => {
-      if (payload?.councilApprovedResearchScore !== undefined) return true;
-      if (Array.isArray(payload?.researchScores) && payload.researchScores.length > 0) {
-        return true;
-      }
-      if (Array.isArray(payload?.councilApproved) && payload.councilApproved.length > 0) {
-        return true;
-      }
-      if (
-        Object.values(payload?.scientificActivity || {}).some(
-          (value) => value !== undefined,
-        )
-      ) {
-        return true;
-      }
-      return Object.values(payload?.communityActivities || {}).some(
-        (value) => value !== undefined,
-      );
-    },
-    {
-      message: "يُرجى إدخال درجة واحدة على الأقل قبل حفظ التقييم.",
-      path: ["evaluation"],
-    },
-  );
+    fieldScores: fieldScoresSchema,
+  });
+
+  const cappedPayload = evaluationPayloadSchema.superRefine(capResearchRows);
 
   const createEvaluationSchema = z.object({
-    evaluation: evaluationPayloadSchema,
+    evaluation: cappedPayload,
   });
 
   return {

@@ -1,3 +1,5 @@
+const Application = require("../../../models/encouraging/human/application");
+const { maxJudgesFor } = require("../../../services/fourthJudge");
 const { z } = require("zod");
 const {
   enumOf,
@@ -468,16 +470,16 @@ const buildApplicationValidators = ({
     ).optional(),
   });
 
-  const assignHumanJudgersSchema = z.object({
+  const buildAssignJudgersSchema = (maxJudges) => z.object({
     judgeIds: arrayField(
       "قائمة المحكّمين",
       "قائمة المحكّمين مطلوبة",
       objectIdField("معرّف المحكّم"),
       {
         min: 1,
-        max: JUDGES_COUNT + 1,
+        max: maxJudges,
         minMsg: "يُرجى تعيين محكّم واحد على الأقل.",
-        maxMsg: `يُرجى ألا يزيد عدد المحكّمين عن ${JUDGES_COUNT + 1}.`,
+        maxMsg: `يُرجى ألا يزيد عدد المحكّمين عن ${maxJudges}.`,
       },
     ).refine(
       (ids) =>
@@ -490,10 +492,24 @@ const buildApplicationValidators = ({
     status: applicationStatusEnum(REVIEW_STATUSES),
   });
 
+  const assignHumanJudgersSchema = buildAssignJudgersSchema(JUDGES_COUNT + 1);
+
+  // أقصى عدد محكّمين يُحسب من الطلب نفسه: أربعة فقط عند تأهّل المحكّم الرابع
+  // أو الإبقاء على رابع موجود، وإلا ثلاثة — نفس شرط الـcontroller.
+  const assignHumanJudgersSchemaFor = async (req) => {
+    const application = await Application.findById(req.params?.id)
+      .select("judgmentIds judgeProgress fourthJudgeEligible")
+      .lean();
+    return buildAssignJudgersSchema(
+      maxJudgesFor(application, req.body?.judgeIds, JUDGES_COUNT),
+    );
+  };
+
   return {
     createHumanApplicationSchema,
     updateHumanApplicationSchema,
     assignHumanJudgersSchema,
+    assignHumanJudgersSchemaFor,
     updateHumanApplicationStatusSchema,
     APPLICANT_STATUSES,
     REVIEW_STATUSES,
@@ -618,8 +634,15 @@ const buildStatusAwareValidators = ({
         const result = (strictMode ? submitSchema : draftSchema).safeParse(
           schemaInput(value, creating, strictMode),
         );
+        // المسودة تُحفظ كما هي: لا نرفض بيانات ناقصة. الاستثناء الوحيد تجاوز
+        // الحد الأقصى (خرق حد، لا نقص بيانات)، والفحص الكامل عند الإرسال.
         if (!result.success) {
-          for (const issue of result.error.issues) ctx.addIssue(issue);
+          const issues = strictMode
+            ? result.error.issues
+            : result.error.issues.filter((issue) =>
+                String(issue.message || "").includes("تتجاوز الحد الأقصى المسموح"),
+              );
+          for (const issue of issues) ctx.addIssue(issue);
         }
       })
       .transform((value) => {

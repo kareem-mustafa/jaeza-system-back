@@ -190,25 +190,21 @@ test("appreciation-human new form: top 7 papers across both arrays, extra rows s
   assert.equal(RESEARCH_MAX_PAPERS, 7);
 });
 
-test("appreciation-human new form: section A never exceeds 35", () => {
-  const application = {
-    internationalResearchEvaluation: Array.from({ length: 8 }, (_, index) =>
-      internationalEntry(index + 1, "q1", "وحيد", true),
-    ),
-  };
-  const evaluation = normalizeEvaluation(
-    {
-      researchScores: application.internationalResearchEvaluation.map((entry) => ({
-        researchId: entry._id,
-        researchScore: 5,
-        researcherRoleScore: 2,
-      })),
-    },
-    application,
-    config,
-  );
+test("appreciation-human new form: section A is refused above 35, not capped", () => {
+  const rows = Array.from({ length: 8 }, (_, index) => ({
+    researchId: oid(index + 1),
+    researchScore: 5,
+    researcherRoleScore: 2,
+  }));
+  const rejected = createEvaluationSchema.safeParse({ evaluation: { researchScores: rows } });
+  assert.equal(rejected.success, false, "7 papers × 7 = 49 فوق 35 → يُرفض");
+
+  const inside = createEvaluationSchema.safeParse({
+    evaluation: { researchScores: rows.slice(0, 5) },
+  });
+  assert.equal(inside.success, true, "خمسة أبحاث داخل الحد تُقبل");
+  const evaluation = normalizeEvaluation(inside.data.evaluation, {}, config);
   assert.equal(evaluation.councilApprovedResearchScore, 35);
-  assert.equal(evaluation.researchScores.length, 8, "extra rows stored");
 });
 
 test("appreciation-human new form: client-supplied row scores are stored as entered, never replaced from the application", () => {
@@ -219,7 +215,6 @@ test("appreciation-human new form: client-supplied row scores are stored as ente
   };
   const evaluation = normalizeEvaluation(
     {
-      councilApprovedResearchScore: 999,
       researchScores: [
         { researchId: oid(1), researchScore: 1, researcherRoleScore: 1 },
       ],
@@ -233,16 +228,16 @@ test("appreciation-human new form: client-supplied row scores are stored as ente
   assert.equal(evaluation.researchScores[0].researcherRoleScore, 1);
 });
 
-test("appreciation-human new form: single scalar falls back and is capped", () => {
+test("appreciation-human new form: single scalar inside the limit is stored as entered, above it is refused", () => {
   assert.equal(
     normalizeEvaluation({ councilApprovedResearchScore: 12 }, {}, config)
       .councilApprovedResearchScore,
     12,
   );
   assert.equal(
-    normalizeEvaluation({ councilApprovedResearchScore: 999 }, {}, config)
-      .councilApprovedResearchScore,
-    35,
+    createEvaluationSchema.safeParse({ evaluation: { councilApprovedResearchScore: 999 } }).success,
+    false,
+    "999 فوق 35 → يُرفض",
   );
 });
 
@@ -464,51 +459,34 @@ test("appreciation-human new form: section C item scoring and caps", () => {
   assert.equal(evaluation.communityActivities.total, 10);
 });
 
-test("appreciation-human new form: total is server-computed and capped at 100", () => {
-  const application = {
-    internationalResearchEvaluation: Array.from({ length: 7 }, (_, index) =>
-      internationalEntry(index + 1, "q1", "وحيد", true),
+test("appreciation-human new form: totals are server-computed from what was entered", () => {
+  const rows = Array.from({ length: 5 }, (_, index) => ({
+    researchId: oid(index + 1),
+    researchScore: 5,
+    researcherRoleScore: 2,
+  }));
+  const payload = {
+    researchScores: rows,
+    scientificActivity: Object.fromEntries(
+      config.activityItems.map((item) => [item.key, item.max]),
     ),
-    scientificActivity: {
-      awardsGrantsPatents: {
-        isGlobal: { award: flag(5), grants: flag(5), patents: flag(5) },
-      },
-      scientificBodyMembership: { isInternational: flag(5) },
-      conferenceParticipation: { isInternationalConference: flag(5) },
-      thesisSupervision: { isSupervised: flag(20) },
-      publishedWorks: Array.from({ length: 10 }, () => ({ scope: "international" })),
-      communityActivities: [
-        { title: ["المشاريع القومية"] },
-        { title: ["مدير وحدة الجودة بالكلية"] },
-      ],
-      administrativePositions: [{ title: ["رئيس جامعة"] }],
+    communityActivities: {
+      communityActivitiesSub: config.limits.community.communityActivitiesSub,
+      administrativePositions: config.limits.community.administrativePositions,
     },
   };
-
-  const evaluation = normalizeEvaluation(
-    {
-      councilApprovedResearchScore: 999,
-      researchScores: application.internationalResearchEvaluation.map((entry) => ({
-        researchId: entry._id,
-        researchScore: 5,
-        researcherRoleScore: 2,
-      })),
-      scientificActivity: Object.fromEntries(
-        config.activityItems.map((item) => [item.key, 999]),
-      ),
-      finalScore: 999,
-      communityActivities: { communityActivitiesSub: 6, administrativePositions: 5 },
-    },
-    application,
-    config,
-  );
-
+  const parsed = createEvaluationSchema.safeParse({ evaluation: payload });
+  assert.equal(parsed.success, true, "كل القيم داخل الحدود تُقبل");
+  const evaluation = normalizeEvaluation(parsed.data.evaluation, {}, config);
   assert.equal(evaluation.councilApprovedResearchScore, 35);
   assert.equal(evaluation.scientificActivity.total, 40);
-  assert.equal(evaluation.communityActivities.communityActivitiesSub, 6);
-  assert.equal(evaluation.communityActivities.administrativePositions, 5);
-  assert.equal(evaluation.communityActivities.total, 11);
-  assert.equal(evaluation.finalScore, 86);
+  assert.equal(evaluation.communityActivities.total, 25);
+  assert.equal(evaluation.finalScore, 100);
+
+  const over = createEvaluationSchema.safeParse({
+    evaluation: { ...payload, scientificActivity: { ...payload.scientificActivity, thesisSupervision: 16 } },
+  });
+  assert.equal(over.success, false, "بند فوق حده يُرفض ولا يُقصّ");
 });
 
 test("appreciation-human new form: evaluation schema caps follow the official totals", () => {

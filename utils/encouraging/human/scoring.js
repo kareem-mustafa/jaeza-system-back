@@ -1,3 +1,6 @@
+const HINTS = require("../../../config/awardHints").forKey("encouraging", "human");
+const { applyFieldScores } = require("../../../utils/evaluationScoring");
+
 const config = {
   key: "encouraging",
   prizeTitle: "جائزة الجامعة التشجيعية",
@@ -18,81 +21,9 @@ const config = {
     internationalPapersMax: 5,
   },
 
-  activityItems: [
-    {
-      key: "awardsGrantsPatents",
-      kind: "awardsGrantsPatents",
-      max: 5,
-    },
-    {
-      key: "scientificBodyMembership",
-      kind: "scientificBodyMembership",
-      max: 5,
-    },
-    {
-      key: "conferenceParticipation",
-      kind: "conferenceParticipation",
-      max: 10,
-    },
-    {
-      key: "publishedWorks_reviewActivities_thesisSupervision",
-      kind: "academicZ2",
-      max: 10,
-    },
-    {
-      key: "fundedResearch",
-      kind: "fundedResearch",
-      max: 5,
-    },
-    {
-      key: "communityActivities",
-      kind: "communityCombined",
-      max: 5,
-    },
-  ],
+  activityItems: HINTS.items("scientificActivity"),
 
-  scoreInfo: {
-    councilApprovedResearchScore: {
-      label: "أبحاث منشورة في مجلات مقيمة من المجلس الأعلى للجامعات",
-      hint: "جدول تقييم المجلس × نوع المجلة (متخصصة/غير متخصصة): 7←5/4، 5-6←4/3، 3-4←3/2، 1-2←2/1، لآخر 5 سنوات، بحد أقصى 25 (5 أبحاث كحد أقصى)",
-    },
-    internationalResearchScore: {
-      label: "أبحاث منشورة في مجلات دولية",
-      hint: "درجة البحث بحسب الربع والتخصص (Q1 متخصصة 5 / غير متخصصة 4 — Q2: 4 / 3 — Q3: 3 / 2 — Q4: 2 / 1) + درجة دور الباحث: وحيد=2، مراسل=1، مشارك=0.5، لآخر 5 سنوات، بحد أقصى 35 (5 أبحاث كحد أقصى)",
-    },
-    "scientificActivity.awardsGrantsPatents": {
-      label: "الجوائز والمنح وبراءات الاختراع",
-      hint: "دولي=2، إقليمي=1، محلي=0.5 (لا تُحتسب جوائز الجامعة للنشر العلمي)، بحد أقصى 5",
-    },
-    "scientificActivity.scientificBodyMembership": {
-      label: "الانتماء لهيئات النشر الدولية والجمعيات العلمية المتخصصة",
-      hint: "هيئة تحرير مجلة دولية مفهرسة Scopus/WOS=1، جمعية علمية متخصصة=0.5، بحد أقصى 5",
-    },
-    "scientificActivity.conferenceParticipation": {
-      label: "المشاركة في المؤتمرات الدولية أو ورش العمل والتقديم للجائزة",
-      hint: "مؤتمر دولي بإلقاء بحث=1، محلي بإلقاء بحث=0.5، تنظيم مؤتمر/ورشة أو رئاسة جلسات=0.5، المعارض الفنية=0.5، بحد أقصى 10",
-    },
-    "scientificActivity.publishedWorks_reviewActivities_thesisSupervision": {
-      label: "الإشراف على الرسائل العلمية - مؤلفات علمية منشورة في دور نشر دولي - التحكيم في المجلات العلمية",
-      hint: "رسالة ماجستير/دكتوراه=1، كتاب دولي=2، محلي=1، فصل=1؛ تحكيم مجلة دولية Scopus/WOS=1، مجلة محلية متخصصة=0.5، رسالة أو كتاب=0.5، لجان ترقيات=1؛ تحقيق وترجمة كتب=3؛ بحد أقصى 10",
-    },
-    "scientificActivity.fundedResearch": {
-      label: "المشروعات البحثية الممولة — إنشاء مراكز وعمليات بحثية بالجامعة",
-      hint: "باحث رئيسي (أكاديمية البحث أو تمويل دولي)=2، باحث مشارك=1، مشاركة في مشروع جامعي=0.5، إنشاء مركز/معمل بحثي=2، بحد أقصى 5",
-    },
-    "scientificActivity.communityActivities": {
-      label: "المشاركة في إعداد وتنفيذ البرامج الدراسية - المشاركة في المشروعات القومية - عضوية لجان علمية بالجامعة أو خارجها - استشارات وخدمات مجتمعية - الاشتراك في جمعيات خيرية ومنظمات المجتمع المدني - المشاركة في أعمال الجودة - الأنشطة الطلابية والمجتمعية",
-      hint: "برامج دراسية=2، مشروعات قومية=3، استشارات وخدمات=2، برامج بمردود مجتمعي=2، جمعيات أهلية=2، أعمال إنشائية=2، مدير وحدة جودة=3، رئيس معيار=2، عضو معيار=1، أنشطة طلابية=2؛ مناصب: رئيس جامعة/نائب/مرموقة=5، عميد/وكيل=4، رئيس قسم/مدير برنامج=3؛ بنود بلا وزن (قوافل/لجان علمية/أنشطة جامعية)=0؛ بحد أقصى 5",
-    },
-    "scientificActivity.total": {
-      label: "إجمالي النشاط العلمي والمجتمعي",
-      hint: "مجموع بنود النشاط، بحد أقصى 40",
-    },
-    finalScore: {
-      label: "الدرجة النهائية",
-      hint: "مجموع كل الأقسام، بحد أقصى 100",
-    },
-  },
+  scoreInfo: HINTS.scoreInfo(),
 
 };
 
@@ -249,7 +180,7 @@ const normalizeEvaluation = (
     if (Object.keys(notes).length > 0) evaluation.notes = notes;
   }
 
-  return evaluation;
+  return applyFieldScores(evaluation, input, HINTS);
 };
 
 const COUNCIL_TABLE = {

@@ -152,7 +152,7 @@ function fullCommunity() {
     if (title === "عضوية لجان علمية بالجامعة أو خارجها") return { title: [title], count: 1 };
     if (title === "استشارات وخدمات مجتمعية") return { title: [title], count: 1 };
     if (title === "الاشتراك في جمعيات خيرية ومنظمات المجتمع المدني") return { title: [title], count: 1 };
-    if (title === "مشاركة في أعمال إنسانية") return { title: [title], count: 1 };
+    if (title === "المشاركة في الأعمال الإنشائية") return { title: [title], count: 1 };
     if (title === "المشاركة في أعمال الجودة") return { title: [title], count: 1 };
     if (title === "مدير وحدة الجودة بالكلية") return { title: [title], count: 1 };
     if (title === "رئيس معيار") return { title: [title], count: 1 };
@@ -175,7 +175,7 @@ function limitsCommunity() {
       if (title === "عضوية لجان علمية بالجامعة أو خارجها") return { title: [title], count: 1 };
       if (title === "استشارات وخدمات مجتمعية") return { title: [title], count: 1 };
       if (title === "الاشتراك في جمعيات خيرية ومنظمات المجتمع المدني") return { title: [title], count: 2 };
-      if (title === "مشاركة في أعمال إنسانية") return { title: [title], count: 2 };
+      if (title === "المشاركة في الأعمال الإنشائية") return { title: [title], count: 2 };
       if (title === "المشاركة في أعمال الجودة") return { title: [title], count: 1 };
       if (title === "الأنشطة الجامعية") return { title: [title], count: 3 };
       if (title === "أنشطة طلابية ومجتمعية") return { title: [title], count: 5 };

@@ -416,16 +416,15 @@ test("appreciation-human drafts are fully lenient; strictness is submit-only", a
     status: "draft",
     internationalResearchEvaluation: [{ isScopusIndexed: "نعم" }],
   });
-  assert.equal(wrongType.success, false, "wrong type still fails on a draft");
-  assert.ok(issuesFor(wrongType, "isScopusIndexed").length > 0);
+  // المسودة تُحفظ كما هي: النوع الخاطئ لا يمنع الحفظ، والفحص عند الإرسال.
+  assert.equal(wrongType.success, true, "wrong type passes on a draft");
 
   const wrongRole = appreciationValidators.createHumanApplicationSchema.safeParse({
     awardId: applicationId,
     status: "draft",
     internationalResearchEvaluation: [{ researcherRole: "دور غير معروف" }],
   });
-  assert.equal(wrongRole.success, false, "invalid enum still fails on a draft");
-  assert.ok(issuesFor(wrongRole, "researcherRole").length > 0);
+  assert.equal(wrongRole.success, true, "invalid enum passes on a draft");
 
   const editingPending = appreciationValidators.updateHumanApplicationSchema.safeParse({
     internationalResearchEvaluation: [{ researchTitle: "نصف بحث" }],

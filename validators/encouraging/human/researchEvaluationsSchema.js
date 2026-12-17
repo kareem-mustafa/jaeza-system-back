@@ -15,9 +15,7 @@ const roleScoreSchema = z.coerce
   .number()
   .min(0)
   .max(RESEARCHER_ROLE_SCORE_MAX)
-  .refine((value) => ROLE_POINTS.includes(value), {
-    error: "درجة دور الباحث يجب أن تكون 2 (وحيد) أو 1 (مراسل) أو 0.5 (مشارك).",
-  })
+  
   .nullable()
   .optional();
 

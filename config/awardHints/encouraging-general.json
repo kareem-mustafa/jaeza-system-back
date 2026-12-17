@@ -1,0 +1,204 @@
+{
+  "key": "encouraging",
+  "sector": "general",
+  "prizeTitle": "جائزة الجامعة التشجيعية",
+  "sectorTitle": "العلوم (علوم اساسية وهندسية - علوم زراعية وبيطرية - علوم طبية)",
+  "paperTitle": "استمارة تقييم لنيل جائزة الجامعة التشجيعية / في العلوم لعام (2025) في مجال ................",
+  "sections": [
+    {
+      "key": "scipScore",
+      "label": "أ- النشر العلمي الدولي",
+      "max": 35,
+      "note": "موقع Scopus",
+      "items": [
+        {
+          "key": "hindexScore",
+          "label": "عدد H-index",
+          "max": 20,
+          "hint": "بواقع (درجة ونصف لكل H-index واحد وبحد أقصى 20 درجة)",
+          "per": "item",
+          "path": "scipScore.hindexScore",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 20
+            }
+          ]
+        },
+        {
+          "key": "citationsScore",
+          "label": "مجمل عدد الاستشهادات Citations",
+          "max": 15,
+          "hint": "بواقع درجة لكل 25 استشهاد Citations وبحد أقصى 15 درجة",
+          "per": "item",
+          "path": "scipScore.citationsScore",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 15
+            }
+          ]
+        }
+      ],
+      "path": "scipScore",
+      "totalPath": "scipScore.total"
+    },
+    {
+      "key": "internationalResearchEvaluationScore",
+      "label": "ب- التقييم العلمي للبحوث الدولية (آخر 5 سنوات)",
+      "max": 35,
+      "note": "رقم البحث (Q1=5; Q2=4; Q3=3; Q4=2)",
+      "items": [
+        {
+          "key": "quartileScore",
+          "label": "تصنيف المجلة حسب سنة النشر وفق ال Quartile في Web of Science (WOS) لمتوسط التخصصات",
+          "max": 25,
+          "hint": "رقم البحث (Q1=5; Q2=4; Q3=3; Q4=2) — الحد الأقصى: 5 أبحاث",
+          "per": "research",
+          "entryLabel": "درجة البحث (الربع)",
+          "fieldMax": 5,
+          "path": "internationalResearchEvaluationScore.quartileScore",
+          "fields": [
+            {
+              "key": "researchScore",
+              "label": "درجة البحث (الربع)",
+              "max": 5
+            }
+          ],
+          "maxPapers": 5,
+          "tables": [
+            "مصفوفة الربع × دور الباحث (من الاستمارة):",
+            "Q1: درجة البحث 5 + الدور (وحيد 2، مراسل 1، مشارك 0.5)",
+            "Q2: درجة البحث 4 + الدور (وحيد 2، مراسل 1، مشارك 0.5)",
+            "Q3: درجة البحث 3 + الدور (وحيد 2، مراسل 1، مشارك 0.5)",
+            "Q4: درجة البحث 2 + الدور (وحيد 2، مراسل 1، مشارك 0.5)"
+          ]
+        },
+        {
+          "key": "researchRoleScore",
+          "label": "درجة دور الباحث",
+          "max": 10,
+          "hint": "باحث وحيد (Single) درجتان، باحث مُراسل درجة، باحث مُشارك نصف درجة — إجمالي درجة البحث الواحد (درجة الربع + درجة دور الباحث)",
+          "per": "research",
+          "entryLabel": "درجة دور الباحث",
+          "fieldMax": 2,
+          "path": "internationalResearchEvaluationScore.researchRoleScore",
+          "fields": [
+            {
+              "key": "researcherRoleScore",
+              "label": "درجة دور الباحث",
+              "max": 2
+            }
+          ],
+          "maxPapers": 5,
+          "tables": [
+            "دور الباحث (من الاستمارة): باحث وحيد 2 — باحث مراسل 1 — باحث مشارك 0.5"
+          ]
+        }
+      ],
+      "path": "internationalResearchEvaluationScore",
+      "totalPath": "internationalResearchEvaluationScore.total"
+    },
+    {
+      "key": "scientificActivity",
+      "label": "ج- النشاط العلمي والمجتمعي (آخر 5 سنوات)",
+      "max": 30,
+      "items": [
+        {
+          "key": "awardsGrantsPatents",
+          "label": "الجوائز والمنح وبراءات الاختراع",
+          "max": 5,
+          "hint": "بواقع (درجتان) للجوائز وبراءات الاختراع والمنح العالمية ودرجة للجوائز والمنح الإقليمية ونصف درجة للجوائز المحلية (لا تحتسب جوائز الجامعة للنشر العلمي) ملاحظة: تُقبل براءات الاختراع حتى لو لم يُذكر اسم الجهة التي تم إجراء البراءة بها.",
+          "per": "entry",
+          "path": "scientificActivity.awardsGrantsPatents",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 5
+            }
+          ]
+        },
+        {
+          "key": "scientificBodyMembership",
+          "label": "الانضمام لهيئات النشر الدولية أو عضوية الجمعيات العلمية الدولية المتخصصة",
+          "max": 5,
+          "hint": "درجة في حالة الانضمام لهيئة تحرير مجلة دولية مدرجة في قاعدة بيانات Scopus أو WOS، نصف درجة في حالة الانضمام لهيئة تحرير مجلة محلية - نصف درجة في حالة عضوية الجمعيات العلمية المتخصصة",
+          "per": "entry",
+          "path": "scientificActivity.scientificBodyMembership",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 5
+            }
+          ]
+        },
+        {
+          "key": "conferenceParticipation",
+          "label": "المشاركة في المؤتمرات الدولية أو ورش العمل (خلال آخر خمس سنوات قبل التقدم للجائزة)",
+          "max": 5,
+          "hint": "حضور مؤتمر دولي \"إلقاء\" (درجة) - حضور مؤتمر محلي \"إلقاء\" (نصف درجة) - مشاركة في تنظيم مؤتمر أو ورشة عمل علمية أو رئاسة جلسات علمية بمؤتمر (نصف درجة)",
+          "per": "entry",
+          "path": "scientificActivity.conferenceParticipation",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 5
+            }
+          ]
+        },
+        {
+          "key": "academicActivities",
+          "label": "الإشراف على الرسائل العلمية / مؤلفات كتب تم نشرها في دور نشر دولية / التحكيم في المجلات العلمية",
+          "max": 5,
+          "hint": "درجة لكل عدد 2 رسالة علمية ماجستير أو دكتوراه / درجتان لكل كتاب منشور دولي ودرجة لكل كتاب منشور محلي ونصف درجة لكل فصل في كتاب أو نشر بحث مرجعي Review / نصف درجة لكل مجلة في حالة التحكيم للمجلات الدولية المدرجة في Scopus أو WOS",
+          "per": "entry",
+          "path": "scientificActivity.academicActivities",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 5
+            }
+          ]
+        },
+        {
+          "key": "fundedResearch",
+          "label": "المشروعات البحثية الممولة - إنشاء مراكز ومعامل بحثية بالجامعة",
+          "max": 5,
+          "hint": "درجة ونصف في حالة كون المتقدم باحث رئيسي لمشروع ممول من الأكاديمية أو تمويل دولي / درجة إذا كان باحث مشارك لمشروع ممول من الأكاديمية أو دولي / درجة لكل معمل أو مركز بحثي متخصص",
+          "per": "entry",
+          "path": "scientificActivity.fundedResearch",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 5
+            }
+          ]
+        },
+        {
+          "key": "communityActivities",
+          "label": "المشاركة في إعداد وتنفيذ البرامج الدراسية - المشاريع القومية - برامج ذات مردود مجتمعي - قوافل - استشارات وخدمات مجتمعية - الاشتراك في جمعيات خيرية ومنظمات المجتمع المدني - مشاركة في أعمال إنشائية - المشاركة في أعمال الجودة - الأنشطة الجامعية - مناصب إدارية",
+          "max": 5,
+          "hint": "درجة لكل نشاط مختلف",
+          "per": "entry",
+          "path": "scientificActivity.communityActivities",
+          "fields": [
+            {
+              "key": "score",
+              "label": "الدرجة",
+              "max": 5
+            }
+          ]
+        }
+      ],
+      "path": "scientificActivity",
+      "totalPath": "scientificActivity.total"
+    }
+  ]
+}

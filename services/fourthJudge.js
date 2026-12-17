@@ -41,7 +41,22 @@ const mergeJudgeProgress = (application, judgeIds, makeDefault, { fourthId = nul
   return application.judgeProgress;
 };
 
+/**
+ * أقصى عدد محكّمين مسموح لهذا الطلب: أربعة فقط إذا كان المحكّم الرابع
+ * مؤهّلًا أو موجودًا أصلًا وتم الإبقاء عليه، وإلا ثلاثة.
+ * نفس الشرط يُستخدم في الـvalidator وفي الـcontroller.
+ */
+const maxJudgesFor = (application, judgeIds = [], judgesCount = 3) => {
+  const ids = (Array.isArray(judgeIds) ? judgeIds : []).map(String);
+  const existingFourthId = fourthJudgeId(application);
+  const keepsFourth = !!existingFourthId && ids.includes(existingFourthId);
+  return keepsFourth || application?.fourthJudgeEligible
+    ? judgesCount + 1
+    : judgesCount;
+};
+
 module.exports = {
+  maxJudgesFor,
   isFourthJudge,
   primaryJudgeIds,
   fourthJudgeId,

@@ -11,6 +11,9 @@ const {
   normalizeIsSpecialized,
 } = require("./research");
 
+const HINTS = require("../../../config/awardHints").forKey("appreciation", "human");
+const { applyFieldScores } = require("../../../utils/evaluationScoring");
+
 const config = {
   key: "appreciation",
   prizeTitle: "جائزة الجامعة التقديرية",
@@ -35,33 +38,7 @@ const config = {
     researcherRoleScoreMax: 2,
   },
 
-  activityItems: [
-    {
-      key: "awardsGrantsPatents",
-      kind: "awardsGrantsPatents",
-      max: 5,
-    },
-    {
-      key: "scientificBodyMembership",
-      kind: "scientificBodyMembership",
-      max: 5,
-    },
-    {
-      key: "conferenceParticipation",
-      kind: "conferenceParticipation",
-      max: 5,
-    },
-    {
-      key: "thesisSupervision",
-      kind: "thesisSupervision",
-      max: 15,
-    },
-    {
-      key: "publishedWorks_reviewActivities_fundedResearch_bookTranslation",
-      kind: "combined",
-      max: 10,
-    },
-  ],
+  activityItems: HINTS.items("scientificActivity"),
 
   // نقاط بنود استمارة التقديرية (العلوم الإنسانية) — لا تُستخدم في أي جائزة أخرى.
   points: {
@@ -117,7 +94,6 @@ const config = {
       "عضوية لجان علمية بالجامعة أو خارجها": 1,
       "المشاركة في أعمال الجودة": 2,
       "الأنشطة الجامعية": 2,
-      "مشاركة في أعمال إنسانية": 2,
     },
     administrativePositions: {
       "رئيس جامعة": 5,
@@ -130,69 +106,7 @@ const config = {
     },
   },
 
-  scoreInfo: {
-    councilApprovedResearchScore: {
-      label: "النشر العلمي الدولي (أبحاث المجلس + الأبحاث الدولية)",
-      hint:
-        "أبحاث المجلس الأعلى (آخر 5 سنوات): تقدير 7 = 5 متخصصة/4 غير متخصصة، 5-6 = 4/3، 3-4 = 3/2، 1-2 = 2/1. " +
-        "الأبحاث الدولية (آخر 5 سنوات): درجة البحث بحسب الربع والتخصص (Q1 متخصصة 5 / غير متخصصة 4 — Q2: 4 / 3 — Q3: 3 / 2 — Q4: 2 / 1) + دور الباحث (وحيد=2، مراسل=1، مشارك=0.5). " +
-        "بحد أقصى 7 أبحاث و35 درجة.",
-    },
-    "scientificActivity.awardsGrantsPatents": {
-      label: "الجوائز والمنح وبراءات الاختراع",
-      hint: "عالمي=2، إقليمي=1، محلي=0.5 (لا تُحتسب جوائز الجامعة للنشر العلمي)، بحد أقصى 5",
-    },
-    "scientificActivity.scientificBodyMembership": {
-      label: "الانضمام لهيئات النشر أو عضوية الجمعيات العلمية المتخصصة",
-      hint:
-        "هيئة تحرير مجلة دولية في Scopus/WOS=1، عضوية جمعية علمية متخصصة=0.5، " +
-        "هيئة تحرير مجلة محلية=0.5، بحد أقصى 5",
-    },
-    "scientificActivity.conferenceParticipation": {
-      label: "المشاركة في المؤتمرات الدولية وورش العمل - المشاركة في المعارض الفنية",
-      hint:
-        "حضور مؤتمر دولي بإلقاء بحث=1، حضور مؤتمر محلي بإلقاء بحث=0.5، " +
-        "تنظيم مؤتمر أو ورشة عمل علمية أو رئاسة جلسات=0.5، معرض فني=0.5 — بحد أقصى 5",
-    },
-    "scientificActivity.thesisSupervision": {
-      label: "الإشراف على الرسائل العلمية",
-      hint: "درجة واحدة لكل رسالة ماجستير أو دكتوراه — بحد أقصى 15",
-    },
-    "scientificActivity.publishedWorks_reviewActivities_fundedResearch_bookTranslation":
-      {
-        label:
-          "مؤلفات علمية منشورة في دور نشر - التحكيم للمجلات والتحكيم الخارجي للرسائل واللجان (الترقيات) وتحكيم الكتب المنشورة - المشاركة في المشروعات البحثية الممولة - تحقيق وترجمة كتب",
-        hint:
-          "كتاب دولي=2، محلي=1، فصل في كتاب=1، مراجعة=0.5؛ تحكيم مجلة دولية في Scopus/WOS=1، " +
-          "مجلة محلية متخصصة=0.5، رسالة علمية أو كتاب منشور=0.5، لجان ترقيات=1؛ " +
-          "تحقيق وترجمة كتب=3 للكتاب؛ باحث رئيسي ممول من الأكاديمية أو تمويل دولي=2، " +
-          "باحث مشارك=1، مشارك في مشروع ممول من الجامعة=0.5 — بحد أقصى 10",
-      },
-    "scientificActivity.total": {
-      label: "إجمالي الأنشطة العلمية والمجتمعية",
-      hint: "مجموع بنود النشاط، بحد أقصى 40",
-    },
-    "communityActivities.communityActivitiesSub": {
-      label: "الأنشطة المجتمعية",
-      hint:
-        "إعداد وتنفيذ البرامج الدراسية=2، المشاريع القومية=3، استشارات وخدمات مجتمعية=2، " +
-        "برامج ذات مردود مجتمعي=2، جمعيات خيرية والمجتمع المدني=2، أعمال إنشائية=2، " +
-        "مدير وحدة الجودة بالكلية=3، رئيس معيار=2، عضو بأحد المعايير=1، " +
-        "أنشطة طلابية ومجتمعية=2 — بحد أقصى 20",
-    },
-    "communityActivities.administrativePositions": {
-      label: "المناصب الإدارية",
-      hint: "رئيس/نائب/مرموق=5، عميد/وكيل=4، رئيس قسم/مدير برنامج=3، بحد أقصى 5",
-    },
-    "communityActivities.total": {
-      label: "إجمالي الأنشطة الإدارية والمجتمعية",
-      hint: "الأنشطة المجتمعية + المناصب الإدارية، بحد أقصى 25",
-    },
-    finalScore: {
-      label: "الدرجة النهائية",
-      hint: "مجموع كل الأقسام، بحد أقصى 100",
-    },
-  },
+  scoreInfo: HINTS.scoreInfo(),
 
 };
 
@@ -834,7 +748,7 @@ const normalizeEvaluation = (
     if (Object.keys(notes).length > 0) evaluation.notes = notes;
   }
 
-  return evaluation;
+  return applyFieldScores(evaluation, input, HINTS);
 };
 
 // فحص ذاتي لسقوف الاستمارة: أ=35، ب=40، ج=25، والمجموع 100.

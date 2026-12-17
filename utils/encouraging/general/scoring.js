@@ -1,3 +1,6 @@
+const HINTS = require("../../../config/awardHints").forKey("encouraging", "general");
+const { applyFieldScores } = require("../../../utils/evaluationScoring");
+
 const config = {
   key: "encouraging",
   prizeTitle: "جائزة الجامعة التشجيعية",
@@ -27,35 +30,9 @@ const config = {
     finalScore: 100,
   },
 
-  publicationItems: [
-    {
-      key: "hindexScore",
-      max: 20,
-      label: "عدد H-index",
-      hint: "بواقع درجة ونصف لكل H-index واحد، بحد أقصى 20 درجة",
-    },
-    {
-      key: "citationsScore",
-      max: 15,
-      label: "معدل عدد الاستشهادات Citations",
-      hint: "بواقع درجة لكل 25 استشهادًا، بحد أقصى 15 درجة",
-    },
-  ],
+  publicationItems: HINTS.items("scipScore"),
 
-  researchItems: [
-    {
-      key: "quartileScore",
-      max: 25,
-      label: "تصنيف المجلة حسب سنة النشر وفق الربع في Quartile للبحث (WOS)",
-      hint: "Q1=5، Q2=4، Q3=3، Q4=2، بحد أقصى 5 أبحاث وبحد أقصى 25 درجة",
-    },
-    {
-      key: "researchRoleScore",
-      max: 10,
-      label: "درجة دور الباحث",
-      hint: "باحث وحيد=2، باحث مراسل=1، باحث مشارك=0.5، بحد أقصى 5 أبحاث وبحد أقصى 10 درجات",
-    },
-  ],
+  researchItems: HINTS.items("internationalResearchEvaluationScore"),
 
   // سقوف البحث الواحد والجدول المدمج الرسمي (درجة الربع + درجة دور الباحث).
   paperLimits: {
@@ -72,108 +49,9 @@ const config = {
     q4: [4, 3, 2.5],
   },
 
-  activityItems: [
-    {
-      key: "awardsGrantsPatents",
-      kind: "awardsGrantsPatents",
-      max: 5,
-      label: "الجوائز وبراءات الاختراع والمنح وبرامج الاختراع",
-      hint:
-        "بواقع درجتين للجوائز وبراءات الاختراع والمنح وبرامج الاختراع الدولية، ودرجة واحدة للإقليمية، ونصف درجة للمحلية، ولا تُحتسب جوائز النشر العلمي الجامعية، وتستبعد براءات الاختراع في حالة عدم وجود اسم الجهة التي تم إجراء البراءة بها، بحد أقصى 5 درجات",
-    },
-    {
-      key: "scientificBodyMembership",
-      kind: "scientificBodyMembership",
-      max: 5,
-      label:
-        "الانضمام لهيئات النشر الدولية أو عضوية الجمعيات العلمية المتخصصة",
-      hint:
-        "درجة واحدة في حالة الانضمام لهيئة تحرير مجلة دولية مفهرسة في Scopus أو WOS، ونصف درجة في حالة جميع الجمعيات المتخصصة، ونصف درجة في حالة الانضمام لهيئة تحرير مجلة علمية محلية، بحد أقصى 5 درجات",
-    },
-    {
-      key: "conferenceParticipation",
-      kind: "conferenceParticipation",
-      max: 5,
-      label: "المشاركة في المؤتمرات الدولية وورش العمل (آخر 5 سنوات)",
-      hint:
-        "درجة واحدة لحضور مؤتمر دولي، ونصف درجة لحضور مؤتمر محلي، ونصف درجة للمشاركة في تنظيم مؤتمر أو ورشة عمل أو رئاسة جلسات، بحد أقصى 5 درجات",
-    },
-    {
-      key: "academicActivities",
-      kind: "academicActivities",
-      max: 5,
-      label: "مؤلفات علمية نشرها في دور نشر دولية",
-      hint:
-        "كتاب دولي=2، كتاب محلي=1، فصل من كتاب=0.5، بحث مراجعة=0.5 + درجة لكل رسالتين ماجستير أو دكتوراه + نصف درجة لكل تحكيم في مجلة مفهرسة في Scopus أو WOS، بحد أقصى 5 درجات",
-    },
-    {
-      key: "fundedResearch",
-      kind: "fundedResearch",
-      max: 5,
-      label: "الحصول على المشروعات البحثية الممولة أو إنشاء مراكز ومعامل بحثية بالجامعة",
-      hint:
-        "درجة ونصف لباحث رئيسي لمشروع ممول من الأكاديمية أو تمويل دولي، ودرجة لباحث مشارك، ودرجة لكل معمل أو مركز بحثي متخصص، بحد أقصى 5 درجات",
-    },
-    {
-      key: "communityActivities",
-      kind: "communityActivities",
-      max: 5,
-      label:
-        "المشاركة في إعداد وتنفيذ البرامج الدراسية، المشاريع القومية، برامج ذات مردود مجتمعي، القوافل، استشارات وخدمات مجتمعية، جمعيات خيرية ومنظمات المجتمع المدني، أعمال إنسانية، أعمال الجودة، الأنشطة الجامعية، المناصب الإدارية",
-      hint: "درجة واحدة عن كل نشاط مختلف، بحد أقصى 5 درجات",
-    },
-  ],
+  activityItems: HINTS.items("scientificActivity"),
 
-  scoreInfo: {
-    "scipScore.hindexScore": {
-      label: "عدد H-index",
-      hint: "بواقع درجة ونصف لكل H-index واحد، بحد أقصى 20 درجة",
-    },
-    "scipScore.citationsScore": {
-      label: "معدل عدد الاستشهادات Citations",
-      hint: "بواقع درجة لكل 25 استشهادًا، بحد أقصى 15 درجة",
-    },
-    "internationalResearchEvaluationScore.quartileScore": {
-      label: "تصنيف المجلة حسب سنة النشر وفق الربع في Quartile للبحث (WOS)",
-      hint: "Q1=5، Q2=4، Q3=3، Q4=2، بحد أقصى 5 أبحاث وبحد أقصى 25 درجة",
-    },
-    "internationalResearchEvaluationScore.researchRoleScore": {
-      label: "درجة دور الباحث",
-      hint: "باحث وحيد=2، باحث مراسل=1، باحث مشارك=0.5، بحد أقصى 5 أبحاث وبحد أقصى 10 درجات",
-    },
-    "scientificActivity.awardsGrantsPatents": {
-      label: "الجوائز والمنح وبراءات الاختراع",
-      hint: "درجتان للعالمية، ودرجة للإقليمية، ونصف درجة للمحلية (لا تُحتسب جوائز الجامعة للنشر العلمي)، بحد أقصى 5 درجات",
-    },
-    "scientificActivity.scientificBodyMembership": {
-      label: "الانضمام لهيئات النشر الدولية وعضوية الجمعيات العلمية المتخصصة",
-      hint: "درجة لهيئة تحرير مجلة دولية في Scopus أو WOS، ونصف درجة لهيئة تحرير مجلة محلية، ونصف درجة لعضوية الجمعيات العلمية المتخصصة، بحد أقصى 5 درجات",
-    },
-    "scientificActivity.conferenceParticipation": {
-      label: "المشاركة في المؤتمرات الدولية وورش العمل",
-      hint: "درجة لحضور مؤتمر دولي، ونصف درجة لحضور مؤتمر محلي، ونصف درجة لتنظيم مؤتمر أو ورشة أو رئاسة جلسات، بحد أقصى 5 درجات",
-    },
-    "scientificActivity.academicActivities": {
-      label: "الإشراف على الرسائل ومؤلفات الكتب والتحكيم",
-      hint: "درجة لكل رسالتين ماجستير أو دكتوراه، ودرجتان لكل كتاب دولي، ودرجة لكل كتاب محلي، ونصف درجة لكل فصل أو بحث مراجعة، ونصف درجة لكل تحكيم في مجلة دولية مفهرسة، بحد أقصى 5 درجات",
-    },
-    "scientificActivity.fundedResearch": {
-      label: "المشروعات البحثية الممولة وإنشاء المراكز والمعامل",
-      hint: "درجة ونصف لباحث رئيسي لمشروع ممول من الأكاديمية أو تمويل دولي، ودرجة لباحث مشارك، ودرجة لكل معمل أو مركز بحثي متخصص، بحد أقصى 5 درجات",
-    },
-    "scientificActivity.communityActivities": {
-      label: "المشاركة المجتمعية والبرامج القومية والأنشطة الجامعية والمناصب الإدارية",
-      hint: "درجة لكل نشاط مختلف، بحد أقصى 5 درجات",
-    },
-    "scientificActivity.total": {
-      label: "إجمالي النشاط العلمي والمجتمعي",
-      hint: "مجموع بنود النشاط العلمي والمجتمعي الستة، بحد أقصى 30 درجة",
-    },
-    finalScore: {
-      label: "الدرجة النهائية",
-      hint: "مجموع أ + ب + ج، بحد أقصى 100 درجة",
-    },
-  },
+  scoreInfo: HINTS.scoreInfo(),
 
   enums: {
     quartiles: ["q1", "q2", "q3", "q4"],
@@ -346,7 +224,7 @@ const normalizeEvaluation = (input = {}, application, config = defaultScoringCon
     if (Object.keys(notes).length > 0) evaluation.notes = notes;
   }
 
-  return evaluation;
+  return applyFieldScores(evaluation, input, HINTS);
 };
 
 module.exports = config;

@@ -36,5 +36,6 @@ module.exports = {
   createAppreciationApplicationSchema: buildCreateAppreciationApplicationSchema("applicant"),
   updateAppreciationApplicationSchema: buildUpdateAppreciationApplicationSchema("applicant"),
   assignAppreciationJudgersSchema: applicantBase.assignGeneralJudgersSchema,
+  assignAppreciationJudgersSchemaFor: applicantBase.assignGeneralJudgersSchemaFor,
   updateAppreciationApplicationStatusSchema: applicantBase.updateGeneralApplicationStatusSchema,
 };

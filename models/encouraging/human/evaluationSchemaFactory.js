@@ -70,6 +70,22 @@ const buildEvaluationSchema = (config) => {
 
   fields.notes = { type: Schema.Types.Mixed, default: {} };
 
+  fields.fieldScores = [
+    {
+      _id: false,
+      section: { type: String, trim: true },
+      item: { type: String, trim: true, required: true },
+      path: { type: String, trim: true },
+      fieldKey: { type: String, trim: true, default: "score" },
+      entryId: { type: String, trim: true, default: "" },
+      label: { type: String, trim: true, maxlength: 500 },
+      max: { type: Number, min: 0 },
+      score: { type: Number, min: 0 },
+      note: { type: String, trim: true, maxlength: 2000 },
+    },
+  ];
+  fields.sectionTotals = { type: Schema.Types.Mixed, default: {} };
+
   return new Schema(fields, { _id: false });
 };
 

@@ -19,6 +19,7 @@ const {
   buildCreateGeneralApplicationSchema,
   buildUpdateGeneralApplicationSchema,
   assignGeneralJudgersSchema,
+  assignGeneralJudgersSchemaFor,
   updateGeneralApplicationStatusSchema,
 } = require("../../../validators/superiority/generalApplicationValidators");
 const {
@@ -148,7 +149,7 @@ router.patch(
   writeLimiter,
   awardNotOpenGate,
   parseFormDataBody,
-  validate(assignGeneralJudgersSchema),
+  validate(assignGeneralJudgersSchemaFor),
   assignJudgers,
 );
 
