@@ -51,6 +51,7 @@ const { createModuleLogger } = require("../../../utils/logger");
 const {
   mergeJudgeProgress,
   fourthJudgeId,
+  maxJudgesFor,
 } = require("../../../services/fourthJudge");
 const mongoose = require("mongoose");
 const {

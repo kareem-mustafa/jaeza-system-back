@@ -434,14 +434,28 @@ const buildApplicationValidators = ({
 
   // أقصى عدد محكّمين يُحسب من الطلب نفسه: أربعة فقط عند تأهّل المحكّم الرابع
   // أو الإبقاء على رابع موجود، وإلا ثلاثة — نفس شرط الـcontroller.
-  const assignHumanJudgersSchemaFor = async (req) => {
-    const application = await Application.findById(req.params?.id)
-      .select("judgmentIds judgeProgress fourthJudgeEligible")
-      .lean();
-    return buildAssignJudgersSchema(
-      maxJudgesFor(application, req.body?.judgeIds, JUDGES_COUNT),
+  const assignHumanJudgersSchemaFor = (req) =>
+    buildAssignJudgersSchema(JUDGES_COUNT + 1).superRefine(
+      async (data, ctx) => {
+        const application = await Application.findById(req.params?.id)
+          .select("judgmentIds judgeProgress fourthJudgeEligible")
+          .lean();
+        const maxJudges = maxJudgesFor(
+          application,
+          req.body?.judgeIds,
+          JUDGES_COUNT,
+        );
+        if (data.judgeIds.length <= maxJudges) return;
+        ctx.addIssue({
+          origin: "array",
+          code: "too_big",
+          maximum: maxJudges,
+          inclusive: true,
+          path: ["judgeIds"],
+          message: `يُرجى ألا يزيد عدد المحكّمين عن ${maxJudges}.`,
+        });
+      },
     );
-  };
 
   return {
     createHumanApplicationSchema,
